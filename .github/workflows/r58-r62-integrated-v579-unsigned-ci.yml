@@ -155,7 +155,7 @@ jobs:
           mkdir -p r58-r62-unsigned
           cp "$APK" "r58-r62-unsigned/AppForgeStudio-R58_R62-V580-UNSIGNED-${GITHUB_SHA:0:12}.apk"
           (cd r58-r62-unsigned && sha256sum *.apk > SHA256SUMS.txt)
-          printf 'SOURCE_SHA=%s\nPACKAGE=com.appforge.studio\nVERSION_CODE=590\nVERSION_NAME=5.0.89-r74-guest-archive-compaction\nAPK_SIGNED=NO\nDO_NOT_INSTALL_UNTIL_LOCAL_SIGNING=YES\n' "$GITHUB_SHA" > r58-r62-unsigned/UNSIGNED-READ-ME.txt
+          printf 'SOURCE_SHA=%s\nPACKAGE=com.appforge.studio\nVERSION_CODE=591\nVERSION_NAME=5.0.89-r74-guest-archive-compaction\nAPK_SIGNED=NO\nDO_NOT_INSTALL_UNTIL_LOCAL_SIGNING=YES\n' "$GITHUB_SHA" > r58-r62-unsigned/UNSIGNED-READ-ME.txt
           echo APPFORGE_R58_R62_UNSIGNED_ARTIFACT=VERIFIED_NOT_INSTALLABLE
       - uses: actions/upload-artifact@v4
         with:

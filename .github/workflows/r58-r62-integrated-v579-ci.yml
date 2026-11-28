@@ -202,7 +202,7 @@ jobs:
           mkdir -p r58-r62-signed
           cp "$APK" "r58-r62-signed/AppForgeStudio-R58_R62-V580-SIGNED-${GITHUB_SHA:0:12}.apk"
           (cd r58-r62-signed && sha256sum *.apk > SHA256SUMS.txt)
-          printf 'SOURCE_SHA=%s\nPACKAGE=com.appforge.studio\nVERSION_CODE=590\nVERSION_NAME=5.0.89-r74-guest-archive-compaction\nCERT_SHA1=990EF33B990FD578E9DCE724348196F99B8807BF\nAPK_SIGNED=YES\nPHYSICAL_INSTALL=NOT_TESTED\nDO_NOT_UNINSTALL_EXISTING_APP=YES\n' "$GITHUB_SHA" > r58-r62-signed/UPGRADE-NOTES.txt
+          printf 'SOURCE_SHA=%s\nPACKAGE=com.appforge.studio\nVERSION_CODE=591\nVERSION_NAME=5.0.89-r74-guest-archive-compaction\nCERT_SHA1=990EF33B990FD578E9DCE724348196F99B8807BF\nAPK_SIGNED=YES\nPHYSICAL_INSTALL=NOT_TESTED\nDO_NOT_UNINSTALL_EXISTING_APP=YES\n' "$GITHUB_SHA" > r58-r62-signed/UPGRADE-NOTES.txt
           echo R58_R62_RESULT=SIGNED_ORIGINAL_INPLACE_CANDIDATE_READY_NOT_INSTALLED
       - uses: actions/upload-artifact@v4
         with:
