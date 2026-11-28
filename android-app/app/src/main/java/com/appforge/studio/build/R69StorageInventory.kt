@@ -74,6 +74,8 @@ internal object R69StorageInventory {
                 "opt/appforge-device/rust-","opt/appforge-device/node-",
                 "opt/appforge-device/ndk-host-v7/","usr/lib/","usr/bin/",
                 "var/cache/apt/archives/","root/.gradle-appforge/caches/modules-2/files-2.1/")
+            // Only exact application-owned Ubuntu snapshot index/archive namespace.
+            if(tail.matches(Regex("opt/appforge-device/apt-snapshot-v1/(arm64|amd64)-[0-9]{8}T[0-9]{6}Z/(lists|archives)/[A-Za-z0-9_.+@=-]{1,180}")))return parts.joinToString("/")
             if(prefixes.any { tail.startsWith(it) })return parts.joinToString("/")
         }
         val name=parts.lastOrNull().orEmpty()

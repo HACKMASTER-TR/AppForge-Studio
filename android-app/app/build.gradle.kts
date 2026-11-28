@@ -518,8 +518,10 @@ require(!appforgeV9R2Isolated3UpgradeV551R30 ||
 // pinned Google Cloud Android OAuth SHA-1. CI enforces the certificate.
 // R58-R62: one explicit original-identity device candidate profile. Historical
 // debug/Play/release modes remain unchanged; no automatic signing or publishing.
+val appforgeR75HostBrokerCandidate =
+    providers.gradleProperty("appforgeR75HostBrokerCandidate").orNull == "true"
 val appforgeR74GuestArchiveCompactionCandidate =
-    providers.gradleProperty("appforgeR74GuestArchiveCompactionCandidate").orNull == "true"
+    providers.gradleProperty("appforgeR74GuestArchiveCompactionCandidate").orNull == "true" || appforgeR75HostBrokerCandidate
 val appforgeR73GuestArchiveReviewCandidate =
     providers.gradleProperty("appforgeR73GuestArchiveReviewCandidate").orNull == "true" || appforgeR74GuestArchiveCompactionCandidate
 val appforgeR72BPathRepairCandidate =
@@ -1265,7 +1267,10 @@ androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->
         if (appforgeR31OriginalIdentity) {
             variant.outputs.forEach { output ->
-                if (appforgeR74GuestArchiveCompactionCandidate) {
+                if (appforgeR75HostBrokerCandidate) {
+                    output.versionCode.set(592)
+                    output.versionName.set("5.0.90-r75-host-broker")
+                } else if (appforgeR74GuestArchiveCompactionCandidate) {
                     output.versionCode.set(591)
                     output.versionName.set("5.0.89-r74-guest-archive-compaction")
                 } else if (appforgeR73GuestArchiveReviewCandidate) {

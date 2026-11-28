@@ -65,8 +65,9 @@ internal class ModuleArtifactBroker(private val workspace:File,private val cache
                     progress(ModuleProgress(module,operation,ModulePhase.VERIFYING,detail="Yerel arşiv doğrulanıyor • $component"))
                     val job=currentCoroutineContext()[Job]!!
                     val isR2=url.host=="packages.appforgecloud.com"
-                    // Signed R2 objects keep their existing cache/authorization path.
-                    val target=R72BrokerArchives.target(sharedPinnedCache,sha,isR2) ?: if(!isR2 && sharedPinnedCache!=null)
+                    // A common transport object is not install authorization. Validate R2 request before store creation.
+                    if(isR2)require(url.toString()==V9SignedR2CandidateDownload.urlForSha(sha) && fields.size==3 && fields[2].toLong() in 1..V9R2ObjectTransfer.MAX_BYTES)
+                    val target=R75HostBrokerArchives.target(sharedPinnedCache,sha,isR2) ?: if(!isR2 && sharedPinnedCache!=null)
                         R70SharedArchives.objectFile(sharedPinnedCache,sha)
                     else File(cache,"$sha.archive")
                     if(isR2) {
