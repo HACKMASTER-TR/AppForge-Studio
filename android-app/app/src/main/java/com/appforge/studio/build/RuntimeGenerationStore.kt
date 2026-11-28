@@ -12,7 +12,15 @@ import org.json.JSONObject
 internal class RuntimeGenerationStore @JvmOverloads constructor(private val active:File,private val defaultAvailableBytes:()->Long={requireNotNull(active.parentFile).canonicalFile.usableSpace}) {
     private val parent=requireNotNull(active.absoluteFile.parentFile)
     private val journal=File(parent,".module-generation.json")
-    private fun checkAnchor(){require(active.absoluteFile==active.canonicalFile && active.parentFile.canonicalFile==parent && active.isDirectory && !Files.isSymbolicLink(parent.toPath()))}
+    private val archiveJournal=File(parent,".r74-archive-compaction.json")
+    private fun requireNoArchiveCompaction() {
+        RecoveryPathAnchor.check(archiveJournal)
+        require(!Files.exists(archiveJournal.toPath(),LinkOption.NOFOLLOW_LINKS)){"R74_PENDING: arşiv optimizasyonunu yeniden çalıştırın."}
+    }
+    private fun checkAnchor(allowArchiveCompaction:Boolean=false){
+        require(active.absoluteFile==active.canonicalFile && active.parentFile.canonicalFile==parent && active.isDirectory && !Files.isSymbolicLink(parent.toPath()))
+        if(!allowArchiveCompaction)requireNoArchiveCompaction()
+    }
     private fun child(name:String):File {require(name.matches(Regex("\\.v3-(stage|previous|discard)-[0-9a-f-]{36}")));return File(parent,name)}
     private fun atomicWrite(target:File,bytes:ByteArray,availableBytes:()->Long=defaultAvailableBytes) {
         require(!Files.isSymbolicLink(parent.toPath()) && !Files.isSymbolicLink(target.toPath()))
@@ -48,6 +56,109 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
         canceled()
         verifyActiveSeal(canceled)
     }
+    /**
+     * Compact only caller-approved pinned install archives. Reconstruct the exact
+     * old inventory from the journal and current tree on every resumed invocation.
+     * Never bless unrelated tree changes. Existing rollback snapshots stay intact.
+     */
+    internal fun compactInstallArchives(pins:List<R70SharedArchives.Pin>,central:File,
+        verify:()->Unit,canceled:()->Unit={},fault:(String)->Unit={}):Pair<Int,Long> =
+        RuntimeMutationLock.acquire(parent).use {
+        checkAnchor(allowArchiveCompaction=true)
+        require(central.name==R70SharedArchives.DIRECTORY)
+        RecoveryPathAnchor.check(central)
+        require(central.isDirectory && pins.isNotEmpty() && pins.size<=16)
+        val approved=pins.associateBy{"opt/appforge-device/cache/"+it.name}
+        require(approved.size==pins.size && pins.all{it.name.matches(Regex("[A-Za-z0-9_.-]+")) && it.name !in setOf(".","..") && it.sha.matches(Regex("[a-f0-9]{64}"))})
+        for(control in listOf(journal,File(parent,".rootfs-activation.json"),archiveJournal,activeSeal)) {
+            RecoveryPathAnchor.check(control)
+        }
+        require(!Files.exists(journal.toPath(),LinkOption.NOFOLLOW_LINKS) &&
+            !Files.exists(File(parent,".rootfs-activation.json").toPath(),LinkOption.NOFOLLOW_LINKS))
+        require(activeSeal.isFile && activeSeal.length() in 1..8192)
+        val sealRecord=JSONObject(activeSeal.readText())
+        require(sealRecord.getInt("schema")==1 && sealRecord.getString("active")==active.name)
+        val sealDigest=sealRecord.getString("digest")
+        val current=inventory(active,canceled)
+        val records=linkedMapOf<String,Entry>()
+        fun validateCentral(relative:String,entry:Entry) {
+            val pin=approved.getValue(relative)
+            require(entry.kind=="file" && entry.digest==pin.sha && entry.size in 1..(2L*1024*1024*1024))
+            require(pin.bytes==null || pin.bytes==entry.size)
+            val guest=File(active,relative)
+            RecoveryPathAnchor.check(guest)
+            val objectFile=R70SharedArchives.objectFile(central,pin.sha)
+            require(VerifiedArtifactCache.matches(objectFile,pin.sha,entry.size,2L*1024*1024*1024)){"R74_CENTRAL_MISMATCH:"+pin.name}
+            if(Files.exists(guest.toPath(),LinkOption.NOFOLLOW_LINKS)) {
+                require(!Files.isSameFile(guest.toPath(),objectFile.toPath())){"R74_SHARED_INODE"}
+            }
+        }
+        val beforeDigest:String
+        val afterDigest:String
+        if(archiveJournal.exists()) {
+            require(archiveJournal.isFile && archiveJournal.length() in 1..32768)
+            val j=JSONObject(archiveJournal.readText())
+            require(j.getInt("schema")==1 && j.getString("active")==active.name)
+            beforeDigest=j.getString("before");afterDigest=j.getString("after")
+            val files=j.getJSONObject("files")
+            require(files.length() in 1..approved.size)
+            for(relative in files.keys()) {
+                require(relative in approved)
+                val e=files.getJSONObject(relative)
+                val entry=Entry("file",e.getLong("size"),e.getString("digest"),e.getBoolean("executable"),e.getString("permissions"))
+                require(current[relative]==null || current[relative]==entry){"R74_GUEST_CHANGED"}
+                validateCentral(relative,entry)
+                records[relative]=entry
+            }
+            require(treeDigest(current+records)==beforeDigest && treeDigest(current-records.keys)==afterDigest){"R74_UNRELATED_CHANGE"}
+            require(sealDigest==beforeDigest || (sealDigest==afterDigest && records.keys.none{it in current})){"R74_SEAL_CHANGED"}
+        } else {
+            beforeDigest=treeDigest(current)
+            require(sealDigest==beforeDigest){"R74_EXISTING_SEAL_MISMATCH"}
+            for(relative in approved.keys) {
+                canceled()
+                val entry=current[relative]?:continue
+                validateCentral(relative,entry)
+                records[relative]=entry
+            }
+            verify()
+            if(records.isEmpty())return@use 0 to 0L
+            afterDigest=treeDigest(current-records.keys)
+            val files=JSONObject()
+            for((relative,e) in records)files.put(relative,JSONObject().put("size",e.size).put("digest",e.digest).put("executable",e.executable).put("permissions",e.permissions))
+            val j=JSONObject().put("schema",1).put("active",active.name).put("before",beforeDigest).put("after",afterDigest).put("files",files)
+            atomicWrite(archiveJournal,j.toString().toByteArray(Charsets.UTF_8))
+        }
+        verify()
+        fault("journal")
+        var removed=0;var bytes=0L
+        for((relative,entry) in records) {
+            canceled()
+            val guest=File(active,relative)
+            val pin=approved.getValue(relative)
+            RuntimeMutationLock.acquire(central,".artifact-"+pin.sha+".lock").use {
+                validateCentral(relative,entry)
+                val objectFile=R70SharedArchives.objectFile(central,pin.sha)
+                RuntimeFileClone.sync(objectFile);RuntimeFileClone.sync(central,true)
+                if(Files.exists(guest.toPath(),LinkOption.NOFOLLOW_LINKS)) {
+                    require(inspectRelative(relative)==entry){"R74_GUEST_CHANGED"}
+                    Files.delete(guest.toPath())
+                    RuntimeFileClone.sync(requireNotNull(guest.parentFile),true)
+                    removed++;bytes=Math.addExact(bytes,entry.size)
+                }
+            }
+            fault("archive-removed")
+        }
+        canceled()
+        require(treeDigest(inventory(active,canceled))==afterDigest){"R74_FINAL_TREE_MISMATCH"}
+        verify()
+        for((relative,entry) in records)validateCentral(relative,entry)
+        seal(afterDigest)
+        fault("sealed")
+        Files.delete(archiveJournal.toPath())
+        RuntimeFileClone.sync(parent,true)
+        removed to bytes
+    }
     private fun cleanStaleTmpSidecars() {
         for(sidecar in listOf(File(journal.path+".tmp"),File(activeSeal.path+".tmp"),File(snapshotRegistry.path+".tmp"))) {
             require(!Files.isSymbolicLink(sidecar.toPath())){"Generation geçici dosyası symlink olamaz"}
@@ -56,6 +167,7 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
     }
     fun recover() = RuntimeMutationLock.acquire(parent).use { recoverLocked() }
     private fun recoverLocked() {
+        requireNoArchiveCompaction()
         RecoveryPathAnchor.siblings(active,journal,activeSeal,snapshotRegistry,
             File(journal.path+".tmp"),File(activeSeal.path+".tmp"),File(snapshotRegistry.path+".tmp"))
         if(!journal.exists()){cleanStaleTmpSidecars();return}

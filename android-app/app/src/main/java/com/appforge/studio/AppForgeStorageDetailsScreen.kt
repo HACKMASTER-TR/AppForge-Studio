@@ -83,6 +83,8 @@ internal fun AppForgeStorageDetailsScreen(onBack:()->Unit) {
         R70ArchiveOptimization(onComplete={refresh++},r72=true)
         HorizontalDivider()
         R73GuestArchiveAnalysis()
+        HorizontalDivider()
+        R74GuestArchiveOptimization(onComplete={refresh++})
         Text("Analiz salt okunurdur. Arşiv birleştirme yalnızca açık onayla, doğrulanmış host kopyaları üzerinde çalışır.",
             style=MaterialTheme.typography.bodySmall)
     }
@@ -317,5 +319,65 @@ private fun R73GuestArchiveAnalysis() {
             context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(
                 android.content.ClipData.newPlainText("AppForge R73",text))
         },modifier=Modifier.fillMaxWidth()){Text("R73 inceleme raporunu kopyala")}
+    }
+}
+
+@Composable
+private fun R74GuestArchiveOptimization(onComplete:()->Unit) {
+    val context=LocalContext.current
+    var confirm by remember { mutableStateOf(false) }
+    var request by remember { mutableIntStateOf(0) }
+    var running by remember { mutableStateOf(false) }
+    var progress by remember { mutableStateOf(0 to 5) }
+    var report by remember { mutableStateOf<com.appforge.studio.build.R74GuestArchiveCompaction.Report?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    fun gb(n:Long)="%.2f GB".format(java.util.Locale.US,n/1_000_000_000.0)
+    LaunchedEffect(request) {
+        if(request==0)return@LaunchedEffect
+        running=true;report=null;error=null;progress=0 to 5
+        try {
+            report=withContext(Dispatchers.IO) {
+                val job=currentCoroutineContext()
+                check(!ModuleInstallOperations.busy.value)
+                BuildModuleUsage.mutationLease().use {
+                    com.appforge.studio.build.R74GuestArchiveCompaction.compact(context,
+                        canceled={job.ensureActive();check(!ModuleInstallOperations.busy.value)},
+                        progress={a,b->progress=a to b})
+                }
+            }
+            onComplete()
+        } catch(e:CancellationException){throw e}
+          catch(e:Exception){error="R74 durdu: "+(e.message?:"Doğrulama hatası")+". İşlem günlüğü korunur; aynı işlemi tekrar çalıştırın."}
+        finally{running=false}
+    }
+    Text("R74 • Kurulum arşivlerini optimize et",style=MaterialTheme.typography.titleMedium)
+    Text("Yalnızca merkezi SHA-256 kopyası doğrulanan kurulum arşivleri kaldırılır. Çalışan araçlar ve geri dönüş kopyaları korunur.",
+        style=MaterialTheme.typography.bodySmall)
+    if(running) {
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+        Text("Tamamlanan ortam: "+progress.first+"/"+progress.second)
+    } else Button(onClick={confirm=true},modifier=Modifier.fillMaxWidth()){Text("R74 arşiv optimizasyonunu başlat / sürdür")}
+    if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text("Kurulum arşivlerini optimize et")},
+        text={Text("Beş ortamın mühürleri ve merkezi arşivler yeniden doğrulanacak. Yalnızca eşleşen 28 kurulum arşivi kaldırılabilir. Kesilen işlem aynı butonla sürdürülebilir.")},
+        confirmButton={TextButton(onClick={confirm=false;request++}){Text("Optimize et")}},
+        dismissButton={TextButton(onClick={confirm=false}){Text("Vazgeç")}})
+    error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
+    report?.let{r->
+        AppForgeStorageRow("Kaldırılan arşiv",r.rows.sumOf{it.removed}.toString())
+        AppForgeStorageRow("Mantıksal azalma",gb(r.rows.sumOf{it.bytes}))
+        AppForgeStorageRow("Boş alan değişimi",gb(r.freeAfter-r.freeBefore))
+        r.rows.forEach { Text(it.id.name+" | READY="+it.ready+" | "+gb(it.bytes)) }
+        OutlinedButton(onClick={
+            val text=buildString {
+                appendLine("AppForge R74")
+                appendLine("Kaldırılan: "+r.rows.sumOf{it.removed})
+                appendLine("Mantıksal azalma: "+gb(r.rows.sumOf{it.bytes}))
+                appendLine("Boş alan değişimi: "+gb(r.freeAfter-r.freeBefore))
+                r.rows.forEach{appendLine(it.id.name+" READY="+it.ready+" REMOVED="+it.removed+" BYTES="+it.bytes)}
+                appendLine("SEALS_VERIFIED=YES; ROLLBACK_COPIES_UNCHANGED=YES")
+            }
+            context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(
+                android.content.ClipData.newPlainText("AppForge R74",text))
+        },modifier=Modifier.fillMaxWidth()){Text("R74 optimizasyon raporunu kopyala")}
     }
 }
