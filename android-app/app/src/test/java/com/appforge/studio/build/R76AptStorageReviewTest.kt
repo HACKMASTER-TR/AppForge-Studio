@@ -39,4 +39,23 @@ class R76AptStorageReviewTest {
             assertEquals(7,R76AptStorageReview.owners.size)
         } finally {dir.deleteRecursively()}
     }
+    @Test fun emptySignedPackageIndexIsCountedButEmptyDebIsRejected() {
+        val dir=Files.createTempDirectory("r76b-empty").toFile()
+        try {
+            val prefix="snapshot.ubuntu.com_ubuntu_"+AptModuleLocks.SNAPSHOT+"_dists_noble_"
+            File(dir,prefix+"restricted_binary-arm64_Packages").writeBytes(byteArrayOf())
+            val emptySha=VerifiedModuleDownload.sha(File(dir,prefix+"restricted_binary-arm64_Packages"))
+            File(dir,emptySha+".deb").writeBytes(byteArrayOf())
+            val (indices,ir)=R76AptStorageReview.inspectDirectory(dir,"INDEX")
+            val (debs,dr)=R76AptStorageReview.inspectDirectory(dir,"DEB")
+            assertEquals(1,indices.size);assertEquals(0L,indices.single().bytes)
+            assertEquals(0,ir);assertTrue(debs.isEmpty());assertEquals(1,dr)
+        } finally {dir.deleteRecursively()}
+    }
+    @Test fun incompleteRootsDoNotContributeToTotals() {
+        val c=R76AptStorageReview.ObjectCopy("INDEX","a".repeat(64),10,"1")
+        val root=R76AptStorageReview.Root(OfflineModuleId.ANDROID_CORE,true,true,true,listOf(c),1,"INCOMPLETE_INDEX_19_REJECTED_1")
+        assertEquals(0L,R76AptStorageReview.Report(listOf(root)).totals("INDEX").bytes)
+        assertEquals(10L,R76AptStorageReview.Report(listOf(root.copy(status="COMPLETE",rejected=0))).totals("INDEX").bytes)
+    }
 }

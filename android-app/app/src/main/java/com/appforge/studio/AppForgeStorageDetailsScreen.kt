@@ -424,20 +424,22 @@ private fun R76AptAnalysis() {
     } else Button(onClick={request++},modifier=Modifier.fillMaxWidth()){Text("R76 APT ortaklaştırma analizi")}
     error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
     report?.let { r ->
+        if(r.roots.any{it.status!="COMPLETE"})Text("Kısmi sonuç: yalnızca tam doğrulanan ortamlar toplama dahil edilir.",color=MaterialTheme.colorScheme.error)
         for(kind in listOf("INDEX","DEB")) {
             val t=r.totals(kind)
             AppForgeStorageRow(kind+" tekrar potansiyeli",gb(t.excess))
         }
-        r.roots.forEach { Text(it.id.name+" | READY="+it.ready+" | SEAL="+it.seal+" | METADATA="+it.metadata+" | FILES="+it.copies.size+" | REJECTED="+it.rejected) }
+        r.roots.forEach { Text(it.id.name+" | READY="+it.ready+" | SEAL="+it.seal+" | METADATA="+it.metadata+" | FILES="+it.copies.size+" | REJECTED="+it.rejected+" | STATUS="+it.status) }
         OutlinedButton(onClick={
             val text=buildString {
-                appendLine("AppForge R76 — APT ortaklaştırma kanıtı")
+                appendLine("AppForge R76B — APT ortaklaştırma kanıtı")
+                appendLine("COMPLETE_ROOTS="+r.roots.count{it.status=="COMPLETE"}+"/"+r.roots.size)
                 for(kind in listOf("INDEX","DEB")) {
                     val t=r.totals(kind)
                     appendLine(kind+" FILES="+t.files+" BYTES="+t.bytes+" UNIQUE="+t.uniqueBytes+" EXCESS="+t.excess+" UNKNOWN_INODE="+t.unknown)
                 }
                 r.roots.forEach { row ->
-                    appendLine(row.id.name+" READY="+row.ready+" SEAL="+row.seal+" METADATA="+row.metadata+" REJECTED="+row.rejected+
+                    appendLine(row.id.name+" READY="+row.ready+" SEAL="+row.seal+" METADATA="+row.metadata+" REJECTED="+row.rejected+" STATUS="+row.status+
                         " INDEX="+row.copies.count{it.kind=="INDEX"}+" DEB="+row.copies.count{it.kind=="DEB"})
                 }
                 appendLine("READ_ONLY=YES; DELETE=NO; SHARED_MOUNT=NO")
