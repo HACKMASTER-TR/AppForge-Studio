@@ -87,6 +87,8 @@ internal fun AppForgeStorageDetailsScreen(onBack:()->Unit) {
         R73GuestArchiveAnalysis()
         HorizontalDivider()
         R74GuestArchiveOptimization(onComplete={refresh++})
+        HorizontalDivider()
+        R76AptAnalysis()
         Text("Analiz salt okunurdur. Arşiv birleştirme yalnızca açık onayla, doğrulanmış host kopyaları üzerinde çalışır.",
             style=MaterialTheme.typography.bodySmall)
     }
@@ -384,5 +386,64 @@ private fun R74GuestArchiveOptimization(onComplete:()->Unit) {
             context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(
                 android.content.ClipData.newPlainText("AppForge R74",text))
         },modifier=Modifier.fillMaxWidth()){Text("R74 optimizasyon raporunu kopyala")}
+    }
+}
+
+@Composable
+private fun R76AptAnalysis() {
+    val context=LocalContext.current
+    var request by remember { mutableIntStateOf(0) }
+    var running by remember { mutableStateOf(false) }
+    var progress by remember { mutableStateOf(0 to 7) }
+    var report by remember { mutableStateOf<com.appforge.studio.build.R76AptStorageReview.Report?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    fun gb(n:Long)="%.2f GB".format(java.util.Locale.US,n/1_000_000_000.0)
+    LaunchedEffect(request) {
+        if(request==0)return@LaunchedEffect
+        running=true;report=null;error=null;progress=0 to 7
+        try {
+            report=withContext(Dispatchers.IO) {
+                val job=currentCoroutineContext()
+                check(!ModuleInstallOperations.busy.value)
+                BuildModuleUsage.mutationLease().use {
+                    com.appforge.studio.build.R76AptStorageReview.review(context,
+                        canceled={job.ensureActive();check(!ModuleInstallOperations.busy.value)},
+                        progress={a,b->progress=a to b})
+                }
+            }
+        } catch(e:CancellationException){throw e}
+          catch(e:Exception){error="R76 inceleme durdu: "+(e.message?:"Doğrulama hatası")}
+        finally{running=false}
+    }
+    Text("R76 • Ortak APT ön kontrolü",style=MaterialTheme.typography.titleMedium)
+    Text("7 ortamın mühürleri, imzalı Ubuntu indeksleri ve SHA-256 adresli paketleri incelenir. Silme veya ortak bağlama yapılmaz.",style=MaterialTheme.typography.bodySmall)
+    if(running) {
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+        Text("İncelenen ortam: "+progress.first+"/"+progress.second)
+        OutlinedButton(onClick={request=0}){Text("İncelemeyi durdur")}
+    } else Button(onClick={request++},modifier=Modifier.fillMaxWidth()){Text("R76 APT ortaklaştırma analizi")}
+    error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
+    report?.let { r ->
+        for(kind in listOf("INDEX","DEB")) {
+            val t=r.totals(kind)
+            AppForgeStorageRow(kind+" tekrar potansiyeli",gb(t.excess))
+        }
+        r.roots.forEach { Text(it.id.name+" | READY="+it.ready+" | SEAL="+it.seal+" | METADATA="+it.metadata+" | FILES="+it.copies.size+" | REJECTED="+it.rejected) }
+        OutlinedButton(onClick={
+            val text=buildString {
+                appendLine("AppForge R76 — APT ortaklaştırma kanıtı")
+                for(kind in listOf("INDEX","DEB")) {
+                    val t=r.totals(kind)
+                    appendLine(kind+" FILES="+t.files+" BYTES="+t.bytes+" UNIQUE="+t.uniqueBytes+" EXCESS="+t.excess+" UNKNOWN_INODE="+t.unknown)
+                }
+                r.roots.forEach { row ->
+                    appendLine(row.id.name+" READY="+row.ready+" SEAL="+row.seal+" METADATA="+row.metadata+" REJECTED="+row.rejected+
+                        " INDEX="+row.copies.count{it.kind=="INDEX"}+" DEB="+row.copies.count{it.kind=="DEB"})
+                }
+                appendLine("READ_ONLY=YES; DELETE=NO; SHARED_MOUNT=NO")
+            }
+            context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(
+                android.content.ClipData.newPlainText("AppForge R76",text))
+        },modifier=Modifier.fillMaxWidth()){Text("R76 inceleme raporunu kopyala")}
     }
 }
