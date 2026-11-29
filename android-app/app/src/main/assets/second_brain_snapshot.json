@@ -3,7 +3,7 @@
   "project": "AppForge Studio",
   "authority": "REPOSITORY_DERIVED",
   "generatedBy": "scripts/generate-second-brain-snapshot.py",
-  "sourceBasisSha256": "18ad95370f6a610bcfbfe948363ce0dbe52e8b7202932ee8a12f1e680381825b",
+  "sourceBasisSha256": "143a830cf3d8b0d9b18a292a1a8eb77a8a72bb4b30fda785dc360af2f68d497b",
   "sourceBasisFileCount": 1099,
   "buildArchitecture": "DEVICE_LOCAL",
   "publisherAuthorization": "RECORDED_HISTORICAL_STAGING_DEVICE_ACCEPTANCE__CURRENT_HEAD_NOT_INFERRED",
