@@ -651,19 +651,19 @@ private fun R78ECombinedPanel() {
           catch(e:Exception){report="COMBINED=FAIL\nTYPE="+e.javaClass.simpleName}
         finally{running=false}
     }
-    Text("R78F • Tek seferde mühür ve native APT doğrulaması",style=MaterialTheme.typography.titleMedium)
+    Text("R78G • Tek seferde mühür ve native APT doğrulaması",style=MaterialTheme.typography.titleMedium)
     Text("Ön mühür ve metadata kontrolü, bağımsız Ubuntu kopyalarında native test, son mühür kontrolü. Tek işlem ve tek rapor.",style=MaterialTheme.typography.bodySmall)
     if(running) {
         LinearProgressIndicator(progress={progress.first.toFloat()/progress.second},modifier=Modifier.fillMaxWidth())
         Text("Tamamlanan aşama: "+progress.first+"/"+progress.second)
         OutlinedButton(onClick={request=0}){Text("Durdur")}
-    } else Button(onClick={request++},modifier=Modifier.fillMaxWidth()){Text("R78F tüm doğrulamaları başlat")}
+    } else Button(onClick={request++},modifier=Modifier.fillMaxWidth()){Text("R78G tüm doğrulamaları başlat")}
     report?.let{value->
         Text(value.lineSequence().firstOrNull{it.startsWith("COMBINED=")}?:value.take(120))
         OutlinedButton(onClick={
             context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(
                 android.content.ClipData.newPlainText("AppForge R78E",value))
-        },modifier=Modifier.fillMaxWidth()){Text("R78F birleşik raporu kopyala")}
+        },modifier=Modifier.fillMaxWidth()){Text("R78G birleşik raporu kopyala")}
     }
 }
 
