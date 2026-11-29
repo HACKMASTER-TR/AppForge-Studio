@@ -90,7 +90,7 @@ internal fun AppForgeStorageDetailsScreen(onBack:()->Unit) {
         HorizontalDivider()
         R76AptAnalysis()
         HorizontalDivider()
-        R77AptReplay()
+        R77AptReplay(nativeProof=true)
         Text("Analiz salt okunurdur. Arşiv birleştirme yalnızca açık onayla, doğrulanmış host kopyaları üzerinde çalışır.",
             style=MaterialTheme.typography.bodySmall)
     }
@@ -453,7 +453,7 @@ private fun R76AptAnalysis() {
 }
 
 @Composable
-private fun R77AptReplay() {
+private fun R77AptReplay(nativeProof:Boolean=false) {
     val context=LocalContext.current
     var request by remember { mutableIntStateOf(0) }
     var running by remember { mutableStateOf(false) }
@@ -470,20 +470,20 @@ private fun R77AptReplay() {
                 BuildModuleUsage.mutationLease().use {
                     com.appforge.studio.build.R77AptCasReplay.rehearse(context,
                         canceled={job.ensureActive();check(!ModuleInstallOperations.busy.value)},
-                        progress={a,b->progress=a to b})
+                        progress={a,b->progress=a to b},nativeProof=nativeProof)
                 }
             }
         } catch(e:CancellationException){throw e}
           catch(e:Exception){error="R77 prova başarısız: "+(e.message?:"Doğrulama hatası")}
         finally{running=false}
     }
-    Text("R77 • Ortak APT geri yükleme provası",style=MaterialTheme.typography.titleMedium)
+    Text(if(nativeProof)"R78 • Ubuntu APT paket doğrulaması" else "R77 • Ortak APT geri yükleme provası",style=MaterialTheme.typography.titleMedium)
     Text("Geçici SHA-256 deposundan 7 ortamın paket ve indeks kopyaları yeniden oluşturulur. İmzalı metadata yeniden doğrulanır; kurulu ortamlar değiştirilmez.",style=MaterialTheme.typography.bodySmall)
     if(running) {
         LinearProgressIndicator(Modifier.fillMaxWidth())
         Text("İnceleme / geri yükleme: "+progress.first+"/"+progress.second)
         OutlinedButton(onClick={request=0}){Text("Provayı durdur")}
-    } else Button(onClick={request++},modifier=Modifier.fillMaxWidth()){Text("R77 çevrimdışı geri yükleme provası")}
+    } else Button(onClick={request++},modifier=Modifier.fillMaxWidth()){Text(if(nativeProof)"R78 APT native doğrulamasını başlat" else "R77 çevrimdışı geri yükleme provası")}
     error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
     report?.let{r->
         AppForgeStorageRow("Tamamlanan ortam",r.rows.size.toString()+"/7")
@@ -491,13 +491,13 @@ private fun R77AptReplay() {
         AppForgeStorageRow("Geri oluşturulan dosya",r.rows.sumOf{it.files}.toString())
         OutlinedButton(onClick={
             val text=buildString {
-                appendLine("AppForge R77 — APT CAS replay")
+                appendLine(if(nativeProof)"AppForge R78 — APT native proof" else "AppForge R77 — APT CAS replay")
                 appendLine("ROOTS="+r.rows.size+"/7 OBJECTS="+r.objects+" UNIQUE_BYTES="+r.uniqueBytes+" RESTORED_BYTES="+r.restoredBytes)
-                r.rows.forEach{appendLine(it.id.name+" FILES="+it.files+" BYTES="+it.bytes+" METADATA=PASS SEAL=PASS READY=PASS")}
-                appendLine("TEMP_CLEANUP=PASS; ACTIVE_DELETE=NO; SHARED_MOUNT=NO; DPKG_EXECUTION=NOT_TESTED")
+                r.rows.forEach{appendLine(it.id.name+" FILES="+it.files+" BYTES="+it.bytes+" METADATA=PASS SEAL=PASS READY=PASS"+(it.nativeProof?.let{p->" GPGV="+p.releases+" APT_INDEX="+p.indices+" DPKG_DEB="+p.debs} ?: ""))}
+                appendLine("TEMP_CLEANUP=PASS; ACTIVE_DELETE=NO; SHARED_MOUNT=NO; DPKG_INSTALL=NOT_TESTED; DPKG_DEB="+(if(nativeProof)"PASS" else "NOT_TESTED"))
             }
             context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(
                 android.content.ClipData.newPlainText("AppForge R77",text))
-        },modifier=Modifier.fillMaxWidth()){Text("R77 prova raporunu kopyala")}
+        },modifier=Modifier.fillMaxWidth()){Text(if(nativeProof)"R78 doğrulama raporunu kopyala" else "R77 prova raporunu kopyala")}
     }
 }

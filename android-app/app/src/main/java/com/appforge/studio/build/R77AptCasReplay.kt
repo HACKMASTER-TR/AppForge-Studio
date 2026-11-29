@@ -12,7 +12,7 @@ import java.nio.file.StandardCopyOption
 
 /** Offline rehearsal only. Independent materialization; never hardlink or mount live guests. */
 internal object R77AptCasReplay {
-    data class Row(val id:OfflineModuleId,val files:Int,val bytes:Long)
+    data class Row(val id:OfflineModuleId,val files:Int,val bytes:Long,val nativeProof:R78AptNativeProof.Counts?=null)
     data class Report(val rows:List<Row>,val objects:Int,val uniqueBytes:Long,val restoredBytes:Long)
     private const val MAX=128L*1024*1024
     private fun valid(f:File,sha:String,bytes:Long):Boolean {
@@ -60,7 +60,7 @@ internal object R77AptCasReplay {
         require(copy.sha.matches(Regex("[a-f0-9]{64}")))
         copyVerified(File(cas,copy.sha),File(destination,copy.name),copy.sha,copy.bytes,canceled)
     }
-    fun rehearse(app:Context,canceled:()->Unit={},progress:(Int,Int)->Unit={_,_->}):Report {
+    suspend fun rehearse(app:Context,canceled:()->Unit={},progress:(Int,Int)->Unit={_,_->},nativeProof:Boolean=false):Report {
         val home=RecoveryPathAnchor.androidPlatformPath(app.noBackupFilesDir)
         val cache=RecoveryPathAnchor.androidPlatformPath(app.cacheDir)
         RecoveryPathAnchor.check(home);RecoveryPathAnchor.check(cache)
@@ -104,9 +104,15 @@ internal object R77AptCasReplay {
                     fun identity(c:R76AptStorageReview.ObjectCopy)=listOf(c.kind,c.name,c.sha,c.bytes.toString())
                     require(ir==0 && ar==0 && (i+a).map(::identity).toSet()==row.copies.map(::identity).toSet() &&
                         i.size+a.size==row.copies.size){"R77_REPLAY_MISMATCH"}
+                    val proof=if(nativeProof)R78AptNativeProof.verify(app,sourceRoot(row.id),replay,i.size,a.size,canceled) else null
+                    if(nativeProof) {
+                        val (afterI,afterIr)=R76AptStorageReview.inspectDirectory(lists,"INDEX",canceled)
+                        val (afterA,afterAr)=R76AptStorageReview.inspectDirectory(archives,"DEB",canceled)
+                        require(afterIr==0 && afterAr==0 && (afterI+afterA).map(::identity).toSet()==row.copies.map(::identity).toSet() && afterI.size+afterA.size==row.copies.size)
+                    }
                     RuntimeGenerationStore(sourceRoot(row.id)).reviewArchiveSeal(canceled)
                     require(IsolatedModuleInstallerV3.ready(app,row.id))
-                    rows.add(Row(row.id,i.size+a.size,row.copies.sumOf{it.bytes}))
+                    rows.add(Row(row.id,i.size+a.size,row.copies.sumOf{it.bytes},proof))
                 } finally {check(replay.deleteRecursively()){"R77_TEMP_CLEANUP"}}
                 progress(7+rows.size,14)
             }
