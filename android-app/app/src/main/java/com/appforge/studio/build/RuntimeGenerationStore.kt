@@ -56,6 +56,77 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
         canceled()
         verifyActiveSeal(canceled)
     }
+    internal data class SealDiagnostic(val matches:Boolean,val expected:String,val actual:String,val entries:Int,
+        val newer:Int,val areas:Map<String,Int>,val knownPaths:List<String>)
+    /** Historical seals contain only a digest, not a prior file manifest.
+     * Timestamp hints are not evidence of which bytes/permissions changed. */
+    internal fun diagnoseSeal(canceled:()->Unit={}):SealDiagnostic {
+        checkAnchor()
+        for(control in listOf(journal,File(parent,".rootfs-activation.json"),activeSeal)) RecoveryPathAnchor.check(control)
+        require(!journal.exists() && !File(parent,".rootfs-activation.json").exists())
+        require(activeSeal.isFile && activeSeal.length() in 1..8192)
+        val j=JSONObject(activeSeal.readText())
+        require(j.getInt("schema")==1 && j.getString("active")==active.name)
+        val expected=j.getString("digest")
+        require(expected.matches(Regex("[a-f0-9]{64}")))
+        val current=inventory(active,canceled)
+        val actual=treeDigest(current)
+        val since=Files.getLastModifiedTime(activeSeal.toPath(),LinkOption.NOFOLLOW_LINKS).toMillis()
+        val areas=sortedMapOf<String,Int>();val known=mutableListOf<String>();var newer=0
+        if(actual!=expected)for((relative,_) in current) {
+            canceled()
+            val path=if(relative.isEmpty())active.toPath() else File(active,relative).toPath()
+            val mtime=Files.getLastModifiedTime(path,LinkOption.NOFOLLOW_LINKS).toMillis()
+            val ctime=runCatching{(Files.getAttribute(path,"unix:ctime",LinkOption.NOFOLLOW_LINKS) as java.nio.file.attribute.FileTime).toMillis()}.getOrDefault(mtime)
+            if(maxOf(mtime,ctime)<=since)continue
+            newer++
+            val area=when {
+                relative.isEmpty()->"ROOT_DIRECTORY"
+                relative=="root/.gnupg" || relative.startsWith("root/.gnupg/")->"GNUPG"
+                relative=="root/.cache" || relative.startsWith("root/.cache/")->"ROOT_CACHE"
+                relative.substringBefore('/') in setOf("dev","proc","tmp","run","etc","usr","var","root","opt","workspace")->relative.substringBefore('/')
+                else->"OTHER"
+            }
+            areas[area]=(areas[area]?:0)+1
+            if(relative in setOf("dev","dev/null","dev/zero","dev/random","dev/urandom","dev/tty","proc","tmp","run","workspace","etc/mtab","etc/ld.so.cache","root/.gnupg","root/.cache","root/.profile","root/.bash_history","var/lib/dpkg/status","var/log/dpkg.log","var/log/apt/history.log"))known.add(relative)
+        }
+        return SealDiagnostic(actual==expected,expected,actual,current.size,newer,areas,known)
+    }
+    /** Use a disposable independent copy for native probes; never activate it.
+     * Both original digest and full clone inventory must match before execution. */
+    internal suspend fun <T> withDiagnosticClone(scratchParent:File,canceled:()->Unit={},action:suspend(File)->T):T =
+        RuntimeMutationLock.acquire(parent).use {
+            reviewArchiveSeal(canceled)
+            RecoveryPathAnchor.check(scratchParent)
+            require(scratchParent.isDirectory && !scratchParent.toPath().startsWith(active.toPath()) &&
+                !scratchParent.toPath().startsWith(parent.toPath()))
+            val before=inventory(active,canceled)
+            require(scratchParent.usableSpace>before.values.sumOf{it.size}+256L*1024*1024){"R78B_CLONE_SPACE"}
+            val outer=Files.createTempDirectory(scratchParent.toPath(),"r78b-native-").toFile()
+            val clone=File(outer,"rootfs")
+            try {
+                copyTree(active,clone,canceled,availableBytes={scratchParent.usableSpace},probeParent=outer)
+                require(inventory(clone,canceled)==before){"R78B_CLONE_MISMATCH"}
+                reviewArchiveSeal(canceled)
+                canceled()
+                action(clone)
+            } finally {
+                try {
+                    // Walk without following any guest symlink.
+                    Files.walkFileTree(outer.toPath(),object:SimpleFileVisitor<Path>() {
+                        override fun preVisitDirectory(dir:Path,attrs:BasicFileAttributes):FileVisitResult {
+                            val mode=Files.getPosixFilePermissions(dir).toMutableSet()
+                            mode.add(java.nio.file.attribute.PosixFilePermission.OWNER_WRITE)
+                            mode.add(java.nio.file.attribute.PosixFilePermission.OWNER_EXECUTE)
+                            Files.setPosixFilePermissions(dir,mode)
+                            return FileVisitResult.CONTINUE
+                        }
+                        override fun visitFile(file:Path,attrs:BasicFileAttributes):FileVisitResult {Files.delete(file);return FileVisitResult.CONTINUE}
+                        override fun postVisitDirectory(dir:Path,error:java.io.IOException?):FileVisitResult {if(error!=null)throw error;Files.delete(dir);return FileVisitResult.CONTINUE}
+                    })
+                } finally {reviewArchiveSeal()}
+            }
+        }
     /**
      * Compact only caller-approved pinned install archives. Reconstruct the exact
      * old inventory from the journal and current tree on every resumed invocation.
@@ -616,9 +687,9 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
             }
         });return result
     }
-    private fun copyTree(from:File,to:File,canceled:()->Unit,availableBytes:()->Long=defaultAvailableBytes) {
+    private fun copyTree(from:File,to:File,canceled:()->Unit,availableBytes:()->Long=defaultAvailableBytes,probeParent:File=parent) {
         require(!to.exists() && !Files.isSymbolicLink(to.toPath()))
-        val reflink=RuntimeFileClone.supported(parent)
+        val reflink=RuntimeFileClone.supported(probeParent)
         Files.walkFileTree(from.toPath(),object:SimpleFileVisitor<Path>() {
             override fun preVisitDirectory(dir:Path,attrs:BasicFileAttributes):FileVisitResult {canceled();Files.createDirectory(to.toPath().resolve(from.toPath().relativize(dir)));return FileVisitResult.CONTINUE}
             override fun visitFile(file:Path,attrs:BasicFileAttributes):FileVisitResult {

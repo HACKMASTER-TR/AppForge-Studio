@@ -8,8 +8,7 @@ import java.util.UUID
 
 /** Native parser/signature proof for reconstructed archives. No apt install,
  * dpkg --install, maintainer scripts, or shared writable mount of the CAS.
- * Only scratch lists/archives are exposed as the workspace; the live root is
- * used for its already-installed tools, with its seal checked before and after. */
+ * Execute only in an independent disposable clone; live root never passed to shell. */
 internal object R78AptNativeProof {
     data class Counts(val releases:Int,val indices:Int,val debs:Int)
     internal val command="""
@@ -60,11 +59,9 @@ printf 'R78_NATIVE_PROOF=%s:%s:%s\n' "${'$'}r" "${'$'}i" "${'$'}d"
             require(dir.setReadable(true,true) && dir.setWritable(true,true) && dir.setExecutable(true,true))
         }
         canceled()
-        val result=try {
-            LinuxShellEngine(app).execute("r78-native-"+UUID.randomUUID(),root,replay,command,confirmed=true,timeoutMs=600_000L)
-        } finally {
-            // Verify even if execution fails. Never reseal an altered guest.
-            store.reviewArchiveSeal()
+        val scratch=RecoveryPathAnchor.androidPlatformPath(app.cacheDir)
+        val result=store.withDiagnosticClone(scratch,canceled) { clone ->
+            LinuxShellEngine(app).execute("r78b-native-"+UUID.randomUUID(),clone,replay,command,confirmed=true,timeoutMs=600_000L)
         }
         canceled()
         return parse(result.exitCode,result.timedOut,result.output,indexFiles,debFiles)

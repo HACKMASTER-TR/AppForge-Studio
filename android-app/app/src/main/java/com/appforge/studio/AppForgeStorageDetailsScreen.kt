@@ -90,6 +90,8 @@ internal fun AppForgeStorageDetailsScreen(onBack:()->Unit) {
         HorizontalDivider()
         R76AptAnalysis()
         HorizontalDivider()
+        R78BSealDiagnosis()
+        HorizontalDivider()
         R77AptReplay(nativeProof=true)
         Text("Analiz salt okunurdur. Arşiv birleştirme yalnızca açık onayla, doğrulanmış host kopyaları üzerinde çalışır.",
             style=MaterialTheme.typography.bodySmall)
@@ -474,10 +476,10 @@ private fun R77AptReplay(nativeProof:Boolean=false) {
                 }
             }
         } catch(e:CancellationException){throw e}
-          catch(e:Exception){error="R77 prova başarısız: "+(e.message?:"Doğrulama hatası")}
+          catch(e:Exception){error=(if(nativeProof)"R78B native prova başarısız: " else "R77 prova başarısız: ")+(e.message?:"Doğrulama hatası")}
         finally{running=false}
     }
-    Text(if(nativeProof)"R78 • Ubuntu APT paket doğrulaması" else "R77 • Ortak APT geri yükleme provası",style=MaterialTheme.typography.titleMedium)
+    Text(if(nativeProof)"R78B • Geçici Ubuntu kopyasında APT doğrulaması" else "R77 • Ortak APT geri yükleme provası",style=MaterialTheme.typography.titleMedium)
     Text("Geçici SHA-256 deposundan 7 ortamın paket ve indeks kopyaları yeniden oluşturulur. İmzalı metadata yeniden doğrulanır; kurulu ortamlar değiştirilmez.",style=MaterialTheme.typography.bodySmall)
     if(running) {
         LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -499,5 +501,45 @@ private fun R77AptReplay(nativeProof:Boolean=false) {
             context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(
                 android.content.ClipData.newPlainText("AppForge R77",text))
         },modifier=Modifier.fillMaxWidth()){Text(if(nativeProof)"R78 doğrulama raporunu kopyala" else "R77 prova raporunu kopyala")}
+    }
+}
+
+@Composable
+private fun R78BSealDiagnosis() {
+    val context=LocalContext.current
+    var request by remember { mutableIntStateOf(0) }
+    var running by remember { mutableStateOf(false) }
+    var progress by remember { mutableStateOf(0 to 7) }
+    var report by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(request) {
+        if(request==0)return@LaunchedEffect
+        running=true;report=null;progress=0 to 7
+        try {
+            report=withContext(Dispatchers.IO) {
+                val job=currentCoroutineContext()
+                check(!ModuleInstallOperations.busy.value)
+                BuildModuleUsage.mutationLease().use {
+                    com.appforge.studio.build.R78BSealReview.report(context,
+                        canceled={job.ensureActive();check(!ModuleInstallOperations.busy.value)},
+                        progress={a,b->progress=a to b})
+                }
+            }
+        } catch(e:CancellationException){throw e}
+          catch(e:Exception){report="R78B_DIAGNOSIS_ERROR="+e.javaClass.simpleName}
+        finally{running=false}
+    }
+    Text("R78B • Mühür uyuşmazlığı teşhisi",style=MaterialTheme.typography.titleMedium)
+    Text("Yedi ortamın gerçek mühürleri incelenir. Dosyalar ve mühürler değiştirilmez. Zaman bilgileri yalnızca ipucudur.",style=MaterialTheme.typography.bodySmall)
+    if(running) {
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+        Text("İncelenen ortam: "+progress.first+"/"+progress.second)
+        OutlinedButton(onClick={request=0}){Text("Durdur")}
+    } else Button(onClick={request++},modifier=Modifier.fillMaxWidth()){Text("R78B mühür teşhisini başlat")}
+    report?.let { text ->
+        Text(text.lineSequence().firstOrNull{it.startsWith("SEAL_PASS=")}?:text.take(120))
+        OutlinedButton(onClick={
+            context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(
+                android.content.ClipData.newPlainText("AppForge R78B",text))
+        },modifier=Modifier.fillMaxWidth()){Text("R78B teşhis raporunu kopyala")}
     }
 }
