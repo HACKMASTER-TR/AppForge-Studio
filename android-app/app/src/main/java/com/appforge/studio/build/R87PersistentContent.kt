@@ -193,7 +193,7 @@ internal object R87PersistentContent {
         return JSONObject().put("schema",1).put("state","PACKING").put("owners",owners)
             .put("groups",groups.size).put("uniqueBytes",groups.sumOf{it.bytes}).put("excessBytes",groups.sumOf{it.excess})
     }
-    private fun packRoot(root:File,cas:File,p:Plan,canceled:()->Unit):Long =
+    internal fun packRoot(root:File,cas:File,p:Plan,canceled:()->Unit={},fault:(String)->Unit={}):Long =
         RuntimeMutationLock.acquire(requireNotNull(root.parentFile)).use {
             val current=validate(root,cas,p,canceled)
             if(hasMarker(root)) {
@@ -203,6 +203,7 @@ internal object R87PersistentContent {
                 RuntimeGenerationStore(root).reviewArchiveSeal(canceled)
             }
             setMarker(root,p,"PACKING")
+            fault("packing-journal")
             var removed=0L
             val store=RuntimeGenerationStore(root)
             for((path,e) in p.entries) {
@@ -215,6 +216,7 @@ internal object R87PersistentContent {
                     Files.delete(f.toPath())
                     RuntimeFileClone.sync(requireNotNull(f.parentFile),true)
                     removed=Math.addExact(removed,e.size)
+                    fault("packed-file")
                 }
             }
             validate(root,cas,p,canceled,true)

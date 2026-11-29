@@ -2,6 +2,8 @@ package com.appforge.studio.build
 
 import org.junit.Assert.*
 import org.junit.Test
+import java.io.File
+import java.nio.file.Files
 
 class R87PersistentContentTest {
     private val e=RuntimeGenerationStore.Entry("file",12,"a".repeat(64),false,"OWNER_READ,OWNER_WRITE")
@@ -21,5 +23,63 @@ class R87PersistentContentTest {
     @Test fun unexpectedRetainedEntryIsNotDiscarded() {
         val current=mapOf("unrelated" to e.copy(size=1))
         assertTrue(R87PersistentContent.projection(current,mapOf(path to e)).containsKey("unrelated"))
+    }
+
+    private fun fixture(action:(File,File,R87PersistentContent.Plan)->Unit) {
+        val home=Files.createTempDirectory("r87-persistent").toFile()
+        try {
+            val parent=File(home,"runtime").apply{mkdir()}
+            val root=File(parent,"rootfs").apply{mkdir()}
+            val cas=File(home,"cas").apply{mkdir()}
+            val objects=File(cas,"objects").apply{mkdir()}
+            val file=File(root,path).apply{parentFile!!.mkdirs();writeText("durable contents");setExecutable(true)}
+            val other="opt/appforge-device/jdk-17/lib/second"
+            File(root,other).writeText("another object")
+            val store=RuntimeGenerationStore(root)
+            store.prepare(OfflineModuleId.ANDROID_CORE).use{it.commit(verify={})}
+            val inventory=store.snapshot()
+            val entries=mapOf(path to inventory.getValue(path),other to inventory.getValue(other))
+            for((relative,e) in entries)File(root,relative).copyTo(File(objects,e.digest))
+            action(root,cas,R87PersistentContent.Plan(store.treeDigest(inventory),entries))
+        } finally {home.deleteRecursively()}
+    }
+    @Test fun journaledPackingAndRestorationPreserveOriginalSeal()=fixture{root,cas,p->
+        val seal=File(root.parentFile,".v3-active-generation.json")
+        val bytes=seal.readBytes()
+        val before=RuntimeGenerationStore(root).snapshot()
+        assertEquals(p.entries.values.sumOf{it.size},R87PersistentContent.packRoot(root,cas,p))
+        assertTrue(R87PersistentContent.hasMarker(root))
+        assertTrue(p.entries.keys.none{File(root,it).exists()})
+        assertThrows(IllegalArgumentException::class.java){RuntimeGenerationStore(root).reviewArchiveSeal()}
+        assertEquals(p.entries.values.sumOf{it.size},R87PersistentContent.restoreRoot(root,cas,p))
+        assertFalse(R87PersistentContent.hasMarker(root))
+        assertEquals(before,RuntimeGenerationStore(root).snapshot())
+        assertArrayEquals(bytes,seal.readBytes())
+        RuntimeGenerationStore(root).reviewArchiveSeal()
+    }
+    @Test fun interruptionResumesBothDirectionsWithoutReseal()=fixture{root,cas,p->
+        val before=RuntimeGenerationStore(root).snapshot()
+        assertThrows(IllegalStateException::class.java){
+            R87PersistentContent.packRoot(root,cas,p,fault={if(it=="packed-file")error("interrupt")})
+        }
+        assertTrue(R87PersistentContent.hasMarker(root))
+        assertEquals(1,p.entries.keys.count{File(root,it).exists()})
+        R87PersistentContent.packRoot(root,cas,p)
+        assertThrows(IllegalStateException::class.java){
+            R87PersistentContent.restoreRoot(root,cas,p,fault={error("interrupt")})
+        }
+        assertTrue(R87PersistentContent.hasMarker(root))
+        assertEquals(1,p.entries.keys.count{File(root,it).exists()})
+        R87PersistentContent.restoreRoot(root,cas,p)
+        assertEquals(before,RuntimeGenerationStore(root).snapshot())
+        RuntimeGenerationStore(root).reviewArchiveSeal()
+    }
+    @Test fun corruptCentralObjectCannotRemoveOriginalBytes()=fixture{root,cas,p->
+        val before=RuntimeGenerationStore(root).snapshot()
+        File(cas,"objects/"+p.entries.values.first().digest).writeText("wrong")
+        assertThrows(IllegalArgumentException::class.java){R87PersistentContent.packRoot(root,cas,p)}
+        assertFalse(R87PersistentContent.hasMarker(root))
+        assertEquals(before,RuntimeGenerationStore(root).snapshot())
+        RuntimeGenerationStore(root).reviewArchiveSeal()
     }
 }
