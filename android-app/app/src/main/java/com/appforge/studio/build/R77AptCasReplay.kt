@@ -60,11 +60,12 @@ internal object R77AptCasReplay {
         require(copy.sha.matches(Regex("[a-f0-9]{64}")))
         copyVerified(File(cas,copy.sha),File(destination,copy.name),copy.sha,copy.bytes,canceled)
     }
-    suspend fun rehearse(app:Context,canceled:()->Unit={},progress:(Int,Int)->Unit={_,_->},nativeProof:Boolean=false):Report {
+    suspend fun rehearse(app:Context,canceled:()->Unit={},progress:(Int,Int)->Unit={_,_->},nativeProof:Boolean=false,auditObserver:(R76AptStorageReview.Report)->Unit={},rowObserver:(Row)->Unit={}):Report {
         val home=RecoveryPathAnchor.androidPlatformPath(app.noBackupFilesDir)
         val cache=RecoveryPathAnchor.androidPlatformPath(app.cacheDir)
         RecoveryPathAnchor.check(home);RecoveryPathAnchor.check(cache)
         val audit=R76AptStorageReview.review(app,canceled){a,_->progress(a,14)}
+        auditObserver(audit)
         require(audit.roots.size==7 && audit.roots.all{it.status=="COMPLETE" && it.rejected==0 && it.copies.all{c->c.inode!=null}})
         val total=audit.roots.flatMap{it.copies}
         val unique=total.distinctBy{it.sha}
@@ -114,6 +115,7 @@ internal object R77AptCasReplay {
                     require(IsolatedModuleInstallerV3.ready(app,row.id))
                     rows.add(Row(row.id,i.size+a.size,row.copies.sumOf{it.bytes},proof))
                 } finally {check(replay.deleteRecursively()){"R77_TEMP_CLEANUP"}}
+                rowObserver(rows.last())
                 progress(7+rows.size,14)
             }
             return Report(rows,objects,stored,rows.sumOf{it.bytes})

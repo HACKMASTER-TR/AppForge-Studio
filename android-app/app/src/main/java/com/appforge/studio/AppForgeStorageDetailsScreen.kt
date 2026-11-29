@@ -96,7 +96,7 @@ internal fun AppForgeStorageDetailsScreen(onBack:()->Unit) {
         HorizontalDivider()
         R78DTmpRecoveryPanel()
         HorizontalDivider()
-        R77AptReplay(nativeProof=true)
+        R78ECombinedPanel()
         Text("Analiz salt okunurdur. Arşiv birleştirme yalnızca açık onayla, doğrulanmış host kopyaları üzerinde çalışır.",
             style=MaterialTheme.typography.bodySmall)
     }
@@ -622,5 +622,45 @@ private fun R78DTmpRecoveryPanel() {
             context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(
                 android.content.ClipData.newPlainText("AppForge R78D",value))
         },modifier=Modifier.fillMaxWidth()){Text("R78D onarım raporunu kopyala")}
+    }
+}
+
+@Composable
+private fun R78ECombinedPanel() {
+    val context=LocalContext.current
+    var request by remember { mutableIntStateOf(0) }
+    var running by remember { mutableStateOf(false) }
+    var progress by remember { mutableStateOf(0 to 21) }
+    var report by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(request) {
+        if(request==0)return@LaunchedEffect
+        running=true;report=null;progress=0 to 21
+        try {
+            report=withContext(Dispatchers.IO) {
+                val job=currentCoroutineContext()
+                check(!ModuleInstallOperations.busy.value)
+                BuildModuleUsage.mutationLease().use {
+                    com.appforge.studio.build.R78ECombinedAcceptance.run(context,
+                        canceled={job.ensureActive();check(!ModuleInstallOperations.busy.value)},
+                        progress={a,b->progress=a to b})
+                }
+            }
+        } catch(e:CancellationException){throw e}
+          catch(e:Exception){report="COMBINED=FAIL\nTYPE="+e.javaClass.simpleName}
+        finally{running=false}
+    }
+    Text("R78E • Tek seferde mühür ve native APT doğrulaması",style=MaterialTheme.typography.titleMedium)
+    Text("Ön mühür ve metadata kontrolü, bağımsız Ubuntu kopyalarında native test, son mühür kontrolü. Tek işlem ve tek rapor.",style=MaterialTheme.typography.bodySmall)
+    if(running) {
+        LinearProgressIndicator(progress={progress.first.toFloat()/progress.second},modifier=Modifier.fillMaxWidth())
+        Text("Tamamlanan aşama: "+progress.first+"/"+progress.second)
+        OutlinedButton(onClick={request=0}){Text("Durdur")}
+    } else Button(onClick={request++},modifier=Modifier.fillMaxWidth()){Text("R78E tüm doğrulamaları başlat")}
+    report?.let{value->
+        Text(value.lineSequence().firstOrNull{it.startsWith("COMBINED=")}?:value.take(120))
+        OutlinedButton(onClick={
+            context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(
+                android.content.ClipData.newPlainText("AppForge R78E",value))
+        },modifier=Modifier.fillMaxWidth()){Text("R78E birleşik raporu kopyala")}
     }
 }
