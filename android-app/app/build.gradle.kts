@@ -518,8 +518,10 @@ require(!appforgeV9R2Isolated3UpgradeV551R30 ||
 // pinned Google Cloud Android OAuth SHA-1. CI enforces the certificate.
 // R58-R62: one explicit original-identity device candidate profile. Historical
 // debug/Play/release modes remain unchanged; no automatic signing or publishing.
+val appforgeR79R86IntegratedCandidate =
+    providers.gradleProperty("appforgeR79R86IntegratedCandidate").orNull == "true"
 val appforgeR78FNativeDiagnosticsCandidate =
-    providers.gradleProperty("appforgeR78FNativeDiagnosticsCandidate").orNull == "true"
+    providers.gradleProperty("appforgeR78FNativeDiagnosticsCandidate").orNull == "true" || appforgeR79R86IntegratedCandidate
 val appforgeR78ECombinedCandidate =
     providers.gradleProperty("appforgeR78ECombinedCandidate").orNull == "true" || appforgeR78FNativeDiagnosticsCandidate
 val appforgeR78DTmpRecoveryCandidate =
@@ -1285,7 +1287,10 @@ androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->
         if (appforgeR31OriginalIdentity) {
             variant.outputs.forEach { output ->
-                if (appforgeR78FNativeDiagnosticsCandidate) {
+                if (appforgeR79R86IntegratedCandidate) {
+                    output.versionCode.set(602)
+                    output.versionName.set("5.0.100-r79-r86-integrated-candidate")
+                } else if (appforgeR78FNativeDiagnosticsCandidate) {
                     output.versionCode.set(601)
                     output.versionName.set("5.0.99-r78f-native-diagnostics")
                 } else if (appforgeR78ECombinedCandidate) {

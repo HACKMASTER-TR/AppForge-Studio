@@ -212,7 +212,7 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
         }
     /** Use a disposable independent copy for native probes; never activate it.
      * Both original digest and full clone inventory must match before execution. */
-    internal suspend fun <T> withDiagnosticClone(scratchParent:File,canceled:()->Unit={},action:suspend(File)->T):T =
+    internal suspend fun <T> withDiagnosticClone(scratchParent:File,canceled:()->Unit={},sourceFor:(String)->File?={null},action:suspend(File)->T):T =
         RuntimeMutationLock.acquire(parent).use {
             reviewArchiveSeal(canceled)
             RecoveryPathAnchor.check(scratchParent)
@@ -223,7 +223,7 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
             val outer=Files.createTempDirectory(scratchParent.toPath(),"r78b-native-").toFile()
             val clone=File(outer,"rootfs")
             try {
-                copyTree(active,clone,canceled,availableBytes={scratchParent.usableSpace},probeParent=outer)
+                copyTree(active,clone,canceled,availableBytes={scratchParent.usableSpace},probeParent=outer,sourceFor=sourceFor)
                 require(inventory(clone,canceled)==before){"R78B_CLONE_MISMATCH"}
                 reviewArchiveSeal(canceled)
                 canceled()
@@ -793,6 +793,12 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
         return Entry(if(attributes.isDirectory)"directory" else "file",if(attributes.isDirectory)0 else attributes.size(),if(attributes.isDirectory)"" else VerifiedModuleDownload.sha(file),Files.isExecutable(path),Files.getPosixFilePermissions(path,LinkOption.NOFOLLOW_LINKS).map{it.name}.sorted().joinToString(","))
     }
     internal fun snapshot():Map<String,Entry> = inventory(active,{})
+    internal fun diagnosticInventory(canceled:()->Unit={}):Map<String,Entry> {
+        reviewArchiveSeal(canceled)
+        val entries=inventory(active,canceled)
+        require(treeDigest(entries)==JSONObject(activeSeal.readText()).getString("digest")){"R79_INVENTORY_CHANGED"}
+        return entries
+    }
     private fun inventory(root:File,canceled:()->Unit):Map<String,Entry> {
         require(root.isDirectory && !Files.isSymbolicLink(root.toPath()))
         val result=sortedMapOf<String,Entry>()
@@ -806,7 +812,7 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
             }
         });return result
     }
-    private fun copyTree(from:File,to:File,canceled:()->Unit,availableBytes:()->Long=defaultAvailableBytes,probeParent:File=parent) {
+    private fun copyTree(from:File,to:File,canceled:()->Unit,availableBytes:()->Long=defaultAvailableBytes,probeParent:File=parent,sourceFor:(String)->File?={null}) {
         require(!to.exists() && !Files.isSymbolicLink(to.toPath()))
         val reflink=RuntimeFileClone.supported(probeParent)
         Files.walkFileTree(from.toPath(),object:SimpleFileVisitor<Path>() {
@@ -816,7 +822,17 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
                 if(Files.isSymbolicLink(file))Files.createSymbolicLink(dst,Files.readSymbolicLink(file)) else {
                     require(attrs.isRegularFile)
                     require(availableBytes()>attrs.size()+64L*1024*1024){"Kopyalama sırasında depolama alanı tükendi; aktif ortam korundu."}
-                    RuntimeFileClone.copy(file,dst,reflink)
+                    val source=sourceFor(from.toPath().relativize(file).toString())
+                    if(source==null)RuntimeFileClone.copy(file,dst,reflink)
+                    else {
+                        RecoveryPathAnchor.check(source)
+                        require(Files.isRegularFile(source.toPath(),LinkOption.NOFOLLOW_LINKS) && source.length()==attrs.size()){"R79_OBJECT_SIZE"}
+                        RuntimeFileClone.copy(source.toPath(),dst,false)
+                        require(!Files.isSameFile(source.toPath(),dst)){"R79_SHARED_INODE"}
+                        Files.setPosixFilePermissions(dst,Files.getPosixFilePermissions(file,LinkOption.NOFOLLOW_LINKS))
+                        Files.setLastModifiedTime(dst,attrs.lastModifiedTime())
+                        RuntimeFileClone.sync(dst.toFile())
+                    }
                 }
                 return FileVisitResult.CONTINUE
             }
