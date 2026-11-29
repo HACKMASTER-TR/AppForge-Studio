@@ -60,7 +60,7 @@ internal object R77AptCasReplay {
         require(copy.sha.matches(Regex("[a-f0-9]{64}")))
         copyVerified(File(cas,copy.sha),File(destination,copy.name),copy.sha,copy.bytes,canceled)
     }
-    suspend fun rehearse(app:Context,canceled:()->Unit={},progress:(Int,Int)->Unit={_,_->},nativeProof:Boolean=false,auditObserver:(R76AptStorageReview.Report)->Unit={},rowObserver:(Row)->Unit={}):Report {
+    suspend fun rehearse(app:Context,canceled:()->Unit={},progress:(Int,Int)->Unit={_,_->},nativeProof:Boolean=false,auditObserver:(R76AptStorageReview.Report)->Unit={},rowObserver:(Row)->Unit={},nativeObserver:(OfflineModuleId)->Unit={}):Report {
         val home=RecoveryPathAnchor.androidPlatformPath(app.noBackupFilesDir)
         val cache=RecoveryPathAnchor.androidPlatformPath(app.cacheDir)
         RecoveryPathAnchor.check(home);RecoveryPathAnchor.check(cache)
@@ -105,7 +105,10 @@ internal object R77AptCasReplay {
                     fun identity(c:R76AptStorageReview.ObjectCopy)=listOf(c.kind,c.name,c.sha,c.bytes.toString())
                     require(ir==0 && ar==0 && (i+a).map(::identity).toSet()==row.copies.map(::identity).toSet() &&
                         i.size+a.size==row.copies.size){"R77_REPLAY_MISMATCH"}
-                    val proof=if(nativeProof)R78AptNativeProof.verify(app,sourceRoot(row.id),replay,i.size,a.size,canceled) else null
+                    val proof=if(nativeProof) {
+                        nativeObserver(row.id)
+                        R78AptNativeProof.verify(app,sourceRoot(row.id),replay,i.size,a.size,canceled)
+                    } else null
                     if(nativeProof) {
                         val (afterI,afterIr)=R76AptStorageReview.inspectDirectory(lists,"INDEX",canceled)
                         val (afterA,afterAr)=R76AptStorageReview.inspectDirectory(archives,"DEB",canceled)

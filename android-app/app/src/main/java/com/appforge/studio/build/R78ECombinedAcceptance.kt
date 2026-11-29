@@ -20,11 +20,12 @@ internal object R78ECombinedAcceptance {
             R76AptStorageReview.owners.all{id->report.lineSequence().count{it.startsWith(id.name+" READY=true SEAL=PASS ")}==1}
 
     suspend fun run(app:Context,canceled:()->Unit={},progress:(Int,Int)->Unit={_,_->}):String {
-        val log=StringBuilder("AppForge R78E — combined acceptance\n")
+        val log=StringBuilder("AppForge R78F — combined native acceptance\n")
         val rows=mutableListOf<R77AptCasReplay.Row>()
         var preflight=false
         var replayComplete=false
         var phase="PREFLIGHT"
+        var nativeOwner:OfflineModuleId?=null
         try {
             val replay=R77AptCasReplay.rehearse(app,canceled,
                 progress={a,_->progress(a,21)},nativeProof=true,
@@ -42,14 +43,14 @@ internal object R78ECombinedAcceptance {
                     val proof=requireNotNull(row.nativeProof)
                     log.appendLine("NATIVE "+row.id.name+" FILES="+row.files+" BYTES="+row.bytes+
                         " GPGV="+proof.releases+" APT_INDEX="+proof.indices+" DPKG_DEB="+proof.debs)
-                })
+                },nativeObserver={id->nativeOwner=id;log.appendLine("NATIVE_BEGIN="+id.name)})
             replayComplete=nativePass(replay.rows) && replay.rows==rows
             log.appendLine("OBJECTS="+replay.objects+" UNIQUE_BYTES="+replay.uniqueBytes+" RESTORED_BYTES="+replay.restoredBytes)
             log.appendLine("TEMP_CLEANUP=PASS")
         } catch(e:CancellationException){throw e}
           catch(e:Exception){
             val safe=e.message?.takeIf{it.matches(Regex("R[0-9]+[A-Z]?_[A-Z0-9_]+"))} ?: "UNSPECIFIED"
-            log.appendLine("FAILED_PHASE="+phase+" TYPE="+e.javaClass.simpleName+" REASON="+safe)
+            log.appendLine("FAILED_PHASE="+phase+" MODULE="+(nativeOwner?.name?:"NONE")+" TYPE="+e.javaClass.simpleName+" REASON="+safe)
         }
         canceled()
         val post=R78BSealReview.report(app,canceled){a,_->progress(14+a,21)}

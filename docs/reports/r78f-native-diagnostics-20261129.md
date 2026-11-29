@@ -1,0 +1,2 @@
+# R78F v601 — native parser diagnostics
+R78E v600 local 829/829 PASS. Physical preflight all seven READY/SEAL/METADATA true; native exit 2 before first complete row; post all seven seals and READY PASS. Exact tool/cause unknown. R78F uses installer-style gpgv explicit scratch output and status-fd; bounded stage/tool/item/status and module diagnostics without raw stderr. No signature relaxation, live deletion, reseal, installation or storage migration. Three new tests, expected 832; device acceptance pending.
