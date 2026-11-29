@@ -58,7 +58,7 @@ internal object IsolatedModuleInstallerV3 {
         LinuxArchitecture.fromAndroidAbis(Build.SUPPORTED_ABIS.toList())
 
     /** Read-only: a module is never READY merely because rootfs or cached debs exist. */
-    fun ready(context: Context, target: OfflineModuleId, allowArchiveCompaction:Boolean=false): Boolean = runCatching {
+    fun ready(context: Context, target: OfflineModuleId, allowArchiveCompaction:Boolean=false,allowTmpRecovery:Boolean=false): Boolean = runCatching {
         if (target in setOf(OfflineModuleId.FAST_HTML, OfflineModuleId.WINDOWS_PORTABLE))
             return@runCatching false
         val architecture = arch() ?: return@runCatching false
@@ -67,6 +67,7 @@ internal object IsolatedModuleInstallerV3 {
         if (!base.isDirectory || Files.isSymbolicLink(base.toPath())) return@runCatching false
         val layout = IsolatedModuleRuntimeV2.layout(home, target, architecture)
         val root = layout.linux.rootfsDirectory
+        if(!allowTmpRecovery)require(!Files.exists(File(layout.linux.runtimeDirectory,".r78d-tmp-recovery.json").toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS)){"R78D_PENDING"}
         if(!allowArchiveCompaction)require(!Files.exists(File(layout.linux.runtimeDirectory,".r74-archive-compaction.json").toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS)){"R74_PENDING"}
         val manifest = LinuxRuntimeManifestRegistry.find(LinuxDistribution.UBUNTU, architecture)
             ?: return@runCatching false

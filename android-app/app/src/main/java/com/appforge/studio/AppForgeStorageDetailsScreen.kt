@@ -94,6 +94,8 @@ internal fun AppForgeStorageDetailsScreen(onBack:()->Unit) {
         HorizontalDivider()
         R78CTmpDiagnosis()
         HorizontalDivider()
+        R78DTmpRecoveryPanel()
+        HorizontalDivider()
         R77AptReplay(nativeProof=true)
         Text("Analiz salt okunurdur. Arşiv birleştirme yalnızca açık onayla, doğrulanmış host kopyaları üzerinde çalışır.",
             style=MaterialTheme.typography.bodySmall)
@@ -580,5 +582,45 @@ private fun R78CTmpDiagnosis() {
             context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(
                 android.content.ClipData.newPlainText("AppForge R78C",value))
         },modifier=Modifier.fillMaxWidth()){Text("R78C kanıt raporunu kopyala")}
+    }
+}
+
+@Composable
+private fun R78DTmpRecoveryPanel() {
+    val context=LocalContext.current
+    var request by remember { mutableIntStateOf(0) }
+    var running by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf(false) }
+    var report by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(request) {
+        if(request==0)return@LaunchedEffect
+        running=true;report=null
+        try {
+            report=withContext(Dispatchers.IO) {
+                val job=currentCoroutineContext()
+                check(!ModuleInstallOperations.busy.value)
+                BuildModuleUsage.mutationLease().use {
+                    com.appforge.studio.build.R78DTmpRecovery.run(context,
+                        canceled={job.ensureActive();check(!ModuleInstallOperations.busy.value)})
+                }
+            }
+        } catch(e:CancellationException){throw e}
+          catch(e:Exception){report="R78D_ERROR="+e.javaClass.simpleName+" "+(e.message?.takeIf{it.startsWith("R78D_")||it.startsWith("R78C_")} ?: "")}
+        finally{running=false}
+    }
+    Text("R78D • Android Core güvenli karantina",style=MaterialTheme.typography.titleMedium)
+    Text("Yalnızca R78C ile kanıtlanan tek 2463 baytlık dosya, eski mühür tekrar doğrulanarak taşınır. Dosya ve eski mühür korunur.",style=MaterialTheme.typography.bodySmall)
+    if(running)LinearProgressIndicator(Modifier.fillMaxWidth())
+    else Button(onClick={confirm=true},modifier=Modifier.fillMaxWidth()){Text("R78D orijinal mührü geri kazan / sürdür")}
+    if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text("Kanıtlanan geçici dosyayı karantinaya al")},
+        text={Text("Android Core ortamının tamamı tekrar doğrulanır. Eşleşme yoksa işlem durur. Dosya silinmez, yeni mühür yazılmaz.")},
+        confirmButton={TextButton(onClick={confirm=false;request++}){Text("Karantinaya al")}},
+        dismissButton={TextButton(onClick={confirm=false}){Text("Vazgeç")}})
+    report?.let{value->
+        Text(value.lineSequence().firstOrNull{it.startsWith("ANDROID_CORE")}?:value.take(160))
+        OutlinedButton(onClick={
+            context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(
+                android.content.ClipData.newPlainText("AppForge R78D",value))
+        },modifier=Modifier.fillMaxWidth()){Text("R78D onarım raporunu kopyala")}
     }
 }
