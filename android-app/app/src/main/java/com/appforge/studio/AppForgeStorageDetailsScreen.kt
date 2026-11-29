@@ -767,17 +767,17 @@ private fun R88ProjectMatrixPanel(onComplete:()->Unit) {
     val context=LocalContext.current
     var request by remember { mutableIntStateOf(0) }
     var running by remember { mutableStateOf(false) }
-    var progress by remember { mutableStateOf(0 to 7) }
+    var progress by remember { mutableStateOf(0 to 15) }
     var report by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(request) {
         if(request==0)return@LaunchedEffect
-        running=true;report=null;progress=0 to 7
+        running=true;report=null;progress=0 to 15
         try {
             report=withContext(Dispatchers.IO) {
                 val job=currentCoroutineContext()
                 check(!ModuleInstallOperations.busy.value)
                 BuildModuleUsage.mutationLease().use {
-                    com.appforge.studio.build.R88ProjectMatrix.run(context,
+                    com.appforge.studio.build.R89FinalAcceptance.run(context,
                         canceled={job.ensureActive();check(!ModuleInstallOperations.busy.value)},
                         progress={a,b->progress=a to b})
                 }
@@ -787,18 +787,18 @@ private fun R88ProjectMatrixPanel(onComplete:()->Unit) {
           catch(e:Exception){report="R88=FAIL\nTYPE="+e.javaClass.simpleName}
         finally{running=false}
     }
-    Text("R88 • Kalıcı depodan çevrimdışı proje kabulü",style=MaterialTheme.typography.titleMedium)
-    Text("Yedi paketlenmiş ortamı sırayla geçici kopyada geri yükler. Gerçek APK, HTML, WASM, ELF ve EXE çıktılarını kontrol eder. Aktif paketler ve kullanıcı projeleri korunur.",style=MaterialTheme.typography.bodySmall)
+    Text("R88–R89 • Birleşik son kabul",style=MaterialTheme.typography.titleMedium)
+    Text("Mevcut ortak depoyu güvenli ek kopyalarla genişletir; yedi ortamda gerçek çevrimdışı proje çıktıları üretir ve güncel depolamayı ölçer. Kullanıcı projeleri korunur.",style=MaterialTheme.typography.bodySmall)
     if(running) {
         LinearProgressIndicator(progress={progress.first.toFloat()/progress.second},modifier=Modifier.fillMaxWidth())
-        Text("Ortam: "+progress.first+"/"+progress.second)
+        Text("Aşama: "+progress.first+"/"+progress.second)
         OutlinedButton(onClick={request=0}){Text("Durdur")}
-    } else Button(onClick={request++},modifier=Modifier.fillMaxWidth()){Text("R88 gerçek proje testlerini başlat")}
+    } else Button(onClick={request++},modifier=Modifier.fillMaxWidth()){Text("R88–R89 tüm işlemleri başlat")}
     report?.let{value->
-        Text(value.lineSequence().firstOrNull{it.startsWith("R88=")}?:value.take(120))
+        Text(value.lineSequence().firstOrNull{it.startsWith("FINAL_CANDIDATE=")}?:value.take(120))
         OutlinedButton(onClick={
             context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(
-                android.content.ClipData.newPlainText("AppForge R88",value))
-        },modifier=Modifier.fillMaxWidth()){Text("R88 proje raporunu kopyala")}
+                android.content.ClipData.newPlainText("AppForge R88-R89",value))
+        },modifier=Modifier.fillMaxWidth()){Text("R88–R89 son raporu kopyala")}
     }
 }

@@ -351,6 +351,108 @@ internal object R87PersistentContent {
             log.toString()
         }
     }
+    /** Extend the existing durable plan, never replace the original seal.
+     * Catalog publication precedes any extra deletion. Interrupted extension
+     * uses the existing R87 PACKING resume or full restore path. */
+    fun extendForR89(app:Context,canceled:()->Unit={},progress:(Int,Int)->Unit={_,_->}):String {
+        require(com.appforge.studio.BuildConfig.DEBUG)
+        val home=home(app);val cas=central(app)
+        val before=home.usableSpace
+        return RuntimeMutationLock.acquire(cas).use {
+            val file=catalog(cas);val j=read(file)
+            val already=j.optBoolean("r89Extended",false)
+            require(j.getString("state")=="READY" || (already && j.getString("state")=="PACKING")){"R89_CATALOG_NOT_READY"}
+            val plans=R76AptStorageReview.owners.associateWith{plan(j,it)}
+            val current=linkedMapOf<OfflineModuleId,Map<String,RuntimeGenerationStore.Entry>>()
+            for(id in R76AptStorageReview.owners) {
+                canceled()
+                val root=root(app,id);val p=plans.getValue(id)
+                val state=markerState(root,p)
+                require(state=="PACKED" || (already && state=="PACKING")){"R89_ALL_ROOTS_PACKED_REQUIRED"}
+                current[id]=validate(root,cas,p,canceled,requireAbsent=!already)
+            }
+            if(!already) {
+                val referenced=plans.values.flatMap{it.entries.values}.associate{it.digest to it.size}
+                val candidates=mutableListOf<R79R86Integrated.Candidate>()
+                for(id in R76AptStorageReview.owners) {
+                    val root=root(app,id)
+                    val protected=IsolatedModuleInstallerV3.protectedEvidencePaths(id).flatMap{relative->
+                        val f=File(root,relative).canonicalFile
+                        require(f.toPath().startsWith(root.toPath()))
+                        listOf(relative,f.relativeTo(root).invariantSeparatorsPath)
+                    }.toSet()
+                    for((relative,e) in current.getValue(id)) {
+                        canceled()
+                        val cat=R79R86Integrated.category(relative)?:continue
+                        if(relative in protected || relative in plans.getValue(id).entries || e.kind!="file" || e.size<65536L)continue
+                        val f=File(root,relative);RecoveryPathAnchor.check(f)
+                        val attrs=Files.readAttributes(f.toPath(),BasicFileAttributes::class.java,nofollow)
+                        require(attrs.isRegularFile && attrs.size()==e.size)
+                        val key=requireNotNull(attrs.fileKey()).toString()
+                        candidates.add(R79R86Integrated.Candidate(id,relative,e.digest,e.size,key,cat))
+                        require(candidates.size<=60000){"R89_CANDIDATE_LIMIT"}
+                    }
+                }
+                val selected=R89FinalAcceptance.select(candidates,referenced,plans.mapValues{it.value.entries.size})
+                val newBytes=selected.filter{!it.reuse}.sumOf{it.bytes}
+                val gain=selected.sumOf{it.gain}
+                require(cas.usableSpace>newBytes+256L*1024*1024){"R89_CAS_SPACE"}
+                val owners=j.getJSONObject("owners")
+                for(g in selected) {
+                    canceled()
+                    val first=g.copies.first();val e=current.getValue(first.owner).getValue(first.relative)
+                    val source=File(root(app,first.owner),first.relative)
+                    RecoveryPathAnchor.check(source)
+                    require(RuntimeGenerationStore(root(app,first.owner)).inspectRelative(first.relative)==e){"R89_SOURCE_CHANGED"}
+                    val dest=objectFile(cas,e)
+                    if(!exists(dest)) {
+                        require(!g.reuse){"R89_REFERENCED_OBJECT_MISSING"}
+                        val tmp=File(objects(cas),".object-"+e.digest+".part")
+                        RecoveryPathAnchor.check(tmp)
+                        if(exists(tmp)){require(Files.isRegularFile(tmp.toPath(),nofollow));Files.delete(tmp.toPath())}
+                        RuntimeFileClone.copy(source.toPath(),tmp.toPath(),false)
+                        require(tmp.length()==e.size && VerifiedModuleDownload.sha(tmp)==e.digest)
+                        Files.move(tmp.toPath(),dest.toPath(),StandardCopyOption.ATOMIC_MOVE)
+                        RuntimeFileClone.sync(objects(cas),true)
+                    }
+                    verifyObject(cas,e)
+                    require(!Files.isSameFile(source.toPath(),dest.toPath()))
+                    for(c in g.copies) {
+                        val entry=current.getValue(c.owner).getValue(c.relative)
+                        val entries=owners.getJSONObject(c.owner.name).getJSONObject("entries")
+                        require(!entries.has(c.relative))
+                        entries.put(c.relative,encode(entry))
+                    }
+                }
+                j.put("r89Extended",true).put("r89AddedPaths",selected.sumOf{it.copies.size})
+                    .put("r89EstimatedGain",gain).put("r89NewBytes",newBytes)
+                    .put("groups",j.getInt("groups")+selected.count{!it.reuse})
+                    .put("uniqueBytes",j.getLong("uniqueBytes")+newBytes)
+                    .put("excessBytes",j.getLong("excessBytes")+gain)
+                    .put("state","PACKING")
+                // Every expanded projection must match the unchanged original seal.
+                for(id in R76AptStorageReview.owners) {
+                    val p=plan(j,id);val root=root(app,id)
+                    require(RuntimeGenerationStore(root).treeDigest(projection(current.getValue(id),p.entries))==p.seal){"R89_PROJECTION"}
+                }
+                write(file,j)
+            }
+            var removed=0L
+            val log=StringBuilder("AppForge R89 — incremental persistent packing\n")
+            for((n,id) in R76AptStorageReview.owners.withIndex()) {
+                canceled()
+                val root=root(app,id);val p=plan(j,id)
+                removed=Math.addExact(removed,packRoot(root,cas,p,canceled))
+                log.appendLine(id.name+" PACKED=PASS ORIGINAL_LOGICAL_SEAL=PASS FILES="+p.entries.size)
+                progress(n+1,7)
+            }
+            j.put("state","READY");write(file,j)
+            require(R76AptStorageReview.owners.all{IsolatedModuleInstallerV3.ready(app,it)}){"R89_PACKED_NOT_READY"}
+            log.appendLine("R89_EXTENSION=PASS ADDED_PATHS="+j.getInt("r89AddedPaths")+" ESTIMATED_EXTRA="+j.getLong("r89EstimatedGain")+" NEW_OBJECT_BYTES="+j.getLong("r89NewBytes")+" REMOVED_THIS_RUN="+removed)
+            log.appendLine("EXTENSION_FREE_BEFORE="+before+" EXTENSION_FREE_AFTER="+home.usableSpace+" EXTENSION_FREE_DELTA="+(home.usableSpace-before))
+            log.toString()
+        }
+    }
     fun restoreAll(app:Context,canceled:()->Unit={},progress:(Int,Int)->Unit={_,_->}):String {
         val home=home(app);val cas=central(app);val before=home.usableSpace
         require(exists(catalog(cas))){"R87_NO_CATALOG"}
