@@ -124,7 +124,18 @@ case "$MODULE" in
    test -x "$ROOT/gradle-$gradleVersion/bin/gradle"
    echo R88_STAGE=EXPO_GRADLE_APK
    cd "$project"
-   "$ROOT/gradle-$gradleVersion/bin/gradle" -p . --offline --no-daemon --no-configuration-cache --console=plain --stacktrace --init-script "$native/appforge-agp-runtime.init.gradle" --init-script "$native/appforge-prefab-exec-shim.init.gradle" :app:assembleAppforgeAcceptance
+   # Keep the actual failure in a small dedicated output block, not a stacktrace tail.
+   if "$ROOT/gradle-$gradleVersion/bin/gradle" -p . --offline --no-daemon --no-configuration-cache --console=plain --stacktrace --init-script "$native/appforge-agp-runtime.init.gradle" --init-script "$native/appforge-prefab-exec-shim.init.gradle" :app:assembleAppforgeAcceptance > /workspace/r109-expo-gradle.log 2>&1; then
+     tail -n 16 /workspace/r109-expo-gradle.log
+   else
+     rc=$?
+     echo R109_GRADLE_FAILURE_BEGIN
+     awk '/^FAILURE:|^\* Where:|^\* What went wrong:/{emit=1} /^\* Try:|^\* Exception is:/{emit=0} emit{print;count++;if(count>=100)exit}' /workspace/r109-expo-gradle.log
+     grep -Ei 'Caused by:|Could not resolve|Could not find|No cached version|error:' /workspace/r109-expo-gradle.log | head -n 40 || true
+     tail -n 12 /workspace/r109-expo-gradle.log
+     echo R109_GRADLE_FAILURE_END
+     exit "$rc"
+   fi
    find app/build/outputs/apk -type f -name '*.apk' > /workspace/r88-apks
    test "$(wc -l < /workspace/r88-apks)" -eq 1
    cp "$(cat /workspace/r88-apks)" /workspace/r88-output.apk

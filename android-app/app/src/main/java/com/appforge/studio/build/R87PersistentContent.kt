@@ -531,6 +531,19 @@ internal object R87PersistentContent {
             "R99_CODEC=PASS REPACKED="+count+" GZIP9="+gzip+" BZIP2="+bzip+" STORED_BYTES_SAVED="+saved+" EXAMINED="+examined+" INPUT_BYTES="+inputBytes+" ELAPSED_MS="+((System.nanoTime()-start)/1_000_000L)+" ORIGINAL_SEALS=PASS\n"
         }
     }
+    /** Block encoding only of catalog-owned objects; original tree and file hashes remain unchanged. */
+    fun blockPackForR109(app:Context,canceled:()->Unit={}):String {
+        val cas=central(app)
+        return RuntimeMutationLock.acquire(cas).use {
+            val j=read(catalog(cas));require(j.getString("state")=="READY"){"R109_CATALOG_NOT_READY"}
+            val entries=R76AptStorageReview.owners.flatMap{plan(j,it).entries.values}.distinctBy{it.digest}
+            for(id in R76AptStorageReview.owners)validate(root(app,id),cas,plan(j,id),canceled,true)
+            val candidates=entries.map{R109Blocks.Item(objectFile(cas,it),it.size,it.digest)}
+            val report=R109Blocks.optimize(objects(cas),candidates,canceled)
+            for(id in R76AptStorageReview.owners)validate(root(app,id),cas,plan(j,id),canceled,true)
+            report+" ORIGINAL_SEALS=PASS\n"
+        }
+    }
     fun restoreAll(app:Context,canceled:()->Unit={},progress:(Int,Int)->Unit={_,_->}):String {
         val home=home(app);val cas=central(app);val before=home.usableSpace
         require(exists(catalog(cas))){"R87_NO_CATALOG"}
@@ -556,6 +569,7 @@ internal object R87PersistentContent {
                 val f=objectFile(cas,e)
                 if(exists(f)){verifyObject(cas,e);Files.delete(f.toPath());RuntimeFileClone.sync(objects(cas),true)}
             }
+            R109Blocks.sweep(objects(cas),emptyList(),canceled)
             Files.delete(file.toPath());RuntimeFileClone.sync(cas,true)
             log.appendLine("R87=RESTORED FREE_BEFORE="+before+" FREE_AFTER="+home.usableSpace)
             log.appendLine("CAS_CATALOG_REMOVED=YES; ROLLBACK_COPIES_UNCHANGED=YES; MAIN_PROMOTION=NO")

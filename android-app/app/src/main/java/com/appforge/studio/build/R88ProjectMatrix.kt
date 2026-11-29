@@ -60,6 +60,22 @@ internal object R88ProjectMatrix {
                 .replace(Regex("(?i)(https?://)[^/\\s@]+@"),"$1[redacted]@")
                 .replace(Regex("(?i)(token|password|authorization|_authToken)([=:]\\s*)[^\\s]+"),"$1$2[redacted]")
         }
+    // Preserve actual Gradle failure sections even when a long stack trace follows.
+    internal fun diagnosticFailure(output:String):List<String> {
+        val lines=output.lineSequence().toList()
+        val chosen=linkedSetOf<Int>()
+        for((i,line) in lines.withIndex()) {
+            if(line.contains("What went wrong",true)||line.contains("Where:",true)||
+                line.contains("Caused by:",true)||line.contains("Could not resolve",true)||
+                line.contains("Could not find",true)||line.contains("No cached version",true)||
+                line.contains("R109_GRADLE_FAILURE")||line.contains("FAILURE:")||
+                line.contains("failed with an exception",true)) {
+                for(n in (i-1).coerceAtLeast(0)..(i+5).coerceAtMost(lines.lastIndex))chosen.add(n)
+            }
+        }
+        val selected=chosen.sorted().filter{lines[it].isNotBlank()}.take(96).map{lines[it]}
+        return selected.map{line->diagnosticTail(line).singleOrNull().orEmpty()}.filter{it.isNotEmpty()}
+    }
     private fun reason(output:String):String {
         val stage=output.lineSequence().lastOrNull{it.matches(Regex("R88_STAGE=[A-Z0-9_]+"))}?.substringAfter('=')?:"LAUNCH"
         val lower=output.lowercase(java.util.Locale.ROOT)
@@ -90,6 +106,7 @@ internal object R88ProjectMatrix {
                     val result=LinuxShellEngine(app).execute("r88-"+UUID.randomUUID(),clone,workspace,
                         "APPFORGE_R91_NETWORK="+(if(online)"1" else "0")+" /bin/sh /workspace/runtime/r88-project-matrix.sh "+id.name,confirmed=true,timeoutMs=3_600_000L)
                     if(result.exitCode!=0 || result.timedOut) {
+                        diagnosticFailure(result.output).forEach{log.appendLine("R109_ROOT_CAUSE="+id.name+" "+it)}
                         diagnosticTail(result.output).forEach{log.appendLine("R90_TOOL_DIAG="+id.name+" "+it)}
                     }
                     require(result.exitCode==0 && !result.timedOut){"R88_"+id.name+"_EXIT_"+result.exitCode+"_"+(if(result.timedOut)"TIMEOUT" else reason(result.output))}

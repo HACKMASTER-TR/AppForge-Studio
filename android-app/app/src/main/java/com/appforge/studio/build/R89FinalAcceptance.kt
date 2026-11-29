@@ -42,27 +42,24 @@ internal object R89FinalAcceptance {
         report.lineSequence().count{it=="R88=PASS PROJECTS=7/7 PACKED_AVAILABLE=7/7"}==1 &&
         R76AptStorageReview.owners.all{id->report.lineSequence().count{it.startsWith(id.name+" PROJECT=PASS PACKED_ORIGINAL=PASS ARTIFACT=")}==1}
     suspend fun run(app:Context,canceled:()->Unit={},progress:(Int,Int)->Unit={_,_->}):String {
-        val log=StringBuilder("AppForge R92–R99 — six GB integrated candidate\n")
+        val log=StringBuilder("AppForge R100–R109 — block storage and six GB candidate\n")
         val before=app.noBackupFilesDir.usableSpace
         try {
-            log.append(R87PersistentContent.extendForR89(app,canceled,progress={n,_->progress(n,18)},additionalPass=true,r91=true,r99=true))
-            log.append(R87PersistentContent.recompressForR99(app,canceled))
-            progress(8,18)
-            val shared=R70SharedArchives.migrateInstalled(app,canceled)
-            log.appendLine("R99_TOOL_ARCHIVES=MIGRATED MOVED="+shared.moved+" REDUNDANT="+shared.redundant+" LOGICAL_REMOVED="+shared.logicalRemoved+" SKIPPED="+shared.skipped)
-            progress(9,18)
-            val broker=R72BrokerArchives.migrateInstalled(app,canceled)
-            log.appendLine("R99_BROKER_ARCHIVES=MIGRATED MOVED="+broker.moved+" REDUNDANT="+broker.redundant+" LOGICAL_REMOVED="+broker.logicalRemoved+" SKIPPED="+broker.skipped)
-            progress(10,18)
-            log.appendLine("ROLLBACK_COPIES=UNCHANGED; BLOCK_DEDUP=NOT_APPLIED; XZ_ZSTD=NOT_APPLIED")
+            log.append(R109Blocks.inventory(app.noBackupFilesDir,canceled))
+            progress(1,11)
+            log.append(R87PersistentContent.blockPackForR109(app,canceled))
+            progress(2,11)
+            log.append(R109Blocks.inventory(app.noBackupFilesDir,canceled))
+            progress(3,11)
+            log.appendLine("ROLLBACK_COPIES=UNCHANGED; BLOCK_DEDUP=BOUNDED_FIXED_BLOCKS; XZ_ZSTD=NOT_APPLIED; R99_RECOMPRESSION=NOT_REPEATED")
         } catch(e:CancellationException){throw e}
           catch(e:Exception){
-            val safe=e.message?.takeIf{it.matches(Regex("R(87|89|91|99)_[A-Z0-9_]+"))}?:"UNSPECIFIED"
+            val safe=e.message?.takeIf{it.matches(Regex("R(87|89|91|99|109)_[A-Z0-9_]+"))}?:"UNSPECIFIED"
             log.appendLine("R89_EXTENSION=FAIL TYPE="+e.javaClass.simpleName+" REASON="+safe)
             log.appendLine("FINAL_CANDIDATE=BLOCKED; RECOVERY=R87_RESUME_OR_RESTORE; MAIN_PROMOTION=NO")
             return log.toString()
         }
-        val projects=R88ProjectMatrix.run(app,canceled){n,_->progress(10+n,18)}
+        val projects=R88ProjectMatrix.run(app,canceled){n,_->progress(3+n,11)}
         log.append(projects)
         canceled()
         try {
@@ -84,7 +81,7 @@ internal object R89FinalAcceptance {
             log.appendLine("PERMANENT_EXPO_RUST_SEED=NOT_TESTED; R2_DISTRIBUTION=NOT_TESTED; SIX_GB_SCOPE=IDLE_PRIVATE_LOGICAL_BYTES")
             log.appendLine("FINAL_CANDIDATE="+(if(projectGate(projects)&&packed==7&&status=="PASS")"PASS" else "REVIEW_REQUIRED"))
             log.appendLine("SCOPE=PRIVATE_DATA_NOT_APK_OR_EXTERNAL_FILES; BLOCK_SUM_MAY_OVERLAP; AUTO_BUILD_DISPATCH=NOT_TESTED; TARGET_DEVICE_EXECUTION=NOT_TESTED; MAIN_PROMOTION=NO")
-            progress(18,18)
+            progress(11,11)
         } catch(e:CancellationException){throw e}
           catch(e:Exception){log.appendLine("R89_MEASUREMENT=FAIL TYPE="+e.javaClass.simpleName+"\nFINAL_CANDIDATE=REVIEW_REQUIRED; MAIN_PROMOTION=NO")}
         return log.toString()

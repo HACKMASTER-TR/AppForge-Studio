@@ -20,6 +20,7 @@ internal object R91PackedObject {
         f.length()==size->f.inputStream()
         gzip(f)->GZIPInputStream(f.inputStream(),128*1024)
         R99Codec.isBzip(f)->org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream(f.inputStream(),true)
+        R109Blocks.isManifest(f)->R109Blocks.open(f,size)
         else->error("R99_UNKNOWN_CODEC")
     }
     private fun decode(f:File,size:Long,sha:String,out:OutputStream?=null,canceled:()->Unit={}) {
@@ -43,7 +44,7 @@ internal object R91PackedObject {
     fun valid(f:File,size:Long,sha:String,hash:Boolean=true):Boolean=runCatching {
         if(size==0L) return@runCatching regular(f) && f.length()==0L && (!hash || VerifiedModuleDownload.sha(f)==sha)
         require(regular(f) && f.length() in 1..size)
-        if(f.length()<size)require(gzip(f)||R99Codec.isBzip(f))
+        if(f.length()<size)require(gzip(f)||R99Codec.isBzip(f)||R109Blocks.isManifest(f))
         if(hash)decode(f,size,sha)
         true
     }.getOrDefault(false)
