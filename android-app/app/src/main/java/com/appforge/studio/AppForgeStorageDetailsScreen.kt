@@ -92,6 +92,8 @@ internal fun AppForgeStorageDetailsScreen(onBack:()->Unit) {
         HorizontalDivider()
         R78BSealDiagnosis()
         HorizontalDivider()
+        R78CTmpDiagnosis()
+        HorizontalDivider()
         R77AptReplay(nativeProof=true)
         Text("Analiz salt okunurdur. Arşiv birleştirme yalnızca açık onayla, doğrulanmış host kopyaları üzerinde çalışır.",
             style=MaterialTheme.typography.bodySmall)
@@ -541,5 +543,42 @@ private fun R78BSealDiagnosis() {
             context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(
                 android.content.ClipData.newPlainText("AppForge R78B",text))
         },modifier=Modifier.fillMaxWidth()){Text("R78B teşhis raporunu kopyala")}
+    }
+}
+
+@Composable
+private fun R78CTmpDiagnosis() {
+    val context=LocalContext.current
+    var request by remember { mutableIntStateOf(0) }
+    var running by remember { mutableStateOf(false) }
+    var report by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(request) {
+        if(request==0)return@LaunchedEffect
+        running=true;report=null
+        try {
+            report=withContext(Dispatchers.IO) {
+                val job=currentCoroutineContext()
+                check(!ModuleInstallOperations.busy.value)
+                BuildModuleUsage.mutationLease().use {
+                    com.appforge.studio.build.R78CTmpProof.report(context,
+                        canceled={job.ensureActive();check(!ModuleInstallOperations.busy.value)})
+                }
+            }
+        } catch(e:CancellationException){throw e}
+          catch(e:Exception){report="R78C_PROOF_ERROR="+e.javaClass.simpleName+" "+(e.message?.takeIf{it.startsWith("R78C_")} ?: "")}
+        finally{running=false}
+    }
+    Text("R78C • Android Core orijinal mühür kanıtı",style=MaterialTheme.typography.titleMedium)
+    Text("Yalnız /tmp altındaki sınırlı kayıtlar sanal olarak çıkarılır. Tam SHA-256 eşleşmesi aranır. Hiçbir dosya veya mühür değiştirilmez.",style=MaterialTheme.typography.bodySmall)
+    if(running) {
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+        OutlinedButton(onClick={request=0}){Text("Durdur")}
+    } else Button(onClick={request++},modifier=Modifier.fillMaxWidth()){Text("R78C orijinal mühür kanıtını başlat")}
+    report?.let{value->
+        Text(value.lineSequence().firstOrNull{it.startsWith("STATUS=")}?:value.take(120))
+        OutlinedButton(onClick={
+            context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(
+                android.content.ClipData.newPlainText("AppForge R78C",value))
+        },modifier=Modifier.fillMaxWidth()){Text("R78C kanıt raporunu kopyala")}
     }
 }

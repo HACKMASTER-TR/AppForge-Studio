@@ -92,6 +92,36 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
         }
         return SealDiagnostic(actual==expected,expected,actual,current.size,newer,areas,known)
     }
+    /** Incident-specific read-only proof. No timestamp can authorize removal.
+     * The only accepted projection reproduces the PREEXISTING whole-tree seal. */
+    internal fun proveTmpRecovery(expectedIncident:String,observedIncident:String,canceled:()->Unit={}):R78CTmpProof.Result {
+        checkAnchor()
+        for(control in listOf(journal,File(parent,".rootfs-activation.json"),activeSeal))RecoveryPathAnchor.check(control)
+        require(!journal.exists() && !File(parent,".rootfs-activation.json").exists())
+        require(activeSeal.isFile && activeSeal.length() in 1..8192)
+        val record=JSONObject(activeSeal.readText())
+        require(record.getInt("schema")==1 && record.getString("active")==active.name)
+        val expected=record.getString("digest")
+        val current=inventory(active,canceled)
+        val actual=treeDigest(current)
+        require(expected==expectedIncident && actual==observedIncident){"R78C_INCIDENT_FINGERPRINT_CHANGED"}
+        val tmp=File(active,"tmp");RecoveryPathAnchor.check(tmp)
+        require(current["tmp"]?.kind=="directory")
+        val names=current.keys.filter{it.startsWith("tmp/") && it.count{c->c=='/'}==1}.sorted()
+        val since=Files.getLastModifiedTime(activeSeal.toPath(),LinkOption.NOFOLLOW_LINKS).toMillis()
+        val newer=linkedSetOf<String>()
+        for(relative in current.keys.filter{it.startsWith("tmp/")}) {
+            canceled()
+            val path=File(active,relative).toPath()
+            val mtime=Files.getLastModifiedTime(path,LinkOption.NOFOLLOW_LINKS).toMillis()
+            val ctime=runCatching{(Files.getAttribute(path,"unix:ctime",LinkOption.NOFOLLOW_LINKS) as java.nio.file.attribute.FileTime).toMillis()}.getOrDefault(mtime)
+            if(maxOf(mtime,ctime)>since)newer.add("tmp/"+relative.removePrefix("tmp/").substringBefore('/'))
+        }
+        val candidates=if(names.size<=8)names else names.filter{it in newer}
+        val proof=R78CTmpProof.search(current,expected,candidates,::treeDigest,canceled)
+        require(treeDigest(inventory(active,canceled))==actual && JSONObject(activeSeal.readText()).getString("digest")==expected){"R78C_CONCURRENT_CHANGE"}
+        return proof
+    }
     /** Use a disposable independent copy for native probes; never activate it.
      * Both original digest and full clone inventory must match before execution. */
     internal suspend fun <T> withDiagnosticClone(scratchParent:File,canceled:()->Unit={},action:suspend(File)->T):T =
