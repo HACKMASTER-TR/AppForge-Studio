@@ -48,7 +48,8 @@ internal object R88ProjectMatrix {
         val runtime=File(workspace,"runtime").apply{check(mkdir())}
         val assets=mutableListOf("r88-project-matrix.sh","prepare-offline-pack.sh","build-node.sh","build-windows-native.sh","build-expo.sh","module-download-telemetry.sh","rust-android.py")
         if(id==OfflineModuleId.PYTHON_ANDROID)assets.add("python-template")
-        if(id==OfflineModuleId.EXPO_REACT_NATIVE)assets.addAll(listOf("r88-expo-package.json","r88-expo-package-lock.json"))
+        if(id==OfflineModuleId.EXPO_REACT_NATIVE)assets.addAll(listOf("r88-expo-package.json","r88-expo-package-lock.json","r91-expo-cache.cjs"))
+        if(id==OfflineModuleId.RUST_ANDROID_NDK)assets.addAll(listOf("rust-android-target-v1.json","install-rust-module.py"))
         for(asset in assets)copyAsset(app,"device-build/"+asset,File(runtime,asset))
     }
     // The only input is output from the fixed app-authored fixtures, not user projects.
@@ -82,8 +83,11 @@ internal object R88ProjectMatrix {
                 val row=R87PersistentContent.acceptanceCopy(app,id,canceled){clone,workspace->
                     log.appendLine("RESTORE="+id.name+" FULL_ORIGINAL_SEAL=PASS")
                     prepare(app,workspace,id)
+                    val repair=id in setOf(OfflineModuleId.EXPO_REACT_NATIVE,OfflineModuleId.RUST_ANDROID_NDK)
+                    val online=repair && DownloadNetwork.allowed() && runCatching{DownloadNetwork.requireExternalConsent()}.isSuccess
+                    if(repair)log.appendLine("R91_REPAIR_NETWORK="+id.name+" "+(if(online)"ALLOWED_BY_POLICY" else "OFFLINE_ONLY"))
                     val result=LinuxShellEngine(app).execute("r88-"+UUID.randomUUID(),clone,workspace,
-                        "/bin/sh /workspace/runtime/r88-project-matrix.sh "+id.name,confirmed=true,timeoutMs=1_800_000L)
+                        "APPFORGE_R91_NETWORK="+(if(online)"1" else "0")+" /bin/sh /workspace/runtime/r88-project-matrix.sh "+id.name,confirmed=true,timeoutMs=3_600_000L)
                     if(result.exitCode!=0 || result.timedOut) {
                         diagnosticTail(result.output).forEach{log.appendLine("R90_TOOL_DIAG="+id.name+" "+it)}
                     }

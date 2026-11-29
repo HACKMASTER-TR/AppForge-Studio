@@ -25,7 +25,11 @@ internal object R79R86Integrated {
         val base="opt/appforge-device/"
         return when {
             path.matches(Regex(base+"apt-snapshot-v1/arm64-"+AptModuleLocks.SNAPSHOT+"/(lists/snapshot[.]ubuntu[.]com_ubuntu_[A-Za-z0-9_.-]+|archives/[a-f0-9]{64}[.]deb)"))->"APT"
-            path.startsWith("root/.gradle-appforge/caches/modules-2/files-2.1/") || path.startsWith(base+"gradle-")->"GRADLE_MAVEN"
+            path.startsWith("root/.gradle-appforge/caches/modules-2/files-2.1/") || path.startsWith(base+"gradle-") ||
+                path.matches(Regex("root/[.]gradle-appforge/caches/([0-9]+[.][0-9]+([.][0-9]+)?/(transforms|generated-gradle-jars)|transforms-[0-9]+|jars-[0-9]+)/.+"))->"GRADLE_MAVEN"
+            path.startsWith(base+"expo-sdk-36/")->"ANDROID_SDK"
+            path.matches(Regex(base+"cache/[A-Za-z0-9_.+-]+([.]zip|[.]tar[.]xz|[.]tar[.]gz|[.]tgz|[.]deb)"))->"TOOL_ARCHIVE"
+            path.matches(Regex("var/cache/apt/archives/[A-Za-z0-9_.+@=-]+[.]deb"))->"APT"
             path.startsWith(base+"jdk-17/")->"JDK"
             path.startsWith(base+"android-sdk/ndk/") || path.startsWith(base+"android-sdk/cmake/") ||
                 path.startsWith(base+"ndk-host-v7/") || path.startsWith("usr/lib/llvm-") ||

@@ -53,6 +53,27 @@ case "$MODULE" in
    linker=$(/usr/bin/python3.12 -I -S -c 'import runpy,pathlib; m=runpy.run_path("/workspace/runtime/rust-android.py"); print(m["discover_linker"](pathlib.Path("/opt/appforge-device/android-sdk")))')
    test -n "$linker"
    test -x "$linker"
+   echo R88_STAGE=RUST_ANDROID_TARGET
+   prefix="$ROOT/rust-1.85.1"
+   target="$prefix/lib/rustlib/aarch64-linux-android/lib"
+   if ! find "$target" -maxdepth 1 -name 'libstd-*.rlib' -type f 2>/dev/null | grep -q .; then
+     # Only mutate this independently restored disposable root.
+     cache="$ROOT/cache"
+     archive="$cache/rust-std-1.85.1-aarch64-linux-android.tar.xz"
+     expected=3a165858f18b13d5eeed93a57c7c658f4a7ab03ce3e47239e932a59d1b2b454f
+     mkdir -p "$cache"
+     if ! printf '%s  %s\n' "$expected" "$archive" | sha256sum -c --status; then
+       test "${APPFORGE_R91_NETWORK:-0}" = 1
+       tmp="$archive.r91.part"
+       rm -f "$tmp"
+       curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-filesize 134217728 --connect-timeout 30 --max-time 600 --retry 2 -o "$tmp" 'https://static.rust-lang.org/dist/2025-03-18/rust-std-1.85.1-aarch64-linux-android.tar.xz'
+       printf '%s  %s\n' "$expected" "$tmp" | sha256sum -c
+       mv "$tmp" "$archive"
+     fi
+     /usr/bin/python3.12 -I -S /workspace/runtime/rust-android.py --prepare-target --prefix "$prefix" --cache "$cache"
+   fi
+   find "$target" -maxdepth 1 -name 'libstd-*.rlib' -type f | grep -q .
+   echo R91_RUST_ANDROID_STD=PASS
    echo R88_STAGE=RUST_ANDROID_LINK
    "$ROOT/rust-1.85.1/bin/rustc" --version
    "$ROOT/rust-1.85.1/bin/rustc" --print target-libdir --target aarch64-linux-android
@@ -81,6 +102,7 @@ case "$MODULE" in
    echo R88_STAGE=EXPO_LOCK_CACHE
    export NPM_CONFIG_CACHE="$ROOT/npm-cache-expo54-v1"
    "$ROOT/node-22.23.3/bin/node" -e 'const l=require("/workspace/source/package-lock.json"); console.log("R90_EXPO_LOCK_ENTRIES="+Object.keys(l.packages||{}).length)'
+   "$ROOT/node-22.23.3/bin/node" /workspace/runtime/r91-expo-cache.cjs
    echo R88_STAGE=EXPO_PREBUILD
    /bin/sh /workspace/runtime/build-expo.sh
    export ANDROID_HOME="$ROOT/expo-sdk-36" ANDROID_SDK_ROOT="$ROOT/expo-sdk-36" NODE_ENV=production

@@ -42,18 +42,20 @@ internal object R89FinalAcceptance {
         report.lineSequence().count{it=="R88=PASS PROJECTS=7/7 PACKED_AVAILABLE=7/7"}==1 &&
         R76AptStorageReview.owners.all{id->report.lineSequence().count{it.startsWith(id.name+" PROJECT=PASS PACKED_ORIGINAL=PASS ARTIFACT=")}==1}
     suspend fun run(app:Context,canceled:()->Unit={},progress:(Int,Int)->Unit={_,_->}):String {
-        val log=StringBuilder("AppForge R90 — residual packing and project repair candidate\n")
+        val log=StringBuilder("AppForge R91 — verified repair and lossless packed storage candidate\n")
         val before=app.noBackupFilesDir.usableSpace
         try {
-            log.append(R87PersistentContent.extendForR89(app,canceled,progress={n,_->progress(n,15)},additionalPass=true))
+            log.append(R87PersistentContent.extendForR89(app,canceled,progress={n,_->progress(n,16)},additionalPass=true,r91=true))
+            log.append(R87PersistentContent.compressForR91(app,canceled))
+            progress(8,16)
         } catch(e:CancellationException){throw e}
           catch(e:Exception){
-            val safe=e.message?.takeIf{it.matches(Regex("R(87|89)_[A-Z0-9_]+"))}?:"UNSPECIFIED"
+            val safe=e.message?.takeIf{it.matches(Regex("R(87|89|91)_[A-Z0-9_]+"))}?:"UNSPECIFIED"
             log.appendLine("R89_EXTENSION=FAIL TYPE="+e.javaClass.simpleName+" REASON="+safe)
             log.appendLine("FINAL_CANDIDATE=BLOCKED; RECOVERY=R87_RESUME_OR_RESTORE; MAIN_PROMOTION=NO")
             return log.toString()
         }
-        val projects=R88ProjectMatrix.run(app,canceled){n,_->progress(7+n,15)}
+        val projects=R88ProjectMatrix.run(app,canceled){n,_->progress(8+n,16)}
         log.append(projects)
         canceled()
         try {
@@ -74,7 +76,7 @@ internal object R89FinalAcceptance {
             log.appendLine("FINAL_PACKED_AVAILABLE="+packed+"/7")
             log.appendLine("FINAL_CANDIDATE="+(if(projectGate(projects)&&packed==7&&status=="PASS")"PASS" else "REVIEW_REQUIRED"))
             log.appendLine("SCOPE=PRIVATE_DATA_NOT_APK_OR_EXTERNAL_FILES; BLOCK_SUM_MAY_OVERLAP; AUTO_BUILD_DISPATCH=NOT_TESTED; TARGET_DEVICE_EXECUTION=NOT_TESTED; MAIN_PROMOTION=NO")
-            progress(15,15)
+            progress(16,16)
         } catch(e:CancellationException){throw e}
           catch(e:Exception){log.appendLine("R89_MEASUREMENT=FAIL TYPE="+e.javaClass.simpleName+"\nFINAL_CANDIDATE=REVIEW_REQUIRED; MAIN_PROMOTION=NO")}
         return log.toString()

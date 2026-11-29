@@ -82,7 +82,7 @@ internal object R87PersistentContent {
     }
     private fun verifyObject(cas:File,e:RuntimeGenerationStore.Entry,hash:Boolean=true):File {
         val f=objectFile(cas,e)
-        require(Files.isRegularFile(f.toPath(),nofollow) && f.length()==e.size && (!hash || VerifiedModuleDownload.sha(f)==e.digest)){"R87_OBJECT_INVALID"}
+        require(R91PackedObject.valid(f,e.size,e.digest,hash)){"R87_OBJECT_INVALID"}
         return f
     }
     internal fun projection(current:Map<String,RuntimeGenerationStore.Entry>,entries:Map<String,RuntimeGenerationStore.Entry>):Map<String,RuntimeGenerationStore.Entry> {
@@ -240,7 +240,7 @@ internal object R87PersistentContent {
                 canceled();val f=File(root,path);RecoveryPathAnchor.check(f)
                 require(!exists(f))
                 try {
-                    RuntimeFileClone.copy(verifyObject(cas,e).toPath(),tmp.toPath(),false)
+                    R91PackedObject.materialize(verifyObject(cas,e),tmp,e.size,e.digest)
                     Files.setPosixFilePermissions(tmp.toPath(),e.permissions.split(',').filter{it.isNotEmpty()}.map{PosixFilePermission.valueOf(it)}.toSet())
                     require(tmp.length()==e.size && VerifiedModuleDownload.sha(tmp)==e.digest)
                     RuntimeFileClone.sync(tmp)
@@ -354,13 +354,13 @@ internal object R87PersistentContent {
     /** Extend the existing durable plan, never replace the original seal.
      * Catalog publication precedes any extra deletion. Interrupted extension
      * uses the existing R87 PACKING resume or full restore path. */
-    fun extendForR89(app:Context,canceled:()->Unit={},progress:(Int,Int)->Unit={_,_->},additionalPass:Boolean=false):String {
+    fun extendForR89(app:Context,canceled:()->Unit={},progress:(Int,Int)->Unit={_,_->},additionalPass:Boolean=false,r91:Boolean=false):String {
         require(com.appforge.studio.BuildConfig.DEBUG)
         val home=home(app);val cas=central(app)
         val before=home.usableSpace
         return RuntimeMutationLock.acquire(cas).use {
             val file=catalog(cas);val j=read(file)
-            val prefix=if(additionalPass && j.optBoolean("r89Extended",false) && (j.getString("state")=="READY" || j.optBoolean("r90Extended",false)))"r90" else "r89"
+            val prefix=if(r91 && j.optBoolean("r90Extended",false) && (j.getString("state")=="READY" || j.optBoolean("r91Extended",false)))"r91" else if(additionalPass && j.optBoolean("r89Extended",false) && (j.getString("state")=="READY" || j.optBoolean("r90Extended",false)))"r90" else "r89"
             val already=j.optBoolean(prefix+"Extended",false)
             require(j.getString("state")=="READY" || (already && j.getString("state")=="PACKING")){"R89_CATALOG_NOT_READY"}
             val plans=R76AptStorageReview.owners.associateWith{plan(j,it)}
@@ -394,7 +394,7 @@ internal object R87PersistentContent {
                         require(candidates.size<=60000){"R89_CANDIDATE_LIMIT"}
                     }
                 }
-                val selected=R89FinalAcceptance.select(candidates,referenced,plans.mapValues{it.value.entries.size})
+                val selected=R89FinalAcceptance.select(candidates,referenced,plans.mapValues{it.value.entries.size},maxPaths=if(prefix=="r91")4000 else 10000,maxNewObjects=if(prefix=="r91")800 else 2000)
                 val newBytes=selected.filter{!it.reuse}.sumOf{it.bytes}
                 val gain=selected.sumOf{it.gain}
                 require(cas.usableSpace>newBytes+256L*1024*1024){"R89_CAS_SPACE"}
@@ -452,6 +452,24 @@ internal object R87PersistentContent {
             log.appendLine(prefix.uppercase(java.util.Locale.ROOT)+"_EXTENSION=PASS ADDED_PATHS="+j.getInt(prefix+"AddedPaths")+" ESTIMATED_EXTRA="+j.getLong(prefix+"EstimatedGain")+" NEW_OBJECT_BYTES="+j.getLong(prefix+"NewBytes")+" REMOVED_THIS_RUN="+removed)
             log.appendLine("EXTENSION_FREE_BEFORE="+before+" EXTENSION_FREE_AFTER="+home.usableSpace+" EXTENSION_FREE_DELTA="+(home.usableSpace-before))
             log.toString()
+        }
+    }
+    /** Reversible encoding change, not deletion of original logical content.
+     * Each atomic replacement is independently rehashed before publication. */
+    fun compressForR91(app:Context,canceled:()->Unit={}):String {
+        val cas=central(app)
+        return RuntimeMutationLock.acquire(cas).use {
+            val j=read(catalog(cas));require(j.getString("state")=="READY"){"R91_CATALOG_NOT_READY"}
+            val entries=R76AptStorageReview.owners.flatMap{plan(j,it).entries.values}.distinctBy{it.digest}
+            var saved=0L;var count=0
+            for(e in entries.sortedByDescending{it.size}) {
+                canceled()
+                val f=verifyObject(cas,e,false)
+                val delta=R91PackedObject.compress(f,e.size,e.digest,canceled)
+                if(delta>0){saved=Math.addExact(saved,delta);count++}
+            }
+            for(id in R76AptStorageReview.owners)validate(root(app,id),cas,plan(j,id),canceled,true)
+            "R91_CAS_COMPRESSION=PASS OBJECTS="+count+" STORED_BYTES_SAVED="+saved+" ORIGINAL_SEALS=PASS\n"
         }
     }
     fun restoreAll(app:Context,canceled:()->Unit={},progress:(Int,Int)->Unit={_,_->}):String {
