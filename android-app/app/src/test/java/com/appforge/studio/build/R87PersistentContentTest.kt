@@ -82,4 +82,32 @@ class R87PersistentContentTest {
         assertEquals(before,RuntimeGenerationStore(root).snapshot())
         RuntimeGenerationStore(root).reviewArchiveSeal()
     }
+
+    @Test fun packedCopyRestoresWithoutChangingLiveStorage()=fixture{root,cas,p->
+        R87PersistentContent.packRoot(root,cas,p)
+        val current=RuntimeGenerationStore(root).snapshot()
+        val scratch=File(cas.parentFile,"scratch").apply{mkdir()}
+        kotlinx.coroutines.runBlocking {
+            R87PersistentContent.withRestoredCopy(root,cas,p,scratch){clone,workspace->
+                assertTrue(workspace.isDirectory)
+                assertFalse(R87PersistentContent.hasMarker(clone))
+                RuntimeGenerationStore(clone).reviewArchiveSeal()
+                assertEquals(R87PersistentContent.projection(current,p.entries),RuntimeGenerationStore(clone).snapshot())
+                File(clone,path).writeText("changed only disposable copy")
+            }
+        }
+        assertEquals(current,RuntimeGenerationStore(root).snapshot())
+        assertTrue(R87PersistentContent.hasMarker(root))
+        assertTrue(scratch.listFiles()!!.isEmpty())
+    }
+    @Test fun failedPackedCopyActionStillPreservesOriginal()=fixture{root,cas,p->
+        R87PersistentContent.packRoot(root,cas,p)
+        val scratch=File(cas.parentFile,"scratch").apply{mkdir()}
+        assertThrows(IllegalStateException::class.java){kotlinx.coroutines.runBlocking {
+            R87PersistentContent.withRestoredCopy(root,cas,p,scratch){_,_->error("probe failed")}
+        }}
+        assertTrue(R87PersistentContent.hasMarker(root))
+        assertTrue(p.entries.keys.none{File(root,it).exists()})
+        assertTrue(scratch.listFiles()!!.isEmpty())
+    }
 }

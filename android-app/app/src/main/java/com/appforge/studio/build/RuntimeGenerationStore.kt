@@ -814,6 +814,16 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
             }
         });return result
     }
+    /** Caller holds original-root and CAS locks; copies only the physical packed tree.
+     * This copy has no execution authority until R87 restores and verifies its full seal. */
+    internal fun copyPackedForAcceptance(destination:File,canceled:()->Unit={}) {
+        require(R87PersistentContent.hasMarker(active)){"R88_PACKED_REQUIRED"}
+        RecoveryPathAnchor.check(destination)
+        require(!destination.toPath().startsWith(parent.toPath()) && !parent.toPath().startsWith(destination.toPath()))
+        val before=inventory(active,canceled)
+        copyTree(active,destination,canceled,availableBytes={destination.parentFile!!.usableSpace},probeParent=destination.parentFile!!)
+        require(inventory(destination,canceled)==before && inventory(active,canceled)==before){"R88_PACKED_COPY_MISMATCH"}
+    }
     private fun copyTree(from:File,to:File,canceled:()->Unit,availableBytes:()->Long=defaultAvailableBytes,probeParent:File=parent,sourceFor:(String)->File?={null}) {
         require(!to.exists() && !Files.isSymbolicLink(to.toPath()))
         val reflink=RuntimeFileClone.supported(probeParent)

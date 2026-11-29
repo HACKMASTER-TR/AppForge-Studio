@@ -1,0 +1,100 @@
+package com.appforge.studio.build
+
+import android.content.Context
+import com.appforge.studio.terminal.LinuxShellEngine
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.util.UUID
+import java.util.zip.ZipFile
+import kotlinx.coroutines.CancellationException
+
+/** Fixed app-authored offline projects. The live packed tree is never used
+ * as a shell root; project mutation and dependency caches stay disposable. */
+internal object R88ProjectMatrix {
+    internal fun outputName(id:OfflineModuleId):String=when(id) {
+        OfflineModuleId.ANDROID_CORE,OfflineModuleId.PYTHON_ANDROID,OfflineModuleId.EXPO_REACT_NATIVE->"r88-output.apk"
+        OfflineModuleId.NODE_WEB->"r88-output.html"
+        OfflineModuleId.RUST->"r88-output.wasm"
+        OfflineModuleId.RUST_ANDROID_NDK->"r88-output.so"
+        OfflineModuleId.WINDOWS_NATIVE->"r88-output.exe"
+        else->error("R88_UNSUPPORTED")
+    }
+    internal fun validOutput(file:File,id:OfflineModuleId):Boolean=runCatching {
+        RecoveryPathAnchor.check(file)
+        require(Files.isRegularFile(file.toPath(),LinkOption.NOFOLLOW_LINKS) && file.length() in 1..(1024L*1024*1024))
+        when(outputName(id)) {
+            "r88-output.apk"->ZipFile(file).use{z->z.getEntry("AndroidManifest.xml")?.size?.let{it>0}==true}
+            "r88-output.html"->file.length()<=65536 && file.readText().contains("APPFORGE_R88_NODE_42")
+            "r88-output.wasm"->file.inputStream().use{it.readNBytes(8).contentEquals(byteArrayOf(0,97,115,109,1,0,0,0))}
+            "r88-output.so"->file.inputStream().use{input->val b=input.readNBytes(20);b.size==20 && b.sliceArray(0..5).contentEquals(byteArrayOf(127,69,76,70,2,1)) && b[16].toInt()==3 && b[17].toInt()==0 && (b[18].toInt() and 255)==183 && b[19].toInt()==0}
+            "r88-output.exe"->java.io.RandomAccessFile(file,"r").use{f->
+                require(f.length()>=128 && f.readUnsignedByte()==77 && f.readUnsignedByte()==90)
+                f.seek(60);val offset=Integer.reverseBytes(f.readInt()).toLong()
+                require(offset in 64..f.length()-24);f.seek(offset)
+                f.readInt()==0x50450000 && f.readUnsignedByte()==0x64 && f.readUnsignedByte()==0x86
+            }
+            else->false
+        }
+    }.getOrDefault(false)
+    private fun copyAsset(app:Context,path:String,target:File) {
+        val children=app.assets.list(path).orEmpty()
+        if(children.isNotEmpty()) {
+            require(target.mkdir())
+            for(child in children)copyAsset(app,path+"/"+child,File(target,child))
+        } else app.assets.open(path).use{input->target.outputStream().use{out->input.copyTo(out)}}
+    }
+    private fun prepare(app:Context,workspace:File,id:OfflineModuleId) {
+        val runtime=File(workspace,"runtime").apply{check(mkdir())}
+        val assets=mutableListOf("r88-project-matrix.sh","prepare-offline-pack.sh","build-node.sh","build-windows-native.sh","build-expo.sh","module-download-telemetry.sh","rust-android.py")
+        if(id==OfflineModuleId.PYTHON_ANDROID)assets.add("python-template")
+        if(id==OfflineModuleId.EXPO_REACT_NATIVE)assets.addAll(listOf("r88-expo-package.json","r88-expo-package-lock.json"))
+        for(asset in assets)copyAsset(app,"device-build/"+asset,File(runtime,asset))
+    }
+    private fun reason(output:String):String {
+        val stage=output.lineSequence().lastOrNull{it.matches(Regex("R88_STAGE=[A-Z0-9_]+"))}?.substringAfter('=')?:"LAUNCH"
+        val lower=output.lowercase(java.util.Locale.ROOT)
+        val kind=when {
+            "not available for offline mode" in lower || "no cached version" in lower || "enotcached" in lower || "offline cache" in lower->"OFFLINE_CACHE"
+            "no space left" in lower->"NO_SPACE"
+            "permission denied" in lower->"PERMISSION"
+            "no such file" in lower || "not found" in lower->"NOT_FOUND"
+            else->"TOOL_FAILURE"
+        }
+        return stage+"_"+kind
+    }
+    suspend fun run(app:Context,canceled:()->Unit={},progress:(Int,Int)->Unit={_,_->}):String {
+        val log=StringBuilder("AppForge R88 — offline project matrix\n")
+        val before=app.noBackupFilesDir.usableSpace
+        var passed=0
+        for((i,id) in R76AptStorageReview.owners.withIndex()) {
+            canceled()
+            log.appendLine("BEGIN="+id.name)
+            try {
+                val row=R87PersistentContent.acceptanceCopy(app,id,canceled){clone,workspace->
+                    log.appendLine("RESTORE="+id.name+" FULL_ORIGINAL_SEAL=PASS")
+                    prepare(app,workspace,id)
+                    val result=LinuxShellEngine(app).execute("r88-"+UUID.randomUUID(),clone,workspace,
+                        "/bin/sh /workspace/runtime/r88-project-matrix.sh "+id.name,confirmed=true,timeoutMs=1_800_000L)
+                    require(result.exitCode==0 && !result.timedOut){"R88_"+id.name+"_EXIT_"+result.exitCode+"_"+(if(result.timedOut)"TIMEOUT" else reason(result.output))}
+                    require(result.output.lineSequence().count{it=="R88_PROJECT_PASS:"+id.name}==1){"R88_MISSING_SENTINEL"}
+                    val file=File(workspace,outputName(id))
+                    require(validOutput(file,id)){"R88_ARTIFACT_INVALID"}
+                    "ARTIFACT="+outputName(id)+" BYTES="+file.length()+" SHA256="+VerifiedModuleDownload.sha(file)
+                }
+                passed++
+                log.appendLine(id.name+" PROJECT=PASS PACKED_ORIGINAL=PASS "+row)
+            } catch(e:CancellationException){throw e}
+              catch(e:Exception){
+                val safe=e.message?.takeIf{it.matches(Regex("R88_[A-Z0-9_-]+|R87_[A-Z0-9_]+"))}?:"UNSPECIFIED"
+                log.appendLine(id.name+" PROJECT=FAIL TYPE="+e.javaClass.simpleName+" REASON="+safe)
+            }
+            progress(i+1,7)
+        }
+        val packed=R76AptStorageReview.owners.count{R87PersistentContent.packedAvailable(app,it)}
+        log.appendLine("R88="+(if(passed==7 && packed==7)"PASS" else "FAIL")+" PROJECTS="+passed+"/7 PACKED_AVAILABLE="+packed+"/7")
+        log.appendLine("FREE_BEFORE="+before+" FREE_AFTER="+app.noBackupFilesDir.usableSpace)
+        log.appendLine("USER_PROJECTS=UNTOUCHED; AUTO_BUILD_DISPATCH=NOT_TESTED; TARGET_DEVICE_EXECUTION=NOT_TESTED; MAIN_PROMOTION=NO")
+        return log.toString()
+    }
+}

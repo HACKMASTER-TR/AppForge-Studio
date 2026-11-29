@@ -119,7 +119,7 @@ internal object R87PersistentContent {
         val cas=central(app);val j=read(catalog(cas))
         require(j.getString("state")=="READY")
         val p=plan(j,id);val root=root(app,id)
-        require(markerState(root,p)=="PACKED" && seal(root)==p.seal)
+        require(markerState(root,p) in setOf("PACKED","RESTORING") && seal(root)==p.seal)
         // UI is a lightweight availability check, not the admission to execution.
         // Every byte is rehashed against the complete seal before restoration.
         p.entries.values.distinctBy{it.digest}.forEach{verifyObject(cas,it,false)}
@@ -256,6 +256,57 @@ internal object R87PersistentContent {
             store.reviewArchiveSeal(canceled)
             bytes
         }
+    /** Restore using the actual R87 recovery code, but only into a disposable
+     * independently copied packed tree. The original catalog/marker are not modified. */
+    internal suspend fun <T> withRestoredCopy(root:File,cas:File,p:Plan,scratch:File,canceled:()->Unit={},action:suspend(File,File)->T):T =
+        RuntimeMutationLock.acquire(requireNotNull(root.parentFile)).use {
+            require(markerState(root,p)=="PACKED"){"R88_PACKED_REQUIRED"}
+            val current=validate(root,cas,p,canceled,true)
+            val beforeSeal=File(root.parentFile,".v3-active-generation.json").readBytes()
+            val beforeMarker=marker(root).readBytes()
+            RecoveryPathAnchor.check(scratch)
+            require(scratch.isDirectory && scratch.usableSpace>projection(current,p.entries).values.sumOf{it.size}+512L*1024*1024){"R88_SCRATCH_SPACE"}
+            val outer=Files.createTempDirectory(scratch.toPath(),"r88-project-").toFile()
+            try {
+                val clone=File(outer,root.name)
+                RuntimeGenerationStore(root).copyPackedForAcceptance(clone,canceled)
+                for(name in listOf(".v3-active-generation.json",MARKER)) {
+                    val source=File(root.parentFile,name)
+                    RecoveryPathAnchor.check(source)
+                    RuntimeFileClone.copy(source.toPath(),File(outer,name).toPath(),false)
+                }
+                val restored=restoreRoot(clone,cas,p,canceled)
+                require(restored==p.entries.values.sumOf{it.size} && !hasMarker(clone)){"R88_RESTORE_COUNT"}
+                require(RuntimeGenerationStore(clone).snapshot()==projection(current,p.entries)){"R88_RESTORED_INVENTORY"}
+                RuntimeGenerationStore(clone).reviewArchiveSeal(canceled)
+                val workspace=File(outer,"project-workspace").apply{check(mkdir())}
+                action(clone,workspace)
+            } finally {
+                try {
+                    Files.walkFileTree(outer.toPath(),object:SimpleFileVisitor<Path>() {
+                        override fun preVisitDirectory(dir:Path,attrs:BasicFileAttributes):FileVisitResult {
+                            val mode=Files.getPosixFilePermissions(dir).toMutableSet()
+                            mode.add(PosixFilePermission.OWNER_WRITE);mode.add(PosixFilePermission.OWNER_EXECUTE)
+                            Files.setPosixFilePermissions(dir,mode);return FileVisitResult.CONTINUE
+                        }
+                        override fun visitFile(file:Path,attrs:BasicFileAttributes):FileVisitResult {Files.delete(file);return FileVisitResult.CONTINUE}
+                        override fun postVisitDirectory(dir:Path,error:java.io.IOException?):FileVisitResult {if(error!=null)throw error;Files.delete(dir);return FileVisitResult.CONTINUE}
+                    })
+                } finally {
+                    require(beforeSeal.contentEquals(File(root.parentFile,".v3-active-generation.json").readBytes()) &&
+                        beforeMarker.contentEquals(marker(root).readBytes())){"R88_ORIGINAL_RECORD_CHANGED"}
+                    require(validate(root,cas,p,requireAbsent=true)==current){"R88_ORIGINAL_TREE_CHANGED"}
+                }
+            }
+        }
+    internal suspend fun <T> acceptanceCopy(app:Context,id:OfflineModuleId,canceled:()->Unit={},action:suspend(File,File)->T):T {
+        val cas=central(app)
+        val scratch=RecoveryPathAnchor.androidPlatformPath(app.cacheDir)
+        return RuntimeMutationLock.acquire(cas).use {
+            val j=read(catalog(cas));require(j.getString("state")=="READY"){"R88_CATALOG_NOT_READY"}
+            withRestoredCopy(root(app,id),cas,plan(j,id),scratch,canceled,action)
+        }
+    }
     fun restoreForProject(app:Context,draft:ProjectDraft,canceled:()->Unit={},onRestoring:()->Unit={}) {
         require(!pending(app)){"R87_PACK_PENDING"}
         val id=target(draft,OfflineModules.forProject(draft))?:return

@@ -518,8 +518,10 @@ require(!appforgeV9R2Isolated3UpgradeV551R30 ||
 // pinned Google Cloud Android OAuth SHA-1. CI enforces the certificate.
 // R58-R62: one explicit original-identity device candidate profile. Historical
 // debug/Play/release modes remain unchanged; no automatic signing or publishing.
+val appforgeR88ProjectMatrixCandidate =
+    providers.gradleProperty("appforgeR88ProjectMatrixCandidate").orNull == "true"
 val appforgeR87PersistentCandidate =
-    providers.gradleProperty("appforgeR87PersistentCandidate").orNull == "true"
+    providers.gradleProperty("appforgeR87PersistentCandidate").orNull == "true" || appforgeR88ProjectMatrixCandidate
 val appforgeR79R86GuestDebCandidate =
     providers.gradleProperty("appforgeR79R86GuestDebCandidate").orNull == "true" || appforgeR87PersistentCandidate
 val appforgeR79R86IntegratedCandidate =
@@ -1291,7 +1293,10 @@ androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->
         if (appforgeR31OriginalIdentity) {
             variant.outputs.forEach { output ->
-                if (appforgeR87PersistentCandidate) {
+                if (appforgeR88ProjectMatrixCandidate) {
+                    output.versionCode.set(605)
+                    output.versionName.set("5.0.103-r88-project-matrix")
+                } else if (appforgeR87PersistentCandidate) {
                     output.versionCode.set(604)
                     output.versionName.set("5.0.102-r87-persistent-content")
                 } else if (appforgeR79R86GuestDebCandidate) {

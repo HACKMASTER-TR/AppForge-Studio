@@ -1,0 +1,91 @@
+#!/bin/sh
+# Fixed offline fixtures only. Caller supplies an independent restored root.
+set -eu
+MODULE="$1"
+ROOT=/opt/appforge-device
+export LC_ALL=C APPFORGE_DEVICE_OFFLINE=1
+export PATH="$ROOT/node-22.23.3/bin:$ROOT/jdk-17/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+export JAVA_HOME="$ROOT/jdk-17" GRADLE_USER_HOME=/root/.gradle-appforge
+export ANDROID_HOME="$ROOT/android-sdk" ANDROID_SDK_ROOT="$ROOT/android-sdk"
+export CI=1 EXPO_NO_TELEMETRY=1 NPM_CONFIG_OFFLINE=true
+cd /workspace
+echo R88_STAGE=SOURCE
+case "$MODULE" in
+ ANDROID_CORE|PYTHON_ANDROID)
+   mode=android
+   if [ "$MODULE" = PYTHON_ANDROID ]; then mode=python; fi
+   echo R88_STAGE=GRADLE_APK
+   /bin/sh /workspace/runtime/prepare-offline-pack.sh "$mode"
+   project="/workspace/.appforge-offline-prewarm/$mode"
+   find "$project/app/build/outputs/apk/debug" -type f -name '*.apk' > /workspace/r88-apks
+   test "$(wc -l < /workspace/r88-apks)" -eq 1
+   cp "$(cat /workspace/r88-apks)" /workspace/r88-output.apk
+   ;;
+ NODE_WEB)
+   mkdir /workspace/source
+   cd /workspace/source
+   printf '%s\n' '{"name":"r88-node","version":"1.0.0","private":true,"scripts":{"build":"node build.cjs"}}' > package.json
+   printf '%s\n' "const fs=require('fs'); fs.mkdirSync('dist',{recursive:true});fs.writeFileSync('dist/index.html','<!doctype html><html><body>APPFORGE_R88_NODE_'+(6*7)+'</body></html>');" > build.cjs
+   echo R88_STAGE=NODE_BUILD
+   /bin/sh /workspace/runtime/build-node.sh
+   test "$(cat /workspace/.appforge-web-output)" = dist
+   cp dist/index.html /workspace/r88-output.html
+   ;;
+ RUST)
+   mkdir -p /workspace/r88-rust/src
+   cd /workspace/r88-rust
+   printf '%s\n' '[package]' 'name="r88_probe"' 'version="0.1.0"' 'edition="2021"' '[lib]' 'crate-type=["cdylib"]' > Cargo.toml
+   printf '%s\n' '#[no_mangle] pub extern "C" fn answer()->i32{42}' > src/lib.rs
+   mkdir -p /tmp/r88-cargo /tmp/r88-home
+   export HOME=/tmp/r88-home CARGO_HOME=/tmp/r88-cargo CARGO_NET_OFFLINE=true RUSTC="$ROOT/rust-1.85.1/bin/rustc"
+   export PATH="$ROOT/rust-1.85.1/bin:$PATH"
+   echo R88_STAGE=CARGO_WASM
+   cargo generate-lockfile --offline
+   cargo build --frozen --offline --release --target wasm32-unknown-unknown
+   cp target/wasm32-unknown-unknown/release/r88_probe.wasm /workspace/r88-output.wasm
+   ;;
+ RUST_ANDROID_NDK)
+   echo R88_STAGE=RUST_ANDROID_LINK
+   mkdir /tmp/r88-rust-android
+   printf '%s\n' '#[no_mangle] pub extern "system" fn Java_com_appforge_r88_Native_answer(_: *mut core::ffi::c_void,_: *mut core::ffi::c_void)->i32{42}' > /tmp/r88-rust-android/lib.rs
+   linker="$ROOT/android-sdk/ndk/27.1.12297006/toolchains/llvm/prebuilt/linux-x86_64/bin/appforge-rust-api26-crt-absolute-r52"
+   "$ROOT/rust-1.85.1/bin/rustc" --edition=2021 --crate-name r88_probe --crate-type cdylib --target aarch64-linux-android -C linker="$linker" -C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384 /tmp/r88-rust-android/lib.rs -o /tmp/r88-rust-android/libr88.so
+   /usr/bin/python3.12 -I -S -c 'import runpy,pathlib; m=runpy.run_path("/workspace/runtime/rust-android.py"); assert "Java_com_appforge_r88_Native_answer" in m["exports"](pathlib.Path("/tmp/r88-rust-android/libr88.so"))'
+   cp /tmp/r88-rust-android/libr88.so /workspace/r88-output.so
+   ;;
+ WINDOWS_NATIVE)
+   mkdir /workspace/source
+   printf '%s\n' 'cmake_minimum_required(VERSION 3.16)' 'project(R88 LANGUAGES CXX)' 'add_executable(r88 main.cpp)' > /workspace/source/CMakeLists.txt
+   printf '%s\n' '#include <windows.h>' 'int main(){return sizeof(void*)==8?0:1;}' > /workspace/source/main.cpp
+   echo R88_STAGE=CMAKE_WINDOWS
+   /bin/sh /workspace/runtime/build-windows-native.sh
+   test "$(cat /workspace/.appforge-windows-native-output)" = windows-native-out/r88.exe
+   cp /workspace/windows-native-out/r88.exe /workspace/r88-output.exe
+   ;;
+ EXPO_REACT_NATIVE)
+   mkdir /workspace/source
+   cp /workspace/runtime/r88-expo-package.json /workspace/source/package.json
+   cp /workspace/runtime/r88-expo-package-lock.json /workspace/source/package-lock.json
+   printf '%s\n' '{"expo":{"name":"R88 Offline","slug":"r88-offline","version":"1.0.0","newArchEnabled":false,"android":{"package":"com.appforge.r88offline"}}}' > /workspace/source/app.json
+   printf '%s\n' 'import React from "react";import {Text,View} from "react-native";export default function App(){return <View><Text>R88 42</Text></View>}' > /workspace/source/App.js
+   echo R88_STAGE=EXPO_PREBUILD
+   /bin/sh /workspace/runtime/build-expo.sh
+   export ANDROID_HOME="$ROOT/expo-sdk-36" ANDROID_SDK_ROOT="$ROOT/expo-sdk-36" NODE_ENV=production
+   project=/workspace/source/android
+   printf 'sdk.dir=%s\n' "$ANDROID_HOME" > "$project/local.properties"
+   native=$(grep -o "'/opt/appforge-device/expo-native-gradle-work/[0-9][0-9]*'" "$project/build.gradle" | tail -n 1 | tr -d "'")
+   test -n "$native"
+   export APPFORGE_EXPO_NATIVE_ROOT="$native"
+   gradleVersion=$(sed -n 's|.*gradle-\([0-9][0-9.]*\)-[a-z]*\.zip.*|\1|p' "$project/gradle/wrapper/gradle-wrapper.properties")
+   case "$gradleVersion" in 8.14.3|9.3.1) ;; *) echo R88_STAGE=EXPO_GRADLE_VERSION;exit 71;; esac
+   echo R88_STAGE=EXPO_GRADLE_APK
+   cd "$project"
+   "$ROOT/gradle-$gradleVersion/bin/gradle" -p . --offline --no-daemon --no-configuration-cache --console=plain --init-script "$native/appforge-agp-runtime.init.gradle" --init-script "$native/appforge-prefab-exec-shim.init.gradle" :app:assembleAppforgeAcceptance
+   find app/build/outputs/apk -type f -name '*.apk' > /workspace/r88-apks
+   test "$(wc -l < /workspace/r88-apks)" -eq 1
+   cp "$(cat /workspace/r88-apks)" /workspace/r88-output.apk
+   ;;
+ *) exit 71;;
+esac
+echo R88_STAGE=ARTIFACT
+printf 'R88_PROJECT_PASS:%s\n' "$MODULE"
