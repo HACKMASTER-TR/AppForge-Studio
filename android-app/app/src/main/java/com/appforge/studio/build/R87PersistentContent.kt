@@ -1,0 +1,332 @@
+package com.appforge.studio.build
+
+import android.content.Context
+import com.appforge.studio.model.ProjectDraft
+import com.appforge.studio.terminal.LinuxArchitecture
+import com.appforge.studio.terminal.LinuxDistribution
+import com.appforge.studio.terminal.LinuxRuntimeLayout
+import java.io.File
+import java.io.FileOutputStream
+import java.nio.file.*
+import java.nio.file.attribute.BasicFileAttributes
+import java.nio.file.attribute.PosixFilePermission
+import org.json.JSONObject
+
+/** Durable, reversible storage packing. Original seal remains the commitment
+ * to the complete tree. Packed roots are never passed to a native shell.
+ * No live shared inode, symlink substitution, user project scan or reseal. */
+internal object R87PersistentContent {
+    const val DIRECTORY="r87-content-v1"
+    private const val MARKER=".r87-content-state.json"
+    private const val MAX_PLAN=8L*1024*1024
+    private val shaPattern=Regex("[a-f0-9]{64}")
+    private val nofollow=LinkOption.NOFOLLOW_LINKS
+    internal data class Plan(val seal:String,val entries:Map<String,RuntimeGenerationStore.Entry>)
+    private fun home(app:Context)=RecoveryPathAnchor.androidPlatformPath(app.applicationContext.noBackupFilesDir)
+    private fun central(app:Context)=File(home(app),DIRECTORY)
+    private fun root(app:Context,id:OfflineModuleId)=LinuxRuntimeLayout(File(home(app),"isolated-modules-v1/"+id.name.lowercase(java.util.Locale.ROOT)+"/rootfs"),
+        LinuxDistribution.UBUNTU,LinuxArchitecture.ARM64).rootfsDirectory
+    private fun marker(root:File)=File(requireNotNull(root.absoluteFile.parentFile),MARKER)
+    fun hasMarker(root:File):Boolean=Files.exists(marker(root).toPath(),nofollow)
+    private fun catalog(cas:File)=File(cas,"catalog.json")
+    private fun objects(cas:File)=File(cas,"objects")
+    private fun exists(file:File)=Files.exists(file.toPath(),nofollow)
+    private fun read(file:File,max:Long=MAX_PLAN):JSONObject {
+        RecoveryPathAnchor.check(file)
+        require(Files.isRegularFile(file.toPath(),nofollow) && file.length() in 1..max){"R87_INVALID_RECORD"}
+        return JSONObject(file.readText())
+    }
+    private fun write(file:File,j:JSONObject) {
+        RecoveryPathAnchor.check(file)
+        val parent=requireNotNull(file.parentFile)
+        val tmp=File(parent,file.name+".part")
+        RecoveryPathAnchor.check(tmp)
+        val bytes=j.toString().toByteArray(Charsets.UTF_8)
+        require(bytes.size.toLong()<=MAX_PLAN && parent.usableSpace>bytes.size+65536L)
+        FileOutputStream(tmp).use{it.write(bytes);it.fd.sync()}
+        Files.move(tmp.toPath(),file.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)
+        RuntimeFileClone.sync(parent,true)
+    }
+    private fun ensureDir(dir:File) {
+        RecoveryPathAnchor.check(dir)
+        if(!exists(dir))require(dir.mkdir())
+        require(Files.isDirectory(dir.toPath(),nofollow))
+    }
+    private fun seal(root:File):String {
+        val j=read(File(requireNotNull(root.parentFile),".v3-active-generation.json"),8192)
+        require(j.getInt("schema")==1 && j.getString("active")==root.name)
+        return j.getString("digest").also{require(shaPattern.matches(it))}
+    }
+    private fun encode(e:RuntimeGenerationStore.Entry)=JSONObject().put("bytes",e.size).put("sha",e.digest).put("executable",e.executable).put("permissions",e.permissions)
+    private fun decode(relative:String,j:JSONObject):RuntimeGenerationStore.Entry {
+        require(R79R86Integrated.category(relative)!=null && j.length()==4)
+        val size=j.getLong("bytes");val sha=j.getString("sha");val permissions=j.getString("permissions")
+        require(size in 0..(2L*1024*1024*1024) && shaPattern.matches(sha))
+        val mode=permissions.split(',').filter{it.isNotEmpty()}.map{PosixFilePermission.valueOf(it)}
+        require(mode.map{it.name}.distinct().sorted().joinToString(",")==permissions)
+        return RuntimeGenerationStore.Entry("file",size,sha,j.getBoolean("executable"),permissions)
+    }
+    private fun plan(j:JSONObject,id:OfflineModuleId):Plan {
+        require(j.getInt("schema")==1 && j.getString("state") in setOf("PACKING","READY","RESTORING"))
+        val owners=j.getJSONObject("owners")
+        require(owners.keys().asSequence().toSet()==R76AptStorageReview.owners.map{it.name}.toSet())
+        val row=owners.getJSONObject(id.name);val digest=row.getString("seal")
+        require(shaPattern.matches(digest))
+        val entries=row.getJSONObject("entries")
+        require(entries.length() in 1..8192)
+        return Plan(digest,entries.keys().asSequence().associateWith{decode(it,entries.getJSONObject(it))})
+    }
+    private fun objectFile(cas:File,e:RuntimeGenerationStore.Entry):File {
+        require(shaPattern.matches(e.digest))
+        return File(objects(cas),e.digest).also{RecoveryPathAnchor.check(it)}
+    }
+    private fun verifyObject(cas:File,e:RuntimeGenerationStore.Entry,hash:Boolean=true):File {
+        val f=objectFile(cas,e)
+        require(Files.isRegularFile(f.toPath(),nofollow) && f.length()==e.size && (!hash || VerifiedModuleDownload.sha(f)==e.digest)){"R87_OBJECT_INVALID"}
+        return f
+    }
+    internal fun projection(current:Map<String,RuntimeGenerationStore.Entry>,entries:Map<String,RuntimeGenerationStore.Entry>):Map<String,RuntimeGenerationStore.Entry> {
+        require(entries.all{(path,e)->current[path]==null || current[path]==e}){"R87_CHANGED_FILE"}
+        return current+entries
+    }
+    private fun validate(root:File,cas:File,p:Plan,canceled:()->Unit={},requireAbsent:Boolean=false):Map<String,RuntimeGenerationStore.Entry> {
+        RecoveryPathAnchor.check(root)
+        for(name in listOf(".module-generation.json",".rootfs-activation.json",".r74-archive-compaction.json",".r78d-tmp-recovery.json")) {
+            val f=File(root.parentFile,name);RecoveryPathAnchor.check(f);require(!exists(f)){"R87_OTHER_JOURNAL"}
+        }
+        require(seal(root)==p.seal){"R87_ORIGINAL_SEAL_CHANGED"}
+        val store=RuntimeGenerationStore(root)
+        val current=store.snapshot()
+        require(store.treeDigest(projection(current,p.entries))==p.seal){"R87_UNRELATED_CHANGE"}
+        if(requireAbsent)require(p.entries.keys.none{it in current}){"R87_NOT_PACKED"}
+        for(e in p.entries.values.distinctBy{it.digest}){canceled();verifyObject(cas,e)}
+        return current
+    }
+    private fun setMarker(root:File,p:Plan,state:String) {
+        write(marker(root),JSONObject().put("schema",1).put("seal",p.seal).put("state",state))
+    }
+    private fun markerState(root:File,p:Plan):String {
+        val j=read(marker(root),8192)
+        require(j.getInt("schema")==1 && j.getString("seal")==p.seal)
+        return j.getString("state").also{require(it in setOf("PACKING","PACKED","RESTORING"))}
+    }
+    fun pending(app:Context):Boolean {
+        val f=catalog(central(app))
+        if(!exists(f))return false
+        return runCatching{read(f).getString("state")!="READY"}.getOrDefault(true)
+    }
+    fun packedAvailable(app:Context,id:OfflineModuleId):Boolean=runCatching {
+        val cas=central(app);val j=read(catalog(cas))
+        require(j.getString("state")=="READY")
+        val p=plan(j,id);val root=root(app,id)
+        require(markerState(root,p)=="PACKED" && seal(root)==p.seal)
+        // UI is a lightweight availability check, not the admission to execution.
+        // Every byte is rehashed against the complete seal before restoration.
+        p.entries.values.distinctBy{it.digest}.forEach{verifyObject(cas,it,false)}
+        true
+    }.getOrDefault(false)
+    private fun target(draft:ProjectDraft,plan:OfflineModulePlan):OfflineModuleId? {
+        val id=IsolatedModuleInstallerV3.targetForProject(draft)?:return null
+        return id.takeIf{plan.error==null && ModuleIsolationV1.request(it).dependencyOrder.toSet().containsAll(plan.modules)}
+    }
+    fun projectAdmission(app:Context,draft:ProjectDraft,plan:OfflineModulePlan):Boolean? {
+        if(pending(app))return false
+        val id=target(draft,plan)?:return null
+        if(!hasMarker(root(app,id)))return null
+        return packedAvailable(app,id) && IsolatedModuleInstallerV3.ready(app,id)
+    }
+    private fun createCatalog(app:Context,cas:File,canceled:()->Unit):JSONObject {
+        val all=mutableListOf<R79R86Integrated.Candidate>()
+        val inventories=linkedMapOf<OfflineModuleId,Map<String,RuntimeGenerationStore.Entry>>()
+        val seals=linkedMapOf<OfflineModuleId,String>()
+        for(id in R76AptStorageReview.owners) {
+            canceled();val root=root(app,id)
+            require(!hasMarker(root) && IsolatedModuleInstallerV3.ready(app,id)){"R87_ROOT_NOT_READY"}
+            val store=RuntimeGenerationStore(root);val inventory=store.diagnosticInventory(canceled)
+            inventories[id]=inventory;seals[id]=store.treeDigest(inventory)
+            val protected=IsolatedModuleInstallerV3.protectedEvidencePaths(id).flatMap{rel->
+                val f=File(root,rel).canonicalFile
+                require(f.toPath().startsWith(root.toPath()))
+                listOf(rel,f.relativeTo(root).invariantSeparatorsPath)
+            }.toSet()
+            for((relative,e) in inventory) {
+                canceled()
+                val cat=R79R86Integrated.category(relative)?:continue
+                if(relative in protected || e.kind!="file" || (cat!="APT" && e.size<1024L*1024))continue
+                val f=File(root,relative);RecoveryPathAnchor.check(f)
+                val attrs=Files.readAttributes(f.toPath(),BasicFileAttributes::class.java,nofollow)
+                require(attrs.isRegularFile && attrs.size()==e.size)
+                val key=requireNotNull(attrs.fileKey()).toString()
+                all.add(R79R86Integrated.Candidate(id,relative,e.digest,e.size,key,cat))
+                require(all.size<=40000)
+            }
+        }
+        val groups=R79R86Integrated.groups(all)
+        require(groups.isNotEmpty() && groups.sumOf{it.bytes}<=16L*1024*1024*1024)
+        require(cas.usableSpace>groups.sumOf{it.bytes}+256L*1024*1024){"R87_CAS_SPACE"}
+        val owners=JSONObject()
+        val entriesByOwner=R76AptStorageReview.owners.associateWith{JSONObject()}
+        for(g in groups) {
+            canceled()
+            val first=g.copies.first()
+            val e=inventories.getValue(first.owner).getValue(first.relative)
+            val source=File(root(app,first.owner),first.relative)
+            RecoveryPathAnchor.check(source)
+            require(RuntimeGenerationStore(root(app,first.owner)).inspectRelative(first.relative)==e){"R87_SOURCE_CHANGED"}
+            val dest=objectFile(cas,e)
+            if(!exists(dest)) {
+                val tmp=File(objects(cas),".object-"+e.digest+".part")
+                RecoveryPathAnchor.check(tmp)
+                if(exists(tmp)){require(Files.isRegularFile(tmp.toPath(),nofollow));Files.delete(tmp.toPath())}
+                RuntimeFileClone.copy(source.toPath(),tmp.toPath(),false)
+                require(tmp.length()==e.size && VerifiedModuleDownload.sha(tmp)==e.digest)
+                Files.move(tmp.toPath(),dest.toPath(),StandardCopyOption.ATOMIC_MOVE)
+                RuntimeFileClone.sync(objects(cas),true)
+            }
+            verifyObject(cas,e);require(!Files.isSameFile(source.toPath(),dest.toPath()))
+            for(c in g.copies)entriesByOwner.getValue(c.owner).put(c.relative,encode(inventories.getValue(c.owner).getValue(c.relative)))
+        }
+        for(id in R76AptStorageReview.owners) {
+            require(entriesByOwner.getValue(id).length()>0){"R87_EMPTY_OWNER"}
+            owners.put(id.name,JSONObject().put("seal",seals.getValue(id)).put("entries",entriesByOwner.getValue(id)))
+        }
+        return JSONObject().put("schema",1).put("state","PACKING").put("owners",owners)
+            .put("groups",groups.size).put("uniqueBytes",groups.sumOf{it.bytes}).put("excessBytes",groups.sumOf{it.excess})
+    }
+    private fun packRoot(root:File,cas:File,p:Plan,canceled:()->Unit):Long =
+        RuntimeMutationLock.acquire(requireNotNull(root.parentFile)).use {
+            val current=validate(root,cas,p,canceled)
+            if(hasMarker(root)) {
+                require(markerState(root,p)!="RESTORING"){"R87_RESTORE_PENDING"}
+            } else {
+                require(p.entries.all{(path,e)->current[path]==e}){"R87_SOURCE_MISSING"}
+                RuntimeGenerationStore(root).reviewArchiveSeal(canceled)
+            }
+            setMarker(root,p,"PACKING")
+            var removed=0L
+            val store=RuntimeGenerationStore(root)
+            for((path,e) in p.entries) {
+                canceled();val f=File(root,path);RecoveryPathAnchor.check(f)
+                if(exists(f)) {
+                    require(store.inspectRelative(path)==e){"R87_CHANGED_FILE"}
+                    val obj=verifyObject(cas,e)
+                    require(!Files.isSameFile(obj.toPath(),f.toPath())){"R87_SHARED_INODE"}
+                    RuntimeFileClone.sync(obj);RuntimeFileClone.sync(objects(cas),true)
+                    Files.delete(f.toPath())
+                    RuntimeFileClone.sync(requireNotNull(f.parentFile),true)
+                    removed=Math.addExact(removed,e.size)
+                }
+            }
+            validate(root,cas,p,canceled,true)
+            setMarker(root,p,"PACKED")
+            removed
+        }
+    internal fun restoreRoot(root:File,cas:File,p:Plan,canceled:()->Unit={},fault:(String)->Unit={}):Long =
+        RuntimeMutationLock.acquire(requireNotNull(root.parentFile)).use {
+            if(!hasMarker(root))return@use 0L
+            markerState(root,p)
+            val current=validate(root,cas,p,canceled)
+            val missing=p.entries.filterKeys{it !in current}
+            require(root.usableSpace>missing.values.sumOf{it.size}+64L*1024*1024){"R87_RESTORE_SPACE"}
+            setMarker(root,p,"RESTORING")
+            val store=RuntimeGenerationStore(root)
+            val tmp=File(root.parentFile,".r87-restore-file.part")
+            RecoveryPathAnchor.check(tmp)
+            if(exists(tmp)){require(Files.isRegularFile(tmp.toPath(),nofollow));Files.delete(tmp.toPath())}
+            var bytes=0L
+            for((path,e) in missing) {
+                canceled();val f=File(root,path);RecoveryPathAnchor.check(f)
+                require(!exists(f))
+                try {
+                    RuntimeFileClone.copy(verifyObject(cas,e).toPath(),tmp.toPath(),false)
+                    Files.setPosixFilePermissions(tmp.toPath(),e.permissions.split(',').filter{it.isNotEmpty()}.map{PosixFilePermission.valueOf(it)}.toSet())
+                    require(tmp.length()==e.size && VerifiedModuleDownload.sha(tmp)==e.digest)
+                    RuntimeFileClone.sync(tmp)
+                    Files.move(tmp.toPath(),f.toPath(),StandardCopyOption.ATOMIC_MOVE)
+                    RuntimeFileClone.sync(requireNotNull(f.parentFile),true)
+                    require(store.inspectRelative(path)==e)
+                    bytes=Math.addExact(bytes,e.size)
+                } finally {Files.deleteIfExists(tmp.toPath())}
+                fault("restored-file")
+            }
+            require(store.treeDigest(store.snapshot())==p.seal && seal(root)==p.seal){"R87_RESTORE_SEAL"}
+            Files.delete(marker(root).toPath());RuntimeFileClone.sync(requireNotNull(root.parentFile),true)
+            store.reviewArchiveSeal(canceled)
+            bytes
+        }
+    fun restoreForProject(app:Context,draft:ProjectDraft,canceled:()->Unit={},onRestoring:()->Unit={}) {
+        require(!pending(app)){"R87_PACK_PENDING"}
+        val id=target(draft,OfflineModules.forProject(draft))?:return
+        val root=root(app,id)
+        if(!hasMarker(root))return
+        val cas=central(app)
+        RuntimeMutationLock.acquire(cas).use {
+            val j=read(catalog(cas));require(j.getString("state")=="READY"){"R87_PACK_PENDING"}
+            if(hasMarker(root)) {
+                onRestoring()
+                restoreRoot(root,cas,plan(j,id),canceled)
+                require(IsolatedModuleInstallerV3.ready(app,id)){"R87_RESTORED_NOT_READY"}
+            }
+        }
+    }
+    fun pack(app:Context,canceled:()->Unit={},progress:(Int,Int)->Unit={_,_->}):String {
+        require(com.appforge.studio.BuildConfig.DEBUG)
+        val home=home(app);val cas=central(app)
+        RecoveryPathAnchor.check(home);ensureDir(cas)
+        val before=home.usableSpace
+        return RuntimeMutationLock.acquire(cas).use {
+            ensureDir(objects(cas))
+            val file=catalog(cas)
+            val j=if(exists(file))read(file) else createCatalog(app,cas,canceled).also{write(file,it)}
+            require(j.getString("state")!="RESTORING"){"R87_RESTORE_PENDING"}
+            // Validate every root before deleting any additional bytes.
+            for(id in R76AptStorageReview.owners)validate(root(app,id),cas,plan(j,id),canceled)
+            j.put("state","PACKING");write(file,j)
+            val log=StringBuilder("AppForge R87 — persistent content packing\n")
+            var removed=0L
+            for((n,id) in R76AptStorageReview.owners.withIndex()) {
+                canceled();val p=plan(j,id);val delta=packRoot(root(app,id),cas,p,canceled)
+                removed+=delta
+                log.appendLine(id.name+" PACKED=PASS ORIGINAL_LOGICAL_SEAL=PASS FILES="+p.entries.size+" REMOVED_THIS_RUN="+delta)
+                progress(n+1,7)
+            }
+            j.put("state","READY");write(file,j)
+            require(R76AptStorageReview.owners.all{IsolatedModuleInstallerV3.ready(app,it)}){"R87_PACKED_NOT_READY"}
+            log.appendLine("R87=PASS GROUPS="+j.getInt("groups")+" UNIQUE_BYTES="+j.getLong("uniqueBytes")+" PROVEN_EXCESS="+j.getLong("excessBytes")+" REMOVED_THIS_RUN="+removed)
+            log.appendLine("FREE_BEFORE="+before+" FREE_AFTER="+home.usableSpace+" FREE_DELTA="+(home.usableSpace-before))
+            log.appendLine("ORIGINAL_SEALS_RETAINED=YES; RESTORE_BEFORE_BUILD=YES; ROLLBACK_COPIES_UNCHANGED=YES; FULL_PROJECT_MATRIX=NOT_TESTED; MAIN_PROMOTION=NO")
+            log.toString()
+        }
+    }
+    fun restoreAll(app:Context,canceled:()->Unit={},progress:(Int,Int)->Unit={_,_->}):String {
+        val home=home(app);val cas=central(app);val before=home.usableSpace
+        require(exists(catalog(cas))){"R87_NO_CATALOG"}
+        return RuntimeMutationLock.acquire(cas).use {
+            val file=catalog(cas);val j=read(file)
+            j.put("state","RESTORING");write(file,j)
+            val log=StringBuilder("AppForge R87 — restore all\n")
+            for((n,id) in R76AptStorageReview.owners.withIndex()) {
+                canceled()
+                val root=root(app,id)
+                val p=plan(j,id)
+                val bytes=restoreRoot(root,cas,p,canceled)
+                require(!hasMarker(root))
+                log.appendLine(id.name+" RESTORE=PASS BYTES="+bytes)
+                progress(n+1,7)
+            }
+            // No manifest refers to an absent file now. Only catalog-owned,
+            // independently hashed objects can be retired. Never touch other files.
+            require(R76AptStorageReview.owners.none{hasMarker(root(app,it))})
+            val entries=R76AptStorageReview.owners.flatMap{plan(j,it).entries.values}.distinctBy{it.digest}
+            for(e in entries) {
+                canceled()
+                val f=objectFile(cas,e)
+                if(exists(f)){verifyObject(cas,e);Files.delete(f.toPath());RuntimeFileClone.sync(objects(cas),true)}
+            }
+            Files.delete(file.toPath());RuntimeFileClone.sync(cas,true)
+            log.appendLine("R87=RESTORED FREE_BEFORE="+before+" FREE_AFTER="+home.usableSpace)
+            log.appendLine("CAS_CATALOG_REMOVED=YES; ROLLBACK_COPIES_UNCHANGED=YES; MAIN_PROMOTION=NO")
+            log.toString()
+        }
+    }
+}

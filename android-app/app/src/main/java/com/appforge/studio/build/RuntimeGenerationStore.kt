@@ -23,6 +23,7 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
         require(!Files.exists(archiveJournal.toPath(),LinkOption.NOFOLLOW_LINKS)){"R74_PENDING: arşiv optimizasyonunu yeniden çalıştırın."}
     }
     private fun checkAnchor(allowArchiveCompaction:Boolean=false,allowTmpRecovery:Boolean=false){
+        require(!R87PersistentContent.hasMarker(active)){"R87_HYDRATE_REQUIRED"}
         require(active.absoluteFile==active.canonicalFile && active.parentFile.canonicalFile==parent && active.isDirectory && !Files.isSymbolicLink(parent.toPath()))
         if(!allowArchiveCompaction)requireNoArchiveCompaction()
         if(!allowTmpRecovery)requireNoTmpRecovery()
@@ -356,6 +357,7 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
     }
     fun recover() = RuntimeMutationLock.acquire(parent).use { recoverLocked() }
     private fun recoverLocked() {
+        require(!R87PersistentContent.hasMarker(active)){"R87_HYDRATE_REQUIRED"}
         requireNoArchiveCompaction()
         requireNoTmpRecovery()
         RecoveryPathAnchor.siblings(active,journal,activeSeal,snapshotRegistry,
@@ -782,7 +784,7 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
         return freed
     }
     internal data class Entry(val kind:String,val size:Long,val digest:String,val executable:Boolean,val permissions:String)
-    private fun treeDigest(map:Map<String,Entry>):String = MessageDigest.getInstance("SHA-256").digest(map.toSortedMap().entries.joinToString("\n"){"${it.key}\t${it.value}"}.toByteArray()).joinToString(""){"%02x".format(it)}
+    internal fun treeDigest(map:Map<String,Entry>):String = MessageDigest.getInstance("SHA-256").digest(map.toSortedMap().entries.joinToString("\n"){"${it.key}\t${it.value}"}.toByteArray()).joinToString(""){"%02x".format(it)}
     internal fun inspectRelative(relative:String):Entry? {
         require(relative.isNotEmpty() && !File(relative).isAbsolute && relative.split('/').none{it==".."||it=="."||it.isEmpty()})
         val file=File(active,relative);require(file.parentFile.canonicalFile.toPath().startsWith(active.canonicalFile.toPath()))

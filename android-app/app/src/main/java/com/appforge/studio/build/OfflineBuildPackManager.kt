@@ -155,6 +155,11 @@ internal object OfflineBuildPackManager {
             val unsupported=DeviceBuildRuntimeV3.platformError()
             if(unsupported!=null)return OfflineBuildRequirementCheck(false,"platform-unsupported",listOf(unsupported))
         }
+        if(com.appforge.studio.BuildConfig.DEBUG) {
+            val packed=R87PersistentContent.projectAdmission(context,draft,plan)
+            if(packed!=null)return OfflineBuildRequirementCheck(packed,draft.sourceBuildEngine,
+                if(packed)emptyList() else listOf("R87 depolama işlemi yarım veya doğrulanamadı; depolama ekranından kurtarın."),emptySet())
+        }
         // Debug acceptance: a signed, hash-verified module-owned root can
         // satisfy exactly one project's dependency closure. No legacy root change.
         if (com.appforge.studio.BuildConfig.DEBUG &&

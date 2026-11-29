@@ -99,6 +99,8 @@ internal fun AppForgeStorageDetailsScreen(onBack:()->Unit) {
         R78ECombinedPanel()
         HorizontalDivider()
         R79R86IntegratedPanel()
+        HorizontalDivider()
+        R87PersistentPanel(onComplete={refresh++})
         Text("Analiz salt okunurdur. Arşiv birleştirme yalnızca açık onayla, doğrulanmış host kopyaları üzerinde çalışır.",
             style=MaterialTheme.typography.bodySmall)
     }
@@ -704,5 +706,56 @@ private fun R79R86IntegratedPanel() {
             context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(
                 android.content.ClipData.newPlainText("AppForge R79-R86",value))
         },modifier=Modifier.fillMaxWidth()){Text("R79–R86 birleşik raporu kopyala")}
+    }
+}
+
+@Composable
+private fun R87PersistentPanel(onComplete:()->Unit) {
+    val context=LocalContext.current
+    var request by remember { mutableIntStateOf(0) }
+    var mode by remember { mutableStateOf("PACK") }
+    var confirm by remember { mutableStateOf<String?>(null) }
+    var running by remember { mutableStateOf(false) }
+    var progress by remember { mutableStateOf(0 to 7) }
+    var report by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(request) {
+        if(request==0)return@LaunchedEffect
+        running=true;report=null;progress=0 to 7
+        try {
+            report=withContext(Dispatchers.IO) {
+                val job=currentCoroutineContext()
+                check(!ModuleInstallOperations.busy.value)
+                BuildModuleUsage.mutationLease().use {
+                    val checkpoint={job.ensureActive();check(!ModuleInstallOperations.busy.value)}
+                    if(mode=="PACK")com.appforge.studio.build.R87PersistentContent.pack(context,checkpoint){a,b->progress=a to b}
+                    else com.appforge.studio.build.R87PersistentContent.restoreAll(context,checkpoint){a,b->progress=a to b}
+                }
+            }
+            onComplete()
+        } catch(e:CancellationException){throw e}
+          catch(e:Exception){report="R87=FAIL\nTYPE="+e.javaClass.simpleName+"\nREASON="+(e.message?.takeIf{it.matches(Regex("R87_[A-Z0-9_]+"))}?:"UNSPECIFIED")+"\nRECOVERY=USE_RESTORE_ALL_OR_RESUME"}
+        finally{running=false}
+    }
+    Text("R87–R89 • Kalıcı ortak içerik",style=MaterialTheme.typography.titleMedium)
+    Text("Yalnız mühürlü, aynı SHA-256 içeriğe sahip araç dosyaları ortak depoya alınır. Derleme öncesi seçilen modül bağımsız olarak geri yüklenir. Geri yükleme geçici veya kalıcı disk artışına neden olabilir. Gerçek proje kabulü ayrıca gerekir.",style=MaterialTheme.typography.bodySmall)
+    if(running) {
+        LinearProgressIndicator(progress={progress.first.toFloat()/progress.second},modifier=Modifier.fillMaxWidth())
+        Text("Ortam: "+progress.first+"/"+progress.second)
+    } else {
+        Button(onClick={confirm="PACK"},modifier=Modifier.fillMaxWidth()){Text("R87 kalıcı ortaklaştırmayı başlat / sürdür")}
+        OutlinedButton(onClick={confirm="RESTORE"},modifier=Modifier.fillMaxWidth()){Text("R87 bütün ortamları geri yükle")}
+    }
+    confirm?.let{selected->
+        AlertDialog(onDismissRequest={confirm=null},title={Text(if(selected=="PACK")"Kalıcı ortak içerik oluştur" else "Bağımsız ortamları geri yükle")},
+            text={Text(if(selected=="PACK")"Doğrulanmış ortak nesneler kalıcı diske yazıldıktan sonra yalnız birebir eşleşen kopyalar kaldırılır. Kesintide işlem devam ettirilebilir. Derleme öncesi dosyalar geri yüklenir." else "Eksik dosyalar SHA-256 ve izinleriyle geri yüklenir; artık kullanılmayan doğrulanmış ortak nesneler kaldırılır.")},
+            confirmButton={TextButton(onClick={mode=selected;confirm=null;request++}){Text("Onayla")}},
+            dismissButton={TextButton(onClick={confirm=null}){Text("Vazgeç")}})
+    }
+    report?.let{value->
+        Text(value.lineSequence().firstOrNull{it.startsWith("R87=")}?:value.take(120))
+        OutlinedButton(onClick={
+            context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(
+                android.content.ClipData.newPlainText("AppForge R87",value))
+        },modifier=Modifier.fillMaxWidth()){Text("R87–R89 raporunu kopyala")}
     }
 }

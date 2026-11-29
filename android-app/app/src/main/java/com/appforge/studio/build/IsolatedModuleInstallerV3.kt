@@ -67,6 +67,7 @@ internal object IsolatedModuleInstallerV3 {
         if (!base.isDirectory || Files.isSymbolicLink(base.toPath())) return@runCatching false
         val layout = IsolatedModuleRuntimeV2.layout(home, target, architecture)
         val root = layout.linux.rootfsDirectory
+        if(R87PersistentContent.hasMarker(root))require(R87PersistentContent.packedAvailable(context,target)){"R87_PENDING_OR_INVALID"}
         if(!allowTmpRecovery)require(!Files.exists(File(layout.linux.runtimeDirectory,".r78d-tmp-recovery.json").toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS)){"R78D_PENDING"}
         if(!allowArchiveCompaction)require(!Files.exists(File(layout.linux.runtimeDirectory,".r74-archive-compaction.json").toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS)){"R74_PENDING"}
         val manifest = LinuxRuntimeManifestRegistry.find(LinuxDistribution.UBUNTU, architecture)
@@ -167,9 +168,12 @@ internal object IsolatedModuleInstallerV3 {
         if (!ModuleIsolationV1.request(target).dependencyOrder.toSet().containsAll(plan.modules)) return null
         if (!ready(context, target)) return null
         val a = arch() ?: return null
-        return IsolatedModuleRuntimeV2.layout(context.applicationContext.noBackupFilesDir,
+        val root=IsolatedModuleRuntimeV2.layout(context.applicationContext.noBackupFilesDir,
             target, a).linux.rootfsDirectory
+        return root.takeUnless{R87PersistentContent.hasMarker(it) || R87PersistentContent.pending(context)}
     }
+
+    internal fun protectedEvidencePaths(target:OfflineModuleId):List<String> = pathsFor(ModuleIsolationV1.request(target).dependencyOrder)
 
     private fun pathsFor(order: List<OfflineModuleId>): List<String> =
         order.flatMap { evidenceFiles[it].orEmpty() }.distinct().sorted()

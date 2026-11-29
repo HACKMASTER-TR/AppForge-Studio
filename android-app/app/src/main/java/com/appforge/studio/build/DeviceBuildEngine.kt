@@ -446,6 +446,9 @@ object DeviceBuildEngine {
 
             // Only a physically verified debug-acceptance root is eligible.
             // The legacy runtime is never migrated or replaced implicitly.
+            if(runtimeOverride==null && com.appforge.studio.BuildConfig.DEBUG) {
+                R87PersistentContent.restoreForProject(context,draft,canceled={checkCancelled(state)},onRestoring={state.logs.add("R87: bağımsız araç dosyaları doğrulanarak geri yükleniyor.")})
+            }
             val rootfs = runtimeOverride ?:
                 (if (com.appforge.studio.BuildConfig.DEBUG)
                     IsolatedModuleInstallerV3.rootForProject(context,draft) else null) ?:
