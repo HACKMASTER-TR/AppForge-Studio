@@ -6,6 +6,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class R88ProjectMatrixTest {
+    @Test fun diagnosticTailIsBoundedAndRedactsCredentials() {
+        val text=(1..40).joinToString("\n"){"line "+it}+"\npassword=secret\n"+"x".repeat(900)
+        val lines=R88ProjectMatrix.diagnosticTail(text)
+        assertEquals(24,lines.size)
+        assertFalse(lines.any{it.contains("secret")})
+        assertTrue(lines.all{it.length<=520})
+        assertEquals(500,lines.last().length)
+    }
     @Test fun mapsAllSevenOwnersToExpectedArtifactTypes() {
         assertEquals(7,R76AptStorageReview.owners.size)
         assertEquals(3,R76AptStorageReview.owners.count{R88ProjectMatrix.outputName(it)=="r88-output.apk"})

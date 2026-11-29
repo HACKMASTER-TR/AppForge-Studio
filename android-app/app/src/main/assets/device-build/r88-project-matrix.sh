@@ -48,8 +48,16 @@ case "$MODULE" in
    echo R88_STAGE=RUST_ANDROID_LINK
    mkdir /tmp/r88-rust-android
    printf '%s\n' '#[no_mangle] pub extern "system" fn Java_com_appforge_r88_Native_answer(_: *mut core::ffi::c_void,_: *mut core::ffi::c_void)->i32{42}' > /tmp/r88-rust-android/lib.rs
-   linker="$ROOT/android-sdk/ndk/27.1.12297006/toolchains/llvm/prebuilt/linux-x86_64/bin/appforge-rust-api26-crt-absolute-r52"
+   # Discover and functionally prove the production-pinned API26 linker before rustc.
+   echo R88_STAGE=RUST_ANDROID_LINKER_PROBE
+   linker=$(/usr/bin/python3.12 -I -S -c 'import runpy,pathlib; m=runpy.run_path("/workspace/runtime/rust-android.py"); print(m["discover_linker"](pathlib.Path("/opt/appforge-device/android-sdk")))')
+   test -n "$linker"
+   test -x "$linker"
+   echo R88_STAGE=RUST_ANDROID_LINK
+   "$ROOT/rust-1.85.1/bin/rustc" --version
+   "$ROOT/rust-1.85.1/bin/rustc" --print target-libdir --target aarch64-linux-android
    "$ROOT/rust-1.85.1/bin/rustc" --edition=2021 --crate-name r88_probe --crate-type cdylib --target aarch64-linux-android -C linker="$linker" -C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384 /tmp/r88-rust-android/lib.rs -o /tmp/r88-rust-android/libr88.so
+   echo R88_STAGE=RUST_ANDROID_ELF_VALIDATE
    /usr/bin/python3.12 -I -S -c 'import runpy,pathlib; m=runpy.run_path("/workspace/runtime/rust-android.py"); assert "Java_com_appforge_r88_Native_answer" in m["exports"](pathlib.Path("/tmp/r88-rust-android/libr88.so"))'
    cp /tmp/r88-rust-android/libr88.so /workspace/r88-output.so
    ;;
@@ -68,6 +76,11 @@ case "$MODULE" in
    cp /workspace/runtime/r88-expo-package-lock.json /workspace/source/package-lock.json
    printf '%s\n' '{"expo":{"name":"R88 Offline","slug":"r88-offline","version":"1.0.0","newArchEnabled":false,"android":{"package":"com.appforge.r88offline"}}}' > /workspace/source/app.json
    printf '%s\n' 'import React from "react";import {Text,View} from "react-native";export default function App(){return <View><Text>R88 42</Text></View>}' > /workspace/source/App.js
+   # Exact locked dependencies, strictly offline. Report the real missing
+   # cache key if npm fails; never substitute packages or claim a false PASS.
+   echo R88_STAGE=EXPO_LOCK_CACHE
+   export NPM_CONFIG_CACHE="$ROOT/npm-cache-expo54-v1"
+   "$ROOT/node-22.23.3/bin/node" -e 'const l=require("/workspace/source/package-lock.json"); console.log("R90_EXPO_LOCK_ENTRIES="+Object.keys(l.packages||{}).length)'
    echo R88_STAGE=EXPO_PREBUILD
    /bin/sh /workspace/runtime/build-expo.sh
    export ANDROID_HOME="$ROOT/expo-sdk-36" ANDROID_SDK_ROOT="$ROOT/expo-sdk-36" NODE_ENV=production

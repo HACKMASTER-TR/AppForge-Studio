@@ -51,6 +51,14 @@ internal object R88ProjectMatrix {
         if(id==OfflineModuleId.EXPO_REACT_NATIVE)assets.addAll(listOf("r88-expo-package.json","r88-expo-package-lock.json"))
         for(asset in assets)copyAsset(app,"device-build/"+asset,File(runtime,asset))
     }
+    // The only input is output from the fixed app-authored fixtures, not user projects.
+    // Preserve the final failing tool lines; bound size and strip terminal controls.
+    internal fun diagnosticTail(output:String):List<String> =
+        output.lineSequence().filter{it.isNotBlank()}.toList().takeLast(24).map{line->
+            line.filter{it >= ' ' && it != '\u007f'}.take(500)
+                .replace(Regex("(?i)(https?://)[^/\\s@]+@"),"$1[redacted]@")
+                .replace(Regex("(?i)(token|password|authorization|_authToken)([=:]\\s*)[^\\s]+"),"$1$2[redacted]")
+        }
     private fun reason(output:String):String {
         val stage=output.lineSequence().lastOrNull{it.matches(Regex("R88_STAGE=[A-Z0-9_]+"))}?.substringAfter('=')?:"LAUNCH"
         val lower=output.lowercase(java.util.Locale.ROOT)
@@ -76,6 +84,9 @@ internal object R88ProjectMatrix {
                     prepare(app,workspace,id)
                     val result=LinuxShellEngine(app).execute("r88-"+UUID.randomUUID(),clone,workspace,
                         "/bin/sh /workspace/runtime/r88-project-matrix.sh "+id.name,confirmed=true,timeoutMs=1_800_000L)
+                    if(result.exitCode!=0 || result.timedOut) {
+                        diagnosticTail(result.output).forEach{log.appendLine("R90_TOOL_DIAG="+id.name+" "+it)}
+                    }
                     require(result.exitCode==0 && !result.timedOut){"R88_"+id.name+"_EXIT_"+result.exitCode+"_"+(if(result.timedOut)"TIMEOUT" else reason(result.output))}
                     require(result.output.lineSequence().count{it=="R88_PROJECT_PASS:"+id.name}==1){"R88_MISSING_SENTINEL"}
                     val file=File(workspace,outputName(id))

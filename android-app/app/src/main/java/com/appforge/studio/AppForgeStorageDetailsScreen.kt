@@ -784,21 +784,25 @@ private fun R88ProjectMatrixPanel(onComplete:()->Unit) {
             }
             onComplete()
         } catch(e:CancellationException){throw e}
-          catch(e:Exception){report="R88=FAIL\nTYPE="+e.javaClass.simpleName}
+          catch(e:Exception){report="R90=FAIL\nTYPE="+e.javaClass.simpleName}
         finally{running=false}
+        report?.let{value->
+            context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(
+                android.content.ClipData.newPlainText("AppForge R90",value))
+        }
     }
-    Text("R88–R89 • Birleşik son kabul",style=MaterialTheme.typography.titleMedium)
+    Text("R90 • Birleşik düzeltme ve son kabul",style=MaterialTheme.typography.titleMedium)
     Text("Mevcut ortak depoyu güvenli ek kopyalarla genişletir; yedi ortamda gerçek çevrimdışı proje çıktıları üretir ve güncel depolamayı ölçer. Kullanıcı projeleri korunur.",style=MaterialTheme.typography.bodySmall)
     if(running) {
         LinearProgressIndicator(progress={progress.first.toFloat()/progress.second},modifier=Modifier.fillMaxWidth())
         Text("Aşama: "+progress.first+"/"+progress.second)
         OutlinedButton(onClick={request=0}){Text("Durdur")}
-    } else Button(onClick={request++},modifier=Modifier.fillMaxWidth()){Text("R88–R89 tüm işlemleri başlat")}
+    } else Button(onClick={request++},modifier=Modifier.fillMaxWidth()){Text("R90 tüm işlemleri başlat")}
     report?.let{value->
         Text(value.lineSequence().firstOrNull{it.startsWith("FINAL_CANDIDATE=")}?:value.take(120))
         OutlinedButton(onClick={
             context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(
                 android.content.ClipData.newPlainText("AppForge R88-R89",value))
-        },modifier=Modifier.fillMaxWidth()){Text("R88–R89 son raporu kopyala")}
+        },modifier=Modifier.fillMaxWidth()){Text("R90 son raporu kopyala")}
     }
 }

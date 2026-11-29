@@ -354,13 +354,14 @@ internal object R87PersistentContent {
     /** Extend the existing durable plan, never replace the original seal.
      * Catalog publication precedes any extra deletion. Interrupted extension
      * uses the existing R87 PACKING resume or full restore path. */
-    fun extendForR89(app:Context,canceled:()->Unit={},progress:(Int,Int)->Unit={_,_->}):String {
+    fun extendForR89(app:Context,canceled:()->Unit={},progress:(Int,Int)->Unit={_,_->},additionalPass:Boolean=false):String {
         require(com.appforge.studio.BuildConfig.DEBUG)
         val home=home(app);val cas=central(app)
         val before=home.usableSpace
         return RuntimeMutationLock.acquire(cas).use {
             val file=catalog(cas);val j=read(file)
-            val already=j.optBoolean("r89Extended",false)
+            val prefix=if(additionalPass && j.optBoolean("r89Extended",false) && (j.getString("state")=="READY" || j.optBoolean("r90Extended",false)))"r90" else "r89"
+            val already=j.optBoolean(prefix+"Extended",false)
             require(j.getString("state")=="READY" || (already && j.getString("state")=="PACKING")){"R89_CATALOG_NOT_READY"}
             val plans=R76AptStorageReview.owners.associateWith{plan(j,it)}
             val current=linkedMapOf<OfflineModuleId,Map<String,RuntimeGenerationStore.Entry>>()
@@ -424,8 +425,8 @@ internal object R87PersistentContent {
                         entries.put(c.relative,encode(entry))
                     }
                 }
-                j.put("r89Extended",true).put("r89AddedPaths",selected.sumOf{it.copies.size})
-                    .put("r89EstimatedGain",gain).put("r89NewBytes",newBytes)
+                j.put(prefix+"Extended",true).put(prefix+"AddedPaths",selected.sumOf{it.copies.size})
+                    .put(prefix+"EstimatedGain",gain).put(prefix+"NewBytes",newBytes)
                     .put("groups",j.getInt("groups")+selected.count{!it.reuse})
                     .put("uniqueBytes",j.getLong("uniqueBytes")+newBytes)
                     .put("excessBytes",j.getLong("excessBytes")+gain)
@@ -448,7 +449,7 @@ internal object R87PersistentContent {
             }
             j.put("state","READY");write(file,j)
             require(R76AptStorageReview.owners.all{IsolatedModuleInstallerV3.ready(app,it)}){"R89_PACKED_NOT_READY"}
-            log.appendLine("R89_EXTENSION=PASS ADDED_PATHS="+j.getInt("r89AddedPaths")+" ESTIMATED_EXTRA="+j.getLong("r89EstimatedGain")+" NEW_OBJECT_BYTES="+j.getLong("r89NewBytes")+" REMOVED_THIS_RUN="+removed)
+            log.appendLine(prefix.uppercase(java.util.Locale.ROOT)+"_EXTENSION=PASS ADDED_PATHS="+j.getInt(prefix+"AddedPaths")+" ESTIMATED_EXTRA="+j.getLong(prefix+"EstimatedGain")+" NEW_OBJECT_BYTES="+j.getLong(prefix+"NewBytes")+" REMOVED_THIS_RUN="+removed)
             log.appendLine("EXTENSION_FREE_BEFORE="+before+" EXTENSION_FREE_AFTER="+home.usableSpace+" EXTENSION_FREE_DELTA="+(home.usableSpace-before))
             log.toString()
         }

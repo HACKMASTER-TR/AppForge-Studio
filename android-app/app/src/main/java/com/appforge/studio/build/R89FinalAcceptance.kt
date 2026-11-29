@@ -42,10 +42,10 @@ internal object R89FinalAcceptance {
         report.lineSequence().count{it=="R88=PASS PROJECTS=7/7 PACKED_AVAILABLE=7/7"}==1 &&
         R76AptStorageReview.owners.all{id->report.lineSequence().count{it.startsWith(id.name+" PROJECT=PASS PACKED_ORIGINAL=PASS ARTIFACT=")}==1}
     suspend fun run(app:Context,canceled:()->Unit={},progress:(Int,Int)->Unit={_,_->}):String {
-        val log=StringBuilder("AppForge R88-R89 — integrated final candidate\n")
+        val log=StringBuilder("AppForge R90 — residual packing and project repair candidate\n")
         val before=app.noBackupFilesDir.usableSpace
         try {
-            log.append(R87PersistentContent.extendForR89(app,canceled){n,_->progress(n,15)})
+            log.append(R87PersistentContent.extendForR89(app,canceled,progress={n,_->progress(n,15)},additionalPass=true))
         } catch(e:CancellationException){throw e}
           catch(e:Exception){
             val safe=e.message?.takeIf{it.matches(Regex("R(87|89)_[A-Z0-9_]+"))}?:"UNSPECIFIED"
@@ -61,6 +61,10 @@ internal object R89FinalAcceptance {
             log.appendLine("PRIVATE_DATA_LOGICAL_BYTES="+report.logicalBytes+" ALLOCATED_BLOCK_SUM="+(report.allocatedBlockSum?.toString()?:"UNKNOWN"))
             log.appendLine("SCAN_COMPLETE="+(!report.incomplete)+" UNKNOWN_INODE="+report.identityUnknown+" SKIPPED="+report.skipped)
             log.appendLine("REMAINING_DUPLICATE_GROUPS="+report.duplicateGroups+" REMAINING_LOGICAL_EXCESS="+report.logicalExtraBytes)
+            for(group in report.duplicates) {
+                log.appendLine("R90_RESIDUAL SHA256="+group.sha256+" BYTES_PER_FILE="+group.bytesPerFile+" COPIES="+group.copies+" LOGICAL_EXCESS="+group.logicalExtraBytes)
+                for(e in group.evidence.take(6))log.appendLine("R90_RESIDUAL_PATH OWNER="+e.owner+" CATEGORY="+e.category+" PATH="+e.relativePath.take(320))
+            }
             for(row in report.byOwner)log.appendLine("OWNER="+row.name+" BYTES="+row.bytes+" FILES="+row.files)
             for(row in report.byCategory)log.appendLine("CATEGORY="+row.name+" BYTES="+row.bytes+" FILES="+row.files)
             val status=storageGate(report.logicalBytes,report.incomplete,report.identityUnknown)
