@@ -354,13 +354,13 @@ internal object R87PersistentContent {
     /** Extend the existing durable plan, never replace the original seal.
      * Catalog publication precedes any extra deletion. Interrupted extension
      * uses the existing R87 PACKING resume or full restore path. */
-    fun extendForR89(app:Context,canceled:()->Unit={},progress:(Int,Int)->Unit={_,_->},additionalPass:Boolean=false,r91:Boolean=false):String {
+    fun extendForR89(app:Context,canceled:()->Unit={},progress:(Int,Int)->Unit={_,_->},additionalPass:Boolean=false,r91:Boolean=false,r99:Boolean=false):String {
         require(com.appforge.studio.BuildConfig.DEBUG)
         val home=home(app);val cas=central(app)
         val before=home.usableSpace
         return RuntimeMutationLock.acquire(cas).use {
             val file=catalog(cas);val j=read(file)
-            val prefix=if(r91 && j.optBoolean("r90Extended",false) && (j.getString("state")=="READY" || j.optBoolean("r91Extended",false)))"r91" else if(additionalPass && j.optBoolean("r89Extended",false) && (j.getString("state")=="READY" || j.optBoolean("r90Extended",false)))"r90" else "r89"
+            val prefix=if(r99 && j.optBoolean("r91Extended",false) && (j.getString("state")=="READY" || j.optBoolean("r99Extended",false)))"r99" else if(r91 && j.optBoolean("r90Extended",false) && (j.getString("state")=="READY" || j.optBoolean("r91Extended",false)))"r91" else if(additionalPass && j.optBoolean("r89Extended",false) && (j.getString("state")=="READY" || j.optBoolean("r90Extended",false)))"r90" else "r89"
             val already=j.optBoolean(prefix+"Extended",false)
             require(j.getString("state")=="READY" || (already && j.getString("state")=="PACKING")){"R89_CATALOG_NOT_READY"}
             val plans=R76AptStorageReview.owners.associateWith{plan(j,it)}
@@ -395,8 +395,8 @@ internal object R87PersistentContent {
                     }
                 }
                 val selected=R89FinalAcceptance.select(candidates,referenced,plans.mapValues{it.value.entries.size},maxPaths=if(prefix=="r91")4000 else 10000,maxNewObjects=if(prefix=="r91")800 else 2000)
-                val newBytes=selected.filter{!it.reuse}.sumOf{it.bytes}
-                val gain=selected.sumOf{it.gain}
+                var newBytes=selected.filter{!it.reuse}.sumOf{it.bytes}
+                var gain=selected.sumOf{it.gain}
                 require(cas.usableSpace>newBytes+256L*1024*1024){"R89_CAS_SPACE"}
                 val owners=j.getJSONObject("owners")
                 for(g in selected) {
@@ -425,9 +425,44 @@ internal object R87PersistentContent {
                         entries.put(c.relative,encode(entry))
                     }
                 }
-                j.put(prefix+"Extended",true).put(prefix+"AddedPaths",selected.sumOf{it.copies.size})
+                var singlePaths=0;var singleObjects=0;var singleGain=0L
+                if(prefix=="r99") {
+                    // New R99 single-object packing: admission only if measured encoded
+                    // bytes are smaller. Original seal, protected evidence and atomic
+                    // catalog-before-removal rules are identical to duplicate packing.
+                    val existingObjects=referenced.keys+selected.map{it.sha}
+                    val chosen=selected.flatMap{it.copies}.map{it.owner to it.relative}.toSet()
+                    val counts=owners.keys().asSequence().associateWith{owners.getJSONObject(it).getJSONObject("entries").length()}.toMutableMap()
+                    var inspected=0;var budget=0L
+                    for(c in candidates.sortedByDescending{it.bytes}) {
+                        canceled()
+                        if(inspected>=1800 || budget>=3L*1024*1024*1024)break
+                        if(c.bytes<256L*1024 || (c.owner to c.relative) in chosen || c.sha in existingObjects)continue
+                        val entries=owners.getJSONObject(c.owner.name).getJSONObject("entries")
+                        if(entries.has(c.relative) || counts.getValue(c.owner.name)>=8192)continue
+                        if(c.bytes>3L*1024*1024*1024-budget)continue
+                        inspected++;budget+=c.bytes
+                        val entry=current.getValue(c.owner).getValue(c.relative)
+                        val source=File(root(app,c.owner),c.relative)
+                        require(RuntimeGenerationStore(root(app,c.owner)).inspectRelative(c.relative)==entry){"R99_SOURCE_CHANGED"}
+                        val dest=objectFile(cas,entry)
+                        val existed=exists(dest)
+                        val stored=R99Codec.storeSmaller(source,dest,entry.size,entry.digest,canceled)
+                        if(stored<=0)continue
+                        require(verifyObject(cas,entry).length()==stored)
+                        entries.put(c.relative,encode(entry))
+                        counts[c.owner.name]=counts.getValue(c.owner.name)+1
+                        singlePaths++
+                        if(!existed){singleObjects++;newBytes+=stored}
+                        val delta=entry.size-(if(existed)0 else stored)
+                        singleGain+=delta;gain+=delta
+                    }
+                    j.put("r99SinglePaths",singlePaths).put("r99SingleGain",singleGain)
+                        .put("r99SingleInspected",inspected).put("r99SingleInputBytes",budget)
+                }
+                j.put(prefix+"Extended",true).put(prefix+"AddedPaths",selected.sumOf{it.copies.size}+singlePaths)
                     .put(prefix+"EstimatedGain",gain).put(prefix+"NewBytes",newBytes)
-                    .put("groups",j.getInt("groups")+selected.count{!it.reuse})
+                    .put("groups",j.getInt("groups")+selected.count{!it.reuse}+singleObjects)
                     .put("uniqueBytes",j.getLong("uniqueBytes")+newBytes)
                     .put("excessBytes",j.getLong("excessBytes")+gain)
                     .put("state","PACKING")
@@ -450,6 +485,7 @@ internal object R87PersistentContent {
             j.put("state","READY");write(file,j)
             require(R76AptStorageReview.owners.all{IsolatedModuleInstallerV3.ready(app,it)}){"R89_PACKED_NOT_READY"}
             log.appendLine(prefix.uppercase(java.util.Locale.ROOT)+"_EXTENSION=PASS ADDED_PATHS="+j.getInt(prefix+"AddedPaths")+" ESTIMATED_EXTRA="+j.getLong(prefix+"EstimatedGain")+" NEW_OBJECT_BYTES="+j.getLong(prefix+"NewBytes")+" REMOVED_THIS_RUN="+removed)
+            if(prefix=="r99")log.appendLine("R99_SINGLE_PACK_PATHS="+j.optInt("r99SinglePaths")+" ESTIMATED_GAIN="+j.optLong("r99SingleGain")+" INSPECTED="+j.optInt("r99SingleInspected")+" INPUT_BYTES="+j.optLong("r99SingleInputBytes"))
             log.appendLine("EXTENSION_FREE_BEFORE="+before+" EXTENSION_FREE_AFTER="+home.usableSpace+" EXTENSION_FREE_DELTA="+(home.usableSpace-before))
             log.toString()
         }
@@ -470,6 +506,29 @@ internal object R87PersistentContent {
             }
             for(id in R76AptStorageReview.owners)validate(root(app,id),cas,plan(j,id),canceled,true)
             "R91_CAS_COMPRESSION=PASS OBJECTS="+count+" STORED_BYTES_SAVED="+saved+" ORIGINAL_SEALS=PASS\n"
+        }
+    }
+    fun recompressForR99(app:Context,canceled:()->Unit={}):String {
+        val cas=central(app)
+        return RuntimeMutationLock.acquire(cas).use {
+            val j=read(catalog(cas));require(j.getString("state")=="READY"){"R99_CATALOG_NOT_READY"}
+            val entries=R76AptStorageReview.owners.flatMap{plan(j,it).entries.values}.distinctBy{it.digest}
+            val start=System.nanoTime()
+            var saved=0L;var count=0;var examined=0;var inputBytes=0L
+            var gzip=0;var bzip=0
+            for(e in entries.sortedByDescending{it.size}) {
+                canceled()
+                if(examined>=900 || inputBytes>=2L*1024*1024*1024)break
+                if(e.size<256L*1024 || e.size>2L*1024*1024*1024-inputBytes)continue
+                val f=verifyObject(cas,e,false)
+                val before=f.length()
+                examined++;inputBytes+=e.size
+                val delta=R99Codec.recompress(f,e.size,e.digest,canceled)
+                if(delta>0){saved+=delta;count++;if(R99Codec.isBzip(f))bzip++ else gzip++}
+                require(f.length()<=before){"R99_CODEC_GROWTH"}
+            }
+            for(id in R76AptStorageReview.owners)validate(root(app,id),cas,plan(j,id),canceled,true)
+            "R99_CODEC=PASS REPACKED="+count+" GZIP9="+gzip+" BZIP2="+bzip+" STORED_BYTES_SAVED="+saved+" EXAMINED="+examined+" INPUT_BYTES="+inputBytes+" ELAPSED_MS="+((System.nanoTime()-start)/1_000_000L)+" ORIGINAL_SEALS=PASS\n"
         }
     }
     fun restoreAll(app:Context,canceled:()->Unit={},progress:(Int,Int)->Unit={_,_->}):String {

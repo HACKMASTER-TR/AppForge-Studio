@@ -16,10 +16,16 @@ import java.util.zip.GZIPOutputStream
 internal object R91PackedObject {
     private fun regular(f:File):Boolean=Files.isRegularFile(f.toPath(),LinkOption.NOFOLLOW_LINKS)
     private fun gzip(f:File):Boolean=f.inputStream().use{it.read()==0x1f && it.read()==0x8b}
+    internal fun decodedInput(f:File,size:Long):java.io.InputStream = when {
+        f.length()==size->f.inputStream()
+        gzip(f)->GZIPInputStream(f.inputStream(),128*1024)
+        R99Codec.isBzip(f)->org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream(f.inputStream(),true)
+        else->error("R99_UNKNOWN_CODEC")
+    }
     private fun decode(f:File,size:Long,sha:String,out:OutputStream?=null,canceled:()->Unit={}) {
         require(regular(f) && f.length() in 1..size && sha.matches(Regex("[a-f0-9]{64}")))
         val digest=MessageDigest.getInstance("SHA-256")
-        val input=if(f.length()==size)f.inputStream() else GZIPInputStream(f.inputStream(),128*1024)
+        val input=decodedInput(f,size)
         var total=0L
         input.use {
             val buf=ByteArray(128*1024)
@@ -37,7 +43,7 @@ internal object R91PackedObject {
     fun valid(f:File,size:Long,sha:String,hash:Boolean=true):Boolean=runCatching {
         if(size==0L) return@runCatching regular(f) && f.length()==0L && (!hash || VerifiedModuleDownload.sha(f)==sha)
         require(regular(f) && f.length() in 1..size)
-        if(f.length()<size)require(gzip(f))
+        if(f.length()<size)require(gzip(f)||R99Codec.isBzip(f))
         if(hash)decode(f,size,sha)
         true
     }.getOrDefault(false)

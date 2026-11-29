@@ -79,6 +79,7 @@ internal object R88ProjectMatrix {
         for((i,id) in R76AptStorageReview.owners.withIndex()) {
             canceled()
             log.appendLine("BEGIN="+id.name)
+            val started=System.nanoTime()
             try {
                 val row=R87PersistentContent.acceptanceCopy(app,id,canceled){clone,workspace->
                     log.appendLine("RESTORE="+id.name+" FULL_ORIGINAL_SEAL=PASS")
@@ -104,6 +105,7 @@ internal object R88ProjectMatrix {
                 val safe=e.message?.takeIf{it.matches(Regex("R88_[A-Z0-9_-]+|R87_[A-Z0-9_]+"))}?:"UNSPECIFIED"
                 log.appendLine(id.name+" PROJECT=FAIL TYPE="+e.javaClass.simpleName+" REASON="+safe)
             }
+            log.appendLine("R99_FIXTURE_ELAPSED_MS="+id.name+" "+((System.nanoTime()-started)/1_000_000L))
             progress(i+1,7)
         }
         val packed=R76AptStorageReview.owners.count{R87PersistentContent.packedAvailable(app,it)}

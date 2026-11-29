@@ -8,7 +8,7 @@ import java.io.File
  * namespaces. Actual disk measurement and full fixture matrix remain gates.
  * No blanket cache clearing, link substitution or automatic main promotion. */
 internal object R89FinalAcceptance {
-    const val TARGET_BYTES=12_000_000_000L
+    const val TARGET_BYTES=6_000_000_000L
     data class Addition(val sha:String,val bytes:Long,val copies:List<R79R86Integrated.Candidate>,val reuse:Boolean) {
         val gain:Long get()=Math.multiplyExact(bytes,(copies.map{it.inode}.distinct().size-(if(reuse)0 else 1)).toLong())
     }
@@ -42,20 +42,27 @@ internal object R89FinalAcceptance {
         report.lineSequence().count{it=="R88=PASS PROJECTS=7/7 PACKED_AVAILABLE=7/7"}==1 &&
         R76AptStorageReview.owners.all{id->report.lineSequence().count{it.startsWith(id.name+" PROJECT=PASS PACKED_ORIGINAL=PASS ARTIFACT=")}==1}
     suspend fun run(app:Context,canceled:()->Unit={},progress:(Int,Int)->Unit={_,_->}):String {
-        val log=StringBuilder("AppForge R91 — verified repair and lossless packed storage candidate\n")
+        val log=StringBuilder("AppForge R92–R99 — six GB integrated candidate\n")
         val before=app.noBackupFilesDir.usableSpace
         try {
-            log.append(R87PersistentContent.extendForR89(app,canceled,progress={n,_->progress(n,16)},additionalPass=true,r91=true))
-            log.append(R87PersistentContent.compressForR91(app,canceled))
-            progress(8,16)
+            log.append(R87PersistentContent.extendForR89(app,canceled,progress={n,_->progress(n,18)},additionalPass=true,r91=true,r99=true))
+            log.append(R87PersistentContent.recompressForR99(app,canceled))
+            progress(8,18)
+            val shared=R70SharedArchives.migrateInstalled(app,canceled)
+            log.appendLine("R99_TOOL_ARCHIVES=MIGRATED MOVED="+shared.moved+" REDUNDANT="+shared.redundant+" LOGICAL_REMOVED="+shared.logicalRemoved+" SKIPPED="+shared.skipped)
+            progress(9,18)
+            val broker=R72BrokerArchives.migrateInstalled(app,canceled)
+            log.appendLine("R99_BROKER_ARCHIVES=MIGRATED MOVED="+broker.moved+" REDUNDANT="+broker.redundant+" LOGICAL_REMOVED="+broker.logicalRemoved+" SKIPPED="+broker.skipped)
+            progress(10,18)
+            log.appendLine("ROLLBACK_COPIES=UNCHANGED; BLOCK_DEDUP=NOT_APPLIED; XZ_ZSTD=NOT_APPLIED")
         } catch(e:CancellationException){throw e}
           catch(e:Exception){
-            val safe=e.message?.takeIf{it.matches(Regex("R(87|89|91)_[A-Z0-9_]+"))}?:"UNSPECIFIED"
+            val safe=e.message?.takeIf{it.matches(Regex("R(87|89|91|99)_[A-Z0-9_]+"))}?:"UNSPECIFIED"
             log.appendLine("R89_EXTENSION=FAIL TYPE="+e.javaClass.simpleName+" REASON="+safe)
             log.appendLine("FINAL_CANDIDATE=BLOCKED; RECOVERY=R87_RESUME_OR_RESTORE; MAIN_PROMOTION=NO")
             return log.toString()
         }
-        val projects=R88ProjectMatrix.run(app,canceled){n,_->progress(8+n,16)}
+        val projects=R88ProjectMatrix.run(app,canceled){n,_->progress(10+n,18)}
         log.append(projects)
         canceled()
         try {
@@ -74,9 +81,10 @@ internal object R89FinalAcceptance {
             log.appendLine("FREE_BEFORE="+before+" FREE_AFTER="+app.noBackupFilesDir.usableSpace+" FREE_DELTA="+(app.noBackupFilesDir.usableSpace-before))
             val packed=R76AptStorageReview.owners.count{R87PersistentContent.packedAvailable(app,it)}
             log.appendLine("FINAL_PACKED_AVAILABLE="+packed+"/7")
+            log.appendLine("PERMANENT_EXPO_RUST_SEED=NOT_TESTED; R2_DISTRIBUTION=NOT_TESTED; SIX_GB_SCOPE=IDLE_PRIVATE_LOGICAL_BYTES")
             log.appendLine("FINAL_CANDIDATE="+(if(projectGate(projects)&&packed==7&&status=="PASS")"PASS" else "REVIEW_REQUIRED"))
             log.appendLine("SCOPE=PRIVATE_DATA_NOT_APK_OR_EXTERNAL_FILES; BLOCK_SUM_MAY_OVERLAP; AUTO_BUILD_DISPATCH=NOT_TESTED; TARGET_DEVICE_EXECUTION=NOT_TESTED; MAIN_PROMOTION=NO")
-            progress(16,16)
+            progress(18,18)
         } catch(e:CancellationException){throw e}
           catch(e:Exception){log.appendLine("R89_MEASUREMENT=FAIL TYPE="+e.javaClass.simpleName+"\nFINAL_CANDIDATE=REVIEW_REQUIRED; MAIN_PROMOTION=NO")}
         return log.toString()

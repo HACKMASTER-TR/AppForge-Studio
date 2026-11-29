@@ -2131,14 +2131,17 @@ object DeviceBuildEngine {
 
             if (nodeRequired) {
                 append(
-                    "APPFORGE_EXPO_NATIVE_ROOT=\$(grep -o " +
-                        "'/opt/appforge-device/expo-native-gradle-work/[0-9][0-9]*' " +
+                    "APPFORGE_EXPO_NATIVE_ROOT=\$(grep -oE " +
+                        "'/opt/appforge-device/expo-native-gradle-work/[0-9]+' " +
                         sh("/workspace/$relativeProject/build.gradle") +
-                        " | tail -n 1); "
+                        " | sort -u); "
                 )
 
                 append(
-                    "if [ -z \"\$APPFORGE_EXPO_NATIVE_ROOT\" ]; then " +
+                    "if [ -z \"\$APPFORGE_EXPO_NATIVE_ROOT\" ] || " +
+                        "[ ! -d \"\$APPFORGE_EXPO_NATIVE_ROOT\" ] || " +
+                        "[ ! -s \"\$APPFORGE_EXPO_NATIVE_ROOT/appforge-agp-runtime.init.gradle\" ] || " +
+                        "[ ! -s \"\$APPFORGE_EXPO_NATIVE_ROOT/appforge-prefab-exec-shim.init.gradle\" ]; then " +
                         "echo APPFORGE_EXPO_NATIVE_ROOT_DISCOVERY=FAIL; " +
                         "exit 88; " +
                         "fi; "

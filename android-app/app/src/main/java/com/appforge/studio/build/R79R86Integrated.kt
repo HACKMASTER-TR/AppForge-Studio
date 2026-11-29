@@ -28,6 +28,8 @@ internal object R79R86Integrated {
             path.startsWith("root/.gradle-appforge/caches/modules-2/files-2.1/") || path.startsWith(base+"gradle-") ||
                 path.matches(Regex("root/[.]gradle-appforge/caches/([0-9]+[.][0-9]+([.][0-9]+)?/(transforms|generated-gradle-jars)|transforms-[0-9]+|jars-[0-9]+)/.+"))->"GRADLE_MAVEN"
             path.startsWith(base+"expo-sdk-36/")->"ANDROID_SDK"
+            path.matches(Regex(base+"npm-cache-expo54-v1/_cacache/content-v2/sha512/[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f]{124}"))->"NPM_CONTENT"
+            path.matches(Regex(base+"cache/linux-glibc-arm64-[0-9.]+-aapt2"))->"TOOL_ARCHIVE"
             path.matches(Regex(base+"cache/[A-Za-z0-9_.+-]+([.]zip|[.]tar[.]xz|[.]tar[.]gz|[.]tgz|[.]deb)"))->"TOOL_ARCHIVE"
             path.matches(Regex("var/cache/apt/archives/[A-Za-z0-9_.+@=-]+[.]deb"))->"APT"
             path.startsWith(base+"jdk-17/")->"JDK"

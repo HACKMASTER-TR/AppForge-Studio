@@ -22,8 +22,8 @@ class R89FinalAcceptanceTest {
         assertTrue(R89FinalAcceptance.select(listOf(a,b),emptyMap(),emptyMap(),maxNewObjects=0).isEmpty())
     }
     @Test fun exactTargetAndIncompleteScanAreDistinct() {
-        assertEquals("PASS",R89FinalAcceptance.storageGate(12_000_000_000L,false,false))
-        assertEquals("ABOVE_TARGET",R89FinalAcceptance.storageGate(12_000_000_001L,false,false))
+        assertEquals("PASS",R89FinalAcceptance.storageGate(6_000_000_000L,false,false))
+        assertEquals("ABOVE_TARGET",R89FinalAcceptance.storageGate(6_000_000_001L,false,false))
         assertEquals("UNKNOWN",R89FinalAcceptance.storageGate(1,true,false))
         assertEquals("UNKNOWN",R89FinalAcceptance.storageGate(1,false,true))
     }

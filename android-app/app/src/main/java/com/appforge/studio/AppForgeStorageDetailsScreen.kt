@@ -767,11 +767,11 @@ private fun R88ProjectMatrixPanel(onComplete:()->Unit) {
     val context=LocalContext.current
     var request by remember { mutableIntStateOf(0) }
     var running by remember { mutableStateOf(false) }
-    var progress by remember { mutableStateOf(0 to 16) }
+    var progress by remember { mutableStateOf(0 to 18) }
     var report by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(request) {
         if(request==0)return@LaunchedEffect
-        running=true;report=null;progress=0 to 16
+        running=true;report=null;progress=0 to 18
         try {
             report=withContext(Dispatchers.IO) {
                 val job=currentCoroutineContext()
@@ -788,21 +788,21 @@ private fun R88ProjectMatrixPanel(onComplete:()->Unit) {
         finally{running=false}
         report?.let{value->
             context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(
-                android.content.ClipData.newPlainText("AppForge R91",value))
+                android.content.ClipData.newPlainText("AppForge R92–R99",value))
         }
     }
-    Text("R91 • Doğrulanmış onarım ve son kabul",style=MaterialTheme.typography.titleMedium)
-    Text("Ortak depoyu kayıpsız sıkıştırır. Ağ politikasına uygun bağlantıda Expo/Rust için eksik doğrulanmış paketleri geçici test ortamına indirir; ardından çevrimdışı derler. Kullanıcı projeleri korunur.",style=MaterialTheme.typography.bodySmall)
+    Text("R92–R99 • 6 GB birleşik aday",style=MaterialTheme.typography.titleMedium)
+    Text("Kayıpsız ek paketleme ve sıkıştırma yapar; 6 GB sınırını ve yedi gerçek proje çıktısını ölçer. Eksik doğrulanmış test paketlerini ağ politikasına göre indirir. Kullanıcı projeleri ve geri dönüş kopyaları korunur.",style=MaterialTheme.typography.bodySmall)
     if(running) {
         LinearProgressIndicator(progress={progress.first.toFloat()/progress.second},modifier=Modifier.fillMaxWidth())
         Text("Aşama: "+progress.first+"/"+progress.second)
         OutlinedButton(onClick={request=0}){Text("Durdur")}
-    } else Button(onClick={request++},modifier=Modifier.fillMaxWidth()){Text("R91 tüm işlemleri başlat (eksik paketleri indir)")}
+    } else Button(onClick={request++},modifier=Modifier.fillMaxWidth()){Text("R92–R99 tüm işlemleri başlat")}
     report?.let{value->
         Text(value.lineSequence().firstOrNull{it.startsWith("FINAL_CANDIDATE=")}?:value.take(120))
         OutlinedButton(onClick={
             context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(
                 android.content.ClipData.newPlainText("AppForge R88-R89",value))
-        },modifier=Modifier.fillMaxWidth()){Text("R91 son raporu kopyala")}
+        },modifier=Modifier.fillMaxWidth()){Text("R92–R99 son raporu kopyala")}
     }
 }

@@ -518,8 +518,10 @@ require(!appforgeV9R2Isolated3UpgradeV551R30 ||
 // pinned Google Cloud Android OAuth SHA-1. CI enforces the certificate.
 // R58-R62: one explicit original-identity device candidate profile. Historical
 // debug/Play/release modes remain unchanged; no automatic signing or publishing.
+val appforgeR99SixGbCandidate =
+    providers.gradleProperty("appforgeR99SixGbCandidate").orNull == "true"
 val appforgeR91StorageCandidate =
-    providers.gradleProperty("appforgeR91StorageCandidate").orNull == "true"
+    providers.gradleProperty("appforgeR91StorageCandidate").orNull == "true" || appforgeR99SixGbCandidate
 val appforgeR90RepairCandidate =
     providers.gradleProperty("appforgeR90RepairCandidate").orNull == "true" || appforgeR91StorageCandidate
 val appforgeR89FinalCandidate =
@@ -1299,7 +1301,10 @@ androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->
         if (appforgeR31OriginalIdentity) {
             variant.outputs.forEach { output ->
-                if (appforgeR91StorageCandidate) {
+                if (appforgeR99SixGbCandidate) {
+                    output.versionCode.set(609)
+                    output.versionName.set("5.0.107-r92-r99-six-gb-candidate")
+                } else if (appforgeR91StorageCandidate) {
                     output.versionCode.set(608)
                     output.versionName.set("5.0.106-r91-storage-candidate")
                 } else if (appforgeR90RepairCandidate) {

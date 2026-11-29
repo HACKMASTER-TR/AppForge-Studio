@@ -108,14 +108,23 @@ case "$MODULE" in
    export ANDROID_HOME="$ROOT/expo-sdk-36" ANDROID_SDK_ROOT="$ROOT/expo-sdk-36" NODE_ENV=production
    project=/workspace/source/android
    printf 'sdk.dir=%s\n' "$ANDROID_HOME" > "$project/local.properties"
-   native=$(grep -o "'/opt/appforge-device/expo-native-gradle-work/[0-9][0-9]*'" "$project/build.gradle" | tail -n 1 | tr -d "'")
+   echo R88_STAGE=EXPO_NATIVE_DISCOVERY
+   native=$(grep -oE '/opt/appforge-device/expo-native-gradle-work/[0-9]+' "$project/build.gradle" | sort -u)
    test -n "$native"
+   test "$(printf '%s\n' "$native" | wc -l)" -eq 1
+   test -d "$native"
+   test -s "$native/appforge-agp-runtime.init.gradle"
+   test -s "$native/appforge-prefab-exec-shim.init.gradle"
+   echo "R99_EXPO_NATIVE_ROOT=$native"
    export APPFORGE_EXPO_NATIVE_ROOT="$native"
+   echo R88_STAGE=EXPO_GRADLE_VERSION
    gradleVersion=$(sed -n 's|.*gradle-\([0-9][0-9.]*\)-[a-z]*\.zip.*|\1|p' "$project/gradle/wrapper/gradle-wrapper.properties")
+   echo "R99_EXPO_GRADLE_VERSION=$gradleVersion"
    case "$gradleVersion" in 8.14.3|9.3.1) ;; *) echo R88_STAGE=EXPO_GRADLE_VERSION;exit 71;; esac
+   test -x "$ROOT/gradle-$gradleVersion/bin/gradle"
    echo R88_STAGE=EXPO_GRADLE_APK
    cd "$project"
-   "$ROOT/gradle-$gradleVersion/bin/gradle" -p . --offline --no-daemon --no-configuration-cache --console=plain --init-script "$native/appforge-agp-runtime.init.gradle" --init-script "$native/appforge-prefab-exec-shim.init.gradle" :app:assembleAppforgeAcceptance
+   "$ROOT/gradle-$gradleVersion/bin/gradle" -p . --offline --no-daemon --no-configuration-cache --console=plain --stacktrace --init-script "$native/appforge-agp-runtime.init.gradle" --init-script "$native/appforge-prefab-exec-shim.init.gradle" :app:assembleAppforgeAcceptance
    find app/build/outputs/apk -type f -name '*.apk' > /workspace/r88-apks
    test "$(wc -l < /workspace/r88-apks)" -eq 1
    cp "$(cat /workspace/r88-apks)" /workspace/r88-output.apk
