@@ -18,7 +18,7 @@ internal object R76AptStorageReview {
     private val deb=Regex("[a-f0-9]{64}[.]deb")
     private val index=Regex("snapshot[.]ubuntu[.]com_ubuntu_"+AptModuleLocks.SNAPSHOT+
         "_dists_(noble|noble-updates|noble-security|noble-backports)_(InRelease|(main|restricted|universe|multiverse)_binary-(arm64|amd64)_Packages([.]lz4)?)")
-    data class ObjectCopy(val kind:String,val sha:String,val bytes:Long,val inode:String?)
+    data class ObjectCopy(val kind:String,val sha:String,val bytes:Long,val inode:String?,val name:String="")
     data class Root(val id:OfflineModuleId,val ready:Boolean,val seal:Boolean,val metadata:Boolean,val copies:List<ObjectCopy>,val rejected:Int,val status:String="COMPLETE")
     data class Totals(val files:Int,val bytes:Long,val uniqueBytes:Long,val excess:Long,val unknown:Int)
     data class Report(val roots:List<Root>) {
@@ -49,7 +49,7 @@ internal object R76AptStorageReview {
                 val b=Files.readAttributes(path,BasicFileAttributes::class.java,LinkOption.NOFOLLOW_LINKS)
                 if(a.size()!=b.size() || a.lastModifiedTime()!=b.lastModifiedTime() || a.fileKey()?.toString()!=b.fileKey()?.toString() ||
                     (kind=="DEB" && sha!=name.removeSuffix(".deb"))) {rejected++;continue}
-                copies.add(ObjectCopy(kind,sha,a.size(),a.fileKey()?.toString()))
+                copies.add(ObjectCopy(kind,sha,a.size(),a.fileKey()?.toString(),name))
             }
         }
         return copies to rejected

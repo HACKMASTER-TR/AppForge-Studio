@@ -518,8 +518,10 @@ require(!appforgeV9R2Isolated3UpgradeV551R30 ||
 // pinned Google Cloud Android OAuth SHA-1. CI enforces the certificate.
 // R58-R62: one explicit original-identity device candidate profile. Historical
 // debug/Play/release modes remain unchanged; no automatic signing or publishing.
+val appforgeR77AptCasReplayCandidate =
+    providers.gradleProperty("appforgeR77AptCasReplayCandidate").orNull == "true"
 val appforgeR76BIndexRepairCandidate =
-    providers.gradleProperty("appforgeR76BIndexRepairCandidate").orNull == "true"
+    providers.gradleProperty("appforgeR76BIndexRepairCandidate").orNull == "true" || appforgeR77AptCasReplayCandidate
 val appforgeR76AptReviewCandidate =
     providers.gradleProperty("appforgeR76AptReviewCandidate").orNull == "true" || appforgeR76BIndexRepairCandidate
 val appforgeR75HostBrokerCandidate =
@@ -1271,7 +1273,10 @@ androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->
         if (appforgeR31OriginalIdentity) {
             variant.outputs.forEach { output ->
-                if (appforgeR76BIndexRepairCandidate) {
+                if (appforgeR77AptCasReplayCandidate) {
+                    output.versionCode.set(595)
+                    output.versionName.set("5.0.93-r77-apt-cas-replay")
+                } else if (appforgeR76BIndexRepairCandidate) {
                     output.versionCode.set(594)
                     output.versionName.set("5.0.92-r76b-index-repair")
                 } else if (appforgeR76AptReviewCandidate) {

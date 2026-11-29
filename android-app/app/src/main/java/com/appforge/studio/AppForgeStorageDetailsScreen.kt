@@ -89,6 +89,8 @@ internal fun AppForgeStorageDetailsScreen(onBack:()->Unit) {
         R74GuestArchiveOptimization(onComplete={refresh++})
         HorizontalDivider()
         R76AptAnalysis()
+        HorizontalDivider()
+        R77AptReplay()
         Text("Analiz salt okunurdur. Arşiv birleştirme yalnızca açık onayla, doğrulanmış host kopyaları üzerinde çalışır.",
             style=MaterialTheme.typography.bodySmall)
     }
@@ -447,5 +449,55 @@ private fun R76AptAnalysis() {
             context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(
                 android.content.ClipData.newPlainText("AppForge R76",text))
         },modifier=Modifier.fillMaxWidth()){Text("R76 inceleme raporunu kopyala")}
+    }
+}
+
+@Composable
+private fun R77AptReplay() {
+    val context=LocalContext.current
+    var request by remember { mutableIntStateOf(0) }
+    var running by remember { mutableStateOf(false) }
+    var progress by remember { mutableStateOf(0 to 14) }
+    var report by remember { mutableStateOf<com.appforge.studio.build.R77AptCasReplay.Report?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(request) {
+        if(request==0)return@LaunchedEffect
+        running=true;report=null;error=null;progress=0 to 14
+        try {
+            report=withContext(Dispatchers.IO) {
+                val job=currentCoroutineContext()
+                check(!ModuleInstallOperations.busy.value)
+                BuildModuleUsage.mutationLease().use {
+                    com.appforge.studio.build.R77AptCasReplay.rehearse(context,
+                        canceled={job.ensureActive();check(!ModuleInstallOperations.busy.value)},
+                        progress={a,b->progress=a to b})
+                }
+            }
+        } catch(e:CancellationException){throw e}
+          catch(e:Exception){error="R77 prova başarısız: "+(e.message?:"Doğrulama hatası")}
+        finally{running=false}
+    }
+    Text("R77 • Ortak APT geri yükleme provası",style=MaterialTheme.typography.titleMedium)
+    Text("Geçici SHA-256 deposundan 7 ortamın paket ve indeks kopyaları yeniden oluşturulur. İmzalı metadata yeniden doğrulanır; kurulu ortamlar değiştirilmez.",style=MaterialTheme.typography.bodySmall)
+    if(running) {
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+        Text("İnceleme / geri yükleme: "+progress.first+"/"+progress.second)
+        OutlinedButton(onClick={request=0}){Text("Provayı durdur")}
+    } else Button(onClick={request++},modifier=Modifier.fillMaxWidth()){Text("R77 çevrimdışı geri yükleme provası")}
+    error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
+    report?.let{r->
+        AppForgeStorageRow("Tamamlanan ortam",r.rows.size.toString()+"/7")
+        AppForgeStorageRow("Tekil nesne",r.objects.toString())
+        AppForgeStorageRow("Geri oluşturulan dosya",r.rows.sumOf{it.files}.toString())
+        OutlinedButton(onClick={
+            val text=buildString {
+                appendLine("AppForge R77 — APT CAS replay")
+                appendLine("ROOTS="+r.rows.size+"/7 OBJECTS="+r.objects+" UNIQUE_BYTES="+r.uniqueBytes+" RESTORED_BYTES="+r.restoredBytes)
+                r.rows.forEach{appendLine(it.id.name+" FILES="+it.files+" BYTES="+it.bytes+" METADATA=PASS SEAL=PASS READY=PASS")}
+                appendLine("TEMP_CLEANUP=PASS; ACTIVE_DELETE=NO; SHARED_MOUNT=NO; DPKG_EXECUTION=NOT_TESTED")
+            }
+            context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(
+                android.content.ClipData.newPlainText("AppForge R77",text))
+        },modifier=Modifier.fillMaxWidth()){Text("R77 prova raporunu kopyala")}
     }
 }
