@@ -207,6 +207,57 @@ CMAKE
    test -s "$abi_build/libr149.so"
    "$ROOT/node-22.23.3/bin/node" -e 'const b=require("fs").readFileSync(process.argv[1]);if(b.length<64||b.subarray(0,6).toString("hex")!=="7f454c460201"||b.readUInt16LE(16)!==3||b.readUInt16LE(18)!==183)process.exit(69)' "$abi_build/libr149.so"
    echo R149_CMAKE_LINK=PASS
+   echo R88_STAGE=EXPO_PACKAGING_TOOLS
+   # The real DeviceBuildEngine already sets the verified ARM64 SDK aapt2
+   # override. R88 omitted it and AGP selected the Maven Linux x86_64 tool.
+   aapt2="$ROOT/android-sdk/build-tools/36.0.0/aapt2"
+   test -x "$aapt2"
+   printf '%s  %s\n' 7512ff7e381bea6fd310b6f6e347422c8fda21e07c6e3f0162742e95eb9d7f98 "$aapt2" | sha256sum -c -
+   "$aapt2" version
+   mkdir -p /workspace/r179-res/values /workspace/r179-compiled
+   printf '%s\n' '<resources><string name="probe">AppForge</string></resources>' > /workspace/r179-res/values/probe.xml
+   "$aapt2" compile -o /workspace/r179-compiled /workspace/r179-res/values/probe.xml
+   test -s /workspace/r179-compiled/values_probe.arsc.flat
+   echo R179_AAPT2_COMPILE=PASS
+   # Verify the actual daemon handshake and clean exit, not just --version.
+   if ! printf 'quit\n\n' | timeout 20 "$aapt2" daemon > /workspace/r179-aapt2-daemon.log 2>&1; then
+     cat /workspace/r179-aapt2-daemon.log
+     echo R179_AAPT2_DAEMON=FAIL
+     exit 69
+   fi
+   grep -q '^Ready' /workspace/r179-aapt2-daemon.log
+   echo R179_AAPT2_DAEMON=PASS
+   # Existing llvm-strip bridge uses explicit glibc loader, like old Ninja.
+   # Only the restored disposable root may receive this verified route.
+   strip_host="$ROOT/ndk-host-v7"
+   strip_elf="$strip_host/sysroot/usr/lib/llvm-18/bin/llvm-strip"
+   strip_wrapper="$strip_host/bin/llvm-strip"
+   strip_sdk="$ROOT/android-sdk/ndk/27.1.12297006/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"
+   if [ -x "$strip_elf" ]; then
+     strip_real=$(readlink -f "$strip_elf")
+     case "$strip_real" in "$strip_host/sysroot/usr/lib/llvm-18/bin/"*) ;; *) exit 69;; esac
+     test -f "$strip_real"
+     file -L "$strip_elf" | grep -Eqi 'aarch64|ARM aarch64'
+     test -f "$strip_wrapper"
+     test ! -L "$strip_wrapper"
+     cat > "$strip_wrapper.r179" <<'STRIP'
+#!/bin/sh
+set -eu
+prefix=/opt/appforge-device/ndk-host-v7
+unset PROROOT_GUEST_EXE CMAKE_ROOT
+export LD_LIBRARY_PATH="/usr/lib/aarch64-linux-gnu:/lib/aarch64-linux-gnu:$prefix/sysroot/usr/lib/aarch64-linux-gnu:$prefix/sysroot/lib/aarch64-linux-gnu:$prefix/sysroot/usr/lib/llvm-18/lib"
+exec "$prefix/sysroot/usr/lib/llvm-18/bin/llvm-strip" "$@"
+STRIP
+     chmod 0755 "$strip_wrapper.r179"
+     mv -f "$strip_wrapper.r179" "$strip_wrapper"
+   fi
+   test -x "$strip_sdk"
+   "$strip_sdk" --strip-debug -o /workspace/r179-stripped.so "$abi_build/libr149.so"
+   test -s /workspace/r179-stripped.so
+   cp "$abi_build/libr149.so" /workspace/r179-strip-input.so
+   "$strip_sdk" --strip-debug /workspace/r179-strip-input.so
+   "$ROOT/node-22.23.3/bin/node" -e 'const fs=require("fs");for(const p of process.argv.slice(1)){const b=fs.readFileSync(p);if(b.length<64||b.subarray(0,6).toString("hex")!=="7f454c460201"||b.readUInt16LE(16)!==3||b.readUInt16LE(18)!==183)process.exit(69)}' /workspace/r179-stripped.so /workspace/r179-strip-input.so
+   echo R179_LLVM_STRIP=PASS
    if [ "${APPFORGE_R159_NATIVE_ONLY:-0}" = 1 ]; then
      cp "$abi_build/libr149.so" /workspace/r159-native.so
      echo R159_NATIVE_ONLY=PASS
@@ -230,6 +281,14 @@ CMAKE
    export ANDROID_HOME="$ROOT/expo-sdk-36" ANDROID_SDK_ROOT="$ROOT/expo-sdk-36" NODE_ENV=production
    project=/workspace/source/android
    printf 'sdk.dir=%s\n' "$ANDROID_HOME" > "$project/local.properties"
+   # Match normal project dispatch, and repeat as a CLI property so
+   # a generated gradle.properties cannot select a Maven host executable.
+   props="$project/gradle.properties"
+   test -f "$props"
+   sed '/^[[:space:]]*android\.aapt2FromMavenOverride[[:space:]]*=/d; /^[[:space:]]*android\.builder\.sdkDownload[[:space:]]*=/d' "$props" > "$props.r179"
+   printf '\nandroid.aapt2FromMavenOverride=%s\nandroid.builder.sdkDownload=false\n' "$aapt2" >> "$props.r179"
+   mv "$props.r179" "$props"
+   echo R179_AAPT2_OVERRIDE=SET
    echo R88_STAGE=EXPO_NATIVE_DISCOVERY
    native=$(grep -oE '/opt/appforge-device/expo-native-gradle-work/[0-9]+' "$project/build.gradle" | sort -u)
    test -n "$native"
@@ -273,7 +332,7 @@ CMAKE
    # change plugin versions, or bypass the device download policy.
    gradle="$ROOT/gradle-$gradleVersion/bin/gradle"
    run_offline_apk() {
-     "$gradle" -p . --offline --no-daemon --no-configuration-cache --console=plain --stacktrace --init-script "$native/appforge-agp-runtime.init.gradle" --init-script "$native/appforge-prefab-exec-shim.init.gradle" :app:assembleAppforgeAcceptance > /workspace/r109-expo-gradle.log 2>&1
+     "$gradle" -p . "-Pandroid.aapt2FromMavenOverride=$aapt2" -Pandroid.builder.sdkDownload=false --offline --no-daemon --no-configuration-cache --console=plain --stacktrace --init-script "$native/appforge-agp-runtime.init.gradle" --init-script "$native/appforge-prefab-exec-shim.init.gradle" :app:assembleAppforgeAcceptance > /workspace/r109-expo-gradle.log 2>&1
    }
    apk_ok=0
    if run_offline_apk; then
@@ -285,20 +344,29 @@ CMAKE
        echo R129_GRADLE_WARMUP=ONLINE_FIXED_FIXTURE
        export APPFORGE_DEVICE_OFFLINE=0
        # Resolve the actual APK task graph and artifacts, not just Gradle help.
-       if "$gradle" -p . --no-daemon --no-configuration-cache --console=plain --stacktrace -Porg.gradle.java.installations.auto-download=false -Porg.gradle.java.installations.paths="$JAVA_HOME" --init-script "$native/appforge-agp-runtime.init.gradle" --init-script "$native/appforge-prefab-exec-shim.init.gradle" :app:assembleAppforgeAcceptance > /workspace/r129-expo-warmup.log 2>&1; then
+       warmup_ok=0
+       if "$gradle" -p . "-Pandroid.aapt2FromMavenOverride=$aapt2" -Pandroid.builder.sdkDownload=false --no-daemon --no-configuration-cache --console=plain --stacktrace -Porg.gradle.java.installations.auto-download=false -Porg.gradle.java.installations.paths="$JAVA_HOME" --init-script "$native/appforge-agp-runtime.init.gradle" --init-script "$native/appforge-prefab-exec-shim.init.gradle" :app:assembleAppforgeAcceptance > /workspace/r129-expo-warmup.log 2>&1; then
+         warmup_ok=1
          echo R129_GRADLE_WARMUP=PASS
        else
          echo R129_GRADLE_WARMUP=FAIL
-         native_diagnostics ONLINE /workspace/r129-expo-warmup.log
          awk '/^FAILURE:|^\* Where:|^\* What went wrong:/{emit=1} /^\* Try:|^\* Exception is:/{emit=0} emit{print;count++;if(count>=70)exit}' /workspace/r129-expo-warmup.log
          grep -Ei 'Caused by:|Could not resolve|Could not find|error:' /workspace/r129-expo-warmup.log | head -n 25 || true
          tail -n 8 /workspace/r129-expo-warmup.log
+         native_diagnostics ONLINE /workspace/r129-expo-warmup.log
        fi
        export APPFORGE_DEVICE_OFFLINE=1
+       # A failed real online build is already a negative result. Do not
+       # repeat the entire task graph just to reproduce the same failure.
+       if [ "$warmup_ok" != 1 ]; then
+         cp /workspace/r129-expo-warmup.log /workspace/r109-expo-gradle.log
+         echo R179_OFFLINE_RETRY=SKIPPED_ONLINE_FAILURE
+         exit 1
+       fi
        # Never accept an APK produced by the online warmup itself.
        rm -rf "$project/app/build/outputs/apk"
        echo R129_EXPO_OFFLINE_RETRY=START
-       if "$gradle" -p . --offline --rerun-tasks --no-daemon --no-configuration-cache --console=plain --stacktrace --init-script "$native/appforge-agp-runtime.init.gradle" --init-script "$native/appforge-prefab-exec-shim.init.gradle" :app:assembleAppforgeAcceptance > /workspace/r109-expo-gradle.log 2>&1; then
+       if "$gradle" -p . "-Pandroid.aapt2FromMavenOverride=$aapt2" -Pandroid.builder.sdkDownload=false --offline --rerun-tasks --no-daemon --no-configuration-cache --console=plain --stacktrace --init-script "$native/appforge-agp-runtime.init.gradle" --init-script "$native/appforge-prefab-exec-shim.init.gradle" :app:assembleAppforgeAcceptance > /workspace/r109-expo-gradle.log 2>&1; then
          apk_ok=1
          echo R129_EXPO_OFFLINE_RETRY=PASS
        else

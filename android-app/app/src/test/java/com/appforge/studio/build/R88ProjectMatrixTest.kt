@@ -21,6 +21,22 @@ class R88ProjectMatrixTest {
         assertEquals("r88-output.so",R88ProjectMatrix.outputName(OfflineModuleId.RUST_ANDROID_NDK))
         assertEquals("r88-output.exe",R88ProjectMatrix.outputName(OfflineModuleId.WINDOWS_NATIVE))
     }
+    @Test fun expoRequiresBundleResourcesAndArm64NativeLibraries() {
+        val home=Files.createTempDirectory("r179-apk").toFile()
+        try {
+            val apk=File(home,"app.apk")
+            val entries=listOf("AndroidManifest.xml","classes.dex","resources.arsc","assets/index.android.bundle","lib/arm64-v8a/libexpo-modules-core.so","lib/arm64-v8a/libreactnative.so","lib/arm64-v8a/libhermes.so")
+            fun write(names:List<String>){
+                java.util.zip.ZipOutputStream(apk.outputStream()).use{z->
+                    for(name in names){z.putNextEntry(java.util.zip.ZipEntry(name));z.write(42);z.closeEntry()}
+                }
+            }
+            write(entries.dropLast(1))
+            assertFalse(R88ProjectMatrix.validOutput(apk,OfflineModuleId.EXPO_REACT_NATIVE))
+            write(entries)
+            assertTrue(R88ProjectMatrix.validOutput(apk,OfflineModuleId.EXPO_REACT_NATIVE))
+        }finally{home.deleteRecursively()}
+    }
     @Test fun rejectsMissingWrongAndLinkedArtifacts() {
         val home=Files.createTempDirectory("r88-output").toFile()
         try {

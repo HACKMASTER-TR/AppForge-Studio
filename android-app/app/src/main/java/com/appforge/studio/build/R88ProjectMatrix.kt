@@ -24,7 +24,10 @@ internal object R88ProjectMatrix {
         RecoveryPathAnchor.check(file)
         require(Files.isRegularFile(file.toPath(),LinkOption.NOFOLLOW_LINKS) && file.length() in 1..(1024L*1024*1024))
         when(outputName(id)) {
-            "r88-output.apk"->ZipFile(file).use{z->z.getEntry("AndroidManifest.xml")?.size?.let{it>0}==true}
+            "r88-output.apk"->ZipFile(file).use{z->
+                val required=if(id==OfflineModuleId.EXPO_REACT_NATIVE)listOf("AndroidManifest.xml","classes.dex","resources.arsc","assets/index.android.bundle","lib/arm64-v8a/libexpo-modules-core.so","lib/arm64-v8a/libreactnative.so","lib/arm64-v8a/libhermes.so") else listOf("AndroidManifest.xml")
+                required.all{name->z.getEntry(name)?.let{!it.isDirectory && it.size>0}==true}
+            }
             "r88-output.html"->file.length()<=65536 && file.readText().contains("APPFORGE_R88_NODE_42")
             "r88-output.wasm"->file.inputStream().use{it.readNBytes(8).contentEquals(byteArrayOf(0,97,115,109,1,0,0,0))}
             "r88-output.so"->file.inputStream().use{input->val b=input.readNBytes(20);b.size==20 && b.sliceArray(0..5).contentEquals(byteArrayOf(127,69,76,70,2,1)) && b[16].toInt()==3 && b[17].toInt()==0 && (b[18].toInt() and 255)==183 && b[19].toInt()==0}
@@ -81,6 +84,7 @@ internal object R88ProjectMatrix {
         val lower=output.lowercase(java.util.Locale.ROOT)
         val kind=when {
             "eai_again" in lower || "enotfound" in lower || "r159_dns:" in lower->"DNS_FAILURE"
+            "daemon startup failed" in lower && "aapt2" in lower->"AAPT2_DAEMON"
             "cxx1429" in lower || "cmake error" in lower->"NATIVE_CMAKE"
             "not available for offline mode" in lower || "no cached version" in lower || "enotcached" in lower || "offline cache" in lower->"OFFLINE_CACHE"
             "no space left" in lower->"NO_SPACE"
@@ -119,7 +123,7 @@ internal object R88ProjectMatrix {
                         confirmed=true,timeoutMs=if(nativeOnly)180_000L else 3_600_000L)
                     log.appendLine("R159_SHELL_ELAPSED_MS="+((System.nanoTime()-shellStart)/1_000_000L))
                     if(seed!=null)log.appendLine(R159NpmSeed.persist(seed,canceled))
-                    result.output.lineSequence().filter{it.matches(Regex("R(119|129|139|149|159)_[A-Z0-9_]+=[A-Z0-9_]+"))}.distinct().take(30).forEach{log.appendLine(it)}
+                    result.output.lineSequence().filter{it.matches(Regex("R(119|129|139|149|159|179)_[A-Z0-9_]+=[A-Z0-9_]+"))}.distinct().take(30).forEach{log.appendLine(it)}
                     if(result.exitCode!=0 || result.timedOut) {
                         // Native errors are emitted separately from Gradle stacktrace selection.
                         result.output.lineSequence().filter{it.startsWith("R139_NATIVE ")}.take(160).forEach{line->
