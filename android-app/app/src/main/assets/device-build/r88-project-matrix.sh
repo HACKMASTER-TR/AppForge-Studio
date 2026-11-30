@@ -124,6 +124,27 @@ case "$MODULE" in
    test -x "$ROOT/gradle-$gradleVersion/bin/gradle"
    echo R88_STAGE=EXPO_GRADLE_APK
    cd "$project"
+   # Do not discard the first compiler failure behind a Gradle stacktrace.
+   native_diagnostics() {
+     phase="$1"
+     logfile="$2"
+     echo "R139_NATIVE PHASE=$phase"
+     if [ -f "$logfile" ]; then
+       # Include the following lines; CMake's actual reason is often on a separate line.
+       grep -Ei -A 14 -B 2 'CMake Error|C compiler.*not able|CXX compiler.*not able|FAILED:|ld.lld: error|clang: error|ninja: error|Exec format error|Permission denied|No such file or directory|cannot execute|try_compile' "$logfile" | head -n 70 | sed 's/^/R139_NATIVE GRADLE: /' || true
+     fi
+     # Read only known disposable native CMake/AGP log files. Never scan user projects.
+     find "$native/cxx" "$project/app/.cxx" -type f \( -name CMakeError.log -o -name CMakeConfigureLog.yaml -o -name configure_stderr.txt -o -name configure_stdout.txt -o -name build_command.txt -o -name CMakeOutput.log \) 2>/dev/null | head -n 16 > /workspace/r139-native-logs
+     while IFS= read -r log; do
+       [ -f "$log" ] || continue
+       echo "R139_NATIVE FILE=$log"
+       case "$log" in
+         *CMakeError.log|*configure_stderr.txt) tail -n 35 "$log";;
+         *) grep -Ei -A 8 -B 1 'error|failed|not able|cannot execute|try_compile|clang|ld.lld|ninja' "$log" | tail -n 12 || true;;
+       esac | cut -c 1-900 | sed 's/^/R139_NATIVE LOG: /'
+     done < /workspace/r139-native-logs
+     echo "R139_NATIVE END=$phase"
+   }
    # Keep the actual failure in a small dedicated output block, not a stacktrace tail.
    # Only the disposable fixed fixture may acquire missing dependencies.
    # Keep the real plugin and use the installed JDK; do not disable TLS,
@@ -146,6 +167,7 @@ case "$MODULE" in
          echo R129_GRADLE_WARMUP=PASS
        else
          echo R129_GRADLE_WARMUP=FAIL
+         native_diagnostics ONLINE /workspace/r129-expo-warmup.log
          awk '/^FAILURE:|^\* Where:|^\* What went wrong:/{emit=1} /^\* Try:|^\* Exception is:/{emit=0} emit{print;count++;if(count>=70)exit}' /workspace/r129-expo-warmup.log
          grep -Ei 'Caused by:|Could not resolve|Could not find|error:' /workspace/r129-expo-warmup.log | head -n 25 || true
          tail -n 8 /workspace/r129-expo-warmup.log
@@ -173,6 +195,7 @@ case "$MODULE" in
      grep -Ei 'Caused by:|Could not resolve|Could not find|No cached version|error:' /workspace/r109-expo-gradle.log | head -n 40 || true
      tail -n 12 /workspace/r109-expo-gradle.log
      echo R109_GRADLE_FAILURE_END
+     native_diagnostics OFFLINE /workspace/r109-expo-gradle.log
      exit "$rc"
    fi
    find app/build/outputs/apk -type f -name '*.apk' > /workspace/r88-apks

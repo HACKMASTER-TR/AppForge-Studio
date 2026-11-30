@@ -9,6 +9,7 @@ import java.util.zip.ZipFile
  * always checked by R91PackedObject. Original source archives are never evicted.
  * All operations are under the caller's CAS and application mutation leases. */
 internal object R129ZipSource {
+    internal const val WHOLE_ARCHIVE="@APPFORGE_WHOLE_ARCHIVE_V1@"
     private val magic="AFZ12901".toByteArray(Charsets.US_ASCII)
     private val shaPattern=Regex("[a-f0-9]{64}")
     private val nofollow=LinkOption.NOFOLLOW_LINKS
@@ -43,6 +44,10 @@ internal object R129ZipSource {
         require(objects.name=="objects")
         val archive=retainedPath(requireNotNull(objects.parentFile),ref.archive)
         require(regular(archive))
+        if(ref.name==WHOLE_ARCHIVE) {
+            require(archive.length()==size){"R139_ARCHIVE_LENGTH"}
+            return archive.inputStream()
+        }
         val zip=ZipFile(archive)
         try {
             val entry=requireNotNull(zip.getEntry(ref.name))
@@ -80,6 +85,7 @@ internal object R129ZipSource {
         require(archive==retainedPath(cas,archiveSha) && regular(archive))
         require(R91PackedObject.valid(item.file,item.size,item.sha))
         if(isReference(item.file))return 0
+        if(entryName==WHOLE_ARCHIVE)require(item.sha==archiveSha && archive.length()==item.size){"R139_WHOLE_ARCHIVE_IDENTITY"}
         val name=entryName.toByteArray(Charsets.UTF_8);require(name.size in 1..4096)
         val before=item.file.length()
         if(before<=82L+name.size+4096)return 0

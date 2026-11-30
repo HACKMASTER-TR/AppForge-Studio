@@ -640,6 +640,72 @@ internal object R87PersistentContent {
                 " ORIGINAL_SEALS=PASS; SOURCE_ARCHIVES_RETAINED=YES\n"
         }
     }
+    /** Exact whole-archive duplicates use the already retained immutable source.
+     * TAR entry review is read-only; never introduce slow sequential references. */
+    fun archiveSourcesForR139(app:Context,canceled:()->Unit={}):String {
+        val cas=central(app)
+        return RuntimeMutationLock.acquire(cas).use {
+            val j=read(catalog(cas));require(j.getString("state")=="READY"){"R139_CATALOG_NOT_READY"}
+            val entries=R76AptStorageReview.owners.flatMap{plan(j,it).entries.values}.distinctBy{it.digest}
+            for(id in R76AptStorageReview.owners)validate(root(app,id),cas,plan(j,id),canceled,true)
+            val indexed=entries.associateBy{it.digest}
+            val shared=R70SharedArchives.directory(app.noBackupFilesDir)
+            var count=0;var saved=0L;var reviewed=0;var unavailable=0;var partial=false;var scanned=0L
+            val matched=linkedSetOf<String>()
+            for(pin in R70SharedArchives.pins(app).distinctBy{it.sha}) {
+                canceled()
+                val source=R70SharedArchives.objectFile(shared,pin.sha)
+                if(!source.isFile)continue
+                require(VerifiedArtifactCache.matches(source,pin.sha,pin.bytes,2L*1024*1024*1024)){"R139_ARCHIVE_PIN"}
+                val e=indexed[pin.sha]
+                if(e!=null && e.size==source.length()) {
+                    val f=objectFile(cas,e)
+                    if(!R129ZipSource.isReference(f) && f.length()>8192L) {
+                        val dest=R129ZipSource.retain(cas,source,pin.sha)
+                        val delta=R129ZipSource.replace(R129ZipSource.Item(f,e.size,e.digest),dest,pin.sha,R129ZipSource.WHOLE_ARCHIVE,canceled)
+                        if(delta>0){count++;saved+=delta}
+                    }
+                }
+                if(pin.name.endsWith(".tar.xz")||pin.name.endsWith(".tar.gz")||pin.name.endsWith(".tgz")) {
+                    val archive=R70SharedArchives.objectFile(shared,pin.sha)
+                    val candidates=entries.filter{!R129ZipSource.isReference(objectFile(cas,it)) && it.size>=65536L}.associate{it.digest to it.size}
+                    val budget=(3L*1024*1024*1024-scanned).coerceAtLeast(0)
+                    if(budget==0L){partial=true;continue}
+                    val result=R139TarReview.compare(archive,pin.name,candidates,budget,canceled)
+                    if(result.unavailable){unavailable++;continue}
+                    reviewed++;scanned+=result.bytes;partial=partial||result.partial
+                    matched.addAll(result.matches)
+                }
+            }
+            val swept=R109Blocks.sweep(objects(cas),entries.map{R109Blocks.Item(objectFile(cas,it),it.size,it.digest)},canceled)
+            for(id in R76AptStorageReview.owners)validate(root(app,id),cas,plan(j,id),canceled,true)
+            val matches=entries.filter{it.digest in matched && !R129ZipSource.isReference(objectFile(cas,it))}
+            "R139_WHOLE_ARCHIVES=PASS OBJECTS="+count+" OBJECT_BYTES_SAVED="+saved+" UNUSED_BLOCK_BYTES="+swept+
+                " ORIGINAL_SEALS=PASS\nR139_TAR_REVIEW="+(if(partial||unavailable>0)"PARTIAL" else "PASS")+
+                " ARCHIVES="+reviewed+" CODEC_UNAVAILABLE="+unavailable+" EXPANDED_BYTES="+scanned+
+                " MATCHED_OBJECTS="+matches.size+" MATCHED_OBJECT_FILE_BYTES="+matches.sumOf{objectFile(cas,it).length()}+
+                " TAR_MUTATION=NO\n"
+        }
+    }
+    fun rollbackReviewForR139(app:Context,canceled:()->Unit={}):String {
+        val cas=central(app)
+        return RuntimeMutationLock.acquire(cas).use {
+            val j=read(catalog(cas));require(j.getString("state")=="READY"){"R139_CATALOG_NOT_READY"}
+            var bytes=0L;var copies=0;var files=0L
+            for(id in R76AptStorageReview.owners) {
+                canceled()
+                val parent=requireNotNull(root(app,id).parentFile)
+                RecoveryPathAnchor.check(parent)
+                for(dir in parent.listFiles().orEmpty().filter{it.name.matches(Regex("[.]v3-previous-[0-9a-f-]{36}"))}) {
+                    RecoveryPathAnchor.check(dir)
+                    require(dir.isDirectory)
+                    val usage=RuntimeStorageBudget.measure(dir,canceled)
+                    bytes+=usage.logicalBytes;files+=usage.files;copies++
+                }
+            }
+            "R139_ROLLBACK_REVIEW=PASS COPIES="+copies+" LOGICAL_BYTES="+bytes+" ENTRIES="+files+" MUTATION=NO\n"
+        }
+    }
     /** Block encoding only of catalog-owned objects; original tree and file hashes remain unchanged. */
     fun blockPackForR109(app:Context,canceled:()->Unit={}):String {
         val cas=central(app)

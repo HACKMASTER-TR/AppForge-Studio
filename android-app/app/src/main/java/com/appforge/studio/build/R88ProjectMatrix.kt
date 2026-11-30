@@ -80,6 +80,7 @@ internal object R88ProjectMatrix {
         val stage=output.lineSequence().lastOrNull{it.matches(Regex("R88_STAGE=[A-Z0-9_]+"))}?.substringAfter('=')?:"LAUNCH"
         val lower=output.lowercase(java.util.Locale.ROOT)
         val kind=when {
+            "cxx1429" in lower || "cmake error" in lower->"NATIVE_CMAKE"
             "not available for offline mode" in lower || "no cached version" in lower || "enotcached" in lower || "offline cache" in lower->"OFFLINE_CACHE"
             "no space left" in lower->"NO_SPACE"
             "permission denied" in lower->"PERMISSION"
@@ -107,8 +108,12 @@ internal object R88ProjectMatrix {
                     if(repair)log.appendLine("R91_REPAIR_NETWORK="+id.name+" "+(if(online)"ALLOWED_BY_POLICY" else "OFFLINE_ONLY"))
                     val result=LinuxShellEngine(app).execute("r88-"+UUID.randomUUID(),clone,workspace,
                         "APPFORGE_R91_NETWORK="+(if(online)"1" else "0")+" /bin/sh /workspace/runtime/r88-project-matrix.sh "+id.name,confirmed=true,timeoutMs=3_600_000L)
-                    result.output.lineSequence().filter{it.matches(Regex("R(119|129)_[A-Z0-9_]+=[A-Z0-9_]+"))}.distinct().take(30).forEach{log.appendLine(it)}
+                    result.output.lineSequence().filter{it.matches(Regex("R(119|129|139)_[A-Z0-9_]+=[A-Z0-9_]+"))}.distinct().take(30).forEach{log.appendLine(it)}
                     if(result.exitCode!=0 || result.timedOut) {
+                        // Native errors are emitted separately from Gradle stacktrace selection.
+                        result.output.lineSequence().filter{it.startsWith("R139_NATIVE ")}.take(160).forEach{line->
+                            diagnosticTail(line).forEach{log.appendLine(it)}
+                        }
                         diagnosticFailure(result.output).forEach{log.appendLine("R109_ROOT_CAUSE="+id.name+" "+it)}
                         diagnosticTail(result.output).forEach{log.appendLine("R90_TOOL_DIAG="+id.name+" "+it)}
                     }

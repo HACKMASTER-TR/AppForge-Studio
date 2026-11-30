@@ -768,11 +768,11 @@ private fun R88ProjectMatrixPanel(onComplete:()->Unit) {
     var request by remember { mutableIntStateOf(0) }
     var running by remember { mutableStateOf(false) }
     var mode by remember { mutableStateOf(com.appforge.studio.build.R89FinalAcceptance.Mode.STORAGE) }
-    var progress by remember { mutableStateOf(0 to 3) }
+    var progress by remember { mutableStateOf(0 to 4) }
     var report by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(request) {
         if(request==0)return@LaunchedEffect
-        running=true;report=null;progress=0 to when(mode){com.appforge.studio.build.R89FinalAcceptance.Mode.STORAGE->3;com.appforge.studio.build.R89FinalAcceptance.Mode.EXPO->2;com.appforge.studio.build.R89FinalAcceptance.Mode.FULL->8}
+        running=true;report=null;progress=0 to when(mode){com.appforge.studio.build.R89FinalAcceptance.Mode.STORAGE->4;com.appforge.studio.build.R89FinalAcceptance.Mode.EXPO->2;com.appforge.studio.build.R89FinalAcceptance.Mode.FULL->8}
         try {
             report=withContext(Dispatchers.IO) {
                 val job=currentCoroutineContext()
@@ -789,10 +789,10 @@ private fun R88ProjectMatrixPanel(onComplete:()->Unit) {
         finally{running=false}
         report?.let{value->
             context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(
-                android.content.ClipData.newPlainText("AppForge R120–R129",value))
+                android.content.ClipData.newPlainText("AppForge R130–R139",value))
         }
     }
-    Text("R120–R129 • Arşiv referansları ve hedefli test",style=MaterialTheme.typography.titleMedium)
+    Text("R130–R139 • Arşiv analizi ve CMake teşhisi",style=MaterialTheme.typography.titleMedium)
     Text("Depolama optimizasyonu, Expo testi ve tam kabul ayrı çalışır. Arşiv kaynakları ve orijinal içerik SHA-256 ile korunur. Tam kabul yalnızca tüm modüller ve 6 GB sınırı doğrulanırsa geçer.",style=MaterialTheme.typography.bodySmall)
     if(running) {
         LinearProgressIndicator(progress={progress.first.toFloat()/progress.second},modifier=Modifier.fillMaxWidth())
@@ -808,6 +808,6 @@ private fun R88ProjectMatrixPanel(onComplete:()->Unit) {
         OutlinedButton(onClick={
             context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(
                 android.content.ClipData.newPlainText("AppForge R88-R89",value))
-        },modifier=Modifier.fillMaxWidth()){Text("R120–R129 son raporu kopyala")}
+        },modifier=Modifier.fillMaxWidth()){Text("R130–R139 son raporu kopyala")}
     }
 }
