@@ -108,7 +108,7 @@ internal object R88ProjectMatrix {
                     if(repair)log.appendLine("R91_REPAIR_NETWORK="+id.name+" "+(if(online)"ALLOWED_BY_POLICY" else "OFFLINE_ONLY"))
                     val result=LinuxShellEngine(app).execute("r88-"+UUID.randomUUID(),clone,workspace,
                         "APPFORGE_R91_NETWORK="+(if(online)"1" else "0")+" /bin/sh /workspace/runtime/r88-project-matrix.sh "+id.name,confirmed=true,timeoutMs=3_600_000L)
-                    result.output.lineSequence().filter{it.matches(Regex("R(119|129|139)_[A-Z0-9_]+=[A-Z0-9_]+"))}.distinct().take(30).forEach{log.appendLine(it)}
+                    result.output.lineSequence().filter{it.matches(Regex("R(119|129|139|149)_[A-Z0-9_]+=[A-Z0-9_]+"))}.distinct().take(30).forEach{log.appendLine(it)}
                     if(result.exitCode!=0 || result.timedOut) {
                         // Native errors are emitted separately from Gradle stacktrace selection.
                         result.output.lineSequence().filter{it.startsWith("R139_NATIVE ")}.take(160).forEach{line->

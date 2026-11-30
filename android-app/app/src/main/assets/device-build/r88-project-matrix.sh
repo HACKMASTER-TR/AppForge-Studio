@@ -92,6 +92,86 @@ case "$MODULE" in
    cp /workspace/windows-native-out/r88.exe /workspace/r88-output.exe
    ;;
  EXPO_REACT_NATIVE)
+   echo R88_STAGE=EXPO_NINJA_NAMESPACE
+   # The acceptance root is an independent restored copy. Never patch the
+   # retained source module, nor user's project. The R139 failure is in the
+   # isolated host-tool explicit-loader ninja path, not compiler discovery.
+   sdk_ninja="$ROOT/expo-sdk-36/cmake/3.22.1/bin/ninja"
+   prefix="$ROOT/ndk-host-v7"
+   signed_ninja="$prefix/sysroot/usr/bin/ninja"
+   test -x "$sdk_ninja"
+   ninja_probe=$(mktemp -d "$ROOT/.r149-ninja.XXXXXXXX")
+   mkdir -p "$ninja_probe/CMakeFiles/CMakeScratch/TryCompile-probe"
+   ninja_work="$ninja_probe/CMakeFiles/CMakeScratch/TryCompile-probe"
+   cat > "$ninja_work/build.ninja" <<'NINJA'
+rule proof
+  command = /bin/sh -c 'printf R149_NINJA_REAL_BUILD > proof.txt'
+build proof.txt: proof
+default proof.txt
+NINJA
+   probe_ninja() {
+     rm -f "$ninja_work/proof.txt"
+     "$1" -C "$ninja_work" -t recompact &&
+     "$1" -C "$ninja_work" -t restat build.ninja &&
+     "$1" -C "$ninja_work" &&
+     test "$(cat "$ninja_work/proof.txt")" = R149_NINJA_REAL_BUILD
+   }
+   if [ -f "$signed_ninja" ] && [ ! -L "$signed_ninja" ] && [ -x "$signed_ninja" ]; then
+     # Source bytes were authenticated at module install and by the R87 seal.
+     # Prefer ordinary ELF exec so PRoot handles guest filesystem syscalls.
+     file "$signed_ninja" | grep -Eqi 'aarch64|ARM aarch64'
+     candidate="$ninja_probe/ninja-direct"
+     cat > "$candidate" <<'NINJA_LAUNCH'
+#!/bin/sh
+set -eu
+prefix=/opt/appforge-device/ndk-host-v7
+unset PROROOT_GUEST_EXE CMAKE_ROOT
+export LD_LIBRARY_PATH="/usr/lib/aarch64-linux-gnu:/lib/aarch64-linux-gnu:$prefix/sysroot/usr/lib/aarch64-linux-gnu:$prefix/sysroot/lib/aarch64-linux-gnu:$prefix/sysroot/usr/lib/llvm-18/lib"
+exec "$prefix/sysroot/usr/bin/ninja" "$@"
+NINJA_LAUNCH
+     chmod 0755 "$candidate"
+     if probe_ninja "$candidate" > /workspace/r149-ninja-private.log 2>&1; then
+       echo R149_NINJA_LAUNCH=PRIVATE_ELF_DIRECT
+     else
+       echo R149_NINJA_PRIVATE_DIRECT=FAIL
+       tail -n 12 /workspace/r149-ninja-private.log
+       # The same strategy used for previously verified guest Clang/LLD/ar:
+       # only a byte-identical signed ELF at the fixed guest path, no overwrite.
+       guest=/usr/bin/ninja
+       if [ -e "$guest" ] || [ -L "$guest" ]; then
+         test -f "$guest" && test ! -L "$guest" && cmp -s "$guest" "$signed_ninja"
+       else
+         cp -p "$signed_ninja" "$guest"
+       fi
+       test -x "$guest"
+       cmp -s "$guest" "$signed_ninja"
+       sed 's|exec "$prefix/sysroot/usr/bin/ninja"|exec /usr/bin/ninja|' "$candidate" > "$candidate.guest"
+       chmod 0755 "$candidate.guest"
+       if ! probe_ninja "$candidate.guest" > /workspace/r149-ninja-guest.log 2>&1; then
+         echo R149_NINJA_GUEST_DIRECT=FAIL
+         tail -n 20 /workspace/r149-ninja-guest.log
+         exit 69
+       fi
+       mv "$candidate.guest" "$candidate"
+       echo R149_NINJA_LAUNCH=GUEST_ELF_DIRECT
+     fi
+     # The SDK wrapper is not a signed archive: it is the installed local
+     # compatibility script. Replace only this fixed regular path in the clone.
+     test -f "$sdk_ninja"
+     test ! -L "$sdk_ninja"
+     cp -p "$sdk_ninja" "$ninja_probe/original-wrapper"
+     cp -p "$candidate" "$sdk_ninja.r149"
+     mv -f "$sdk_ninja.r149" "$sdk_ninja"
+   else
+     echo R149_NINJA_LAUNCH=EXISTING_HOST
+   fi
+   if ! probe_ninja "$sdk_ninja" > /workspace/r149-ninja-sdk.log 2>&1; then
+     echo R149_NINJA_NAMESPACE=FAIL
+     tail -n 20 /workspace/r149-ninja-sdk.log
+     exit 69
+   fi
+   echo R149_NINJA_NAMESPACE=PASS
+   rm -rf -- "$ninja_probe"
    mkdir /workspace/source
    cp /workspace/runtime/r88-expo-package.json /workspace/source/package.json
    cp /workspace/runtime/r88-expo-package-lock.json /workspace/source/package-lock.json
@@ -117,6 +197,39 @@ case "$MODULE" in
    test -s "$native/appforge-prefab-exec-shim.init.gradle"
    echo "R99_EXPO_NATIVE_ROOT=$native"
    export APPFORGE_EXPO_NATIVE_ROOT="$native"
+   echo R88_STAGE=EXPO_CMAKE_ABI_PROBE
+   # Real C and C++ ABI try_compile with the same SDK and NDK as Expo,
+   # in the same rootfs-native namespace. Do not force compiler flags to PASS.
+   abi_src="$native/r149-abi-source"
+   abi_build="$native/r149-abi-build"
+   mkdir "$abi_src"
+   cat > "$abi_src/CMakeLists.txt" <<'CMAKE'
+cmake_minimum_required(VERSION 3.22)
+project(AppForgeR149 LANGUAGES C CXX)
+add_library(r149 SHARED probe.c probe.cpp)
+CMAKE
+   printf '%s\n' 'int r149_c(void) {return 42;}' > "$abi_src/probe.c"
+   printf '%s\n' 'extern "C" int r149_cpp(void) {return 43;}' > "$abi_src/probe.cpp"
+   ndk="$ANDROID_HOME/ndk/27.1.12297006"
+   cmake="$ANDROID_HOME/cmake/3.22.1/bin/cmake"
+   if ! "$cmake" -S "$abi_src" -B "$abi_build" -G Ninja \
+       "-DCMAKE_MAKE_PROGRAM=$sdk_ninja" \
+       "-DCMAKE_TOOLCHAIN_FILE=$ndk/build/cmake/android.toolchain.cmake" \
+       -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24 -DANDROID_STL=c++_shared \
+       > /workspace/r149-cmake-probe.log 2>&1; then
+     echo R149_CMAKE_ABI=FAIL
+     tail -n 60 /workspace/r149-cmake-probe.log | sed 's/^/R139_NATIVE PROBE: /'
+     exit 69
+   fi
+   echo R149_CMAKE_ABI=PASS
+   if ! "$cmake" --build "$abi_build" > /workspace/r149-cmake-build.log 2>&1; then
+     echo R149_CMAKE_LINK=FAIL
+     tail -n 60 /workspace/r149-cmake-build.log | sed 's/^/R139_NATIVE PROBE: /'
+     exit 69
+   fi
+   test -s "$abi_build/libr149.so"
+   "$ROOT/node-22.23.3/bin/node" -e 'const b=require("fs").readFileSync(process.argv[1]);if(b.length<64||b.subarray(0,6).toString("hex")!=="7f454c460201"||b.readUInt16LE(16)!==3||b.readUInt16LE(18)!==183)process.exit(69)' "$abi_build/libr149.so"
+   echo R149_CMAKE_LINK=PASS
    echo R88_STAGE=EXPO_GRADLE_VERSION
    gradleVersion=$(sed -n 's|.*gradle-\([0-9][0-9.]*\)-[a-z]*\.zip.*|\1|p' "$project/gradle/wrapper/gradle-wrapper.properties")
    echo "R99_EXPO_GRADLE_VERSION=$gradleVersion"
