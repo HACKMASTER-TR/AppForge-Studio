@@ -16,13 +16,14 @@ internal object R119ArchiveReview {
         "opt/appforge-device/android-sdk/cmake/3.22.1/bin/cmake"
     )
     fun directEvidence(relative:String):Boolean=relative in evidence
-    data class Result(val matches:Set<String>,val readBytes:Long,val incomplete:Boolean)
+    data class Result(val matches:Set<String>,val readBytes:Long,val incomplete:Boolean,val entryNames:Map<String,String> = emptyMap())
     internal fun compareZip(archive:File,expected:Map<String,Long>,budget:Long,canceled:()->Unit={}):Result {
         RecoveryPathAnchor.check(archive)
         require(budget>=0 && archive.isFile)
         require(expected.keys.all{it.matches(Regex("[a-f0-9]{64}"))})
         val lengths=expected.values.toHashSet()
         val matches=linkedSetOf<String>()
+        val names=linkedMapOf<String,String>()
         var read=0L;var incomplete=false;var entries=0
         ZipFile(archive).use{zip->
             val it=zip.entries()
@@ -47,9 +48,9 @@ internal object R119ArchiveReview {
                 }
                 require(nread==entry.size){"R119_ZIP_SIZE"}
                 val sha=md.digest().joinToString(""){"%02x".format(it.toInt() and 255)}
-                if(expected[sha]==entry.size)matches.add(sha)
+                if(expected[sha]==entry.size){matches.add(sha);if(entry.name.toByteArray(Charsets.UTF_8).size<=4096)names.putIfAbsent(sha,entry.name)}
             }
         }
-        return Result(matches,read,incomplete)
+        return Result(matches,read,incomplete,names)
     }
 }

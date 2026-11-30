@@ -199,7 +199,7 @@ internal object R109Blocks {
     /** Only approved top-level private cache names; do not expose user paths. */
     fun inventory(home:File,canceled:()->Unit={}):String {
         val safe=RecoveryPathAnchor.androidPlatformPath(home)
-        val paths=listOf("r87-content-v1/objects","r87-content-v1/blocks-v1","shared-tool-archives-v1","shared-r2-broker-archives-v1","module-downloads","v9-signed-r2-canary","verified-rootfs-downloads")
+        val paths=listOf("r87-content-v1/objects","r87-content-v1/blocks-v1","r87-content-v1/zip-sources-v1","shared-tool-archives-v1","shared-r2-broker-archives-v1","module-downloads","v9-signed-r2-canary","verified-rootfs-downloads")
         val out=StringBuilder()
         for(rel in paths){
             canceled()

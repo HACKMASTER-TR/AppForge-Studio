@@ -41,27 +41,41 @@ internal object R89FinalAcceptance {
     internal fun projectGate(report:String):Boolean =
         report.lineSequence().count{it=="R88=PASS PROJECTS=7/7 PACKED_AVAILABLE=7/7"}==1 &&
         R76AptStorageReview.owners.all{id->report.lineSequence().count{it.startsWith(id.name+" PROJECT=PASS PACKED_ORIGINAL=PASS ARTIFACT=")}==1}
-    suspend fun run(app:Context,canceled:()->Unit={},progress:(Int,Int)->Unit={_,_->}):String {
-        val log=StringBuilder("AppForge R110–R119 — reviewed evidence packing and archive overlap\n")
+    enum class Mode { STORAGE, EXPO, FULL }
+    suspend fun run(app:Context,canceled:()->Unit={},mode:Mode=Mode.FULL,progress:(Int,Int)->Unit={_,_->}):String {
+        val log=StringBuilder("AppForge R120–R129 — archive-backed CAS and targeted acceptance\n")
+        log.appendLine("R129_MODE="+mode.name)
+        val total=when(mode){Mode.STORAGE->3;Mode.EXPO->2;Mode.FULL->8}
         val before=app.noBackupFilesDir.usableSpace
         try {
-            log.append(R109Blocks.inventory(app.noBackupFilesDir,canceled))
-            log.append(R87PersistentContent.extendForR89(app,canceled,progress={n,_->progress(n,17)},additionalPass=true,r91=true,r99=true,r119=true))
-            log.append(R87PersistentContent.archiveOverlapForR119(app,canceled))
-            progress(8,17)
-            log.append(R109Blocks.inventory(app.noBackupFilesDir,canceled))
-            progress(9,17)
-            log.appendLine("ROLLBACK_COPIES=UNCHANGED; ARCHIVE_COMPARISON=ZIP_ONLY; ARCHIVE_EVICTION=NOT_APPLIED; XZ_ZSTD=NOT_APPLIED; R109_BLOCK_TRIAL=NOT_REPEATED")
+            if(mode==Mode.STORAGE) {
+                log.append(R109Blocks.inventory(app.noBackupFilesDir,canceled))
+                progress(1,total)
+                log.append(R87PersistentContent.zipSourcesForR129(app,canceled))
+                progress(2,total)
+                log.append(R109Blocks.inventory(app.noBackupFilesDir,canceled))
+            }
+            log.appendLine("ROLLBACK_COPIES=UNCHANGED; ARCHIVE_COMPARISON=ZIP_ONLY; XZ_ZSTD=NOT_APPLIED; R109_BLOCK_TRIAL=NOT_REPEATED")
         } catch(e:CancellationException){throw e}
           catch(e:Exception){
-            val safe=e.message?.takeIf{it.matches(Regex("R(87|89|91|99|109|119)_[A-Z0-9_]+"))}?:"UNSPECIFIED"
+            val safe=e.message?.takeIf{it.matches(Regex("R(87|89|91|99|109|119|129)_[A-Z0-9_]+"))}?:"UNSPECIFIED"
             log.appendLine("R89_EXTENSION=FAIL TYPE="+e.javaClass.simpleName+" REASON="+safe)
             log.appendLine("FINAL_CANDIDATE=BLOCKED; RECOVERY=R87_RESUME_OR_RESTORE; MAIN_PROMOTION=NO")
             return log.toString()
         }
-        val projects=R88ProjectMatrix.run(app,canceled){n,_->progress(9+n,17)}
+        val projects=when(mode) {
+            Mode.STORAGE->"R129_PROJECT_MATRIX=NOT_RUN\n"
+            Mode.EXPO->R88ProjectMatrix.run(app,canceled,selected=setOf(OfflineModuleId.EXPO_REACT_NATIVE)){n,_->progress(n,total)}
+            Mode.FULL->R88ProjectMatrix.run(app,canceled){n,_->progress(n,total)}
+        }
         log.append(projects)
         canceled()
+        // A targeted check must never authorize full acceptance.
+        if(mode==Mode.EXPO) {
+            log.appendLine("FINAL_CANDIDATE=REVIEW_REQUIRED; STORAGE_SCAN=NOT_RUN; MAIN_PROMOTION=NO")
+            progress(total,total)
+            return log.toString()
+        }
         try {
             val report=R69StorageInventory.scan(File(app.applicationInfo.dataDir),canceled)
             log.appendLine("PRIVATE_DATA_LOGICAL_BYTES="+report.logicalBytes+" ALLOCATED_BLOCK_SUM="+(report.allocatedBlockSum?.toString()?:"UNKNOWN"))
@@ -79,9 +93,9 @@ internal object R89FinalAcceptance {
             val packed=R76AptStorageReview.owners.count{R87PersistentContent.packedAvailable(app,it)}
             log.appendLine("FINAL_PACKED_AVAILABLE="+packed+"/7")
             log.appendLine("PERMANENT_EXPO_RUST_SEED=NOT_TESTED; R2_DISTRIBUTION=NOT_TESTED; SIX_GB_SCOPE=IDLE_PRIVATE_LOGICAL_BYTES")
-            log.appendLine("FINAL_CANDIDATE="+(if(projectGate(projects)&&packed==7&&status=="PASS")"PASS" else "REVIEW_REQUIRED"))
+            log.appendLine("FINAL_CANDIDATE="+(if(mode==Mode.FULL&&projectGate(projects)&&packed==7&&status=="PASS")"PASS" else "REVIEW_REQUIRED"))
             log.appendLine("SCOPE=PRIVATE_DATA_NOT_APK_OR_EXTERNAL_FILES; BLOCK_SUM_MAY_OVERLAP; AUTO_BUILD_DISPATCH=NOT_TESTED; TARGET_DEVICE_EXECUTION=NOT_TESTED; MAIN_PROMOTION=NO")
-            progress(17,17)
+            progress(total,total)
         } catch(e:CancellationException){throw e}
           catch(e:Exception){log.appendLine("R89_MEASUREMENT=FAIL TYPE="+e.javaClass.simpleName+"\nFINAL_CANDIDATE=REVIEW_REQUIRED; MAIN_PROMOTION=NO")}
         return log.toString()

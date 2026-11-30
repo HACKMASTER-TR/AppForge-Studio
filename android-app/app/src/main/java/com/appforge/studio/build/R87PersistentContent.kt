@@ -600,6 +600,46 @@ internal object R87PersistentContent {
                 " ARCHIVE_MUTATION=NO; ESTIMATED_PHYSICAL_SAVINGS=NOT_CLAIMED\n"
         }
     }
+    /** Reference only original catalog bytes already present in exact pinned ZIPs.
+     * The source archive is retained in a dedicated durable namespace before any
+     * original CAS object is replaced. No root, receipt or original seal changes. */
+    fun zipSourcesForR129(app:Context,canceled:()->Unit={}):String {
+        val cas=central(app)
+        return RuntimeMutationLock.acquire(cas).use {
+            val j=read(catalog(cas));require(j.getString("state")=="READY"){"R129_CATALOG_NOT_READY"}
+            val entries=R76AptStorageReview.owners.flatMap{plan(j,it).entries.values}.distinctBy{it.digest}
+            for(id in R76AptStorageReview.owners)validate(root(app,id),cas,plan(j,id),canceled,true)
+            val candidates=entries.filter{it.size>=65536L}.associate{it.digest to R129ZipSource.Item(objectFile(cas,it),it.size,it.digest)}
+            val shared=R70SharedArchives.directory(app.noBackupFilesDir)
+            var count=0;var saved=0L;var archives=0;var hashed=0L;var partial=false
+            for(pin in R70SharedArchives.pins(app).filter{it.name.endsWith(".zip")}.distinctBy{it.sha}) {
+                canceled()
+                val source=R70SharedArchives.objectFile(shared,pin.sha)
+                if(!source.isFile)continue
+                require(VerifiedArtifactCache.matches(source,pin.sha,pin.bytes,2L*1024*1024*1024)){"R129_ARCHIVE_PIN"}
+                val pending=candidates.filterValues{!R129ZipSource.isReference(it.file) && it.file.length()>4096L}
+                if(pending.isEmpty())break
+                val result=R119ArchiveReview.compareZip(source,pending.mapValues{it.value.size},(4L*1024*1024*1024-hashed).coerceAtLeast(0),canceled)
+                hashed+=result.readBytes;partial=partial||result.incomplete
+                if(result.entryNames.isNotEmpty()) {
+                    val destination=R129ZipSource.retain(cas,source,pin.sha)
+                    archives++
+                    for((sha,name) in result.entryNames) {
+                        canceled()
+                        val item=pending.getValue(sha)
+                        val delta=R129ZipSource.replace(item,destination,pin.sha,name,canceled)
+                        if(delta>0){count++;saved+=delta}
+                    }
+                }
+                if(hashed>=4L*1024*1024*1024){partial=true;break}
+            }
+            val swept=R109Blocks.sweep(objects(cas),entries.map{R109Blocks.Item(objectFile(cas,it),it.size,it.digest)},canceled)
+            for(id in R76AptStorageReview.owners)validate(root(app,id),cas,plan(j,id),canceled,true)
+            "R129_ZIP_SOURCES="+(if(partial)"PARTIAL" else "PASS")+" ARCHIVES="+archives+" OBJECTS="+count+
+                " OBJECT_BYTES_SAVED="+saved+" UNUSED_BLOCK_BYTES="+swept+" HASHED_BYTES="+hashed+
+                " ORIGINAL_SEALS=PASS; SOURCE_ARCHIVES_RETAINED=YES\n"
+        }
+    }
     /** Block encoding only of catalog-owned objects; original tree and file hashes remain unchanged. */
     fun blockPackForR109(app:Context,canceled:()->Unit={}):String {
         val cas=central(app)
@@ -639,6 +679,7 @@ internal object R87PersistentContent {
                 if(exists(f)){verifyObject(cas,e);Files.delete(f.toPath());RuntimeFileClone.sync(objects(cas),true)}
             }
             R109Blocks.sweep(objects(cas),emptyList(),canceled)
+            R129ZipSource.returnArchives(cas,File(home,R70SharedArchives.DIRECTORY),canceled)
             Files.delete(file.toPath());RuntimeFileClone.sync(cas,true)
             log.appendLine("R87=RESTORED FREE_BEFORE="+before+" FREE_AFTER="+home.usableSpace)
             log.appendLine("CAS_CATALOG_REMOVED=YES; ROLLBACK_COPIES_UNCHANGED=YES; MAIN_PROMOTION=NO")

@@ -88,11 +88,13 @@ internal object R88ProjectMatrix {
         }
         return stage+"_"+kind
     }
-    suspend fun run(app:Context,canceled:()->Unit={},progress:(Int,Int)->Unit={_,_->}):String {
+    suspend fun run(app:Context,canceled:()->Unit={},selected:Set<OfflineModuleId> = R76AptStorageReview.owners.toSet(),progress:(Int,Int)->Unit={_,_->}):String {
         val log=StringBuilder("AppForge R88 — offline project matrix\n")
         val before=app.noBackupFilesDir.usableSpace
         var passed=0
-        for((i,id) in R76AptStorageReview.owners.withIndex()) {
+        require(selected.isNotEmpty() && R76AptStorageReview.owners.containsAll(selected))
+        val targets=R76AptStorageReview.owners.filter{it in selected}
+        for((i,id) in targets.withIndex()) {
             canceled()
             log.appendLine("BEGIN="+id.name)
             val started=System.nanoTime()
@@ -105,6 +107,7 @@ internal object R88ProjectMatrix {
                     if(repair)log.appendLine("R91_REPAIR_NETWORK="+id.name+" "+(if(online)"ALLOWED_BY_POLICY" else "OFFLINE_ONLY"))
                     val result=LinuxShellEngine(app).execute("r88-"+UUID.randomUUID(),clone,workspace,
                         "APPFORGE_R91_NETWORK="+(if(online)"1" else "0")+" /bin/sh /workspace/runtime/r88-project-matrix.sh "+id.name,confirmed=true,timeoutMs=3_600_000L)
+                    result.output.lineSequence().filter{it.matches(Regex("R(119|129)_[A-Z0-9_]+=[A-Z0-9_]+"))}.distinct().take(30).forEach{log.appendLine(it)}
                     if(result.exitCode!=0 || result.timedOut) {
                         diagnosticFailure(result.output).forEach{log.appendLine("R109_ROOT_CAUSE="+id.name+" "+it)}
                         diagnosticTail(result.output).forEach{log.appendLine("R90_TOOL_DIAG="+id.name+" "+it)}
@@ -123,10 +126,11 @@ internal object R88ProjectMatrix {
                 log.appendLine(id.name+" PROJECT=FAIL TYPE="+e.javaClass.simpleName+" REASON="+safe)
             }
             log.appendLine("R99_FIXTURE_ELAPSED_MS="+id.name+" "+((System.nanoTime()-started)/1_000_000L))
-            progress(i+1,7)
+            progress(i+1,targets.size)
         }
         val packed=R76AptStorageReview.owners.count{R87PersistentContent.packedAvailable(app,it)}
-        log.appendLine("R88="+(if(passed==7 && packed==7)"PASS" else "FAIL")+" PROJECTS="+passed+"/7 PACKED_AVAILABLE="+packed+"/7")
+        if(targets.size==7)log.appendLine("R88="+(if(passed==7 && packed==7)"PASS" else "FAIL")+" PROJECTS="+passed+"/7 PACKED_AVAILABLE="+packed+"/7")
+        else log.appendLine("R129_TARGETED="+(if(passed==targets.size && packed==7)"PASS" else "FAIL")+" PROJECTS="+passed+"/"+targets.size+" PACKED_AVAILABLE="+packed+"/7 FULL_MATRIX=NOT_RUN")
         log.appendLine("FREE_BEFORE="+before+" FREE_AFTER="+app.noBackupFilesDir.usableSpace)
         log.appendLine("USER_PROJECTS=UNTOUCHED; AUTO_BUILD_DISPATCH=NOT_TESTED; TARGET_DEVICE_EXECUTION=NOT_TESTED; MAIN_PROMOTION=NO")
         return log.toString()

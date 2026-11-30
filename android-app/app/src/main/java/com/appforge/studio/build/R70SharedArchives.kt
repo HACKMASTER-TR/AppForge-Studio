@@ -35,6 +35,13 @@ internal object R70SharedArchives {
     fun objectFile(root:File,sha:String):File {
         require(root.name in setOf(DIRECTORY,R72BrokerArchives.DIRECTORY) && sha.matches(Regex("[a-f0-9]{64}")))
         RecoveryPathAnchor.check(root)
+        if(root.name==DIRECTORY) {
+            val retained=R129ZipSource.retainedPath(File(requireNotNull(root.parentFile),R87PersistentContent.DIRECTORY),sha)
+            if(Files.exists(retained.toPath(),LinkOption.NOFOLLOW_LINKS)) {
+                require(Files.isRegularFile(retained.toPath(),LinkOption.NOFOLLOW_LINKS))
+                return retained
+            }
+        }
         return File(root,"$sha.archive").also { RecoveryPathAnchor.check(it) }
     }
     internal fun pins(app:Context):List<Pin> {
