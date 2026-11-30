@@ -84,6 +84,7 @@ internal object R88ProjectMatrix {
         val lower=output.lowercase(java.util.Locale.ROOT)
         val kind=when {
             "eai_again" in lower || "enotfound" in lower || "r159_dns:" in lower->"DNS_FAILURE"
+            "failed to find build tools revision" in lower->"BUILD_TOOLS_MISSING"
             "daemon startup failed" in lower && "aapt2" in lower->"AAPT2_DAEMON"
             "cxx1429" in lower || "cmake error" in lower->"NATIVE_CMAKE"
             "not available for offline mode" in lower || "no cached version" in lower || "enotcached" in lower || "offline cache" in lower->"OFFLINE_CACHE"
@@ -123,7 +124,8 @@ internal object R88ProjectMatrix {
                         confirmed=true,timeoutMs=if(nativeOnly)180_000L else 3_600_000L)
                     log.appendLine("R159_SHELL_ELAPSED_MS="+((System.nanoTime()-shellStart)/1_000_000L))
                     if(seed!=null)log.appendLine(R159NpmSeed.persist(seed,canceled))
-                    result.output.lineSequence().filter{it.matches(Regex("R(119|129|139|149|159|179)_[A-Z0-9_]+=[A-Z0-9_]+"))}.distinct().take(30).forEach{log.appendLine(it)}
+                    result.output.lineSequence().filter{it.matches(Regex("R(119|129|139|149|159|179|189)_[A-Z0-9_]+=[A-Z0-9_]+"))}.distinct().take(30).forEach{log.appendLine(it)}
+                    result.output.lineSequence().filter{it.startsWith("R189_BUILD_TOOLS_MODULE=")}.distinct().take(40).forEach{line->diagnosticTail(line).forEach{log.appendLine(it)}}
                     if(result.exitCode!=0 || result.timedOut) {
                         // Native errors are emitted separately from Gradle stacktrace selection.
                         result.output.lineSequence().filter{it.startsWith("R139_NATIVE ")}.take(160).forEach{line->

@@ -298,6 +298,37 @@ STRIP
    test -s "$native/appforge-prefab-exec-shim.init.gradle"
    echo "R99_EXPO_NATIVE_ROOT=$native"
    export APPFORGE_EXPO_NATIVE_ROOT="$native"
+   echo R88_STAGE=EXPO_BUILD_TOOLS
+   bt="$ANDROID_HOME/build-tools/36.0.0"
+   test -d "$bt"
+   grep -Eq '^Pkg.Revision[[:space:]]*=[[:space:]]*36\.0\.0[[:space:]]*$' "$bt/source.properties"
+   test -x "$bt/aapt2"
+   test -x "$bt/aidl"
+   test -x "$bt/zipalign"
+   test -s "$bt/lib/d8.jar"
+   # AGP 8.11 defaults to Build Tools 35.0.0, which is not installed in
+   # this sealed SDK. Select the real installed revision through the
+   # public Android Components DSL lifecycle, after module build files
+   # have been evaluated, before AGP creates variants and tasks.
+   bt_init="$native/appforge-r189-build-tools.init.gradle"
+   cat > "$bt_init" <<'GRADLE'
+gradle.beforeProject { p ->
+    ["com.android.application", "com.android.library", "com.android.dynamic-feature", "com.android.test"].each { pluginId ->
+        p.pluginManager.withPlugin(pluginId) {
+            def components = p.extensions.getByName("androidComponents")
+            components.finalizeDsl { dsl ->
+                def previous = dsl.buildToolsVersion
+                dsl.buildToolsVersion = "36.0.0"
+                if (dsl.buildToolsVersion != "36.0.0") {
+                    throw new GradleException("R189_BUILD_TOOLS_SELECTION_FAILED:" + p.path)
+                }
+                println("R189_BUILD_TOOLS_MODULE=" + p.path + " PREVIOUS=" + previous + " SELECTED=" + dsl.buildToolsVersion)
+            }
+        }
+    }
+}
+GRADLE
+   echo R189_BUILD_TOOLS_INIT=READY
    echo R88_STAGE=EXPO_GRADLE_VERSION
    gradleVersion=$(sed -n 's|.*gradle-\([0-9][0-9.]*\)-[a-z]*\.zip.*|\1|p' "$project/gradle/wrapper/gradle-wrapper.properties")
    echo "R99_EXPO_GRADLE_VERSION=$gradleVersion"
@@ -332,7 +363,7 @@ STRIP
    # change plugin versions, or bypass the device download policy.
    gradle="$ROOT/gradle-$gradleVersion/bin/gradle"
    run_offline_apk() {
-     "$gradle" -p . "-Pandroid.aapt2FromMavenOverride=$aapt2" -Pandroid.builder.sdkDownload=false --offline --no-daemon --no-configuration-cache --console=plain --stacktrace --init-script "$native/appforge-agp-runtime.init.gradle" --init-script "$native/appforge-prefab-exec-shim.init.gradle" :app:assembleAppforgeAcceptance > /workspace/r109-expo-gradle.log 2>&1
+     "$gradle" -p . "-Pandroid.aapt2FromMavenOverride=$aapt2" -Pandroid.builder.sdkDownload=false --offline --no-daemon --no-configuration-cache --console=plain --stacktrace --init-script "$bt_init" --init-script "$native/appforge-agp-runtime.init.gradle" --init-script "$native/appforge-prefab-exec-shim.init.gradle" :app:assembleAppforgeAcceptance > /workspace/r109-expo-gradle.log 2>&1
    }
    apk_ok=0
    if run_offline_apk; then
@@ -345,11 +376,12 @@ STRIP
        export APPFORGE_DEVICE_OFFLINE=0
        # Resolve the actual APK task graph and artifacts, not just Gradle help.
        warmup_ok=0
-       if "$gradle" -p . "-Pandroid.aapt2FromMavenOverride=$aapt2" -Pandroid.builder.sdkDownload=false --no-daemon --no-configuration-cache --console=plain --stacktrace -Porg.gradle.java.installations.auto-download=false -Porg.gradle.java.installations.paths="$JAVA_HOME" --init-script "$native/appforge-agp-runtime.init.gradle" --init-script "$native/appforge-prefab-exec-shim.init.gradle" :app:assembleAppforgeAcceptance > /workspace/r129-expo-warmup.log 2>&1; then
+       if "$gradle" -p . "-Pandroid.aapt2FromMavenOverride=$aapt2" -Pandroid.builder.sdkDownload=false --no-daemon --no-configuration-cache --console=plain --stacktrace -Porg.gradle.java.installations.auto-download=false -Porg.gradle.java.installations.paths="$JAVA_HOME" --init-script "$bt_init" --init-script "$native/appforge-agp-runtime.init.gradle" --init-script "$native/appforge-prefab-exec-shim.init.gradle" :app:assembleAppforgeAcceptance > /workspace/r129-expo-warmup.log 2>&1; then
          warmup_ok=1
          echo R129_GRADLE_WARMUP=PASS
        else
          echo R129_GRADLE_WARMUP=FAIL
+         grep '^R189_BUILD_TOOLS_MODULE=' /workspace/r129-expo-warmup.log | head -n 40 || true
          awk '/^FAILURE:|^\* Where:|^\* What went wrong:/{emit=1} /^\* Try:|^\* Exception is:/{emit=0} emit{print;count++;if(count>=70)exit}' /workspace/r129-expo-warmup.log
          grep -Ei 'Caused by:|Could not resolve|Could not find|error:' /workspace/r129-expo-warmup.log | head -n 25 || true
          tail -n 8 /workspace/r129-expo-warmup.log
@@ -366,7 +398,7 @@ STRIP
        # Never accept an APK produced by the online warmup itself.
        rm -rf "$project/app/build/outputs/apk"
        echo R129_EXPO_OFFLINE_RETRY=START
-       if "$gradle" -p . "-Pandroid.aapt2FromMavenOverride=$aapt2" -Pandroid.builder.sdkDownload=false --offline --rerun-tasks --no-daemon --no-configuration-cache --console=plain --stacktrace --init-script "$native/appforge-agp-runtime.init.gradle" --init-script "$native/appforge-prefab-exec-shim.init.gradle" :app:assembleAppforgeAcceptance > /workspace/r109-expo-gradle.log 2>&1; then
+       if "$gradle" -p . "-Pandroid.aapt2FromMavenOverride=$aapt2" -Pandroid.builder.sdkDownload=false --offline --rerun-tasks --no-daemon --no-configuration-cache --console=plain --stacktrace --init-script "$bt_init" --init-script "$native/appforge-agp-runtime.init.gradle" --init-script "$native/appforge-prefab-exec-shim.init.gradle" :app:assembleAppforgeAcceptance > /workspace/r109-expo-gradle.log 2>&1; then
          apk_ok=1
          echo R129_EXPO_OFFLINE_RETRY=PASS
        else
@@ -377,10 +409,17 @@ STRIP
      fi
    fi
    if [ "$apk_ok" = 1 ]; then
+     # Require real final DSL selection in the app and the exact failing
+     # Expo module, from the successful offline task graph.
+     grep -Eq '^R189_BUILD_TOOLS_MODULE=:app PREVIOUS=.* SELECTED=36\.0\.0$' /workspace/r109-expo-gradle.log
+     grep -Eq '^R189_BUILD_TOOLS_MODULE=:expo PREVIOUS=.* SELECTED=36\.0\.0$' /workspace/r109-expo-gradle.log
+     grep '^R189_BUILD_TOOLS_MODULE=' /workspace/r109-expo-gradle.log | head -n 40
+     echo R189_BUILD_TOOLS_SELECTION=PASS
      tail -n 16 /workspace/r109-expo-gradle.log
    else
      rc=1
      echo R109_GRADLE_FAILURE_BEGIN
+     grep '^R189_BUILD_TOOLS_MODULE=' /workspace/r109-expo-gradle.log | head -n 40 || true
      awk '/^FAILURE:|^\* Where:|^\* What went wrong:/{emit=1} /^\* Try:|^\* Exception is:/{emit=0} emit{print;count++;if(count>=100)exit}' /workspace/r109-expo-gradle.log
      grep -Ei 'Caused by:|Could not resolve|Could not find|No cached version|error:' /workspace/r109-expo-gradle.log | head -n 40 || true
      tail -n 12 /workspace/r109-expo-gradle.log
