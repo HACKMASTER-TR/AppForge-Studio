@@ -125,10 +125,39 @@ case "$MODULE" in
    echo R88_STAGE=EXPO_GRADLE_APK
    cd "$project"
    # Keep the actual failure in a small dedicated output block, not a stacktrace tail.
-   if "$ROOT/gradle-$gradleVersion/bin/gradle" -p . --offline --no-daemon --no-configuration-cache --console=plain --stacktrace --init-script "$native/appforge-agp-runtime.init.gradle" --init-script "$native/appforge-prefab-exec-shim.init.gradle" :app:assembleAppforgeAcceptance > /workspace/r109-expo-gradle.log 2>&1; then
+   # Only the disposable fixed fixture may acquire missing dependencies.
+   # Keep the real plugin and use the installed JDK; do not disable TLS,
+   # change plugin versions, or bypass the device download policy.
+   gradle="$ROOT/gradle-$gradleVersion/bin/gradle"
+   run_offline_apk() {
+     "$gradle" -p . --offline --no-daemon --no-configuration-cache --console=plain --stacktrace --init-script "$native/appforge-agp-runtime.init.gradle" --init-script "$native/appforge-prefab-exec-shim.init.gradle" :app:assembleAppforgeAcceptance > /workspace/r109-expo-gradle.log 2>&1
+   }
+   if run_offline_apk; then
+     echo R119_EXPO_OFFLINE_BUILD=PASS
+   elif grep -Fq 'org.gradle.toolchains.foojay-resolver-convention' /workspace/r109-expo-gradle.log && grep -Fq '0.5.0' /workspace/r109-expo-gradle.log && grep -Eiq 'could not resolve plugin artifact|was not found' /workspace/r109-expo-gradle.log; then
+     echo R119_FOOJAY_050=OFFLINE_MISSING
+     if [ "${APPFORGE_R91_NETWORK:-0}" = 1 ]; then
+       echo R119_GRADLE_WARMUP=ONLINE_FIXED_FIXTURE
+       export APPFORGE_DEVICE_OFFLINE=0
+       if "$gradle" -p . --no-daemon --no-configuration-cache --console=plain --stacktrace -Porg.gradle.java.installations.auto-download=false -Porg.gradle.java.installations.paths="$JAVA_HOME" --init-script "$native/appforge-agp-runtime.init.gradle" --init-script "$native/appforge-prefab-exec-shim.init.gradle" help > /workspace/r119-expo-warmup.log 2>&1; then
+         echo R119_GRADLE_WARMUP=PASS
+       else
+         echo R119_GRADLE_WARMUP=FAIL
+         awk '/^FAILURE:|^\* Where:|^\* What went wrong:/{emit=1} /^\* Try:|^\* Exception is:/{emit=0} emit{print;count++;if(count>=70)exit}' /workspace/r119-expo-warmup.log
+         grep -Ei 'Caused by:|Could not resolve|Could not find|error:' /workspace/r119-expo-warmup.log | head -n 25 || true
+         tail -n 8 /workspace/r119-expo-warmup.log
+       fi
+       export APPFORGE_DEVICE_OFFLINE=1
+       echo R119_EXPO_OFFLINE_RETRY=START
+       if run_offline_apk; then echo R119_EXPO_OFFLINE_RETRY=PASS; else echo R119_EXPO_OFFLINE_RETRY=FAIL; fi
+     else
+       echo R119_GRADLE_WARMUP=DENIED_BY_POLICY
+     fi
+   fi
+   if grep -q '^BUILD SUCCESSFUL' /workspace/r109-expo-gradle.log; then
      tail -n 16 /workspace/r109-expo-gradle.log
    else
-     rc=$?
+     rc=1
      echo R109_GRADLE_FAILURE_BEGIN
      awk '/^FAILURE:|^\* Where:|^\* What went wrong:/{emit=1} /^\* Try:|^\* Exception is:/{emit=0} emit{print;count++;if(count>=100)exit}' /workspace/r109-expo-gradle.log
      grep -Ei 'Caused by:|Could not resolve|Could not find|No cached version|error:' /workspace/r109-expo-gradle.log | head -n 40 || true

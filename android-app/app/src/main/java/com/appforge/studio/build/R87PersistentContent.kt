@@ -125,6 +125,22 @@ internal object R87PersistentContent {
         p.entries.values.distinctBy{it.digest}.forEach{verifyObject(cas,it,false)}
         true
     }.getOrDefault(false)
+    /** Missing direct evidence is admissible only through a sealed catalog entry
+     * and its full original digest. No arbitrary path or receipt is accepted. */
+    fun packedEvidenceMatches(app:Context,id:OfflineModuleId,relative:String,sha:String):Boolean=runCatching {
+        require(R119ArchiveReview.directEvidence(relative))
+        val r=root(app,id);val f=File(r,relative)
+        RecoveryPathAnchor.check(f)
+        require(!exists(f) && f.canonicalFile==f.absoluteFile)
+        val cas=central(app);val j=read(catalog(cas))
+        require(j.getString("state")=="READY")
+        val p=plan(j,id)
+        require(markerState(r,p) in setOf("PACKED","RESTORING") && seal(r)==p.seal)
+        val e=requireNotNull(p.entries[relative])
+        require(e.digest==sha)
+        verifyObject(cas,e)
+        true
+    }.getOrDefault(false)
     private fun target(draft:ProjectDraft,plan:OfflineModulePlan):OfflineModuleId? {
         val id=IsolatedModuleInstallerV3.targetForProject(draft)?:return null
         return id.takeIf{plan.error==null && ModuleIsolationV1.request(it).dependencyOrder.toSet().containsAll(plan.modules)}
@@ -354,13 +370,13 @@ internal object R87PersistentContent {
     /** Extend the existing durable plan, never replace the original seal.
      * Catalog publication precedes any extra deletion. Interrupted extension
      * uses the existing R87 PACKING resume or full restore path. */
-    fun extendForR89(app:Context,canceled:()->Unit={},progress:(Int,Int)->Unit={_,_->},additionalPass:Boolean=false,r91:Boolean=false,r99:Boolean=false):String {
+    fun extendForR89(app:Context,canceled:()->Unit={},progress:(Int,Int)->Unit={_,_->},additionalPass:Boolean=false,r91:Boolean=false,r99:Boolean=false,r119:Boolean=false):String {
         require(com.appforge.studio.BuildConfig.DEBUG)
         val home=home(app);val cas=central(app)
         val before=home.usableSpace
         return RuntimeMutationLock.acquire(cas).use {
             val file=catalog(cas);val j=read(file)
-            val prefix=if(r99 && j.optBoolean("r91Extended",false) && (j.getString("state")=="READY" || j.optBoolean("r99Extended",false)))"r99" else if(r91 && j.optBoolean("r90Extended",false) && (j.getString("state")=="READY" || j.optBoolean("r91Extended",false)))"r91" else if(additionalPass && j.optBoolean("r89Extended",false) && (j.getString("state")=="READY" || j.optBoolean("r90Extended",false)))"r90" else "r89"
+            val prefix=if(r119 && j.optBoolean("r99Extended",false) && (j.getString("state")=="READY" || j.optBoolean("r119Extended",false)))"r119" else if(r99 && j.optBoolean("r91Extended",false) && (j.getString("state")=="READY" || j.optBoolean("r99Extended",false)))"r99" else if(r91 && j.optBoolean("r90Extended",false) && (j.getString("state")=="READY" || j.optBoolean("r91Extended",false)))"r91" else if(additionalPass && j.optBoolean("r89Extended",false) && (j.getString("state")=="READY" || j.optBoolean("r90Extended",false)))"r90" else "r89"
             val already=j.optBoolean(prefix+"Extended",false)
             require(j.getString("state")=="READY" || (already && j.getString("state")=="PACKING")){"R89_CATALOG_NOT_READY"}
             val plans=R76AptStorageReview.owners.associateWith{plan(j,it)}
@@ -377,15 +393,24 @@ internal object R87PersistentContent {
                 val candidates=mutableListOf<R79R86Integrated.Candidate>()
                 for(id in R76AptStorageReview.owners) {
                     val root=root(app,id)
-                    val protected=IsolatedModuleInstallerV3.protectedEvidencePaths(id).flatMap{relative->
+                    val evidence=IsolatedModuleInstallerV3.protectedEvidencePaths(id).associateWith{relative->
                         val f=File(root,relative).canonicalFile
                         require(f.toPath().startsWith(root.toPath()))
-                        listOf(relative,f.relativeTo(root).invariantSeparatorsPath)
-                    }.toSet()
+                        f.relativeTo(root).invariantSeparatorsPath
+                    }
+                    val protected=evidence.flatMap{(relative,canonical)->listOf(relative,canonical)}.toSet()
+                    // Only direct, named evidence with no other evidence alias.
+                    // The receipt verifier supports these exact missing entries.
+                    val reviewed=if(prefix=="r119")evidence.filter{(relative,canonical)->
+                        relative==canonical && R119ArchiveReview.directEvidence(relative) &&
+                        evidence.values.count{it==canonical}==1 &&
+                        Files.isRegularFile(File(root,relative).toPath(),nofollow)
+                    }.keys else emptySet()
                     for((relative,e) in current.getValue(id)) {
                         canceled()
                         val cat=R79R86Integrated.category(relative)?:continue
-                        if(relative in protected || relative in plans.getValue(id).entries || e.kind!="file" || e.size<65536L)continue
+                        if((relative in protected && relative !in reviewed) || relative in plans.getValue(id).entries || e.kind!="file" || e.size<65536L)continue
+                        if(prefix=="r119" && relative !in reviewed && e.digest !in referenced)continue
                         val f=File(root,relative);RecoveryPathAnchor.check(f)
                         val attrs=Files.readAttributes(f.toPath(),BasicFileAttributes::class.java,nofollow)
                         require(attrs.isRegularFile && attrs.size()==e.size)
@@ -418,6 +443,11 @@ internal object R87PersistentContent {
                     }
                     verifyObject(cas,e)
                     require(!Files.isSameFile(source.toPath(),dest.toPath()))
+                    if(prefix=="r119" && !g.reuse && dest.length()==e.size) {
+                        val saved=R91PackedObject.compress(dest,e.size,e.digest,canceled)
+                        newBytes-=saved;gain+=saved
+                        verifyObject(cas,e)
+                    }
                     for(c in g.copies) {
                         val entry=current.getValue(c.owner).getValue(c.relative)
                         val entries=owners.getJSONObject(c.owner.name).getJSONObject("entries")
@@ -529,6 +559,45 @@ internal object R87PersistentContent {
             }
             for(id in R76AptStorageReview.owners)validate(root(app,id),cas,plan(j,id),canceled,true)
             "R99_CODEC=PASS REPACKED="+count+" GZIP9="+gzip+" BZIP2="+bzip+" STORED_BYTES_SAVED="+saved+" EXAMINED="+examined+" INPUT_BYTES="+inputBytes+" ELAPSED_MS="+((System.nanoTime()-start)/1_000_000L)+" ORIGINAL_SEALS=PASS\n"
+        }
+    }
+    /** Read-only comparison of pinned ZIP entries with original packed objects
+     * and remaining reviewed runtime files; no archive eviction is authorized. */
+    fun archiveOverlapForR119(app:Context,canceled:()->Unit={}):String {
+        val cas=central(app)
+        return RuntimeMutationLock.acquire(cas).use {
+            val j=read(catalog(cas));require(j.getString("state")=="READY"){"R119_CATALOG_NOT_READY"}
+            val packed=R76AptStorageReview.owners.flatMap{plan(j,it).entries.values}.distinctBy{it.digest}
+            val active=linkedMapOf<String,Long>()
+            for(id in R76AptStorageReview.owners) {
+                val current=validate(root(app,id),cas,plan(j,id),canceled,true)
+                for((path,e) in current) {
+                    if(e.kind=="file" && e.size>=65536L && R79R86Integrated.category(path)!=null)active[e.digest]=e.size
+                }
+            }
+            val sizes=packed.associate{it.digest to it.size}+active
+            val archiveRoot=R70SharedArchives.directory(app.noBackupFilesDir)
+            val archives=R70SharedArchives.pins(app).filter{it.name.endsWith(".zip")}.distinctBy{it.sha}
+                .map{it to R70SharedArchives.objectFile(archiveRoot,it.sha)}
+                .filter{(_,f)->f.isFile}
+            val matched=linkedSetOf<String>()
+            var readBytes=0L;var count=0;var incomplete=false;var invalid=0
+            for((pin,archive) in archives) {
+                canceled()
+                if(!VerifiedArtifactCache.matches(archive,pin.sha,pin.bytes,2L*1024*1024*1024)){invalid++;continue}
+                val result=R119ArchiveReview.compareZip(archive,sizes,4L*1024*1024*1024-readBytes,canceled)
+                matched.addAll(result.matches);readBytes+=result.readBytes;count++
+                if(result.incomplete)incomplete=true
+                if(readBytes>=4L*1024*1024*1024){incomplete=true;break}
+            }
+            val matchedPacked=packed.filter{it.digest in matched}
+            val matchedActive=active.filterKeys{it in matched}
+            val encoded=matchedPacked.sumOf{objectFile(cas,it).length()}
+            "R119_ZIP_OVERLAP="+(if(incomplete||invalid>0)"PARTIAL" else "PASS")+" ARCHIVES="+count+
+                " INVALID="+invalid+" HASHED_BYTES="+readBytes+" MATCHED_PACKED="+matchedPacked.size+
+                " PACKED_ORIGINAL_BYTES="+matchedPacked.sumOf{it.size}+" PACKED_OBJECT_FILE_BYTES="+encoded+
+                " MATCHED_ACTIVE_UNIQUE="+matchedActive.size+" ACTIVE_UNIQUE_BYTES="+matchedActive.values.sum()+
+                " ARCHIVE_MUTATION=NO; ESTIMATED_PHYSICAL_SAVINGS=NOT_CLAIMED\n"
         }
     }
     /** Block encoding only of catalog-owned objects; original tree and file hashes remain unchanged. */

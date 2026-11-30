@@ -97,9 +97,18 @@ internal object IsolatedModuleInstallerV3 {
             val candidate = File(root, relative)
             // Authentic distro symlinks are permitted only if fully contained
             // and resolved to an existing target inside this private root.
-            require(candidate.isFile && candidate.canonicalFile.toPath()
-                .startsWith(root.canonicalFile.toPath()))
-            require(files.getString(relative) == VerifiedModuleDownload.sha(candidate))
+            val expectedSha=files.getString(relative)
+            if(candidate.isFile) {
+                require(candidate.canonicalFile.toPath().startsWith(root.canonicalFile.toPath()))
+                require(expectedSha == VerifiedModuleDownload.sha(candidate))
+            } else {
+                // A packed evidence file is not a runnable file. Only the
+                // exact reviewed receipt SHA and the original sealed CAS may
+                // attest readiness; normal dispatch restores before execution.
+                require(!Files.exists(candidate.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS))
+                require(R87PersistentContent.hasMarker(root) &&
+                    R87PersistentContent.packedEvidenceMatches(context,target,relative,expectedSha))
+            }
         }
         true
     }.getOrDefault(false)
