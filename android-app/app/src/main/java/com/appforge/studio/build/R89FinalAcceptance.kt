@@ -41,11 +41,11 @@ internal object R89FinalAcceptance {
     internal fun projectGate(report:String):Boolean =
         report.lineSequence().count{it=="R88=PASS PROJECTS=7/7 PACKED_AVAILABLE=7/7"}==1 &&
         R76AptStorageReview.owners.all{id->report.lineSequence().count{it.startsWith(id.name+" PROJECT=PASS PACKED_ORIGINAL=PASS ARTIFACT=")}==1}
-    enum class Mode { STORAGE, EXPO, FULL }
+    enum class Mode { STORAGE, NATIVE, EXPO, FULL }
     suspend fun run(app:Context,canceled:()->Unit={},mode:Mode=Mode.FULL,progress:(Int,Int)->Unit={_,_->}):String {
-        val log=StringBuilder("AppForge R140–R149 — Ninja guest namespace and native ABI proof\n")
-        log.appendLine("R149_MODE="+mode.name)
-        val total=when(mode){Mode.STORAGE->4;Mode.EXPO->2;Mode.FULL->8}
+        val log=StringBuilder("AppForge R150–R159 — independent native probe and resumable npm seed\n")
+        log.appendLine("R159_MODE="+mode.name)
+        val total=when(mode){Mode.STORAGE->4;Mode.NATIVE,Mode.EXPO->2;Mode.FULL->8}
         val before=app.noBackupFilesDir.usableSpace
         try {
             if(mode==Mode.STORAGE) {
@@ -69,13 +69,14 @@ internal object R89FinalAcceptance {
         }
         val projects=when(mode) {
             Mode.STORAGE->"R129_PROJECT_MATRIX=NOT_RUN\n"
+            Mode.NATIVE->R88ProjectMatrix.run(app,canceled,selected=setOf(OfflineModuleId.EXPO_REACT_NATIVE),nativeOnly=true){n,_->progress(n,total)}
             Mode.EXPO->R88ProjectMatrix.run(app,canceled,selected=setOf(OfflineModuleId.EXPO_REACT_NATIVE)){n,_->progress(n,total)}
             Mode.FULL->R88ProjectMatrix.run(app,canceled){n,_->progress(n,total)}
         }
         log.append(projects)
         canceled()
         // A targeted check must never authorize full acceptance.
-        if(mode==Mode.EXPO) {
+        if(mode==Mode.EXPO || mode==Mode.NATIVE) {
             log.appendLine("FINAL_CANDIDATE=REVIEW_REQUIRED; STORAGE_SCAN=NOT_RUN; MAIN_PROMOTION=NO")
             progress(total,total)
             return log.toString()

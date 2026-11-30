@@ -772,7 +772,7 @@ private fun R88ProjectMatrixPanel(onComplete:()->Unit) {
     var report by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(request) {
         if(request==0)return@LaunchedEffect
-        running=true;report=null;progress=0 to when(mode){com.appforge.studio.build.R89FinalAcceptance.Mode.STORAGE->4;com.appforge.studio.build.R89FinalAcceptance.Mode.EXPO->2;com.appforge.studio.build.R89FinalAcceptance.Mode.FULL->8}
+        running=true;report=null;progress=0 to when(mode){com.appforge.studio.build.R89FinalAcceptance.Mode.STORAGE->4;com.appforge.studio.build.R89FinalAcceptance.Mode.NATIVE,com.appforge.studio.build.R89FinalAcceptance.Mode.EXPO->2;com.appforge.studio.build.R89FinalAcceptance.Mode.FULL->8}
         try {
             report=withContext(Dispatchers.IO) {
                 val job=currentCoroutineContext()
@@ -789,17 +789,18 @@ private fun R88ProjectMatrixPanel(onComplete:()->Unit) {
         finally{running=false}
         report?.let{value->
             context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(
-                android.content.ClipData.newPlainText("AppForge R140–R149",value))
+                android.content.ClipData.newPlainText("AppForge R150–R159",value))
         }
     }
-    Text("R140–R149 • Ninja ve CMake doğrulaması",style=MaterialTheme.typography.titleMedium)
-    Text("Depolama optimizasyonu, Expo testi ve tam kabul ayrı çalışır. Arşiv kaynakları ve orijinal içerik SHA-256 ile korunur. Tam kabul yalnızca tüm modüller ve 6 GB sınırı doğrulanırsa geçer.",style=MaterialTheme.typography.bodySmall)
+    Text("R150–R159 • Hızlı CMake ve Expo testleri",style=MaterialTheme.typography.titleMedium)
+    Text("Hızlı Ninja/CMake testi NPM ve Gradle kullanmaz. Expo testi doğrulanmış NPM paketlerini yeniden kullanır. Tam kabul yalnızca tüm modüller ve 6 GB sınırı doğrulanırsa geçer.",style=MaterialTheme.typography.bodySmall)
     if(running) {
         LinearProgressIndicator(progress={progress.first.toFloat()/progress.second},modifier=Modifier.fillMaxWidth())
         Text("Aşama: "+progress.first+"/"+progress.second)
         OutlinedButton(onClick={request=0}){Text("Durdur")}
     } else {
         Button(onClick={mode=com.appforge.studio.build.R89FinalAcceptance.Mode.STORAGE;request++},modifier=Modifier.fillMaxWidth()){Text("Depolama testi ve optimizasyon")}
+        Button(onClick={mode=com.appforge.studio.build.R89FinalAcceptance.Mode.NATIVE;request++},modifier=Modifier.fillMaxWidth()){Text("Hızlı Ninja / CMake testi")}
         Button(onClick={mode=com.appforge.studio.build.R89FinalAcceptance.Mode.EXPO;request++},modifier=Modifier.fillMaxWidth()){Text("Sadece Expo testi")}
         OutlinedButton(onClick={mode=com.appforge.studio.build.R89FinalAcceptance.Mode.FULL;request++},modifier=Modifier.fillMaxWidth()){Text("Tam kabul • 7 modül")}
     }
@@ -808,6 +809,6 @@ private fun R88ProjectMatrixPanel(onComplete:()->Unit) {
         OutlinedButton(onClick={
             context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(
                 android.content.ClipData.newPlainText("AppForge R88-R89",value))
-        },modifier=Modifier.fillMaxWidth()){Text("R140–R149 son raporu kopyala")}
+        },modifier=Modifier.fillMaxWidth()){Text("R150–R159 son raporu kopyala")}
     }
 }

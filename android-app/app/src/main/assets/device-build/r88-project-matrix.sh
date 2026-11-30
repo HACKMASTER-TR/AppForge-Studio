@@ -172,36 +172,13 @@ NINJA_LAUNCH
    fi
    echo R149_NINJA_NAMESPACE=PASS
    rm -rf -- "$ninja_probe"
-   mkdir /workspace/source
-   cp /workspace/runtime/r88-expo-package.json /workspace/source/package.json
-   cp /workspace/runtime/r88-expo-package-lock.json /workspace/source/package-lock.json
-   printf '%s\n' '{"expo":{"name":"R88 Offline","slug":"r88-offline","version":"1.0.0","newArchEnabled":false,"android":{"package":"com.appforge.r88offline"}}}' > /workspace/source/app.json
-   printf '%s\n' 'import React from "react";import {Text,View} from "react-native";export default function App(){return <View><Text>R88 42</Text></View>}' > /workspace/source/App.js
-   # Exact locked dependencies, strictly offline. Report the real missing
-   # cache key if npm fails; never substitute packages or claim a false PASS.
-   echo R88_STAGE=EXPO_LOCK_CACHE
-   export NPM_CONFIG_CACHE="$ROOT/npm-cache-expo54-v1"
-   "$ROOT/node-22.23.3/bin/node" -e 'const l=require("/workspace/source/package-lock.json"); console.log("R90_EXPO_LOCK_ENTRIES="+Object.keys(l.packages||{}).length)'
-   "$ROOT/node-22.23.3/bin/node" /workspace/runtime/r91-expo-cache.cjs
-   echo R88_STAGE=EXPO_PREBUILD
-   /bin/sh /workspace/runtime/build-expo.sh
-   export ANDROID_HOME="$ROOT/expo-sdk-36" ANDROID_SDK_ROOT="$ROOT/expo-sdk-36" NODE_ENV=production
-   project=/workspace/source/android
-   printf 'sdk.dir=%s\n' "$ANDROID_HOME" > "$project/local.properties"
-   echo R88_STAGE=EXPO_NATIVE_DISCOVERY
-   native=$(grep -oE '/opt/appforge-device/expo-native-gradle-work/[0-9]+' "$project/build.gradle" | sort -u)
-   test -n "$native"
-   test "$(printf '%s\n' "$native" | wc -l)" -eq 1
-   test -d "$native"
-   test -s "$native/appforge-agp-runtime.init.gradle"
-   test -s "$native/appforge-prefab-exec-shim.init.gradle"
-   echo "R99_EXPO_NATIVE_ROOT=$native"
-   export APPFORGE_EXPO_NATIVE_ROOT="$native"
+   export ANDROID_HOME="$ROOT/expo-sdk-36" ANDROID_SDK_ROOT="$ROOT/expo-sdk-36"
    echo R88_STAGE=EXPO_CMAKE_ABI_PROBE
    # Real C and C++ ABI try_compile with the same SDK and NDK as Expo,
    # in the same rootfs-native namespace. Do not force compiler flags to PASS.
-   abi_src="$native/r149-abi-source"
-   abi_build="$native/r149-abi-build"
+   abi_root=$(mktemp -d "$ROOT/.r159-abi.XXXXXXXX")
+   abi_src="$abi_root/source"
+   abi_build="$abi_root/build"
    mkdir "$abi_src"
    cat > "$abi_src/CMakeLists.txt" <<'CMAKE'
 cmake_minimum_required(VERSION 3.22)
@@ -230,6 +207,38 @@ CMAKE
    test -s "$abi_build/libr149.so"
    "$ROOT/node-22.23.3/bin/node" -e 'const b=require("fs").readFileSync(process.argv[1]);if(b.length<64||b.subarray(0,6).toString("hex")!=="7f454c460201"||b.readUInt16LE(16)!==3||b.readUInt16LE(18)!==183)process.exit(69)' "$abi_build/libr149.so"
    echo R149_CMAKE_LINK=PASS
+   if [ "${APPFORGE_R159_NATIVE_ONLY:-0}" = 1 ]; then
+     cp "$abi_build/libr149.so" /workspace/r159-native.so
+     echo R159_NATIVE_ONLY=PASS
+     echo 'R159_NATIVE_PASS:EXPO_REACT_NATIVE'
+     exit 0
+   fi
+   rm -rf -- "$abi_root"
+   mkdir /workspace/source
+   cp /workspace/runtime/r88-expo-package.json /workspace/source/package.json
+   cp /workspace/runtime/r88-expo-package-lock.json /workspace/source/package-lock.json
+   printf '%s\n' '{"expo":{"name":"R88 Offline","slug":"r88-offline","version":"1.0.0","newArchEnabled":false,"android":{"package":"com.appforge.r88offline"}}}' > /workspace/source/app.json
+   printf '%s\n' 'import React from "react";import {Text,View} from "react-native";export default function App(){return <View><Text>R88 42</Text></View>}' > /workspace/source/App.js
+   # Exact locked dependencies, strictly offline. Report the real missing
+   # cache key if npm fails; never substitute packages or claim a false PASS.
+   echo R88_STAGE=EXPO_LOCK_CACHE
+   export NPM_CONFIG_CACHE="$ROOT/npm-cache-expo54-v1"
+   "$ROOT/node-22.23.3/bin/node" -e 'const l=require("/workspace/source/package-lock.json"); console.log("R90_EXPO_LOCK_ENTRIES="+Object.keys(l.packages||{}).length)'
+   "$ROOT/node-22.23.3/bin/node" /workspace/runtime/r91-expo-cache.cjs
+   echo R88_STAGE=EXPO_PREBUILD
+   /bin/sh /workspace/runtime/build-expo.sh
+   export ANDROID_HOME="$ROOT/expo-sdk-36" ANDROID_SDK_ROOT="$ROOT/expo-sdk-36" NODE_ENV=production
+   project=/workspace/source/android
+   printf 'sdk.dir=%s\n' "$ANDROID_HOME" > "$project/local.properties"
+   echo R88_STAGE=EXPO_NATIVE_DISCOVERY
+   native=$(grep -oE '/opt/appforge-device/expo-native-gradle-work/[0-9]+' "$project/build.gradle" | sort -u)
+   test -n "$native"
+   test "$(printf '%s\n' "$native" | wc -l)" -eq 1
+   test -d "$native"
+   test -s "$native/appforge-agp-runtime.init.gradle"
+   test -s "$native/appforge-prefab-exec-shim.init.gradle"
+   echo "R99_EXPO_NATIVE_ROOT=$native"
+   export APPFORGE_EXPO_NATIVE_ROOT="$native"
    echo R88_STAGE=EXPO_GRADLE_VERSION
    gradleVersion=$(sed -n 's|.*gradle-\([0-9][0-9.]*\)-[a-z]*\.zip.*|\1|p' "$project/gradle/wrapper/gradle-wrapper.properties")
    echo "R99_EXPO_GRADLE_VERSION=$gradleVersion"

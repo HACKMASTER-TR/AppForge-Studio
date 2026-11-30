@@ -80,6 +80,7 @@ internal object R88ProjectMatrix {
         val stage=output.lineSequence().lastOrNull{it.matches(Regex("R88_STAGE=[A-Z0-9_]+"))}?.substringAfter('=')?:"LAUNCH"
         val lower=output.lowercase(java.util.Locale.ROOT)
         val kind=when {
+            "eai_again" in lower || "enotfound" in lower || "r159_dns:" in lower->"DNS_FAILURE"
             "cxx1429" in lower || "cmake error" in lower->"NATIVE_CMAKE"
             "not available for offline mode" in lower || "no cached version" in lower || "enotcached" in lower || "offline cache" in lower->"OFFLINE_CACHE"
             "no space left" in lower->"NO_SPACE"
@@ -89,11 +90,12 @@ internal object R88ProjectMatrix {
         }
         return stage+"_"+kind
     }
-    suspend fun run(app:Context,canceled:()->Unit={},selected:Set<OfflineModuleId> = R76AptStorageReview.owners.toSet(),progress:(Int,Int)->Unit={_,_->}):String {
+    suspend fun run(app:Context,canceled:()->Unit={},selected:Set<OfflineModuleId> = R76AptStorageReview.owners.toSet(),nativeOnly:Boolean=false,progress:(Int,Int)->Unit={_,_->}):String {
         val log=StringBuilder("AppForge R88 — offline project matrix\n")
         val before=app.noBackupFilesDir.usableSpace
         var passed=0
         require(selected.isNotEmpty() && R76AptStorageReview.owners.containsAll(selected))
+        require(!nativeOnly || selected==setOf(OfflineModuleId.EXPO_REACT_NATIVE))
         val targets=R76AptStorageReview.owners.filter{it in selected}
         for((i,id) in targets.withIndex()) {
             canceled()
@@ -102,13 +104,20 @@ internal object R88ProjectMatrix {
             try {
                 val row=R87PersistentContent.acceptanceCopy(app,id,canceled){clone,workspace->
                     log.appendLine("RESTORE="+id.name+" FULL_ORIGINAL_SEAL=PASS")
+                    log.appendLine("R159_RESTORE_ELAPSED_MS="+((System.nanoTime()-started)/1_000_000L))
                     prepare(app,workspace,id)
                     val repair=id in setOf(OfflineModuleId.EXPO_REACT_NATIVE,OfflineModuleId.RUST_ANDROID_NDK)
-                    val online=repair && DownloadNetwork.allowed() && runCatching{DownloadNetwork.requireExternalConsent()}.isSuccess
+                    val online=!nativeOnly && repair && DownloadNetwork.allowed() && runCatching{DownloadNetwork.requireExternalConsent()}.isSuccess
                     if(repair)log.appendLine("R91_REPAIR_NETWORK="+id.name+" "+(if(online)"ALLOWED_BY_POLICY" else "OFFLINE_ONLY"))
+                    val seed=if(id==OfflineModuleId.EXPO_REACT_NATIVE && !nativeOnly)R159NpmSeed.prepare(app,workspace,canceled) else null
+                    val shellStart=System.nanoTime()
                     val result=LinuxShellEngine(app).execute("r88-"+UUID.randomUUID(),clone,workspace,
-                        "APPFORGE_R91_NETWORK="+(if(online)"1" else "0")+" /bin/sh /workspace/runtime/r88-project-matrix.sh "+id.name,confirmed=true,timeoutMs=3_600_000L)
-                    result.output.lineSequence().filter{it.matches(Regex("R(119|129|139|149)_[A-Z0-9_]+=[A-Z0-9_]+"))}.distinct().take(30).forEach{log.appendLine(it)}
+                        "APPFORGE_R159_NATIVE_ONLY="+(if(nativeOnly)"1" else "0")+" APPFORGE_R159_SEED_BYTES="+(seed?.initialBytes?:0L)+
+                        " APPFORGE_R91_NETWORK="+(if(online)"1" else "0")+" /bin/sh /workspace/runtime/r88-project-matrix.sh "+id.name,
+                        confirmed=true,timeoutMs=if(nativeOnly)180_000L else 3_600_000L)
+                    log.appendLine("R159_SHELL_ELAPSED_MS="+((System.nanoTime()-shellStart)/1_000_000L))
+                    if(seed!=null)log.appendLine(R159NpmSeed.persist(seed,canceled))
+                    result.output.lineSequence().filter{it.matches(Regex("R(119|129|139|149|159)_[A-Z0-9_]+=[A-Z0-9_]+"))}.distinct().take(30).forEach{log.appendLine(it)}
                     if(result.exitCode!=0 || result.timedOut) {
                         // Native errors are emitted separately from Gradle stacktrace selection.
                         result.output.lineSequence().filter{it.startsWith("R139_NATIVE ")}.take(160).forEach{line->
@@ -118,23 +127,25 @@ internal object R88ProjectMatrix {
                         diagnosticTail(result.output).forEach{log.appendLine("R90_TOOL_DIAG="+id.name+" "+it)}
                     }
                     require(result.exitCode==0 && !result.timedOut){"R88_"+id.name+"_EXIT_"+result.exitCode+"_"+(if(result.timedOut)"TIMEOUT" else reason(result.output))}
-                    require(result.output.lineSequence().count{it=="R88_PROJECT_PASS:"+id.name}==1){"R88_MISSING_SENTINEL"}
-                    val file=File(workspace,outputName(id))
-                    require(validOutput(file,id)){"R88_ARTIFACT_INVALID"}
-                    "ARTIFACT="+outputName(id)+" BYTES="+file.length()+" SHA256="+VerifiedModuleDownload.sha(file)
+                    val sentinel=if(nativeOnly)"R159_NATIVE_PASS:" else "R88_PROJECT_PASS:"
+                    require(result.output.lineSequence().count{it==sentinel+id.name}==1){"R88_MISSING_SENTINEL"}
+                    val file=File(workspace,if(nativeOnly)"r159-native.so" else outputName(id))
+                    require(validOutput(file,if(nativeOnly)OfflineModuleId.RUST_ANDROID_NDK else id)){"R88_ARTIFACT_INVALID"}
+                    "ARTIFACT="+file.name+" BYTES="+file.length()+" SHA256="+VerifiedModuleDownload.sha(file)
                 }
                 passed++
-                log.appendLine(id.name+" PROJECT=PASS PACKED_ORIGINAL=PASS "+row)
+                log.appendLine(id.name+(if(nativeOnly)" NATIVE=PASS" else " PROJECT=PASS")+" PACKED_ORIGINAL=PASS "+row)
             } catch(e:CancellationException){throw e}
               catch(e:Exception){
                 val safe=e.message?.takeIf{it.matches(Regex("R88_[A-Z0-9_-]+|R87_[A-Z0-9_]+"))}?:"UNSPECIFIED"
-                log.appendLine(id.name+" PROJECT=FAIL TYPE="+e.javaClass.simpleName+" REASON="+safe)
+                log.appendLine(id.name+(if(nativeOnly)" NATIVE=FAIL" else " PROJECT=FAIL")+" TYPE="+e.javaClass.simpleName+" REASON="+safe)
             }
             log.appendLine("R99_FIXTURE_ELAPSED_MS="+id.name+" "+((System.nanoTime()-started)/1_000_000L))
             progress(i+1,targets.size)
         }
         val packed=R76AptStorageReview.owners.count{R87PersistentContent.packedAvailable(app,it)}
-        if(targets.size==7)log.appendLine("R88="+(if(passed==7 && packed==7)"PASS" else "FAIL")+" PROJECTS="+passed+"/7 PACKED_AVAILABLE="+packed+"/7")
+        if(nativeOnly)log.appendLine("R159_NATIVE="+(if(passed==1 && packed==7)"PASS" else "FAIL")+" PACKED_AVAILABLE="+packed+"/7 FULL_MATRIX=NOT_RUN NPM=NOT_RUN GRADLE=NOT_RUN")
+        else if(targets.size==7)log.appendLine("R88="+(if(passed==7 && packed==7)"PASS" else "FAIL")+" PROJECTS="+passed+"/7 PACKED_AVAILABLE="+packed+"/7")
         else log.appendLine("R129_TARGETED="+(if(passed==targets.size && packed==7)"PASS" else "FAIL")+" PROJECTS="+passed+"/"+targets.size+" PACKED_AVAILABLE="+packed+"/7 FULL_MATRIX=NOT_RUN")
         log.appendLine("FREE_BEFORE="+before+" FREE_AFTER="+app.noBackupFilesDir.usableSpace)
         log.appendLine("USER_PROJECTS=UNTOUCHED; AUTO_BUILD_DISPATCH=NOT_TESTED; TARGET_DEVICE_EXECUTION=NOT_TESTED; MAIN_PROMOTION=NO")
