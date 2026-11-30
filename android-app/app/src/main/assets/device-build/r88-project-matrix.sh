@@ -132,7 +132,9 @@ case "$MODULE" in
    run_offline_apk() {
      "$gradle" -p . --offline --no-daemon --no-configuration-cache --console=plain --stacktrace --init-script "$native/appforge-agp-runtime.init.gradle" --init-script "$native/appforge-prefab-exec-shim.init.gradle" :app:assembleAppforgeAcceptance > /workspace/r109-expo-gradle.log 2>&1
    }
+   apk_ok=0
    if run_offline_apk; then
+     apk_ok=1
      echo R119_EXPO_OFFLINE_BUILD=PASS
    elif grep -Fq 'org.gradle.toolchains.foojay-resolver-convention' /workspace/r109-expo-gradle.log && grep -Fq '0.5.0' /workspace/r109-expo-gradle.log && grep -Eiq 'could not resolve plugin artifact|was not found' /workspace/r109-expo-gradle.log; then
      echo R119_FOOJAY_050=OFFLINE_MISSING
@@ -149,12 +151,12 @@ case "$MODULE" in
        fi
        export APPFORGE_DEVICE_OFFLINE=1
        echo R119_EXPO_OFFLINE_RETRY=START
-       if run_offline_apk; then echo R119_EXPO_OFFLINE_RETRY=PASS; else echo R119_EXPO_OFFLINE_RETRY=FAIL; fi
+       if run_offline_apk; then apk_ok=1; echo R119_EXPO_OFFLINE_RETRY=PASS; else echo R119_EXPO_OFFLINE_RETRY=FAIL; fi
      else
        echo R119_GRADLE_WARMUP=DENIED_BY_POLICY
      fi
    fi
-   if grep -q '^BUILD SUCCESSFUL' /workspace/r109-expo-gradle.log; then
+   if [ "$apk_ok" = 1 ]; then
      tail -n 16 /workspace/r109-expo-gradle.log
    else
      rc=1
