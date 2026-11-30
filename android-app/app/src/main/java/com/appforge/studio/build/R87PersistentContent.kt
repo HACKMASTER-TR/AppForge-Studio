@@ -89,17 +89,17 @@ internal object R87PersistentContent {
         require(entries.all{(path,e)->current[path]==null || current[path]==e}){"R87_CHANGED_FILE"}
         return current+entries
     }
-    private fun validate(root:File,cas:File,p:Plan,canceled:()->Unit={},requireAbsent:Boolean=false):Map<String,RuntimeGenerationStore.Entry> {
+    private fun validate(root:File,cas:File,p:Plan,canceled:()->Unit={},requireAbsent:Boolean=false,session:R129ZipSource.Session?=null,verifyBytes:Boolean=true):Map<String,RuntimeGenerationStore.Entry> {
         RecoveryPathAnchor.check(root)
         for(name in listOf(".module-generation.json",".rootfs-activation.json",".r74-archive-compaction.json",".r78d-tmp-recovery.json")) {
             val f=File(root.parentFile,name);RecoveryPathAnchor.check(f);require(!exists(f)){"R87_OTHER_JOURNAL"}
         }
         require(seal(root)==p.seal){"R87_ORIGINAL_SEAL_CHANGED"}
         val store=RuntimeGenerationStore(root)
-        val current=store.snapshot()
+        val current=store.acceptanceInventory(canceled)
         require(store.treeDigest(projection(current,p.entries))==p.seal){"R87_UNRELATED_CHANGE"}
         if(requireAbsent)require(p.entries.keys.none{it in current}){"R87_NOT_PACKED"}
-        for(e in p.entries.values.distinctBy{it.digest}){canceled();verifyObject(cas,e)}
+        for(e in p.entries.values.distinctBy{it.digest}){canceled();require(R91PackedObject.valid(objectFile(cas,e),e.size,e.digest,verifyBytes,session,canceled)){"R87_OBJECT_INVALID"}}
         return current
     }
     private fun setMarker(root:File,p:Plan,state:String) {
@@ -315,12 +315,84 @@ internal object R87PersistentContent {
                 }
             }
         }
-    internal suspend fun <T> acceptanceCopy(app:Context,id:OfflineModuleId,canceled:()->Unit={},action:suspend(File,File)->T):T {
+    /** Fast targeted acceptance only. The durable recovery implementation
+     * above remains the path for real restoration and final seven-module
+     * acceptance. A crash cannot publish this independently owned scratch
+     * tree or modify the original catalog. */
+    internal suspend fun <T> withDisposableCopy(root:File,cas:File,p:Plan,scratch:File,canceled:()->Unit={},timing:(String)->Unit={},action:suspend(File,File)->T):T =
+        RuntimeMutationLock.acquire(requireNotNull(root.parentFile)).use {
+            require(markerState(root,p)=="PACKED"){"R88_PACKED_REQUIRED"}
+            val start=System.nanoTime()
+            // Every packed payload is checked while materializing below, and
+            // all original payloads are rehashed after the guest exits.
+            val current=validate(root,cas,p,canceled,true,verifyBytes=false)
+            val expected=projection(current,p.entries)
+            val beforeSeal=File(root.parentFile,".v3-active-generation.json").readBytes()
+            val beforeMarker=marker(root).readBytes()
+            timing("R169_SOURCE_INVENTORY_MS="+((System.nanoTime()-start)/1_000_000L))
+            RecoveryPathAnchor.check(scratch)
+            require(scratch.isDirectory && scratch.usableSpace>expected.values.sumOf{it.size}+512L*1024*1024){"R88_SCRATCH_SPACE"}
+            val outer=Files.createTempDirectory(scratch.toPath(),"r88-project-").toFile()
+            try {
+                val clone=File(outer,root.name)
+                val copyStart=System.nanoTime()
+                RuntimeGenerationStore(root).copyPackedDisposable(clone,canceled)
+                timing("R169_DISPOSABLE_COPY_MS="+((System.nanoTime()-copyStart)/1_000_000L))
+                val materialStart=System.nanoTime()
+                R129ZipSource.Session().use{session->
+                    for((path,e) in p.entries){
+                        canceled()
+                        val dest=File(clone,path)
+                        RecoveryPathAnchor.check(dest)
+                        require(dest.parentFile!!.canonicalFile.toPath().startsWith(clone.canonicalFile.toPath()))
+                        require(dest.parentFile!!.isDirectory && !exists(dest))
+                        R91PackedObject.materializeDisposable(objectFile(cas,e),dest,e.size,e.digest,session,canceled)
+                        Files.setPosixFilePermissions(dest.toPath(),e.permissions.split(',').filter{it.isNotEmpty()}.map{PosixFilePermission.valueOf(it)}.toSet())
+                    }
+                    timing("R169_MATERIALIZE_MS="+((System.nanoTime()-materialStart)/1_000_000L)+" FILES="+p.entries.size+" ZIP_OPENS="+session.opens)
+                }
+                val verifyStart=System.nanoTime()
+                val store=RuntimeGenerationStore(clone)
+                val actual=store.acceptanceInventory(canceled)
+                require(actual==expected && store.treeDigest(actual)==p.seal){"R88_RESTORED_INVENTORY"}
+                // Preserve original seal evidence in the scratch root, no
+                // marker or recovery journal is ever published for it.
+                Files.write(File(outer,".v3-active-generation.json").toPath(),beforeSeal,StandardOpenOption.CREATE_NEW)
+                require(!hasMarker(clone) && seal(clone)==p.seal)
+                timing("R169_CLONE_SEAL_MS="+((System.nanoTime()-verifyStart)/1_000_000L))
+                val workspace=File(outer,"project-workspace").apply{check(mkdir())}
+                action(clone,workspace)
+            }finally{
+                val cleanStart=System.nanoTime()
+                try {
+                    Files.walkFileTree(outer.toPath(),object:SimpleFileVisitor<Path>(){
+                        override fun preVisitDirectory(dir:Path,attrs:BasicFileAttributes):FileVisitResult{
+                            val mode=Files.getPosixFilePermissions(dir).toMutableSet()
+                            mode.add(PosixFilePermission.OWNER_WRITE);mode.add(PosixFilePermission.OWNER_EXECUTE)
+                            Files.setPosixFilePermissions(dir,mode);return FileVisitResult.CONTINUE
+                        }
+                        override fun visitFile(file:Path,attrs:BasicFileAttributes):FileVisitResult{Files.delete(file);return FileVisitResult.CONTINUE}
+                        override fun postVisitDirectory(dir:Path,error:java.io.IOException?):FileVisitResult{if(error!=null)throw error;Files.delete(dir);return FileVisitResult.CONTINUE}
+                    })
+                }finally{
+                    timing("R169_CLEANUP_MS="+((System.nanoTime()-cleanStart)/1_000_000L))
+                    val postStart=System.nanoTime()
+                    require(beforeSeal.contentEquals(File(root.parentFile,".v3-active-generation.json").readBytes()) &&
+                        beforeMarker.contentEquals(marker(root).readBytes())){"R88_ORIGINAL_RECORD_CHANGED"}
+                    R129ZipSource.Session().use{session->
+                        require(validate(root,cas,p,requireAbsent=true,session=session)==current){"R88_ORIGINAL_TREE_CHANGED"}
+                        timing("R169_ORIGINAL_POSTCHECK_MS="+((System.nanoTime()-postStart)/1_000_000L)+" ZIP_OPENS="+session.opens)
+                    }
+                }
+            }
+        }
+    internal suspend fun <T> acceptanceCopy(app:Context,id:OfflineModuleId,canceled:()->Unit={},fast:Boolean=false,timing:(String)->Unit={},action:suspend(File,File)->T):T {
         val cas=central(app)
         val scratch=RecoveryPathAnchor.androidPlatformPath(app.cacheDir)
         return RuntimeMutationLock.acquire(cas).use {
             val j=read(catalog(cas));require(j.getString("state")=="READY"){"R88_CATALOG_NOT_READY"}
-            withRestoredCopy(root(app,id),cas,plan(j,id),scratch,canceled,action)
+            if(fast)withDisposableCopy(root(app,id),cas,plan(j,id),scratch,canceled,timing,action)
+            else withRestoredCopy(root(app,id),cas,plan(j,id),scratch,canceled,action)
         }
     }
     fun restoreForProject(app:Context,draft:ProjectDraft,canceled:()->Unit={},onRestoring:()->Unit={}) {

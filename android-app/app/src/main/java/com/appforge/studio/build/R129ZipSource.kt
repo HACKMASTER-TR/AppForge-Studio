@@ -38,7 +38,30 @@ internal object R129ZipSource {
             Ref(sha,name,bytes)
         }
     }
-    fun open(f:File,size:Long):InputStream {
+    /** Only within one locked, synchronous restore/verification phase.
+     * A stream closes its entry, not the shared ZIP; the session closes all
+     * archives. No archive handle is retained across a guest shell run. */
+    internal class Session:Closeable {
+        private val archives=linkedMapOf<File,ZipFile>()
+        private var closed=false
+        var opens=0;private set
+        fun archive(file:File):ZipFile {
+            check(!closed)
+            return archives.getOrPut(file){
+                require(archives.size<64){"R169_ZIP_SESSION_BOUND"}
+                ZipFile(file).also{opens++}
+            }
+        }
+        override fun close() {
+            if(closed)return
+            closed=true
+            var failure:IOException?=null
+            for(zip in archives.values)try{zip.close()}catch(e:IOException){if(failure==null)failure=e else failure?.addSuppressed(e)}
+            archives.clear()
+            failure?.let{throw it}
+        }
+    }
+    fun open(f:File,size:Long,session:Session?=null):InputStream {
         val ref=parse(f,size)
         val objects=requireNotNull(f.parentFile)
         require(objects.name=="objects")
@@ -48,15 +71,16 @@ internal object R129ZipSource {
             require(archive.length()==size){"R139_ARCHIVE_LENGTH"}
             return archive.inputStream()
         }
-        val zip=ZipFile(archive)
+        val zip=session?.archive(archive)?:ZipFile(archive)
         try {
             val entry=requireNotNull(zip.getEntry(ref.name))
             require(!entry.isDirectory && entry.size==size)
             val stream=zip.getInputStream(entry)
+            if(session!=null)return stream
             return object:FilterInputStream(stream){
                 override fun close(){try{super.close()}finally{zip.close()}}
             }
-        }catch(e:Throwable){zip.close();throw e}
+        }catch(e:Throwable){if(session==null)zip.close();throw e}
     }
     fun retain(cas:File,source:File,sha:String):File {
         RecoveryPathAnchor.check(source)

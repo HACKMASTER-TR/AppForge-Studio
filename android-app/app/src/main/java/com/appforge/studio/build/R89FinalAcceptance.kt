@@ -43,8 +43,8 @@ internal object R89FinalAcceptance {
         R76AptStorageReview.owners.all{id->report.lineSequence().count{it.startsWith(id.name+" PROJECT=PASS PACKED_ORIGINAL=PASS ARTIFACT=")}==1}
     enum class Mode { STORAGE, NATIVE, EXPO, FULL }
     suspend fun run(app:Context,canceled:()->Unit={},mode:Mode=Mode.FULL,progress:(Int,Int)->Unit={_,_->}):String {
-        val log=StringBuilder("AppForge R150–R159 — independent native probe and resumable npm seed\n")
-        log.appendLine("R159_MODE="+mode.name)
+        val log=StringBuilder("AppForge R160–R169 — fast verified disposable restore\n")
+        log.appendLine("R169_MODE="+mode.name)
         val total=when(mode){Mode.STORAGE->4;Mode.NATIVE,Mode.EXPO->2;Mode.FULL->8}
         val before=app.noBackupFilesDir.usableSpace
         try {

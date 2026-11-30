@@ -789,10 +789,10 @@ private fun R88ProjectMatrixPanel(onComplete:()->Unit) {
         finally{running=false}
         report?.let{value->
             context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(
-                android.content.ClipData.newPlainText("AppForge R150–R159",value))
+                android.content.ClipData.newPlainText("AppForge R160–R169",value))
         }
     }
-    Text("R150–R159 • Hızlı CMake ve Expo testleri",style=MaterialTheme.typography.titleMedium)
+    Text("R160–R169 • Hızlı doğrulanmış test kopyası",style=MaterialTheme.typography.titleMedium)
     Text("Hızlı Ninja/CMake testi NPM ve Gradle kullanmaz. Expo testi doğrulanmış NPM paketlerini yeniden kullanır. Tam kabul yalnızca tüm modüller ve 6 GB sınırı doğrulanırsa geçer.",style=MaterialTheme.typography.bodySmall)
     if(running) {
         LinearProgressIndicator(progress={progress.first.toFloat()/progress.second},modifier=Modifier.fillMaxWidth())
@@ -809,6 +809,6 @@ private fun R88ProjectMatrixPanel(onComplete:()->Unit) {
         OutlinedButton(onClick={
             context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(
                 android.content.ClipData.newPlainText("AppForge R88-R89",value))
-        },modifier=Modifier.fillMaxWidth()){Text("R150–R159 son raporu kopyala")}
+        },modifier=Modifier.fillMaxWidth()){Text("R160–R169 son raporu kopyala")}
     }
 }

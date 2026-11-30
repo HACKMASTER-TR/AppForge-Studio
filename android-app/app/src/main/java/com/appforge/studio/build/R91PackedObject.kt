@@ -16,18 +16,18 @@ import java.util.zip.GZIPOutputStream
 internal object R91PackedObject {
     private fun regular(f:File):Boolean=Files.isRegularFile(f.toPath(),LinkOption.NOFOLLOW_LINKS)
     private fun gzip(f:File):Boolean=f.inputStream().use{it.read()==0x1f && it.read()==0x8b}
-    internal fun decodedInput(f:File,size:Long):java.io.InputStream = when {
+    internal fun decodedInput(f:File,size:Long,session:R129ZipSource.Session?=null):java.io.InputStream = when {
         f.length()==size->f.inputStream()
         gzip(f)->GZIPInputStream(f.inputStream(),128*1024)
         R99Codec.isBzip(f)->org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream(f.inputStream(),true)
         R109Blocks.isManifest(f)->R109Blocks.open(f,size)
-        R129ZipSource.isReference(f)->R129ZipSource.open(f,size)
+        R129ZipSource.isReference(f)->R129ZipSource.open(f,size,session)
         else->error("R99_UNKNOWN_CODEC")
     }
-    private fun decode(f:File,size:Long,sha:String,out:OutputStream?=null,canceled:()->Unit={}) {
+    private fun decode(f:File,size:Long,sha:String,out:OutputStream?=null,canceled:()->Unit={},session:R129ZipSource.Session?=null) {
         require(regular(f) && f.length() in 1..size && sha.matches(Regex("[a-f0-9]{64}")))
         val digest=MessageDigest.getInstance("SHA-256")
-        val input=decodedInput(f,size)
+        val input=decodedInput(f,size,session)
         var total=0L
         input.use {
             val buf=ByteArray(128*1024)
@@ -42,11 +42,11 @@ internal object R91PackedObject {
         }
         require(total==size && digest.digest().joinToString(""){"%02x".format(it.toInt() and 255)}==sha){"R91_OBJECT_SHA"}
     }
-    fun valid(f:File,size:Long,sha:String,hash:Boolean=true):Boolean=runCatching {
+    fun valid(f:File,size:Long,sha:String,hash:Boolean=true,session:R129ZipSource.Session?=null,canceled:()->Unit={}):Boolean=runCatching {
         if(size==0L) return@runCatching regular(f) && f.length()==0L && (!hash || VerifiedModuleDownload.sha(f)==sha)
         require(regular(f) && f.length() in 1..size)
         if(f.length()<size)require(gzip(f)||R99Codec.isBzip(f)||R109Blocks.isManifest(f)||R129ZipSource.isReference(f))
-        if(hash)decode(f,size,sha)
+        if(hash)decode(f,size,sha,canceled=canceled,session=session)
         true
     }.getOrDefault(false)
     fun materialize(f:File,dest:File,size:Long,sha:String) {
@@ -55,6 +55,16 @@ internal object R91PackedObject {
             require(valid(f,size,sha))
             RuntimeFileClone.copy(f.toPath(),dest.toPath(),false)
         } else FileOutputStream(dest).use{out->decode(f,size,sha,out);out.fd.sync()}
+    }
+    /** Only for a never-published scratch tree: exact bytes, independent
+     * file, no durable fsync. Full inventory gate before any execution. */
+    internal fun materializeDisposable(f:File,dest:File,size:Long,sha:String,session:R129ZipSource.Session,canceled:()->Unit={}) {
+        require(!Files.exists(dest.toPath(),LinkOption.NOFOLLOW_LINKS))
+        try {
+            Files.newOutputStream(dest.toPath(),java.nio.file.StandardOpenOption.CREATE_NEW,java.nio.file.StandardOpenOption.WRITE).use{out->
+                if(size==0L)require(valid(f,size,sha)) else decode(f,size,sha,out,canceled,session)
+            }
+        }catch(e:Throwable){Files.deleteIfExists(dest.toPath());throw e}
     }
     fun compress(f:File,size:Long,sha:String,canceled:()->Unit={}):Long {
         RecoveryPathAnchor.check(f)

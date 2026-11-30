@@ -102,7 +102,9 @@ internal object R88ProjectMatrix {
             log.appendLine("BEGIN="+id.name)
             val started=System.nanoTime()
             try {
-                val row=R87PersistentContent.acceptanceCopy(app,id,canceled){clone,workspace->
+                val fast=targets.size==1 && id==OfflineModuleId.EXPO_REACT_NATIVE
+                log.appendLine("R169_COPY_MODE="+(if(fast)"DISPOSABLE_BATCH" else "DURABLE_RESTORE"))
+                val row=R87PersistentContent.acceptanceCopy(app,id,canceled,fast=fast,timing={log.appendLine(it)}){clone,workspace->
                     log.appendLine("RESTORE="+id.name+" FULL_ORIGINAL_SEAL=PASS")
                     log.appendLine("R159_RESTORE_ELAPSED_MS="+((System.nanoTime()-started)/1_000_000L))
                     prepare(app,workspace,id)

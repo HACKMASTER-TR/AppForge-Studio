@@ -100,6 +100,36 @@ class R87PersistentContentTest {
         assertTrue(R87PersistentContent.hasMarker(root))
         assertTrue(scratch.listFiles()!!.isEmpty())
     }
+    @Test fun disposableCopyPreservesOriginalAndVerifiesSeal()=fixture{root,cas,p->
+        val expected=RuntimeGenerationStore(root).snapshot()
+        R87PersistentContent.packRoot(root,cas,p)
+        val packed=RuntimeGenerationStore(root).snapshot()
+        val scratch=File(cas.parentFile,"scratch").apply{mkdir()}
+        kotlinx.coroutines.runBlocking {
+            R87PersistentContent.withDisposableCopy(root,cas,p,scratch){clone,workspace->
+                assertTrue(workspace.isDirectory)
+                assertEquals(expected,RuntimeGenerationStore(clone).snapshot())
+                RuntimeGenerationStore(clone).reviewArchiveSeal()
+                File(clone,path).writeText("disposable modification")
+            }
+        }
+        assertEquals(packed,RuntimeGenerationStore(root).snapshot())
+        assertTrue(R87PersistentContent.hasMarker(root))
+        assertTrue(scratch.listFiles()!!.isEmpty())
+    }
+    @Test fun disposableCorruptObjectNeverExecutes()=fixture{root,cas,p->
+        R87PersistentContent.packRoot(root,cas,p)
+        val scratch=File(cas.parentFile,"scratch").apply{mkdir()}
+        val objectFile=File(cas,"objects/"+p.entries.values.first().digest)
+        objectFile.writeBytes(ByteArray(objectFile.length().toInt()){1})
+        var executed=false
+        assertThrows(IllegalArgumentException::class.java){kotlinx.coroutines.runBlocking {
+            R87PersistentContent.withDisposableCopy(root,cas,p,scratch){_,_->executed=true}
+        }}
+        assertFalse(executed)
+        assertTrue(R87PersistentContent.hasMarker(root))
+        assertTrue(scratch.listFiles()!!.isEmpty())
+    }
     @Test fun failedPackedCopyActionStillPreservesOriginal()=fixture{root,cas,p->
         R87PersistentContent.packRoot(root,cas,p)
         val scratch=File(cas.parentFile,"scratch").apply{mkdir()}

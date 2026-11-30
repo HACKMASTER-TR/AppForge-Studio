@@ -42,6 +42,24 @@ class R129ZipSourceTest {
             assertEquals(sha,VerifiedModuleDownload.sha(source));assertFalse(archive.exists())
         }finally{dir.deleteRecursively()}
     }
+    @Test fun zipSessionReusesArchiveAndMaterializesVerifiedBytes() {
+        val dir=Files.createTempDirectory("r169-zip").toFile()
+        try {
+            val (item,source,bytes)=fixture(dir)
+            val cas=item.file.parentFile!!.parentFile!!
+            val sha=VerifiedModuleDownload.sha(source)
+            val archive=R129ZipSource.retain(cas,source,sha)
+            assertTrue(R129ZipSource.replace(item,archive,sha,"sdk/a.bin")>0)
+            R129ZipSource.Session().use{session->
+                repeat(3){i->
+                    val output=File(dir,"restored-"+i)
+                    R91PackedObject.materializeDisposable(item.file,output,item.size,item.sha,session)
+                    assertArrayEquals(bytes,output.readBytes())
+                }
+                assertEquals(1,session.opens)
+            }
+        }finally{dir.deleteRecursively()}
+    }
     @Test fun missingEntryDoesNotReplaceOriginal() {
         val dir=Files.createTempDirectory("r129-missing").toFile()
         try{

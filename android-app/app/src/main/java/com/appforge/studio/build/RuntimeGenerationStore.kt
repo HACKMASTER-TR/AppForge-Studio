@@ -795,6 +795,7 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
         return Entry(if(attributes.isDirectory)"directory" else "file",if(attributes.isDirectory)0 else attributes.size(),if(attributes.isDirectory)"" else VerifiedModuleDownload.sha(file),Files.isExecutable(path),Files.getPosixFilePermissions(path,LinkOption.NOFOLLOW_LINKS).map{it.name}.sorted().joinToString(","))
     }
     internal fun snapshot():Map<String,Entry> = inventory(active,{})
+    internal fun acceptanceInventory(canceled:()->Unit={}):Map<String,Entry> = inventory(active,canceled)
     internal fun diagnosticInventory(canceled:()->Unit={}):Map<String,Entry> {
         reviewArchiveSeal(canceled)
         val entries=inventory(active,canceled)
@@ -824,9 +825,17 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
         copyTree(active,destination,canceled,availableBytes={destination.parentFile!!.usableSpace},probeParent=destination.parentFile!!)
         require(inventory(destination,canceled)==before && inventory(active,canceled)==before){"R88_PACKED_COPY_MISMATCH"}
     }
-    private fun copyTree(from:File,to:File,canceled:()->Unit,availableBytes:()->Long=defaultAvailableBytes,probeParent:File=parent,sourceFor:(String)->File?={null}) {
+    /** Unpublished scratch clone only. Caller has already hashed source and
+     * must verify the complete reconstructed inventory before running it. */
+    internal fun copyPackedDisposable(destination:File,canceled:()->Unit={}) {
+        require(R87PersistentContent.hasMarker(active)){"R88_PACKED_REQUIRED"}
+        RecoveryPathAnchor.check(destination)
+        require(!destination.toPath().startsWith(parent.toPath()) && !parent.toPath().startsWith(destination.toPath()))
+        copyTree(active,destination,canceled,availableBytes={destination.parentFile!!.usableSpace},probeParent=destination.parentFile!!,durable=false)
+    }
+    private fun copyTree(from:File,to:File,canceled:()->Unit,availableBytes:()->Long=defaultAvailableBytes,probeParent:File=parent,sourceFor:(String)->File?={null},durable:Boolean=true) {
         require(!to.exists() && !Files.isSymbolicLink(to.toPath()))
-        val reflink=RuntimeFileClone.supported(probeParent)
+        val reflink=durable && RuntimeFileClone.supported(probeParent)
         Files.walkFileTree(from.toPath(),object:SimpleFileVisitor<Path>() {
             override fun preVisitDirectory(dir:Path,attrs:BasicFileAttributes):FileVisitResult {canceled();Files.createDirectory(to.toPath().resolve(from.toPath().relativize(dir)));return FileVisitResult.CONTINUE}
             override fun visitFile(file:Path,attrs:BasicFileAttributes):FileVisitResult {
@@ -835,7 +844,10 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
                     require(attrs.isRegularFile)
                     require(availableBytes()>attrs.size()+64L*1024*1024){"Kopyalama sırasında depolama alanı tükendi; aktif ortam korundu."}
                     val source=sourceFor(from.toPath().relativize(file).toString())
-                    if(source==null)RuntimeFileClone.copy(file,dst,reflink)
+                    if(source==null) {
+                        if(durable)RuntimeFileClone.copy(file,dst,reflink)
+                        else Files.copy(file,dst,StandardCopyOption.COPY_ATTRIBUTES)
+                    }
                     else {
                         RecoveryPathAnchor.check(source)
                         require(Files.isRegularFile(source.toPath(),LinkOption.NOFOLLOW_LINKS) && source.length()==attrs.size()){"R79_OBJECT_SIZE"}
