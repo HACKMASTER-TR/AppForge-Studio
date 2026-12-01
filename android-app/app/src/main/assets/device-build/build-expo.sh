@@ -107,11 +107,15 @@ verify_expo_export_module() {
     require(exportModule);
   '
 }
-verify_expo_export_module
+if ! verify_expo_export_module; then
+  echo "R380_NPM_INSTALL=FAIL NATIVE_EXPORT_MODULE"
+  exit 48
+fi
 echo "R380_NPM_NATIVE_EXPORT_MODULE=PASS"
 
 # Do not publish a dependency tree with absolute links into the temporary stage.
-if find "$NPM_PROJECT/node_modules" -type l -lname "$NPM_STAGE/*" -print -quit | grep -q .; then
+find "$NPM_PROJECT/node_modules" -type l -lname "$NPM_STAGE/*" -print -quit > "$NPM_STAGE/temporary-links.txt"
+if [ -s "$NPM_STAGE/temporary-links.txt" ]; then
   echo "R380_NPM_INSTALL=FAIL TEMPORARY_ABSOLUTE_LINK"
   exit 48
 fi
@@ -121,7 +125,10 @@ fi
 cd "$SOURCE"
 rm -rf "$SOURCE/node_modules"
 cp -a "$NPM_PROJECT/." "$SOURCE/"
-verify_expo_export_module
+if ! verify_expo_export_module; then
+  echo "R380_NPM_INSTALL=FAIL WORKSPACE_EXPORT_MODULE"
+  exit 48
+fi
 echo "R380_NPM_WORKSPACE_EXPORT_MODULE=PASS"
 cleanup_npm_stage
 trap - EXIT INT TERM
