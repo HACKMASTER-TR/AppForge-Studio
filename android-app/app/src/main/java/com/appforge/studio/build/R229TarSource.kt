@@ -64,7 +64,7 @@ internal object R229TarSource {
     }
     fun index(archive:File,xz:Boolean,limit:Long,canceled:()->Unit={}):Index {
         require(limit in 1..MAX)
-        val tmp=RecoveryPathAnchor.androidPlatformPath(File(System.getProperty("java.io.tmpdir")))
+        val tmp=RecoveryPathAnchor.androidPlatformPath(File(requireNotNull(System.getProperty("java.io.tmpdir")){"R229_TEMP_DIRECTORY"}))
         RecoveryPathAnchor.check(tmp)
         require(tmp.isDirectory && tmp.usableSpace>limit+64L*1024*1024){"R229_TEMP_SPACE"}
         // App cache only; a process death cannot publish a replacement from this file.

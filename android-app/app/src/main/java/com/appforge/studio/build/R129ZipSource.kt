@@ -129,7 +129,10 @@ internal object R129ZipSource {
         require(regular(target)&&VerifiedModuleDownload.sha(target)==sha)
         return target
     }
-    fun replace(item:Item,archive:File,archiveSha:String,entryName:String,canceled:()->Unit={},session:Session?=null):Long {
+    // Preserve the pre-R229 trailing-lambda and positional callback API.
+    fun replace(item:Item,archive:File,archiveSha:String,entryName:String,canceled:()->Unit={}):Long =
+        replace(item,archive,archiveSha,entryName,canceled,null)
+    fun replace(item:Item,archive:File,archiveSha:String,entryName:String,canceled:()->Unit={},session:Session?):Long {
         val objects=requireNotNull(item.file.parentFile);val cas=requireNotNull(objects.parentFile)
         require(objects.name=="objects" && item.file.name==item.sha && shaPattern.matches(item.sha))
         require(archive==retainedPath(cas,archiveSha) && regular(archive))
@@ -147,7 +150,11 @@ internal object R129ZipSource {
                 out.write(magic);out.write(archiveSha.toByteArray(Charsets.US_ASCII));out.writeLong(item.size)
                 out.writeShort(name.size);out.write(name);out.flush();raw.fd.sync()
             }
-            require(R91PackedObject.valid(tmp,item.size,item.sha,session=session,canceled=canceled)){"R129_ENTRY_SHA"}
+            // Build a TAR index with the real cancellation callback before
+            // entering valid(), whose boolean contract catches exceptions.
+            val tarRef=R229TarSource.parse(entryName)
+            if(tarRef!=null && session!=null)session.tar(archive,tarRef,canceled)
+            require(R91PackedObject.valid(tmp,item.size,item.sha,session=session)){"R129_ENTRY_SHA"}
             canceled()
             require(R91PackedObject.valid(item.file,item.size,item.sha))
             Files.move(tmp.toPath(),item.file.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)
