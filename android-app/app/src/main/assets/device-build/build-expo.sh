@@ -47,37 +47,85 @@ cd "$SOURCE"
 
 echo "APPFORGE_EXPO_NODE22_EXECUTION=PASS"
 
+# R380: npm tar extraction must not run on the PRoot /workspace bind.
+# The original project is never edited; SOURCE is the disposable build copy.
+# Keep npm's lock and network policy unchanged, and fail before prebuild if
+# extraction or the real Expo export module cannot be loaded.
+NPM_STAGE="$(mktemp -d "$ROOT/expo-npm-work.XXXXXXXX")"
+NPM_PROJECT="$NPM_STAGE/project"
+cleanup_npm_stage() { rm -rf "$NPM_STAGE"; }
+trap cleanup_npm_stage EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+mkdir -p "$NPM_PROJECT"
+echo "R380_NPM_INSTALL_FS=NATIVE_ROOTFS"
+(
+  cd "$SOURCE"
+  tar --exclude='./node_modules' --exclude='./.git' -cf "$NPM_STAGE/source.tar" .
+)
+tar -xf "$NPM_STAGE/source.tar" -C "$NPM_PROJECT"
+rm -f "$NPM_STAGE/source.tar"
+cd "$NPM_PROJECT"
+
 if [ "${APPFORGE_DEVICE_OFFLINE:-0}" = "1" ]; then
   echo "APPFORGE_EXPO_NPM_MODE=OFFLINE"
-
   if [ ! -f package-lock.json ]; then
-    "$NODE_HOME/bin/node" /workspace/runtime/r319-expo-offline-lock.cjs "$SOURCE/package.json" /workspace/runtime/r88-expo-package-lock.json "$SOURCE/package-lock.json"
+    "$NODE_HOME/bin/node" /workspace/runtime/r319-expo-offline-lock.cjs "$NPM_PROJECT/package.json" /workspace/runtime/r88-expo-package-lock.json "$NPM_PROJECT/package-lock.json"
   fi
-
-  if [ -f package-lock.json ]; then
-    "$NODE_HOME/bin/node" "$NPM_CLI" ci \
-      --offline \
-      --no-audit \
-      --no-fund
-  else
-    "$NODE_HOME/bin/node" "$NPM_CLI" install \
-      --offline \
-      --no-audit \
-      --no-fund
-  fi
+  set -- --offline --no-audit --no-fund
 else
   echo "APPFORGE_EXPO_NPM_MODE=ONLINE"
-
-  if [ -f package-lock.json ]; then
-    "$NODE_HOME/bin/node" "$NPM_CLI" ci \
-      --no-audit \
-      --no-fund
-  else
-    "$NODE_HOME/bin/node" "$NPM_CLI" install \
-      --no-audit \
-      --no-fund
-  fi
+  set -- --no-audit --no-fund
 fi
+if [ -f package-lock.json ]; then
+  NPM_ACTION=ci
+else
+  NPM_ACTION=install
+fi
+
+NPM_INSTALL_LOG="$NPM_STAGE/npm-install.log"
+NPM_RC=0
+"$NODE_HOME/bin/node" "$NPM_CLI" "$NPM_ACTION" "$@" > "$NPM_INSTALL_LOG" 2>&1 || NPM_RC=$?
+cat "$NPM_INSTALL_LOG"
+if [ "$NPM_RC" -ne 0 ]; then
+  echo "R380_NPM_INSTALL=FAIL EXIT=$NPM_RC"
+  exit "$NPM_RC"
+fi
+if grep -Eq 'TAR_ENTRY_ERROR|TAR_BAD_ARCHIVE|TAR_ABORT' "$NPM_INSTALL_LOG"; then
+  echo "R380_NPM_INSTALL=FAIL ARCHIVE_EXTRACTION_WARNING"
+  exit 48
+fi
+
+# Load the actual production export implementation rather than checking
+# package.json alone. A missing FileNotifier or another transitive module
+# is a real failure and is never replaced with a stub.
+verify_expo_export_module() {
+  "$NODE_HOME/bin/node" -e '
+    const path = require("path");
+    const cli = require.resolve("@expo/cli", { paths: [require.resolve("expo/package.json")] });
+    const exportModule = path.resolve(path.dirname(cli), "../src/export/embed/exportEmbedAsync.js");
+    require(exportModule);
+  '
+}
+verify_expo_export_module
+echo "R380_NPM_NATIVE_EXPORT_MODULE=PASS"
+
+# Do not publish a dependency tree with absolute links into the temporary stage.
+if find "$NPM_PROJECT/node_modules" -type l -lname "$NPM_STAGE/*" -print -quit | grep -q .; then
+  echo "R380_NPM_INSTALL=FAIL TEMPORARY_ABSOLUTE_LINK"
+  exit 48
+fi
+# GNU cp preserves relative npm bin/workspace symlinks and avoids npm's
+# Node-based archive extraction on the bind. Copy project lifecycle outputs
+# as well as node_modules and the generated lock into the disposable source.
+cd "$SOURCE"
+rm -rf "$SOURCE/node_modules"
+cp -a "$NPM_PROJECT/." "$SOURCE/"
+verify_expo_export_module
+echo "R380_NPM_WORKSPACE_EXPORT_MODULE=PASS"
+cleanup_npm_stage
+trap - EXIT INT TERM
+echo "R380_NPM_INSTALL=PASS"
 
 node <<'NODE'
 const fs = require("fs");
