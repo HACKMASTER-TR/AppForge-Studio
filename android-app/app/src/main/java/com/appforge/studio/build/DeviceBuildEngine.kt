@@ -113,6 +113,7 @@ object DeviceBuildEngine {
                                     detail.startsWith("R169_SOURCE_INVENTORY_MS=") -> advanceProgress(state,5,"Expo geçici ortamı kopyalanıyor")
                                     detail.startsWith("R169_DISPOSABLE_COPY_MS=") -> advanceProgress(state,5,"Expo araç arşivleri açılıyor")
                                     detail.startsWith("R169_MATERIALIZE_MS=") -> advanceProgress(state,5,"Expo ortam bütünlüğü doğrulanıyor")
+                                    else -> Unit
                                 }
                             }){clone,_->
                             runBuild(app,draft.copy(),projectZip,state,runtimeOverride=clone)
