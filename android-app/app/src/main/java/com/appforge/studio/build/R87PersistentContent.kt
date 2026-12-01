@@ -395,6 +395,12 @@ internal object R87PersistentContent {
             else withRestoredCopy(root(app,id),cas,plan(j,id),scratch,canceled,action)
         }
     }
+    /** Route only a packed, single-target Expo project to an independent
+     * verified build clone. Never unpack the live sealed module for it. */
+    internal fun packedExpoForProject(app:Context,draft:ProjectDraft):Boolean {
+        val id=target(draft,OfflineModules.forProject(draft))?:return false
+        return id==OfflineModuleId.EXPO_REACT_NATIVE && draft.sourceBuildEngine.trim().equals("expo",true) && hasMarker(root(app,id))
+    }
     fun restoreForProject(app:Context,draft:ProjectDraft,canceled:()->Unit={},onRestoring:()->Unit={}) {
         require(!pending(app)){"R87_PACK_PENDING"}
         val id=target(draft,OfflineModules.forProject(draft))?:return

@@ -10,7 +10,8 @@ const {pipeline}=require('node:stream/promises');
 const npm= '/opt/appforge-device/node-22.23.3/lib/node_modules/npm';
 const pacote=require(path.join(npm,'node_modules','pacote'));
 const cache='/opt/appforge-device/npm-cache-expo54-v1/_cacache';
-const lock=JSON.parse(fs.readFileSync('/workspace/source/package-lock.json','utf8'));
+const seedOnly=process.argv[2]==='--seed-only';
+const lock=JSON.parse(fs.readFileSync(seedOnly?'/workspace/runtime/r88-expo-package-lock.json':'/workspace/source/package-lock.json','utf8'));
 const online=process.env.APPFORGE_R91_NETWORK==='1';
 const seed='/workspace/r159-npm-seed';
 const limit=384*1024*1024;
@@ -76,6 +77,11 @@ async function verify(url,integrity,offline) {
   }
   if(!items.size || items.size>1000)throw Error('R91_LOCK_BOUND');
   let fetched=0,verified=0,reused=0;
+  if(seedOnly){
+    for(const [url,integrity] of items.values())if(await importSeed(url,integrity))reused++;
+    console.log('R199_EXPO_SEED_IMPORT=PASS PACKAGES='+reused+'; USER_LOCK_UNCHANGED=YES');
+    return;
+  }
   for(const [url,integrity] of items.values()){
     try {await verify(url,integrity,true);}
     catch(e){

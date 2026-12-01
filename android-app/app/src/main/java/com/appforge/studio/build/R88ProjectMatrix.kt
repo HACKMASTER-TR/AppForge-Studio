@@ -51,7 +51,7 @@ internal object R88ProjectMatrix {
         val runtime=File(workspace,"runtime").apply{check(mkdir())}
         val assets=mutableListOf("r88-project-matrix.sh","prepare-offline-pack.sh","build-node.sh","build-windows-native.sh","build-expo.sh","module-download-telemetry.sh","rust-android.py")
         if(id==OfflineModuleId.PYTHON_ANDROID)assets.add("python-template")
-        if(id==OfflineModuleId.EXPO_REACT_NATIVE)assets.addAll(listOf("r88-expo-package.json","r88-expo-package-lock.json","r91-expo-cache.cjs"))
+        if(id==OfflineModuleId.EXPO_REACT_NATIVE)assets.addAll(listOf("r88-expo-package.json","r88-expo-package-lock.json","r91-expo-cache.cjs","r199-expo-tools.sh","r199-expo-build-tools.init.gradle"))
         if(id==OfflineModuleId.RUST_ANDROID_NDK)assets.addAll(listOf("rust-android-target-v1.json","install-rust-module.py"))
         for(asset in assets)copyAsset(app,"device-build/"+asset,File(runtime,asset))
     }
@@ -124,7 +124,7 @@ internal object R88ProjectMatrix {
                         confirmed=true,timeoutMs=if(nativeOnly)180_000L else 3_600_000L)
                     log.appendLine("R159_SHELL_ELAPSED_MS="+((System.nanoTime()-shellStart)/1_000_000L))
                     if(seed!=null)log.appendLine(R159NpmSeed.persist(seed,canceled))
-                    result.output.lineSequence().filter{it.matches(Regex("R(119|129|139|149|159|179|189)_[A-Z0-9_]+=[A-Z0-9_]+"))}.distinct().take(30).forEach{log.appendLine(it)}
+                    result.output.lineSequence().filter{it.matches(Regex("R(119|129|139|149|159|179|189|199)_[A-Z0-9_]+=[A-Z0-9_]+"))}.distinct().take(30).forEach{log.appendLine(it)}
                     result.output.lineSequence().filter{it.startsWith("R189_BUILD_TOOLS_MODULE=")}.distinct().take(40).forEach{line->diagnosticTail(line).forEach{log.appendLine(it)}}
                     if(result.exitCode!=0 || result.timedOut) {
                         // Native errors are emitted separately from Gradle stacktrace selection.

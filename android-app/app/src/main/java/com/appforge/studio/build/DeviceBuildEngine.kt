@@ -41,6 +41,7 @@ object DeviceBuildEngine {
         val buildNo: Long,
         val preflight: CopyOnWriteArrayList<String> = CopyOnWriteArrayList(),
         @Volatile var offline: Boolean = false,
+        @Volatile var packedExpoClone: Boolean = false,
         @Volatile var executionFinished:Boolean=false,
         @Volatile var transferFile:File?=null,
         @Volatile var apk: File? = null,
@@ -92,13 +93,36 @@ object DeviceBuildEngine {
         jobs[id] = state
 
         executor.execute {
-            try {runBuild(
-                context = context.applicationContext,
-                draft = draft.copy(),
-                projectZip = projectZip,
-                state = state,
-                runtimeOverride=preparationRoot
-            )} finally {moduleLease.close();state.executionFinished=true}
+            try {
+                val app=context.applicationContext
+                if(preparationRoot==null && com.appforge.studio.BuildConfig.DEBUG &&
+                    !FastHtmlApkPolicy.isCandidate(draft) && effectiveSourceEngine(draft)=="expo" &&
+                    R87PersistentContent.packedExpoForProject(app,draft)){
+                    // The CAS/root locks cover clone creation, execution,
+                    // cleanup and original postcheck. Success stays invisible
+                    // until the entire verified scope returns.
+                    state.packedExpoClone=true
+                    advanceProgress(state,5,"Expo doğrulanmış geçici ortam hazırlanıyor")
+                    runBlocking {
+                        R87PersistentContent.acceptanceCopy(app,OfflineModuleId.EXPO_REACT_NATIVE,
+                            canceled={checkCancelled(state)},fast=true,timing={state.logs.add(it)}){clone,_->
+                            runBuild(app,draft.copy(),projectZip,state,runtimeOverride=clone)
+                        }
+                    }
+                    checkCancelled(state)
+                    if(state.status!="failed"){
+                        state.logs.add("R199_PACKED_EXPO_ORIGINAL_POSTCHECK=PASS")
+                        state.complete("Hazır • Expo geçici ortamı temizlendi, orijinal mühür doğrulandı.")
+                    }
+                }else runBuild(app,draft.copy(),projectZip,state,runtimeOverride=preparationRoot)
+            }catch(t:Throwable){
+                state.fail("Expo/cihaz derleme kapsamı: "+(t.message?:t.javaClass.simpleName))
+                state.apk?.delete();state.aab?.delete();state.exe?.delete()
+                state.apk=null;state.aab=null;state.exe=null
+                File(context.filesDir,"device-build/artifacts/"+state.id).listFiles()?.filter{it.extension in setOf("apk","aab","exe")}?.forEach{it.delete()}
+                File(context.filesDir,"device-build/artifacts/"+state.id+"-pending").deleteRecursively()
+                projectZip?.takeIf{it.name.startsWith("appforge-")}?.delete()
+            }finally{moduleLease.close();state.executionFinished=true}
         }
 
         return DeviceBuildStart(id, buildNo)
@@ -504,7 +528,13 @@ object DeviceBuildEngine {
                 sourceEngine ==
                     "unknown"
 
-            if (
+            if(state.packedExpoClone){
+                // Original sealed module was restored and fully verified by
+                // R87; never reinstall its tools in this cloned runtime.
+                require(sourceEngine=="expo" && runtimeOverride!=null)
+                state.logs.add("R199_PACKED_EXPO_TOOLCHAIN=VERIFIED_CLONE")
+                advanceProgress(state,25,"Expo araçları doğrulandı")
+            } else if (
                 fastWebToolchainReuse &&
                 staticWebToolchainReady(
                     rootfs
@@ -692,7 +722,7 @@ object DeviceBuildEngine {
                 }
             }
 
-            state.complete("✅ Hazır • Derleme tamamen cihaz üzerinde tamamlandı.")
+            if(!state.packedExpoClone)state.complete("✅ Hazır • Derleme tamamen cihaz üzerinde tamamlandı.")
         } catch (t: Throwable) {
             state.fail("❌ ${t.message ?: t.javaClass.simpleName}")
             // Android visibility fails closed for every route, including later Windows failure.
@@ -1874,6 +1904,14 @@ object DeviceBuildEngine {
             "🧪 Expo 54 / React Native 0.81 cihaz motoru hazırlanıyor."
         )
         advanceProgress(state, 32, "Expo kaynakları hazırlanıyor")
+        if(state.packedExpoClone){
+            runShellBlocking(shell,rootfs,workspace,state,
+                "/bin/sh /workspace/runtime/r199-expo-tools.sh","expo-verified-tools",180_000L)
+            val seed=R159NpmSeed.prepare(context,workspace,canceled={checkCancelled(state)})
+            state.logs.add("R199_EXPO_SEED_INPUT_BYTES="+seed.initialBytes)
+            runShellBlocking(shell,rootfs,workspace,state,
+                "APPFORGE_R91_NETWORK=0 /opt/appforge-device/node-22.23.3/bin/node /workspace/runtime/r91-expo-cache.cjs --seed-only","expo-verified-npm-seed")
+        }
 
         runShellBlocking(
             shell = shell,
@@ -2154,6 +2192,9 @@ object DeviceBuildEngine {
                 append(
                     "export APPFORGE_EXPO_NATIVE_ROOT; "
                 )
+                if(state.packedExpoClone){
+                    append("cp /workspace/runtime/r199-expo-build-tools.init.gradle \"\$APPFORGE_EXPO_NATIVE_ROOT/appforge-r189-build-tools.init.gradle\" || exit 88; ")
+                }
 
                 append(
                     "APPFORGE_EXPO_EXEC_PROBE=" +
@@ -2238,6 +2279,10 @@ object DeviceBuildEngine {
             }
 
             if (nodeRequired) {
+                if(state.packedExpoClone){
+                    append("-Pandroid.aapt2FromMavenOverride=/opt/appforge-device/android-sdk/build-tools/36.0.0/aapt2 -Pandroid.builder.sdkDownload=false ")
+                    append("--init-script \"\$APPFORGE_EXPO_NATIVE_ROOT/appforge-r189-build-tools.init.gradle\" ")
+                }
                 // APPFORGE_EXPO_AGP_RUNTIME_INIT_V1
                 append(
                     "--init-script " +
