@@ -362,7 +362,7 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
         requireNoTmpRecovery()
         RecoveryPathAnchor.siblings(active,journal,activeSeal,snapshotRegistry,
             File(journal.path+".tmp"),File(activeSeal.path+".tmp"),File(snapshotRegistry.path+".tmp"))
-        if(!journal.exists()){cleanStaleTmpSidecars();return}
+        if(!journal.exists()){R239RollbackArchive.hydrateRegistered(parent);cleanStaleTmpSidecars();return}
         require(journal.isFile && !Files.isSymbolicLink(journal.toPath()) && journal.length()<8192)
         val j=JSONObject(journal.readText());require(j.getString("active")==active.name)
         val stage=child(j.getString("stage"));val old=child(j.getString("previous"))
@@ -566,11 +566,11 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
         val registered=registry()
         val snapshots=registered.keys().asSequence().map{child(it)}.filter{it.isDirectory}.toList()
         // Keep at least one *verified* rollback, regardless of wall-clock timestamps.
-        val verified=snapshots.filter{candidate->runCatching{treeDigest(inventory(candidate,canceled))==registered.getString(candidate.name)}.getOrDefault(false)}
+        val verified=snapshots.filter{candidate->runCatching{treeDigest(R239RollbackArchive.verifiedInventory(candidate,registered.getString(candidate.name),canceled))==registered.getString(candidate.name)}.getOrDefault(false)}
         if(snapshots.isNotEmpty())require(verified.isNotEmpty()){"Doğrulanmış geri alma yok; tüm kopyalar korundu."}
         if(keep.none{name->verified.any{it.name==name}})verified.maxByOrNull{it.lastModified()}?.let{keep.add(it.name)}
         val candidates=linkedMapOf<String,String>();var bytes=0L
-        for(candidate in snapshots.filter{it.name !in keep}) {
+        for(candidate in snapshots.filter{it.name !in keep && !R239RollbackArchive.packed(it)}) {
             canceled();val entries=inventory(candidate,canceled)
             if(runCatching{requireOwnedSnapshot(candidate,entries);require(treeDigest(entries)==registered.getString(candidate.name))}.isFailure)continue
             candidates[candidate.name]=treeDigest(entries);bytes=Math.addExact(bytes,entries.values.sumOf{it.size})
@@ -662,7 +662,7 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
         val j=JSONObject(f.readText());require(j.getString("module")==module.name){"Yalnız son doğrulanmış modül işlemi geri alınabilir."}
         verifyActiveSeal()
         val old=child(j.getString("previous"))
-        require(treeDigest(inventory(old,{}))==j.getString("previousDigest")){"Önceki generation bütünlüğü bozuk."}
+        require(treeDigest(R239RollbackArchive.verifiedInventory(old,j.getString("previousDigest")))==j.getString("previousDigest")){"Önceki generation bütünlüğü bozuk."}
         null
     }.getOrElse{it.message?:"Generation doğrulanamadı."}
     fun rollbackAvailable(module:OfflineModuleId):Boolean=rollbackReason(module)==null
@@ -737,7 +737,7 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
         if(latest.isFile){require(!Files.isSymbolicLink(latest.toPath()) && latest.length()<=4L*1024*1024);keep.add(JSONObject(latest.readText()).getString("previous"))}
         val candidates=j.keys().asSequence().map{child(it)}.filter{it.isDirectory}.sortedByDescending{it.lastModified()}.toList()
         keep.addAll(candidates.take(retain).map{it.name})
-        return candidates.filter{it.name !in keep}.sumOf{candidate->
+        return candidates.filter{it.name !in keep && !R239RollbackArchive.packed(it)}.sumOf{candidate->
             val files=inventory(candidate,{});requireOwnedSnapshot(candidate,files);require(treeDigest(files)==j.getString(candidate.name)){"Eski snapshot değiştirilmiş; silinebilir alan doğrulanamadı."};files.values.sumOf{it.size}
         }
     }

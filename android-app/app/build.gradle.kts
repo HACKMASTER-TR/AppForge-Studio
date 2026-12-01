@@ -518,8 +518,10 @@ require(!appforgeV9R2Isolated3UpgradeV551R30 ||
 // pinned Google Cloud Android OAuth SHA-1. CI enforces the certificate.
 // R58-R62: one explicit original-identity device candidate profile. Historical
 // debug/Play/release modes remain unchanged; no automatic signing or publishing.
+val appforgeR239RollbackCandidate =
+    providers.gradleProperty("appforgeR239RollbackCandidate").orNull == "true"
 val appforgeR229TarCandidate =
-    providers.gradleProperty("appforgeR229TarCandidate").orNull == "true"
+    providers.gradleProperty("appforgeR229TarCandidate").orNull == "true" || appforgeR239RollbackCandidate
 val appforgeR219ArchiveCandidate =
     providers.gradleProperty("appforgeR219ArchiveCandidate").orNull == "true" || appforgeR229TarCandidate
 val appforgeR209XzCandidate =
@@ -1327,7 +1329,10 @@ androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->
         if (appforgeR31OriginalIdentity) {
             variant.outputs.forEach { output ->
-                if (appforgeR229TarCandidate) {
+                if (appforgeR239RollbackCandidate) {
+                    output.versionCode.set(623)
+                    output.versionName.set("5.0.121-r230-r239-rollback-candidate")
+                } else if (appforgeR229TarCandidate) {
                     output.versionCode.set(622)
                     output.versionName.set("5.0.120-r220-r229-tar-candidate")
                 } else if (appforgeR219ArchiveCandidate) {

@@ -788,6 +788,36 @@ internal object R87PersistentContent {
                 "R229_TAR_REFERENCES=PASS OBJECTS="+tarCount+" OBJECT_BYTES_SAVED="+tarSaved+" SOURCE_ARCHIVES_RETAINED=YES ORIGINAL_SEALS=PASS\n"+xz+" ORIGINAL_SEALS=PASS\n"
         }
     }
+    /** Independent rollback storage; active CAS is never a rollback dependency. */
+    fun rollbackPackForR239(app:Context,canceled:()->Unit={}):String {
+        val cas=central(app)
+        return RuntimeMutationLock.acquire(cas).use {
+            val j=read(catalog(cas));require(j.getString("state")=="READY"){"R239_CATALOG_NOT_READY"}
+            R129ZipSource.Session().use{session->for(id in R76AptStorageReview.owners)validate(root(app,id),cas,plan(j,id),canceled,true,session)}
+            val log=StringBuilder();var count=0;var removed=0L;var saved=0L;var archiveBytes=0L
+            for(id in R76AptStorageReview.owners){
+                canceled();val parent=requireNotNull(root(app,id).parentFile)
+                RuntimeMutationLock.acquire(parent).use{
+                    for(name in listOf(".module-generation.json",".rootfs-activation.json",".r74-archive-compaction.json",".r78d-tmp-recovery.json"))require(!exists(File(parent,name))){"R239_PENDING_GENERATION"}
+                    val dirs=parent.listFiles().orEmpty().filter{it.name.matches(Regex("[.]v3-previous-[0-9a-f-]{36}"))}
+                    if(dirs.isNotEmpty()){
+                        val registry=read(File(parent,".v3-snapshots.json"),1024L*1024)
+                        for(dir in dirs){
+                            canceled();require(registry.has(dir.name)&&!exists(File(parent,dir.name+".prune.json"))){"R239_REGISTRY"}
+                            val expected=registry.getString(dir.name)
+                            val result=R239RollbackArchive.pack(dir,expected,canceled)
+                            require(RuntimeGenerationStore(dir).treeDigest(R239RollbackArchive.verifiedInventory(dir,expected,canceled))==expected)
+                            count++;removed+=result.removed;saved+=result.saved;archiveBytes+=result.archiveBytes
+                            log.appendLine("R239_ROLLBACK_OWNER="+id.name+" SEAL=PASS FILES_REMOVED="+result.files+" REMOVED_BYTES="+result.removed+" ARCHIVE_BYTES="+result.archiveBytes+" PACKED_SAVINGS="+result.saved)
+                        }
+                    }
+                }
+            }
+            R129ZipSource.Session().use{session->for(id in R76AptStorageReview.owners)validate(root(app,id),cas,plan(j,id),canceled,true,session)}
+            log.appendLine("R239_ROLLBACK_PACK=PASS SNAPSHOTS="+count+" REMOVED_THIS_RUN="+removed+" ARCHIVE_BYTES="+archiveBytes+" TOTAL_PACKED_SAVINGS="+saved+" CAS_DEPENDENCY=NO ORIGINAL_SEALS=PASS")
+            log.toString()
+        }
+    }
     /** Read-only feasibility: compare independently sealed rollback files with
      * active CAS and with other verified rollback files. No snapshots rewritten. */
     fun rollbackReviewForR139(app:Context,canceled:()->Unit={}):String {
@@ -811,9 +841,9 @@ internal object R87PersistentContent {
                     val usage=RuntimeStorageBudget.measure(dir,canceled)
                     bytes+=usage.logicalBytes;files+=usage.files;copies++
                     val store=RuntimeGenerationStore(dir)
-                    val inventory=store.acceptanceInventory(canceled)
-                    val actual=store.treeDigest(inventory)
                     val expected=registry.optString(dir.name)
+                    val inventory=if(R239RollbackArchive.packed(dir))R239RollbackArchive.verifiedInventory(dir,expected,canceled) else store.acceptanceInventory(canceled)
+                    val actual=store.treeDigest(inventory)
                     if(!shaPattern.matches(expected)||expected!=actual){
                         unverified++
                         details.appendLine("R219_ROLLBACK_OWNER="+id.name+" SEAL=UNVERIFIED LOGICAL_BYTES="+usage.logicalBytes)
@@ -858,8 +888,14 @@ internal object R87PersistentContent {
         require(exists(catalog(cas))){"R87_NO_CATALOG"}
         return RuntimeMutationLock.acquire(cas).use {
             val file=catalog(cas);val j=read(file)
+            var rollbackRestored=0L
+            for(id in R76AptStorageReview.owners){
+                val parent=requireNotNull(root(app,id).parentFile)
+                RuntimeMutationLock.acquire(parent).use{rollbackRestored+=R239RollbackArchive.hydrateRegistered(parent,canceled)}
+            }
             j.put("state","RESTORING");write(file,j)
             val log=StringBuilder("AppForge R87 — restore all\n")
+            log.appendLine("R239_ROLLBACK_HYDRATE=PASS RESTORED_BYTES="+rollbackRestored)
             for((n,id) in R76AptStorageReview.owners.withIndex()) {
                 canceled()
                 val root=root(app,id)
