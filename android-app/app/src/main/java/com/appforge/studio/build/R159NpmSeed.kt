@@ -24,6 +24,9 @@ internal object R159NpmSeed {
         require(Files.isDirectory(f.toPath(),nofollow))
         return f
     }
+    /** Accept only the known Android platform alias, not arbitrary symlink workspaces. */
+    internal fun seedDirectory(workspace:File,platformPath:(File)->File=RecoveryPathAnchor::androidPlatformPath):File =
+        directory(File(platformPath(workspace),"r159-npm-seed"))
     internal fun key(integrity:String):String {
         require(integrity.matches(Regex("sha512-[A-Za-z0-9+/]{86}==")))
         return Base64.getDecoder().decode(integrity.removePrefix("sha512-")).joinToString(""){"%02x".format(it.toInt() and 255)}+".tgz"
@@ -47,7 +50,7 @@ internal object R159NpmSeed {
         val keys=packages.keys().asSequence().filter{it.isNotEmpty()}.map{key(packages.getJSONObject(it).getString("integrity"))}.toSet()
         require(keys.size in 1..1000)
         val store=directory(File(RecoveryPathAnchor.androidPlatformPath(app.noBackupFilesDir),"r159-expo-npm-seed-v1"))
-        val guest=directory(File(workspace,"r159-npm-seed"))
+        val guest=seedDirectory(workspace)
         var used=0L
         for(f in requireNotNull(store.listFiles()).sortedBy{it.name}){
             canceled()

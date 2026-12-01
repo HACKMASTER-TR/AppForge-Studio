@@ -1907,7 +1907,9 @@ object DeviceBuildEngine {
         if(state.packedExpoClone){
             runShellBlocking(shell,rootfs,workspace,state,
                 "/bin/sh /workspace/runtime/r199-expo-tools.sh","expo-verified-tools",180_000L)
+            state.logs.add("R279_EXPO_NPM_SEED_PREPARE=START")
             val seed=R159NpmSeed.prepare(context,workspace,canceled={checkCancelled(state)})
+            state.logs.add("R279_EXPO_NPM_SEED_PREPARE=PASS")
             state.logs.add("R199_EXPO_SEED_INPUT_BYTES="+seed.initialBytes)
             runShellBlocking(shell,rootfs,workspace,state,
                 "APPFORGE_R91_NETWORK=0 /opt/appforge-device/node-22.23.3/bin/node /workspace/runtime/r91-expo-cache.cjs --seed-only","expo-verified-npm-seed")

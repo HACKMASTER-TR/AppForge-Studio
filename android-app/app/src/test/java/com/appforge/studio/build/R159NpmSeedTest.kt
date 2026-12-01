@@ -20,6 +20,35 @@ class R159NpmSeedTest {
             assertFalse(R159NpmSeed.valid(file,name))
         }finally{dir.deleteRecursively()}
     }
+    @Test fun knownPlatformAliasAcceptedForSeedWorkspace() {
+        val dir=Files.createTempDirectory("r279-seed-alias").toFile().canonicalFile
+        try {
+            val real=File(dir,"user-zero").apply{check(mkdir())}
+            val alias=File(dir,"legacy")
+            Files.createSymbolicLink(alias.toPath(),real.toPath())
+            val workspace=File(real,"cache/build").apply{check(mkdirs())}
+            val seed=R159NpmSeed.seedDirectory(File(alias,"cache/build")) {
+                RecoveryPathAnchor.knownPlatformAlias(it,alias,real)
+            }
+            assertEquals(File(workspace,"r159-npm-seed"),seed)
+            assertTrue(seed.isDirectory)
+        }finally{dir.deleteRecursively()}
+    }
+    @Test fun arbitrarySymlinkWorkspaceStillRejected() {
+        val dir=Files.createTempDirectory("r279-seed-reject").toFile().canonicalFile
+        try {
+            val real=File(dir,"real").apply{check(mkdir())}
+            val link=File(dir,"unexpected")
+            Files.createSymbolicLink(link.toPath(),real.toPath())
+            try {
+                R159NpmSeed.seedDirectory(link)
+                fail("Arbitrary symlink must remain rejected")
+            } catch(expected:IllegalArgumentException) {
+                assertTrue(expected.message.orEmpty().contains("symlink"))
+            }
+            assertFalse(File(real,"r159-npm-seed").exists())
+        }finally{dir.deleteRecursively()}
+    }
     @Test fun unpinnedNameRejected() {
         val dir=Files.createTempDirectory("r159-invalid").toFile()
         try {
