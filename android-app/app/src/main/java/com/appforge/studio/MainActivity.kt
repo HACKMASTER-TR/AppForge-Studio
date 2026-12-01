@@ -1018,6 +1018,7 @@ private fun AppForgeApp() {
     }
 
     var step by rememberSaveable { mutableIntStateOf(1) }
+    var wizardValidationStep by rememberSaveable { mutableIntStateOf(0) }
 
     /*
      * APP_SCREEN_HISTORY_V1
@@ -4400,6 +4401,7 @@ private fun AppForgeApp() {
                 wizardReadiness.diagnostics.filter { it.blocking }.joinToString("\n") { it.turkish() }
             screen = AppScreen.BUILDER
             step = wizardReadiness.affectedSteps.minOrNull() ?: 10
+            wizardValidationStep = step
             return@buildStart
         }
 
@@ -7049,66 +7051,12 @@ private fun AppForgeApp() {
                                 .fillMaxWidth()
                     ) {
                         val wizardReadiness = com.appforge.studio.build.WizardReadinessEvaluator.evaluate(draft)
-                        val blockingDiagnostics = wizardReadiness.diagnostics.filter { it.blocking }
-                        // Show the actual selected route before Build; perform source/template/toolchain I/O off the UI thread.
-                        val fastHtmlSelected = wizardReadiness.capability == com.appforge.studio.build.WizardCapabilityClass.QUICK_SUPPORTED
-                        Text(if (fastHtmlSelected) "Motor: Fast HTML V2 • ${draft.buildOutput.uppercase()}" else
-                            "Motor: ${draft.sourceBuildEngine.ifBlank { draft.sourceTechnology }} • ${if (wizardReadiness.ready) "normal motor" else "engelli seçim"}",
-                            color = TextSecondary, fontSize = 11.sp)
-                        var offlinePreview by remember(draft, step) { mutableStateOf<String?>(null) }
-                        LaunchedEffect(draft, step) {
-                            if (step == 10 && wizardReadiness.ready) {
-                                val snapshot = draft.copy()
-                                val checked = withContext(Dispatchers.IO) {
-                                    runCatching { com.appforge.studio.build.OfflineBuildPackManager.checkBuildRequirements(context, snapshot) }.getOrNull()
-                                }
-                                offlinePreview = when {
-                                    checked == null -> "Çevrimdışı önkontrol tamamlanamadı; kaynak ve şablonları kontrol edin."
-                                    checked.ready -> "Çevrimdışı önkontrol: hazır. Kaynak, şablon ve imza derlemede tekrar denetlenir."
-                                    else -> "Çevrimdışı önkontrol: eksik — " + checked.missing.joinToString("; ")
-                                }
-                            }
-                        }
-                        if (step == 10 && wizardReadiness.ready) Text(offlinePreview ?: "Çevrimdışı önkontrol çalışıyor…",
-                            color = TextSecondary, fontSize = 11.sp, maxLines = 3)
-                        var showWizardHelp by remember { mutableStateOf(false) }
-                        // Optional runtime checks do not reserve a weighted content panel.
-                        TextButton(onClick = { showWizardHelp = !showWizardHelp }) {
-                            Text("Ayar denetimi • derleme kontrolleri ve motor bilgisi", fontSize = 11.sp)
-                        }
-                        if (blockingDiagnostics.isNotEmpty() || showWizardHelp) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().heightIn(max = 160.dp)
-                                    .verticalScroll(rememberScrollState()).padding(12.dp)
-                                    .semantics { liveRegion = LiveRegionMode.Polite },
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text("Motor: ${draft.sourceBuildEngine.ifBlank { draft.sourceTechnology }}", fontSize = 12.sp)
-                                if (showWizardHelp && wizardReadiness.normalRouteReasons.isNotEmpty()) {
-                                    Text("HTML/HTTPS Android için normal motor gerekli:\n" +
-                                        wizardReadiness.normalRouteReasons.joinToString("\n"),
-                                        color = TextSecondary, fontSize = 12.sp)
-                                }
-                                if (showWizardHelp) {
-                                    Text(wizardReadiness.diagnostics.filter { !it.blocking }.joinToString("\n") { it.turkish() },
-                                        color = TextSecondary, fontSize = 12.sp)
-                                }
-                                if (blockingDiagnostics.isNotEmpty()) {
-                                    Text((if (wizardReadiness.affectedSteps.isEmpty()) "Bilgilendirme" else "Kontrol gereken adımlar: " + wizardReadiness.affectedSteps.sorted().joinToString(", ")) +
-                                        "\n" + blockingDiagnostics.joinToString("\n") { it.turkish() },
-                                        color = if (wizardReadiness.ready) TextSecondary else MaterialTheme.colorScheme.error,
-                                        fontSize = 12.sp)
-                                    wizardReadiness.affectedSteps.sorted().forEach { issueStep ->
-                                        TextButton(onClick = { step = issueStep }) {
-                                            Text("Adım $issueStep — hataları düzelt")
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        val visibleWizardErrors = if (wizardValidationStep == step && step in wizardReadiness.affectedSteps)
+                            wizardErrorsForStep(step, wizardReadiness.diagnostics.filter { it.blocking }.map { it.turkish() })
+                        else emptyMap()
                         // Step components retain their own scroll and keyboard ownership.
                         Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                        androidx.compose.runtime.CompositionLocalProvider(LocalFeatureDraft provides draft) {
+                        androidx.compose.runtime.CompositionLocalProvider(LocalFeatureDraft provides draft, LocalWizardMinimal provides true, LocalWizardErrors provides visibleWizardErrors) {
                         when (step) {
                             1 -> SourceStep(draft, status, { draft = com.appforge.studio.build.FeatureSupportMatrix.acceptUserChange(draft,it) }) {
                                 sourcePicker.launch(arrayOf("text/html", "application/zip", "application/octet-stream"))
@@ -7313,6 +7261,20 @@ private fun AppForgeApp() {
                         }
                         }
                         }
+                        // Cross-field errors without an individual visible input remain on this step only.
+                        val inlineKeys = when (step) {
+                            1 -> setOf("appName","packageName","versionCode","versionName","minSdk","targetSdk") +
+                                if (draft.sourceMode == SourceMode.LOCAL) setOf("importedFolder","sourceUri","startPage") else setOf("webUrl")
+                            else -> emptySet()
+                        }
+                        val remainingErrors = visibleWizardErrors.filterKeys { it !in inlineKeys }
+                        if (remainingErrors.isNotEmpty()) {
+                            Text(remainingErrors.values.distinct().joinToString("\n"),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+                                    .heightIn(max = 100.dp).verticalScroll(rememberScrollState())
+                                    .semantics { liveRegion = LiveRegionMode.Polite },
+                                color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                        }
                     }
 
                     /*
@@ -7431,6 +7393,7 @@ private fun AppForgeApp() {
                                             null
                                     }
 
+                                    wizardValidationStep = 0
                                     step--
                                 },
                                 modifier =
@@ -7513,7 +7476,13 @@ private fun AppForgeApp() {
                                                             ),
                                                         onClick = {
                                                             if (step < 10) {
-                                                                step++
+                                                                val readiness = com.appforge.studio.build.WizardReadinessEvaluator.evaluate(draft)
+                                                                if (step in readiness.affectedSteps) {
+                                                                    wizardValidationStep = step
+                                                                } else {
+                                                                    wizardValidationStep = 0
+                                                                    step++
+                                                                }
                                                             } else {
                                                                 startBuildWithDraft(
                                                                     draft
@@ -14520,7 +14489,7 @@ private fun SourceStep(
         LocalConfiguration.current
             .screenWidthDp < 380
     var versionCodeInput by remember(d.versionCode) {
-        mutableStateOf(d.versionCode.toString())
+        mutableStateOf(if(d.versionCode >= 1) d.versionCode.toString() else "")
     }
 
     fun autoPackageName(
@@ -14639,11 +14608,13 @@ private fun SourceStep(
             webUrlValid
         }
 
-    val stepReady =
-        appNameValid &&
-        packageValid &&
-        versionCodeInput.toIntOrNull()?.let { it >= 1 } == true &&
-        sourceValid
+    val appNameError=WizardFieldError("appName")
+    val packageError=WizardFieldError("packageName")
+    val versionCodeError=WizardFieldError("versionCode")
+    val versionNameError=WizardFieldError("versionName")
+    val minSdkError=WizardFieldError("minSdk")
+    val targetSdkError=WizardFieldError("targetSdk")
+    val urlError=WizardFieldError("webUrl")
 
     LazyColumn(
         contentPadding =
@@ -14653,7 +14624,6 @@ private fun SourceStep(
     ) {
         item {
             Toggle("Normal Android HTML motorunu açıkça seç",d.normalHtmlEngine, featureKey = "normalHtmlEngine"){update(d.copy(normalHtmlEngine=it))}
-            Text(if(d.normalHtmlEngine)"Normal motor seçildi; gerçek Android araçları gerekir." else "Fast HTML seçildi; desteklenmeyen özellik sessiz fallback yapmaz.",color=TextSecondary,fontSize=12.sp)
         }
         item {
             Section(
@@ -14790,28 +14760,8 @@ private fun SourceStep(
                     )
                 },
                 singleLine = true,
-                isError =
-                    d.appName.isNotEmpty() &&
-                    !appNameValid,
-                supportingText = {
-                    if (
-                        d.appName.isEmpty()
-                    ) {
-                        Text(
-                            "Play Store ve cihazda görünecek isim."
-                        )
-                    } else if (
-                        appNameValid
-                    ) {
-                        Text(
-                            "✓ Uygulama adı geçerli"
-                        )
-                    } else {
-                        Text(
-                            "Uygulama adı boş bırakılamaz."
-                        )
-                    }
-                },
+                isError = appNameError != null,
+                supportingText = appNameError?.let { message -> { Text(message) } },
                 modifier =
                     Modifier.fillMaxWidth()
             )
@@ -14844,22 +14794,8 @@ private fun SourceStep(
                     )
                 },
                 singleLine = true,
-                isError =
-                    d.packageName.isNotEmpty() &&
-                    !packageValid,
-                supportingText = {
-                    if (
-                        packageValid
-                    ) {
-                        Text(
-                            "✓ Paket adı geçerli"
-                        )
-                    } else {
-                        Text(
-                            "Örn: com.hackmaster.uygulama"
-                        )
-                    }
-                },
+                isError = packageError != null,
+                supportingText = packageError?.let { message -> { Text(message) } },
                 modifier =
                     Modifier.fillMaxWidth()
             )
@@ -14903,21 +14839,13 @@ private fun SourceStep(
                         onValueChange = { raw ->
                             val digits = raw.filter { it.isDigit() }.take(10)
                             versionCodeInput = digits
-                            digits.toIntOrNull()?.takeIf { it >= 1 }?.let { valid ->
-                                update(d.copy(versionCode = valid, autoVersionCode = false))
-                            }
+                            update(d.copy(versionCode = digits.toIntOrNull()?.takeIf { it >= 1 } ?: 0, autoVersionCode = false))
                         },
                         label = {
                             Text("Version Code")
                         },
-                        supportingText = {
-                            Text(
-                                if (versionCodeInput.isBlank() ||
-                                    versionCodeInput.toIntOrNull()?.let { it >= 1 } != true
-                                ) "1 veya daha büyük bir sayı gir." else
-                                    "Her yeni Play Store sürümünde artırılmalı."
-                            )
-                        },
+                        isError = versionCodeError != null,
+                supportingText = versionCodeError?.let { message -> { Text(message) } },
                         singleLine = true,
                         modifier =
                             Modifier.fillMaxWidth()
@@ -14986,6 +14914,8 @@ private fun SourceStep(
                         placeholder = {
                             Text("1.0.0")
                         },
+                        isError = versionNameError != null,
+                        supportingText = versionNameError?.let { message -> { Text(message) } },
                         singleLine = true,
                         modifier =
                             Modifier.fillMaxWidth()
@@ -15009,17 +14939,6 @@ private fun SourceStep(
                                     13.sp
                             )
 
-                            Text(
-                                if (d.autoVersionCode) {
-                                    "Yeni build başlatılırken otomatik artırılır."
-                                } else {
-                                    "Version Code manuel yönetiliyor."
-                                },
-                                color =
-                                    TextSecondary,
-                                fontSize =
-                                    11.sp
-                            )
                         }
 
                         Switch(
@@ -15045,15 +14964,6 @@ private fun SourceStep(
                             16.sp
                     )
 
-                    Text(
-                        "Min SDK en eski desteklenen Android sürümünü, Hedef SDK ise uygulamanın hedeflediği Android API seviyesini belirler.",
-                        color =
-                            TextSecondary,
-                        fontSize =
-                            11.sp,
-                        lineHeight =
-                            16.sp
-                    )
 
                     OutlinedTextField(
                         value =
@@ -15093,11 +15003,8 @@ private fun SourceStep(
                         label = {
                             Text("Min SDK")
                         },
-                        supportingText = {
-                            Text(
-                                "API 26–37 • Varsayılan: 26"
-                            )
-                        },
+                        isError = minSdkError != null,
+                supportingText = minSdkError?.let { message -> { Text(message) } },
                         singleLine = true,
                         modifier =
                             Modifier.fillMaxWidth()
@@ -15141,35 +15048,14 @@ private fun SourceStep(
                         label = {
                             Text("Hedef SDK")
                         },
-                        supportingText = {
-                            Text(
-                                "API 26–37 • Güncel öneri: 37"
-                            )
-                        },
+                        isError = targetSdkError != null,
+                supportingText = targetSdkError?.let { message -> { Text(message) } },
                         singleLine = true,
                         modifier =
                             Modifier.fillMaxWidth()
                     )
 
-                    Text(
-                        "Aktif sürüm: ${d.versionName} • code ${d.versionCode}",
-                        color =
-                            Accent,
-                        fontWeight =
-                            FontWeight.SemiBold,
-                        fontSize =
-                            12.sp
-                    )
 
-                    Text(
-                        "SDK: min ${if (d.minSdk < 0) "—" else d.minSdk} • target ${if (d.targetSdk < 0) "—" else d.targetSdk} • compile 37",
-                        color =
-                            Accent,
-                        fontWeight =
-                            FontWeight.SemiBold,
-                        fontSize =
-                            12.sp
-                    )
                 }
             }
         }
@@ -15198,26 +15084,7 @@ private fun SourceStep(
                 }
             }
 
-            item {
-                OutlinedButton(
-                    onClick = {
-                        update(
-                            d.copy(
-                                autoVersionCode =
-                                    !d.autoVersionCode
-                            )
-                        )
-                    },
-                    modifier =
-                        Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        "Otomatik sürüm arttır: ${
-                            if (d.autoVersionCode) "Açık" else "Kapalı"
-                        }"
-                    )
-                }
-            }
+            item { WizardErrorText("importedFolder","sourceUri","startPage") }
 
             if (
                 d.sourceLabel.isNotBlank()
@@ -15315,129 +15182,17 @@ private fun SourceStep(
                         )
                     },
                     singleLine = true,
-                    isError =
-                        d.webUrl.isNotBlank() &&
-                        !webUrlValid,
-                    supportingText = {
-                        if (
-                            d.webUrl.isBlank()
-                        ) {
-                            Text(
-                                "HTTP veya HTTPS web adresi gir."
-                            )
-                        } else if (
-                            webUrlValid
-                        ) {
-                            Text(
-                                if (isCleartextWebSourceUrl(d.webUrl)) "✓ HTTP adresi geçerli. Bağlantı şifrelenmez; yalnız güvendiğiniz ağlarda kullanın." else "✓ HTTPS adresi geçerli"
-                            )
-                        } else {
-                            Text(
-                                "Adres http:// veya https:// ile başlamalı ve geçerli bir host içermeli."
-                            )
-                        }
-                    },
+                    isError = urlError != null,
+                supportingText = urlError?.let { message -> { Text(message) } },
                     modifier =
                         Modifier.fillMaxWidth()
                 )
             }
         }
 
-        item {
-            OutlinedCard(
-                colors =
-                    CardDefaults
-                        .cardColors(
-                            containerColor =
-                                Card2
-                        ),
-                shape =
-                    RoundedCornerShape(
-                        18.dp
-                    ),
-                modifier =
-                    Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier =
-                        Modifier.padding(if (formCompact) 12.dp else 16.dp),
-                    verticalArrangement =
-                        Arrangement.spacedBy(if (formCompact) 5.dp else 7.dp)
-                ) {
-                    Text(
-                        "Proje özeti",
-                        fontWeight =
-                            FontWeight.Bold
-                    )
-
-                    Text(
-                        if (
-                            appNameValid
-                        ) {
-                            "✓ Uygulama adı"
-                        } else {
-                            "○ Uygulama adı gerekli"
-                        },
-                        fontSize =
-                            13.sp
-                    )
-
-                    Text(
-                        if (
-                            packageValid
-                        ) {
-                            "✓ Paket adı"
-                        } else {
-                            "○ Paket adı geçersiz"
-                        },
-                        fontSize =
-                            13.sp
-                    )
-
-                    Text(
-                        if (
-                            sourceValid
-                        ) {
-                            "✓ Kaynak hazır"
-                        } else {
-                            "○ Kaynak gerekli"
-                        },
-                        fontSize =
-                            13.sp
-                    )
-
-                    Spacer(
-                        Modifier.height(
-                            4.dp
-                        )
-                    )
-
-                    Text(
-                        if (
-                            stepReady
-                        ) {
-                            "✅ 1. aşama hazır"
-                        } else {
-                            "Eksik alanları tamamla."
-                        },
-                        fontWeight =
-                            FontWeight.Bold,
-                        color =
-                            if (
-                                stepReady
-                            ) {
-                                Accent
-                            } else {
-                                TextSecondary
-                            }
-                    )
-                }
-            }
-        }
-
         if (
-            status.isNotBlank() &&
-            status != "Hazır"
+            (status.startsWith("Hata",ignoreCase=true) || status.contains("başarısız",ignoreCase=true)) &&
+            !status.startsWith("Derleme başlamadı")
         ) {
             item {
                 NoteCard(
@@ -15811,24 +15566,6 @@ private fun PermissionsStep(
                     )
                 )
             }
-        }
-
-        item {
-            NoteCard(
-                "🔍 Yüklenen HTML/ZIP veya kaynak projede Kamera, Mikrofon, Konum, Bildirim, Ağ durumu, WAKE_LOCK, NFC ve ilgili özellikler otomatik algılanıp işaretlenir."
-            )
-        }
-
-        item {
-            NoteCard(
-                "Ek izinler yalnız manifest bildirimi sağlar; native API veya çalışma zamanı onayı sağlamaz. WebView dosya yükleme, geniş galeri izni gerektirmeyen Android sistem seçicisini kullanır."
-            )
-        }
-
-        item {
-            NoteCard(
-                "Fast HTML yerel ses köprüsü seçilirse gerekli medya servisi izinleri eklenir; normal motorda seçim tek başına runtime sağlamaz."
-            )
         }
     }
 }
@@ -16322,17 +16059,34 @@ private fun FeaturesStep(
                 )
             }
         }
-
-        item {
-            NoteCard(
-                "Dosya sistemi erişimi AppForge tarafından güvenli şekilde yönetilir; WebView'e genel depolama erişimi verilmez."
-            )
-        }
     }
 }
 
 
 private val LocalFeatureDraft = androidx.compose.runtime.staticCompositionLocalOf<ProjectDraft?> { null }
+private val LocalWizardMinimal = androidx.compose.runtime.staticCompositionLocalOf { false }
+private val LocalWizardErrors = androidx.compose.runtime.staticCompositionLocalOf<Map<String,String>> { emptyMap() }
+
+/** Project only the current step's blocking diagnostics; never expose a future step. */
+internal fun wizardErrorsForStep(step:Int, diagnostics:List<String>):Map<String,String> {
+    val prefix = "Adım $step • "
+    val errors = linkedMapOf<String,String>()
+    diagnostics.filter { it.startsWith(prefix) }.forEach { row ->
+        val detail = row.removePrefix(prefix)
+        val field = detail.substringBefore(":").trim()
+        val message = detail.substringAfter(":",detail).trim()
+        if(message.isNotBlank()) errors[field] = listOfNotNull(errors[field],message).distinct().joinToString("\n")
+    }
+    return if(errors.isEmpty()) mapOf("_step" to "Bu adımdaki geçersiz alanları kontrol edin.") else errors
+}
+@Composable
+private fun WizardFieldError(field:String):String? = LocalWizardErrors.current[field]
+@Composable
+private fun WizardErrorText(vararg fields:String) {
+    val errors = LocalWizardErrors.current
+    val message = fields.mapNotNull { errors[it] }.distinct().joinToString("\n")
+    if(message.isNotEmpty()) Text(message,color=MaterialTheme.colorScheme.error,fontSize=12.sp)
+}
 
 @Composable private fun featureDecision(label:String,explicitKey:String?=null): com.appforge.studio.build.FeatureSupport? {
     val d=LocalFeatureDraft.current?:return null
@@ -16397,7 +16151,7 @@ private fun FeatureToggleCard(
                 )
 
                 if(support!=null && support.state!=com.appforge.studio.build.FeatureSupportState.SUPPORTED)Text(support.reason+(support.alternative?.let{" Alternatif: $it"}?:""),color=TextSecondary,fontSize=12.sp)
-                Text(
+                if (!LocalWizardMinimal.current) Text(
                     description,
                     color =
                         TextSecondary,
@@ -16407,7 +16161,7 @@ private fun FeatureToggleCard(
                         17.sp
                 )
 
-                if (
+                if (!LocalWizardMinimal.current &&
                     permission != null
                 ) {
                     Text(
@@ -16419,7 +16173,7 @@ private fun FeatureToggleCard(
                         fontWeight =
                             FontWeight.Medium
                     )
-                } else if (
+                } else if (!LocalWizardMinimal.current &&
                     recommended
                 ) {
                     Text(
@@ -16681,12 +16435,6 @@ private fun AppearanceStep(
                     }
                 )
             }
-        }
-
-        item {
-            NoteCard(
-                "Oyun seçimi Android uygulama kategorisini game olarak yazar. Otomatik ve Standart uygulama Android undefined kategorisini kullanır. Gaming Hub görünürlüğünü işletim sistemi ve mağaza belirler."
-            )
         }
 
         item {
@@ -17716,18 +17464,7 @@ private fun NativeBridgeStep(
                     }
                 }
             }
-
-            item {
-                NoteCard(
-                    "Web tarafında özellikler window.AppForge API'si üzerinden kullanılabilir. QR sonucu event olarak web sayfasına iletilir."
-                )
-            }
         } else {
-            item {
-                NoteCard(
-                    "Android Bridge özelliklerini kullanmak için önce JavaScript Bridge'i aç."
-                )
-            }
         }
     }
 }
@@ -17971,26 +17708,7 @@ private fun MonetizationStep(
                             .startsWith(
                                 "ca-app-pub-"
                             ),
-                    supportingText = {
-                        if (
-                            draft.admobAppId
-                                .isBlank()
-                        ) {
-                            Text(
-                                "AdMob uygulama kimliğini gir."
-                            )
-                        } else if (
-                            admobConfigured
-                        ) {
-                            Text(
-                                "✓ App ID biçimi uygun"
-                            )
-                        } else {
-                            Text(
-                                "AdMob App ID ca-app-pub- ile başlamalı."
-                            )
-                        }
-                    },
+                    supportingText = if (draft.admobAppId.isNotBlank() && !(admobConfigured)) ({ Text("AdMob App ID geçersiz.") }) else null,
                     singleLine = true,
                     modifier =
                         Modifier.fillMaxWidth()
@@ -18100,12 +17818,6 @@ private fun MonetizationStep(
                         )
                     )
                 }
-            }
-
-            item {
-                NoteCard(
-                    "Yayın öncesi reklam gösterimlerini ve UMP izin akışını gerçek cihazda test et."
-                )
             }
         }
 
@@ -18348,29 +18060,7 @@ private fun MonetizationStep(
                             .startsWith(
                                 "https://"
                             ),
-                    supportingText = {
-                        if (
-                            draft.purchaseVerificationUrl
-                                .isBlank()
-                        ) {
-                            Text(
-                                "Production için sunucu tarafı doğrulama önerilir."
-                            )
-                        } else if (
-                            draft.purchaseVerificationUrl
-                                .startsWith(
-                                    "https://"
-                                )
-                        ) {
-                            Text(
-                                "✓ HTTPS doğrulama adresi"
-                            )
-                        } else {
-                            Text(
-                                "Doğrulama adresi HTTPS olmalı."
-                            )
-                        }
-                    },
+                    supportingText = if (draft.purchaseVerificationUrl.isNotBlank() && !(draft.purchaseVerificationUrl.startsWith("https://"))) ({ Text("HTTPS adresi gerekli.") }) else null,
                     singleLine = true,
                     modifier =
                         Modifier.fillMaxWidth()
@@ -18631,11 +18321,6 @@ private fun MonetizationStep(
         if (
             enabledServiceCount == 0
         ) {
-            item {
-                NoteCard(
-                    "AdMob, Billing ve Firebase kapalı. Bu bölüm isteğe bağlıdır."
-                )
-            }
         }
     }
 }
@@ -18873,25 +18558,7 @@ private fun DeepLinkStep(
                             "myapp"
                         )
                     },
-                    supportingText = {
-                        if (
-                            d.deepLinkScheme.isBlank()
-                        ) {
-                            Text(
-                                "Örn: myapp"
-                            )
-                        } else if (
-                            schemeValid
-                        ) {
-                            Text(
-                                "✓ Scheme geçerli"
-                            )
-                        } else {
-                            Text(
-                                "Küçük harfle başlamalı; boşluk içeremez."
-                            )
-                        }
-                    },
+                    supportingText = if (d.deepLinkScheme.isNotBlank() && !(schemeValid)) ({ Text("Scheme geçersiz.") }) else null,
                     isError =
                         d.deepLinkScheme
                             .isNotBlank() &&
@@ -18926,25 +18593,7 @@ private fun DeepLinkStep(
                             "example.com"
                         )
                     },
-                    supportingText = {
-                        if (
-                            d.deepLinkHost.isBlank()
-                        ) {
-                            Text(
-                                "Örn: example.com"
-                            )
-                        } else if (
-                            hostValid
-                        ) {
-                            Text(
-                                "✓ Host geçerli"
-                            )
-                        } else {
-                            Text(
-                                "Host boşluk içeremez."
-                            )
-                        }
-                    },
+                    supportingText = if (d.deepLinkHost.isNotBlank() && !(hostValid)) ({ Text("Host geçersiz.") }) else null,
                     isError =
                         d.deepLinkHost
                             .isNotBlank() &&
@@ -19029,18 +18678,7 @@ private fun DeepLinkStep(
                     }
                 }
             }
-
-            item {
-                NoteCard(
-                    "Google doğrulanmış HTTPS App Links farklı bir yapılandırmadır. Bu bölüm özel scheme tabanlı Deep Link içindir."
-                )
-            }
         } else {
-            item {
-                NoteCard(
-                    "Deep Link kapalı. Uygulama normal şekilde açılmaya devam eder."
-                )
-            }
         }
     }
 }
@@ -19785,11 +19423,6 @@ private fun SigningStep(
                 )
             }
         } else {
-            item {
-                NoteCard(
-                    "Debug signing ile APK ve AAB test derlemeleri oluşturabilirsin; production Play Store yayını için Release Keystore seç."
-                )
-            }
         }
     }
 }
@@ -21285,12 +20918,6 @@ private fun BuildSettingsStep(
                     statusMessage
                 )
             }
-        }
-
-        item {
-            NoteCard(
-                "Ayarları kaydettikten sonra Devam ile son derleme ve Play Store ön-kontrol ekranına geçebilirsin."
-            )
         }
     }
 }
@@ -28193,7 +27820,7 @@ private fun Section(
                 FontWeight.Bold
         )
 
-        Text(
+        if (!LocalWizardMinimal.current && subtitle.isNotBlank()) Text(
             text = subtitle,
             color =
                 TextSecondary,
@@ -28253,7 +27880,7 @@ private fun Toggle(
                 Alignment.CenterVertically
         ) {
             Text(
-                text = label+(support?.takeIf{it.state!=com.appforge.studio.build.FeatureSupportState.SUPPORTED}?.let{"\n"+it.reason+(it.alternative?.let{a->" Alternatif: $a"}?:"")}?:""),
+                text = label+(support?.takeIf{it.state!=com.appforge.studio.build.FeatureSupportState.SUPPORTED && (!LocalWizardMinimal.current || !it.selectable)}?.let{"\n"+it.reason+(it.alternative?.let{a->" Alternatif: $a"}?:"")}?:""),
                 modifier =
                     Modifier.weight(1f),
                 fontSize =
