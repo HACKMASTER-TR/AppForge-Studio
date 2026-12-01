@@ -25,7 +25,7 @@ object AppForgeBuildErrorAdvisor {
             Rule(
                 category = "npm önbelleği",
                 title = "Çevrimdışı npm bağımlılığı eksik",
-                needles = listOf("enotcached", "cache mode is 'only-if-cached'"),
+                needles = listOf("enotcached", "cache mode is 'only-if-cached'", "appforge_expo_offline_lock_required"),
                 reason = "Proje için gerekli npm paketi veya registry bilgisi yerel önbellekte yok.",
                 solution = "Gerekli bağımlılıkları doğrulanmış çevrimiçi hazırlıkla tamamla veya eksiksiz bir kilit dosyası ve çevrimdışı paket önbelleği kullan. Paket adı ve WebView ayarlarını değiştirme.",
                 confidence = 100

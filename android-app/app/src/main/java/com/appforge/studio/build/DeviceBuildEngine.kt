@@ -90,6 +90,8 @@ object DeviceBuildEngine {
         val buildNo =
             AppForgeBuildNumberStore.next(context.applicationContext)
         val state = JobState(id = id, buildNo = buildNo)
+        state.preflight.add("✅ Build cihaz üzerinde çalışacak.")
+        state.preflight.add("✅ Clean Device Build Runtime V3 • Terminal Linux ortamından izole.")
         jobs[id] = state
 
         executor.execute {
@@ -105,7 +107,14 @@ object DeviceBuildEngine {
                     advanceProgress(state,5,"Expo doğrulanmış geçici ortam hazırlanıyor")
                     runBlocking {
                         R87PersistentContent.acceptanceCopy(app,OfflineModuleId.EXPO_REACT_NATIVE,
-                            canceled={checkCancelled(state)},fast=true,timing={state.logs.add(it)}){clone,_->
+                            canceled={checkCancelled(state)},fast=true,timing={ detail ->
+                                state.logs.add(detail)
+                                when {
+                                    detail.startsWith("R169_SOURCE_INVENTORY_MS=") -> advanceProgress(state,5,"Expo geçici ortamı kopyalanıyor")
+                                    detail.startsWith("R169_DISPOSABLE_COPY_MS=") -> advanceProgress(state,5,"Expo araç arşivleri açılıyor")
+                                    detail.startsWith("R169_MATERIALIZE_MS=") -> advanceProgress(state,5,"Expo ortam bütünlüğü doğrulanıyor")
+                                }
+                            }){clone,_->
                             runBuild(app,draft.copy(),projectZip,state,runtimeOverride=clone)
                         }
                     }
@@ -430,9 +439,7 @@ object DeviceBuildEngine {
                         null
                 }
 
-            state.preflight.add("✅ Build cihaz üzerinde çalışacak.")
-            state.preflight.add("✅ Worker / queue / cloud build kullanılmıyor.")
-            state.preflight.add("✅ Clean Device Build Runtime V3 • Terminal Linux ortamından izole.")
+            // Device-local execution and runtime ownership were established at job creation.
 
             if (
                 wantsWindowsExe

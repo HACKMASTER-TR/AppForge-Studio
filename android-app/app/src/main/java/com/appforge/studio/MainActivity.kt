@@ -4379,10 +4379,28 @@ private fun AppForgeApp() {
             return@buildStart
         }
 
-        val verifiedBuildDraft =
+        buildBusy = true
+        buildStartedAtMs = System.currentTimeMillis()
+        buildElapsedMs = 0L
+        buildTimerRunning = true
+        status = "Proje doğrulanıyor"
+        progress = 0
+        logs = emptyList()
+        preflight = emptyList()
+        buildId = null
+        buildNo = null
+        apkUrl = null
+        aabUrl = null
+        exeUrl = null
+        screen = AppScreen.BUILDER
+        step = 10
+        scope.launch prepare@{
+        try {
+        val verifiedBuildDraft = withContext(Dispatchers.IO) {
             com.appforge.studio.build.WizardAutomaticEngine.resolve(
                 refreshLocalSourceBuildMetadata(buildDraft)
             )
+        }
 
         val sourceEngineCorrected =
             verifiedBuildDraft
@@ -4394,7 +4412,7 @@ private fun AppForgeApp() {
                 buildDraft
                     .sourceTechnology
 
-        val wizardReadiness = com.appforge.studio.build.WizardReadinessEvaluator.evaluate(verifiedBuildDraft)
+        val wizardReadiness = withContext(Dispatchers.IO) { com.appforge.studio.build.WizardReadinessEvaluator.evaluate(verifiedBuildDraft) }
         if (!wizardReadiness.ready) {
             draft = verifiedBuildDraft
             preflight = listOf("BUILD_BLOCKED=YES") + wizardReadiness.diagnostics.map { it.turkish() }
@@ -4403,7 +4421,7 @@ private fun AppForgeApp() {
             screen = AppScreen.BUILDER
             step = wizardReadiness.affectedSteps.minOrNull() ?: 10
             wizardValidationStep = step
-            return@buildStart
+            return@prepare
         }
 
         /*
@@ -4413,13 +4431,15 @@ private fun AppForgeApp() {
         if (normalRouteReasons.isNotEmpty()) {
             preflight = listOf("NORMAL_ENGINE_REQUIRED: " + normalRouteReasons.joinToString("; "))
         }
-        val offlinePackCheck =
+        status = "Derleme ortamı kontrol ediliyor"
+        val offlinePackCheck = withContext(Dispatchers.IO) {
             com.appforge.studio.build
                 .OfflineBuildPackManager
                 .checkBuildRequirements(
                     context,
                     verifiedBuildDraft
                 )
+        }
 
         if (
             !offlinePackCheck.ready
@@ -4494,13 +4514,10 @@ private fun AppForgeApp() {
                 openOfflinePack()
             }
 
-            return@buildStart
+            return@prepare
         }
 
-        buildBusy =
-            true
-
-        val storedVersionCode =
+        val storedVersionCode = withContext(Dispatchers.IO) {
             ProjectLibrary
                 .load(context)
                 .firstOrNull {
@@ -4516,6 +4533,7 @@ private fun AppForgeApp() {
                         ?.versionCode
                 }
                 ?: 0
+        }
 
         val effectiveBuildDraft =
             if (
@@ -4535,17 +4553,7 @@ private fun AppForgeApp() {
         draft =
             effectiveBuildDraft
 
-        scope.launch {
-            buildStartedAtMs =
-                System.currentTimeMillis()
-
-            buildElapsedMs =
-                0L
-
-            buildTimerRunning =
-                true
-
-            status = "Derleme hazırlanıyor..."
+            status = "Derleme kaynakları hazırlanıyor"
             progress = 2
             logs =
                 if (
@@ -4587,7 +4595,6 @@ private fun AppForgeApp() {
             queueEstimate =
                 null
 
-            try {
                 validateDraft(
                     effectiveBuildDraft,
                     serverUrl
@@ -5022,8 +5029,8 @@ private fun AppForgeApp() {
                     }
                 }
             } finally {
-                buildBusy =
-                    false
+                buildBusy = false
+                buildTimerRunning = false
             }
         }
     }
@@ -21443,7 +21450,7 @@ private fun BuildStep(
                 "Proje hazırlanıyor"
 
             safeProgress > 0 ->
-                "Build başlatılıyor"
+                "Ortam hazırlanıyor"
 
             else ->
                 "Bekleniyor"

@@ -50,6 +50,10 @@ echo "APPFORGE_EXPO_NODE22_EXECUTION=PASS"
 if [ "${APPFORGE_DEVICE_OFFLINE:-0}" = "1" ]; then
   echo "APPFORGE_EXPO_NPM_MODE=OFFLINE"
 
+  if [ ! -f package-lock.json ]; then
+    "$NODE_HOME/bin/node" /workspace/runtime/r319-expo-offline-lock.cjs "$SOURCE/package.json" /workspace/runtime/r88-expo-package-lock.json "$SOURCE/package-lock.json"
+  fi
+
   if [ -f package-lock.json ]; then
     "$NODE_HOME/bin/node" "$NPM_CLI" ci \
       --offline \
