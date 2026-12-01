@@ -4379,8 +4379,8 @@ private fun AppForgeApp() {
         }
 
         val verifiedBuildDraft =
-            refreshLocalSourceBuildMetadata(
-                buildDraft
+            com.appforge.studio.build.WizardAutomaticEngine.resolve(
+                refreshLocalSourceBuildMetadata(buildDraft)
             )
 
         val sourceEngineCorrected =
@@ -7008,33 +7008,7 @@ private fun AppForgeApp() {
                             )
                         }
 
-                        OutlinedButton(
-                            onClick = {
-                                openWorkspaceScreen(
-                                    AppScreen.AI_ASSISTANT
-                                )
-                            },
-                            modifier =
-                                Modifier
-                                    .weight(
-                                        1f
-                                    )
-                        ) {
-                            Text(
-                                if (builderCompact) {
-                                    "AI"
-                                } else {
-                                    "✨ AI"
-                                },
-                                fontSize =
-                                    if (builderCompact) {
-                                        12.sp
-                                    } else {
-                                        14.sp
-                                    },
-                                maxLines = 1
-                            )
-                        }
+
                     }
 
                     Column(
@@ -7050,7 +7024,11 @@ private fun AppForgeApp() {
                                 )
                                 .fillMaxWidth()
                     ) {
-                        val wizardReadiness = com.appforge.studio.build.WizardReadinessEvaluator.evaluate(draft)
+                        val automaticDraft = com.appforge.studio.build.WizardAutomaticEngine.resolve(draft)
+                        LaunchedEffect(draft, automaticDraft) {
+                            if (automaticDraft != draft) draft = automaticDraft
+                        }
+                        val wizardReadiness = com.appforge.studio.build.WizardReadinessEvaluator.evaluate(automaticDraft)
                         val visibleWizardErrors = if (wizardValidationStep == step && step in wizardReadiness.affectedSteps)
                             wizardErrorsForStep(step, wizardReadiness.diagnostics.filter { it.blocking }.map { it.turkish() })
                         else emptyMap()
@@ -7058,24 +7036,24 @@ private fun AppForgeApp() {
                         Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
                         androidx.compose.runtime.CompositionLocalProvider(LocalFeatureDraft provides draft, LocalWizardMinimal provides true, LocalWizardErrors provides visibleWizardErrors) {
                         when (step) {
-                            1 -> SourceStep(draft, status, { draft = com.appforge.studio.build.FeatureSupportMatrix.acceptUserChange(draft,it) }) {
+                            1 -> SourceStep(draft, status, { draft = com.appforge.studio.build.WizardAutomaticEngine.acceptUserChange(draft,it) }) {
                                 sourcePicker.launch(arrayOf("text/html", "application/zip", "application/octet-stream"))
                             }
 
                             2 -> PermissionsStep(
                                 draft,
                                 sourceAnalysis
-                            ) { draft = com.appforge.studio.build.FeatureSupportMatrix.acceptUserChange(draft,it) }
+                            ) { draft = com.appforge.studio.build.WizardAutomaticEngine.acceptUserChange(draft,it) }
 
                             3 -> FeaturesStep(
                                 draft,
                                 sourceAnalysis
-                            ) { draft = com.appforge.studio.build.FeatureSupportMatrix.acceptUserChange(draft,it) }
+                            ) { draft = com.appforge.studio.build.WizardAutomaticEngine.acceptUserChange(draft,it) }
 
                             4 -> AppearanceStep(
                                 d = draft,
                                 update = {
-                                    draft = com.appforge.studio.build.FeatureSupportMatrix.acceptUserChange(draft,it)
+                                    draft = com.appforge.studio.build.WizardAutomaticEngine.acceptUserChange(draft,it)
                                 },
                                 onPickIcon = {
                                     val currentIcon =
@@ -7129,14 +7107,14 @@ private fun AppForgeApp() {
                                         AppScreen.PRO
                                 },
                                 update = {
-                                    draft = com.appforge.studio.build.FeatureSupportMatrix.acceptUserChange(draft,it)
+                                    draft = com.appforge.studio.build.WizardAutomaticEngine.acceptUserChange(draft,it)
                                 }
                             )
 
                             6 -> MonetizationStep(
                                 draft = draft,
                                 update = {
-                                    draft = com.appforge.studio.build.FeatureSupportMatrix.acceptUserChange(draft,it)
+                                    draft = com.appforge.studio.build.WizardAutomaticEngine.acceptUserChange(draft,it)
                                 },
                                 isPro =
                                     proStatus?.active == true,
@@ -7158,7 +7136,7 @@ private fun AppForgeApp() {
                             7 -> DeepLinkStep(
                                 d = draft,
                                 update = {
-                                    draft = com.appforge.studio.build.FeatureSupportMatrix.acceptUserChange(draft,it)
+                                    draft = com.appforge.studio.build.WizardAutomaticEngine.acceptUserChange(draft,it)
                                 },
                                 isPro =
                                     proStatus?.active == true,
@@ -7170,7 +7148,7 @@ private fun AppForgeApp() {
 
                             8 -> SigningStep(
                                 d = draft,
-                                update = { draft = com.appforge.studio.build.FeatureSupportMatrix.acceptUserChange(draft,it) },
+                                update = { draft = com.appforge.studio.build.WizardAutomaticEngine.acceptUserChange(draft,it) },
                                 isPro =
                                     proStatus?.active == true,
                                 onOpenPro = {
@@ -7200,7 +7178,7 @@ private fun AppForgeApp() {
 
                             9 -> BuildSettingsStep(
                                 draft = draft,
-                                update = { draft = com.appforge.studio.build.FeatureSupportMatrix.acceptUserChange(draft,it) },
+                                update = { draft = com.appforge.studio.build.WizardAutomaticEngine.acceptUserChange(draft,it) },
                                 serverUrl = serverUrl,
                                 apiKey = apiKey,
                                 statusMessage = status,
@@ -7476,7 +7454,9 @@ private fun AppForgeApp() {
                                                             ),
                                                         onClick = {
                                                             if (step < 10) {
-                                                                val readiness = com.appforge.studio.build.WizardReadinessEvaluator.evaluate(draft)
+                                                                val routed = com.appforge.studio.build.WizardAutomaticEngine.resolve(draft)
+                                                                draft = routed
+                                                                val readiness = com.appforge.studio.build.WizardReadinessEvaluator.evaluate(routed)
                                                                 if (step in readiness.affectedSteps) {
                                                                     wizardValidationStep = step
                                                                 } else {
@@ -8311,7 +8291,7 @@ private fun QuickCreateScreen(
     onOpenPro: () -> Unit
 ) {
     androidx.compose.runtime.CompositionLocalProvider(LocalFeatureDraft provides draft) {
-        QuickCreateScreenContent(draft,status,{onDraftChange(com.appforge.studio.build.FeatureSupportMatrix.acceptUserChange(draft,it))},onBack,onPickSource,onPickIcon,onPickFirebase,onAdvanced,onPreview,onBuild,isPro,onOpenPro)
+        QuickCreateScreenContent(draft,status,{onDraftChange(com.appforge.studio.build.WizardAutomaticEngine.acceptUserChange(draft,it))},onBack,onPickSource,onPickIcon,onPickFirebase,onAdvanced,onPreview,onBuild,isPro,onOpenPro)
     }
 }
 
@@ -14623,9 +14603,6 @@ private fun SourceStep(
             Arrangement.spacedBy(if (formCompact) 10.dp else 14.dp)
     ) {
         item {
-            Toggle("Normal Android HTML motorunu açıkça seç",d.normalHtmlEngine, featureKey = "normalHtmlEngine"){update(d.copy(normalHtmlEngine=it))}
-        }
-        item {
             Section(
                 "1. Proje",
                 "Uygulama, sürüm, Android SDK ve kaynak ayarlarını yapılandır."
@@ -16074,7 +16051,7 @@ internal fun wizardErrorsForStep(step:Int, diagnostics:List<String>):Map<String,
     diagnostics.filter { it.startsWith(prefix) }.forEach { row ->
         val detail = row.removePrefix(prefix)
         val field = detail.substringBefore(":").trim()
-        val message = detail.substringAfter(":",detail).trim()
+        val message = detail.substringAfter(":",detail).trim().replace(" Normal motora sessiz geçiş yapılmaz; motoru açıkça seçin.", " Seçilen özellikler birlikte desteklenmiyor.")
         if(message.isNotBlank()) errors[field] = listOfNotNull(errors[field],message).distinct().joinToString("\n")
     }
     return if(errors.isEmpty()) mapOf("_step" to "Bu adımdaki geçersiz alanları kontrol edin.") else errors
@@ -16091,7 +16068,7 @@ private fun WizardErrorText(vararg fields:String) {
 @Composable private fun featureDecision(label:String,explicitKey:String?=null): com.appforge.studio.build.FeatureSupport? {
     val d=LocalFeatureDraft.current?:return null
     val key=explicitKey?:com.appforge.studio.build.FeatureSupportMatrix.keyForLabel(label)?:return null
-    return com.appforge.studio.build.FeatureSupportMatrix.feature(d,key)
+    return com.appforge.studio.build.WizardAutomaticEngine.feature(d,key)
 }
 
 @Composable
@@ -19132,7 +19109,7 @@ private fun SigningStep(
                 )
 
                 FilterChip(
-                    enabled = com.appforge.studio.build.FeatureSupportMatrix.feature(d,"customSigning").selectable,
+                    enabled = com.appforge.studio.build.WizardAutomaticEngine.feature(d,"customSigning").selectable,
                     selected =
                         d.signingMode ==
                             SigningMode.CUSTOM,
