@@ -10970,11 +10970,8 @@ private fun ProductionCenterScreen(
             CheckLevel.PASS
         }
 
-    val successfulBuilds =
-        builds.count {
-            it.status ==
-            "success"
-        }
+    val successfulBuilds = builds.count { it.successfulArtifact }
+    val failedBuilds = builds.count { it.status == "failed" }
 
     Column(
         Modifier.fillMaxSize()
@@ -11092,10 +11089,9 @@ private fun ProductionCenterScreen(
 
                     ProductionStat(
                         label =
-                            "Build",
+                            "Derleme",
                         value =
-                            builds.size
-                                .toString(),
+                            successfulBuilds.toString(),
                         modifier =
                             Modifier
                                 .weight(
@@ -11112,10 +11108,9 @@ private fun ProductionCenterScreen(
                 ) {
                     ProductionStat(
                         label =
-                            "Başarılı",
+                            "Başarısız",
                         value =
-                            successfulBuilds
-                                .toString(),
+                            failedBuilds.toString(),
                         modifier =
                             Modifier
                                 .weight(
