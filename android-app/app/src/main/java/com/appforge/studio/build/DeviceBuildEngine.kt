@@ -1933,6 +1933,7 @@ object DeviceBuildEngine {
             command =
                 "APPFORGE_DEVICE_OFFLINE=${if (state.offline) 1 else 0} " +
                     "APPFORGE_RUST_TURBO=${if(RustProjectPolicy.sourceRoot(draft)!=null && RustProjectPolicy.reactNativeBinding(requireNotNull(RustProjectPolicy.sourceRoot(draft))).turbo)1 else 0} " +
+                    "APPFORGE_EXPO_PACKAGE_ID=${sh(draft.packageName)} " +
                     "/bin/sh /workspace/runtime/build-expo.sh",
             suffix = "expo-prebuild"
         )
@@ -2553,7 +2554,12 @@ object DeviceBuildEngine {
                         it.encoded.contentEquals(expectedCertificate.encoded)
                     }) { "APK signer identity mismatch." }
                     val info = context.packageManager.getPackageArchiveInfo(file.absolutePath, 0)
-                    require(info?.packageName == draft.packageName) { "APK package identity mismatch." }
+                    if (info?.packageName != draft.packageName) {
+                        val identityError = R370PackageIdentity.failure(draft.packageName, info?.packageName)
+                        state.logs.add("DIAG ROOT_CAUSE: $identityError")
+                        error(identityError)
+                    }
+                    state.logs.add("APPFORGE_APK_PACKAGE_IDENTITY=PASS PACKAGE=${draft.packageName}")
                     if(RustProjectPolicy.sourceRoot(draft)!=null && draft.sourceBuildEngine in setOf("android-gradle","android-ndk","python-android","expo","react-native"))require((info?.applicationInfo?.minSdkVersion?:0)>=26){"Rust JNI APK manifest minSdk26 gerektirir"}
                 } else {
                     if(RustProjectPolicy.sourceRoot(draft)!=null && draft.sourceBuildEngine in setOf("android-gradle","android-ndk","python-android","expo","react-native"))java.util.zip.ZipFile(file).use{zip->

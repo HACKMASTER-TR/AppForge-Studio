@@ -4,6 +4,11 @@ package com.appforge.studio.build
 internal object R329BuildFailureEvidence {
     fun extract(lines: List<String>): List<String> {
         val values = lines.map { it.trim() }.filter { it.isNotEmpty() }
+        val identity = values.filter {
+            it.contains("APPFORGE_EXPO_PACKAGE_IDENTITY_MISMATCH", ignoreCase = true) ||
+                it.contains("APK package identity mismatch", ignoreCase = true)
+        }.distinct()
+        if (identity.isNotEmpty()) return identity.take(8)
         val concrete = values.filter {
             val v = it.lowercase()
             v.startsWith("e:") || v.startsWith("error:") ||

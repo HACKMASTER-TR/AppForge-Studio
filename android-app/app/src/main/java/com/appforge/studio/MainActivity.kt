@@ -21034,7 +21034,7 @@ private fun BuildStep(
         )
 
     var showBuildTechnicalDetails by
-        rememberSaveable {
+        rememberSaveable(buildId) {
             mutableStateOf(false)
         }
 
@@ -21783,13 +21783,22 @@ private fun BuildStep(
      * The UI visibility gate is convenience only. The click action
      * revalidates OwnerAccessPolicy again before clipboard access.
      */
-    val adminBuildErrorCopyVisible =
-        OwnerAccessPolicy
-            .isActiveOwner(
-                context
-            ) &&
-            buildFailed && !firstLocalBuildError
-                .isNullOrBlank()
+    // Recheck the authoritative, server-verified session on entry and while
+    // the failed result is visible. Never grant access from an email or local flag.
+    var errorCopyOwner by remember(buildId) {
+        mutableStateOf(OwnerAccessPolicy.isActiveOwner(context))
+    }
+    LaunchedEffect(buildId, buildFailed) {
+        errorCopyOwner = OwnerAccessPolicy.isActiveOwner(context)
+        if (buildFailed) {
+            while (true) {
+                delay(1_000L)
+                errorCopyOwner = OwnerAccessPolicy.isActiveOwner(context)
+            }
+        }
+    }
+    val adminBuildErrorCopyVisible = buildFailed && errorCopyOwner &&
+        OwnerAccessPolicy.isActiveOwner(context)
 
     var adminBuildErrorCopyMessage by
         remember(
@@ -21849,7 +21858,7 @@ private fun BuildStep(
                     )
 
                     appendLine(
-                        firstLocalBuildError.orEmpty()
+                        firstLocalBuildError?.takeIf { it.isNotBlank() } ?: status
                     )
 
                     appendLine()
@@ -22532,7 +22541,9 @@ private fun BuildStep(
                                     16.sp
                             )
 
-                            /*
+                        }
+
+                        /*
                              * ADMIN_BUILD_ERROR_COPY_BUTTON_V1
                              *
                              * Never render for ordinary users.
@@ -22552,8 +22563,8 @@ private fun BuildStep(
 
                                         when {
                                             !stillVerifiedOwner -> {
-                                                adminBuildErrorCopyMessage =
-                                                    "Yönetici doğrulamasının süresi doldu."
+                                                errorCopyOwner = false
+                                                android.widget.Toast.makeText(context, "Yönetici oturumunun süresi doldu", android.widget.Toast.LENGTH_SHORT).show()
                                             }
 
                                             adminBuildErrorCopyPayload
@@ -22612,7 +22623,6 @@ private fun BuildStep(
                                     )
                                 }
                             }
-                        }
 
                         if (
                             visibleLocalBuildLogs

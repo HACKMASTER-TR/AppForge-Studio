@@ -23,6 +23,14 @@ object AppForgeBuildErrorAdvisor {
     private val rules =
         listOf(
             Rule(
+                category = "APK kimliği",
+                title = "APK paket kimliği uyuşmuyor",
+                needles = listOf("apk package identity mismatch", "appforge_expo_package_identity_mismatch"),
+                reason = "Expo tarafından oluşturulan Android uygulama kimliği seçilen paket adıyla aynı değil veya APK kimliği okunamadı. Bu bir Kotlin derleyici hatası değildir.",
+                solution = "Hata kaydındaki beklenen ve üretilen paket adlarını karşılaştır. Expo app.json veya etkin app.config ayarının seçilen Android paket adını geçersiz kılmadığından emin ol. Kimlik doğrulamasını kapatma.",
+                confidence = 100
+            ),
+            Rule(
                 category = "npm önbelleği",
                 title = "Çevrimdışı npm bağımlılığı eksik",
                 needles = listOf("enotcached", "cache mode is 'only-if-cached'", "appforge_expo_offline_lock_required"),
