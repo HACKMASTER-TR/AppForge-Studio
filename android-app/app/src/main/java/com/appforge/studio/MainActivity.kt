@@ -21788,7 +21788,7 @@ private fun BuildStep(
             .isActiveOwner(
                 context
             ) &&
-            !firstLocalBuildError
+            buildFailed && !firstLocalBuildError
                 .isNullOrBlank()
 
     var adminBuildErrorCopyMessage by
@@ -21809,14 +21809,15 @@ private fun BuildStep(
             draft.sourceTechnologyLabel,
             status,
             firstLocalBuildError,
-            visibleLocalBuildLogs
+            visibleLocalBuildLogs,
+            logs
         ) {
             if (
                 !adminBuildErrorCopyVisible
             ) {
                 ""
             } else {
-                buildString {
+                com.appforge.studio.build.R340FailureReport.payload(buildString {
                     appendLine(
                         "=== APPFORGE BUILD ERROR ==="
                     )
@@ -21861,17 +21862,8 @@ private fun BuildStep(
                      * visibleLocalBuildLogs has already passed the
                      * credential/token/password redaction layer.
                      */
-                    visibleLocalBuildLogs
-                        .forEach {
-                            line ->
-
-                            appendLine(
-                                line
-                            )
-                        }
-                }.take(
-                    32_000
-                )
+                    logs.forEach { line -> appendLine(line) }
+                })
             }
         }
 
@@ -22593,8 +22585,8 @@ private fun BuildStep(
                                                                 )
                                                         )
 
-                                                    adminBuildErrorCopyMessage =
-                                                        "✅ Hata panoya kopyalandı."
+                                                    android.widget.Toast.makeText(context, "Hata kaydı panoya kopyalandı", android.widget.Toast.LENGTH_SHORT).show()
+                                                    adminBuildErrorCopyMessage = ""
                                                 }
                                             }
                                         }
@@ -22603,7 +22595,7 @@ private fun BuildStep(
                                         Modifier.fillMaxWidth()
                                 ) {
                                     Text(
-                                        "HATAYI KOPYALA"
+                                        "HATA KAYDINI KOPYALA"
                                     )
                                 }
 

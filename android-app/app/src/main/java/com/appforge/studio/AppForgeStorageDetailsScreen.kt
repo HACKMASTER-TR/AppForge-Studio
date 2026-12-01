@@ -789,7 +789,7 @@ private fun R88ProjectMatrixPanel(onComplete:()->Unit) {
         finally{running=false}
         report?.let{value->
             context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(
-                android.content.ClipData.newPlainText("AppForge R240–R269",value))
+                android.content.ClipData.newPlainText("AppForge R240–R269",com.appforge.studio.build.R340FailureReport.payload(value)))
         }
     }
     Text("R240–R269 • Birleşik depolama optimizasyonu",style=MaterialTheme.typography.titleMedium)
@@ -808,7 +808,8 @@ private fun R88ProjectMatrixPanel(onComplete:()->Unit) {
         Text(value.lineSequence().firstOrNull{it.startsWith("FINAL_CANDIDATE=")}?:value.take(120))
         OutlinedButton(onClick={
             context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(
-                android.content.ClipData.newPlainText("AppForge R88-R89",value))
-        },modifier=Modifier.fillMaxWidth()){Text("R240–R269 son raporu kopyala")}
+                android.content.ClipData.newPlainText("AppForge R88-R89",com.appforge.studio.build.R340FailureReport.payload(value)))
+            android.widget.Toast.makeText(context,"Rapor panoya kopyalandı",android.widget.Toast.LENGTH_SHORT).show()
+        },modifier=Modifier.fillMaxWidth()){Text(if(value.lineSequence().any{it.contains(" PROJECT=FAIL")||it.contains(" NATIVE=FAIL")||it.startsWith("R90=FAIL")})"Hata kaydını kopyala" else "Son raporu kopyala")}
     }
 }

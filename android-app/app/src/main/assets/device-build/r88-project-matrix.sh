@@ -182,8 +182,9 @@ case "$MODULE" in
    # Keep the real plugin and use the installed JDK; do not disable TLS,
    # change plugin versions, or bypass the device download policy.
    gradle="$ROOT/gradle-$gradleVersion/bin/gradle"
+   export GRADLE_OPTS="${GRADLE_OPTS:-} -Dorg.gradle.internal.http.connectionTimeout=30000 -Dorg.gradle.internal.http.socketTimeout=60000"
    run_offline_apk() {
-     "$gradle" -p . "-Pandroid.aapt2FromMavenOverride=$aapt2" -Pandroid.builder.sdkDownload=false --offline --no-daemon --no-configuration-cache --console=plain --stacktrace --init-script "$bt_init" --init-script "$native/appforge-agp-runtime.init.gradle" --init-script "$native/appforge-prefab-exec-shim.init.gradle" :app:assembleAppforgeAcceptance > /workspace/r109-expo-gradle.log 2>&1
+     "$gradle" -p . "-Pandroid.aapt2FromMavenOverride=$aapt2" -Pandroid.builder.sdkDownload=false --offline --no-daemon --no-configuration-cache --console=plain --full-stacktrace --no-parallel --max-workers=2 -Porg.gradle.java.installations.auto-download=false -Porg.gradle.java.installations.paths="$JAVA_HOME" --init-script "$bt_init" --init-script "$native/appforge-agp-runtime.init.gradle" --init-script "$native/appforge-prefab-exec-shim.init.gradle" :app:assembleAppforgeAcceptance > /workspace/r109-expo-gradle.log 2>&1
    }
    apk_ok=0
    if run_offline_apk; then
@@ -196,16 +197,32 @@ case "$MODULE" in
        export APPFORGE_DEVICE_OFFLINE=0
        # Resolve the actual APK task graph and artifacts, not just Gradle help.
        warmup_ok=0
-       if "$gradle" -p . "-Pandroid.aapt2FromMavenOverride=$aapt2" -Pandroid.builder.sdkDownload=false --no-daemon --no-configuration-cache --console=plain --stacktrace -Porg.gradle.java.installations.auto-download=false -Porg.gradle.java.installations.paths="$JAVA_HOME" --init-script "$bt_init" --init-script "$native/appforge-agp-runtime.init.gradle" --init-script "$native/appforge-prefab-exec-shim.init.gradle" :app:assembleAppforgeAcceptance > /workspace/r129-expo-warmup.log 2>&1; then
+       run_online_apk() {
+         "$gradle" -p . "-Pandroid.aapt2FromMavenOverride=$aapt2" -Pandroid.builder.sdkDownload=false --no-daemon --no-configuration-cache --console=plain --full-stacktrace --no-parallel --max-workers=2 -Porg.gradle.java.installations.auto-download=false -Porg.gradle.java.installations.paths="$JAVA_HOME" --init-script "$bt_init" --init-script "$native/appforge-agp-runtime.init.gradle" --init-script "$native/appforge-prefab-exec-shim.init.gradle" :app:assembleAppforgeAcceptance --project-cache-dir "$1" > /workspace/r129-expo-warmup.log 2>&1
+       }
+       if run_online_apk /workspace/r340-project-cache-online; then
          warmup_ok=1
          echo R129_GRADLE_WARMUP=PASS
        else
+         cp /workspace/r129-expo-warmup.log /workspace/r340-first-warmup.log
+         if grep -Eiq "Read timed out|Connect timed out|Connection reset|SocketTimeoutException|expo-autolinking-plugin-shared" /workspace/r340-first-warmup.log; then
+           echo R340_WARMUP_RETRY=START
+           if run_online_apk /workspace/r340-project-cache-retry; then
+             warmup_ok=1
+             echo R340_WARMUP_RETRY=PASS
+             echo R129_GRADLE_WARMUP=PASS
+           else
+             echo R340_WARMUP_RETRY=FAIL
+           fi
+         fi
+         if [ "$warmup_ok" != 1 ]; then
          echo R129_GRADLE_WARMUP=FAIL
          grep '^R189_BUILD_TOOLS_MODULE=' /workspace/r129-expo-warmup.log | head -n 40 || true
          awk '/^FAILURE:|^\* Where:|^\* What went wrong:/{emit=1} /^\* Try:|^\* Exception is:/{emit=0} emit{print;count++;if(count>=70)exit}' /workspace/r129-expo-warmup.log
          grep -Ei 'Caused by:|Could not resolve|Could not find|error:' /workspace/r129-expo-warmup.log | head -n 25 || true
          tail -n 8 /workspace/r129-expo-warmup.log
          native_diagnostics ONLINE /workspace/r129-expo-warmup.log
+         fi
        fi
        export APPFORGE_DEVICE_OFFLINE=1
        # A failed real online build is already a negative result. Do not
@@ -218,7 +235,7 @@ case "$MODULE" in
        # Never accept an APK produced by the online warmup itself.
        rm -rf "$project/app/build/outputs/apk"
        echo R129_EXPO_OFFLINE_RETRY=START
-       if "$gradle" -p . "-Pandroid.aapt2FromMavenOverride=$aapt2" -Pandroid.builder.sdkDownload=false --offline --rerun-tasks --no-daemon --no-configuration-cache --console=plain --stacktrace --init-script "$bt_init" --init-script "$native/appforge-agp-runtime.init.gradle" --init-script "$native/appforge-prefab-exec-shim.init.gradle" :app:assembleAppforgeAcceptance > /workspace/r109-expo-gradle.log 2>&1; then
+       if "$gradle" -p . "-Pandroid.aapt2FromMavenOverride=$aapt2" -Pandroid.builder.sdkDownload=false --offline --rerun-tasks --no-daemon --no-configuration-cache --console=plain --full-stacktrace --no-parallel --max-workers=2 -Porg.gradle.java.installations.auto-download=false -Porg.gradle.java.installations.paths="$JAVA_HOME" --init-script "$bt_init" --init-script "$native/appforge-agp-runtime.init.gradle" --init-script "$native/appforge-prefab-exec-shim.init.gradle" :app:assembleAppforgeAcceptance > /workspace/r109-expo-gradle.log 2>&1; then
          apk_ok=1
          echo R129_EXPO_OFFLINE_RETRY=PASS
        else

@@ -2287,7 +2287,7 @@ object DeviceBuildEngine {
             )
 
             append(sh(gradlePath))
-            append(" -p . --no-daemon --console=plain --stacktrace ")
+            append(" -p . --no-daemon --console=plain --full-stacktrace ")
             // Typed transfer observation is incompatible with configuration-cache
             // replay. Keep task/build caches; explicitly retain resource events.
             append("--no-configuration-cache ")
@@ -2996,6 +2996,11 @@ object DeviceBuildEngine {
                 )
             }
 
+        if(result.exitCode!=0 || result.timedOut) {
+            state.logs.add("R340_DETAIL_BEGIN=$suffix EXIT=${result.exitCode} TIMEOUT=${result.timedOut}")
+            state.logs.add(R340FailureReport.payload(result.output))
+            state.logs.add("R340_DETAIL_END=$suffix")
+        }
         check(!result.timedOut) { "Cihaz build komutu zaman aşımına uğradı." }
         check(result.exitCode == 0) {
             val evidence = R329BuildFailureEvidence.extract(outputLines)
