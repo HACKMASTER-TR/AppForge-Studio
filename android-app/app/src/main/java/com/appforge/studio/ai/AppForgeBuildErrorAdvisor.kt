@@ -23,6 +23,14 @@ object AppForgeBuildErrorAdvisor {
     private val rules =
         listOf(
             Rule(
+                category = "Expo bağımlılık bütünlüğü",
+                title = "Expo CLI bağımlılığı eksik veya eksik açılmış",
+                needles = listOf("cannot find module '../../utils/filenotifier'", "r380_npm_install=fail archive_extraction_warning", "r380_npm_install=fail native_export_module", "r380_npm_install=fail workspace_export_module"),
+                reason = "Expo paketleme için gereken JavaScript modülü kurulu bağımlılık ağacında yüklenemedi veya npm arşiv açma hatası bildirdi.",
+                solution = "Doğrulanmış npm paket kurulumunu ve geçici çalışma alanını kontrol et. Paket kimliğini değiştirme; eksik modülü sahte dosyayla tamamlama.",
+                confidence = 100
+            ),
+            Rule(
                 category = "APK kimliği",
                 title = "APK paket kimliği uyuşmuyor",
                 needles = listOf("apk package identity mismatch", "appforge_expo_package_identity_mismatch"),
