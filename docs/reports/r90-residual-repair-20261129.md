@@ -1,0 +1,3 @@
+# R90 v607 — physical repair candidate
+
+R89 device evidence: 7/7 packed seals, 5/7 fixture outputs, 14803781157 private logical bytes, 1314496512 free-byte gain; Expo offline cache and Rust Android link failed. This candidate uses production linker discovery and real API26 proof before the Rust fixture, bounded fixture diagnostics, automatic report clipboard, and a second bounded R87 catalog extension with independent journal metadata. No blanket cache removal or online fallback. Remaining duplicate evidence is read-only; Expo missing locked dependency and exact Rust failure still need physical evidence. No claim of 12 GB or 7/7 until measured. Main and R2 remain untouched. Expected JVM tests 856 (one added).

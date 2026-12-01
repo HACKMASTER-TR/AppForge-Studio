@@ -1,0 +1,187 @@
+package com.appforge.studio.build
+
+import android.content.Context
+import com.appforge.studio.terminal.LinuxShellEngine
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.util.UUID
+import java.util.zip.ZipFile
+import kotlinx.coroutines.CancellationException
+
+/** Fixed app-authored offline projects. The live packed tree is never used
+ * as a shell root; project mutation and dependency caches stay disposable. */
+internal object R88ProjectMatrix {
+    internal fun outputName(id:OfflineModuleId):String=when(id) {
+        OfflineModuleId.ANDROID_CORE,OfflineModuleId.PYTHON_ANDROID,OfflineModuleId.EXPO_REACT_NATIVE->"r88-output.apk"
+        OfflineModuleId.NODE_WEB->"r88-output.html"
+        OfflineModuleId.RUST->"r88-output.wasm"
+        OfflineModuleId.RUST_ANDROID_NDK->"r88-output.so"
+        OfflineModuleId.WINDOWS_NATIVE->"r88-output.exe"
+        else->error("R88_UNSUPPORTED")
+    }
+    internal fun validOutput(file:File,id:OfflineModuleId):Boolean=runCatching {
+        RecoveryPathAnchor.check(file)
+        require(Files.isRegularFile(file.toPath(),LinkOption.NOFOLLOW_LINKS) && file.length() in 1..(1024L*1024*1024))
+        when(outputName(id)) {
+            "r88-output.apk"->ZipFile(file).use{z->
+                val required=if(id==OfflineModuleId.EXPO_REACT_NATIVE)listOf("AndroidManifest.xml","classes.dex","resources.arsc","assets/index.android.bundle","lib/arm64-v8a/libexpo-modules-core.so","lib/arm64-v8a/libreactnative.so","lib/arm64-v8a/libhermes.so") else listOf("AndroidManifest.xml")
+                required.all{name->z.getEntry(name)?.let{!it.isDirectory && it.size>0}==true}
+            }
+            "r88-output.html"->file.length()<=65536 && file.readText().contains("APPFORGE_R88_NODE_42")
+            "r88-output.wasm"->file.inputStream().use{it.readNBytes(8).contentEquals(byteArrayOf(0,97,115,109,1,0,0,0))}
+            "r88-output.so"->file.inputStream().use{input->val b=input.readNBytes(20);b.size==20 && b.sliceArray(0..5).contentEquals(byteArrayOf(127,69,76,70,2,1)) && b[16].toInt()==3 && b[17].toInt()==0 && (b[18].toInt() and 255)==183 && b[19].toInt()==0}
+            "r88-output.exe"->java.io.RandomAccessFile(file,"r").use{f->
+                require(f.length()>=128 && f.readUnsignedByte()==77 && f.readUnsignedByte()==90)
+                f.seek(60);val offset=Integer.reverseBytes(f.readInt()).toLong()
+                require(offset in 64..f.length()-24);f.seek(offset)
+                f.readInt()==0x50450000 && f.readUnsignedByte()==0x64 && f.readUnsignedByte()==0x86
+            }
+            else->false
+        }
+    }.getOrDefault(false)
+    private fun copyAsset(app:Context,path:String,target:File) {
+        val children=app.assets.list(path).orEmpty()
+        if(children.isNotEmpty()) {
+            require(target.mkdir())
+            for(child in children)copyAsset(app,path+"/"+child,File(target,child))
+        } else app.assets.open(path).use{input->target.outputStream().use{out->input.copyTo(out)}}
+    }
+    private fun prepare(app:Context,workspace:File,id:OfflineModuleId) {
+        val runtime=File(workspace,"runtime").apply{check(mkdir())}
+        val assets=mutableListOf("r88-project-matrix.sh","prepare-offline-pack.sh","build-node.sh","build-windows-native.sh","build-expo.sh","module-download-telemetry.sh","rust-android.py")
+        if(id==OfflineModuleId.PYTHON_ANDROID)assets.add("python-template")
+        if(id==OfflineModuleId.EXPO_REACT_NATIVE)assets.addAll(listOf("r88-expo-package.json","r88-expo-package-lock.json","r91-expo-cache.cjs","r199-expo-tools.sh","r199-expo-build-tools.init.gradle"))
+        if(id==OfflineModuleId.RUST_ANDROID_NDK)assets.addAll(listOf("rust-android-target-v1.json","install-rust-module.py"))
+        for(asset in assets)copyAsset(app,"device-build/"+asset,File(runtime,asset))
+    }
+    // The only input is output from the fixed app-authored fixtures, not user projects.
+    // Preserve the final failing tool lines; bound size and strip terminal controls.
+    internal fun diagnosticTail(output:String):List<String> =
+        output.lineSequence().filter{it.isNotBlank()}.toList().takeLast(24).map{line->
+            line.filter{it >= ' ' && it != '\u007f'}.take(500)
+                .replace(Regex("(?i)(https?://)[^/\\s@]+@"),"$1[redacted]@")
+                .replace(Regex("(?i)(token|password|authorization|_authToken)([=:]\\s*)[^\\s]+"),"$1$2[redacted]")
+        }
+    // Preserve actual Gradle failure sections even when a long stack trace follows.
+    internal fun diagnosticFailure(output:String):List<String> {
+        val lines=output.lineSequence().toList()
+        val chosen=linkedSetOf<Int>()
+        for((i,line) in lines.withIndex()) {
+            if(line.contains("What went wrong",true)||line.contains("Where:",true)||
+                line.contains("Caused by:",true)||line.contains("Could not resolve",true)||
+                line.contains("Could not find",true)||line.contains("No cached version",true)||
+                line.contains("R109_GRADLE_FAILURE")||line.contains("FAILURE:")||
+                line.contains("failed with an exception",true)) {
+                for(n in (i-1).coerceAtLeast(0)..(i+5).coerceAtMost(lines.lastIndex))chosen.add(n)
+            }
+        }
+        val selected=chosen.sorted().filter{lines[it].isNotBlank()}.take(96).map{lines[it]}
+        return selected.map{line->diagnosticTail(line).singleOrNull().orEmpty()}.filter{it.isNotEmpty()}
+    }
+    private fun reason(output:String):String {
+        val stage=output.lineSequence().lastOrNull{it.matches(Regex("R88_STAGE=[A-Z0-9_]+"))}?.substringAfter('=')?:"LAUNCH"
+        val lower=output.lowercase(java.util.Locale.ROOT)
+        val kind=when {
+            "eai_again" in lower || "enotfound" in lower || "r159_dns:" in lower->"DNS_FAILURE"
+            "failed to find build tools revision" in lower->"BUILD_TOOLS_MISSING"
+            "daemon startup failed" in lower && "aapt2" in lower->"AAPT2_DAEMON"
+            "cxx1429" in lower || "cmake error" in lower->"NATIVE_CMAKE"
+            "not available for offline mode" in lower || "no cached version" in lower || "enotcached" in lower || "offline cache" in lower->"OFFLINE_CACHE"
+            "no space left" in lower->"NO_SPACE"
+            "permission denied" in lower->"PERMISSION"
+            "no such file" in lower || "not found" in lower->"NOT_FOUND"
+            else->"TOOL_FAILURE"
+        }
+        return stage+"_"+kind
+    }
+    suspend fun run(app:Context,canceled:()->Unit={},selected:Set<OfflineModuleId> = R76AptStorageReview.owners.toSet(),nativeOnly:Boolean=false,progress:(Int,Int)->Unit={_,_->}):String {
+        val log=StringBuilder("AppForge R88 — offline project matrix\n")
+        val before=app.noBackupFilesDir.usableSpace
+        var passed=0
+        require(selected.isNotEmpty() && R76AptStorageReview.owners.containsAll(selected))
+        require(!nativeOnly || selected==setOf(OfflineModuleId.EXPO_REACT_NATIVE))
+        val targets=R76AptStorageReview.owners.filter{it in selected}
+        for((i,id) in targets.withIndex()) {
+            canceled()
+            log.appendLine("BEGIN="+id.name)
+            val started=System.nanoTime()
+            try {
+                val fast=targets.size==1 && id==OfflineModuleId.EXPO_REACT_NATIVE
+                log.appendLine("R169_COPY_MODE="+(if(fast)"DISPOSABLE_BATCH" else "DURABLE_RESTORE"))
+                val row=R87PersistentContent.acceptanceCopy(app,id,canceled,fast=fast,timing={log.appendLine(it)}){clone,workspace->
+                    log.appendLine("RESTORE="+id.name+" FULL_ORIGINAL_SEAL=PASS")
+                    log.appendLine("R159_RESTORE_ELAPSED_MS="+((System.nanoTime()-started)/1_000_000L))
+                    prepare(app,workspace,id)
+                    val repair=id in setOf(OfflineModuleId.EXPO_REACT_NATIVE,OfflineModuleId.RUST_ANDROID_NDK)
+                    val online=!nativeOnly && repair && DownloadNetwork.allowed() && runCatching{DownloadNetwork.requireExternalConsent()}.isSuccess
+                    if(repair)log.appendLine("R91_REPAIR_NETWORK="+id.name+" "+(if(online)"ALLOWED_BY_POLICY" else "OFFLINE_ONLY"))
+                    val seed=if(id==OfflineModuleId.EXPO_REACT_NATIVE && !nativeOnly)R159NpmSeed.prepare(app,workspace,canceled) else null
+                    val gradleSeed=if(id==OfflineModuleId.EXPO_REACT_NATIVE && !nativeOnly)R339GradleSeed.prepare(app,workspace,canceled) else false
+                    val partialBaseline=if(id==OfflineModuleId.EXPO_REACT_NATIVE && !nativeOnly && !gradleSeed) R340PartialGradleSeed.baseline(clone) else emptySet()
+                    if(id==OfflineModuleId.EXPO_REACT_NATIVE && !nativeOnly && !gradleSeed) log.appendLine(R340PartialGradleSeed.prepare(app,clone,canceled))
+                    val shellStart=System.nanoTime()
+                    val result=LinuxShellEngine(app).execute("r88-"+UUID.randomUUID(),clone,workspace,
+                        (if(gradleSeed)"GRADLE_RO_DEP_CACHE=/workspace/r339-gradle-seed " else "")+"APPFORGE_R159_NATIVE_ONLY="+(if(nativeOnly)"1" else "0")+" APPFORGE_R159_SEED_BYTES="+(seed?.initialBytes?:0L)+
+                        " APPFORGE_R91_NETWORK="+(if(online)"1" else "0")+" /bin/sh /workspace/runtime/r88-project-matrix.sh "+id.name,
+                        confirmed=true,timeoutMs=if(nativeOnly)180_000L else 3_600_000L)
+                    log.appendLine("R159_SHELL_ELAPSED_MS="+((System.nanoTime()-shellStart)/1_000_000L))
+                    if(seed!=null)log.appendLine(R159NpmSeed.persist(seed,canceled))
+                    result.output.lineSequence().filter{it.matches(Regex("R(119|129|139|149|159|179|189|199)_[A-Z0-9_]+=[A-Z0-9_]+"))}.distinct().take(30).forEach{log.appendLine(it)}
+                    result.output.lineSequence().filter{it.startsWith("R189_BUILD_TOOLS_MODULE=")}.distinct().take(40).forEach{line->diagnosticTail(line).forEach{log.appendLine(it)}}
+                    if(result.exitCode!=0 || result.timedOut) {
+                        if(id==OfflineModuleId.EXPO_REACT_NATIVE && !nativeOnly) {
+                            val lastLog=if(result.output.contains("R179_OFFLINE_RETRY=SKIPPED_ONLINE_FAILURE")) "r129-expo-warmup.log" else "r109-expo-gradle.log"
+                            for(name in listOf("r340-first-warmup.log",lastLog)) {
+                                val detail=File(workspace,name)
+                                RecoveryPathAnchor.check(detail)
+                                if(Files.isRegularFile(detail.toPath(),LinkOption.NOFOLLOW_LINKS)) {
+                                    log.appendLine("R340_DETAIL_BEGIN=$name")
+                                    log.appendLine(R340FailureReport.fromFile(detail))
+                                    log.appendLine("R340_DETAIL_END=$name")
+                                }
+                            }
+                            if(!gradleSeed && !result.timedOut) {
+                                try { log.appendLine(R340PartialGradleSeed.persist(app,clone,partialBaseline,canceled)) }
+                                catch(e:CancellationException){throw e}
+                                catch(e:Exception){log.appendLine("R340_PARTIAL_RETAIN=FAIL TYPE="+e.javaClass.simpleName)}
+                            }
+                        }
+                        // Native errors are emitted separately from Gradle stacktrace selection.
+                        result.output.lineSequence().filter{it.startsWith("R139_NATIVE ")}.take(160).forEach{line->
+                            diagnosticTail(line).forEach{log.appendLine(it)}
+                        }
+                        diagnosticFailure(result.output).forEach{log.appendLine("R109_ROOT_CAUSE="+id.name+" "+it)}
+                        diagnosticTail(result.output).forEach{log.appendLine("R90_TOOL_DIAG="+id.name+" "+it)}
+                    }
+                    require(result.exitCode==0 && !result.timedOut){"R88_"+id.name+"_EXIT_"+result.exitCode+"_"+(if(result.timedOut)"TIMEOUT" else reason(result.output))}
+                    val sentinel=if(nativeOnly)"R159_NATIVE_PASS:" else "R88_PROJECT_PASS:"
+                    require(result.output.lineSequence().count{it==sentinel+id.name}==1){"R88_MISSING_SENTINEL"}
+                    val file=File(workspace,if(nativeOnly)"r159-native.so" else outputName(id))
+                    require(validOutput(file,if(nativeOnly)OfflineModuleId.RUST_ANDROID_NDK else id)){"R88_ARTIFACT_INVALID"}
+                    if(id==OfflineModuleId.EXPO_REACT_NATIVE && !nativeOnly && !gradleSeed) {
+                        val published=R339GradleSeed.persist(app,clone,canceled)
+                        log.appendLine(published)
+                        if(published.startsWith("R339_GRADLE_SEED=PASS")) R340PartialGradleSeed.clear(app)
+                    }
+                    "ARTIFACT="+file.name+" BYTES="+file.length()+" SHA256="+VerifiedModuleDownload.sha(file)
+                }
+                passed++
+                log.appendLine(id.name+(if(nativeOnly)" NATIVE=PASS" else " PROJECT=PASS")+" PACKED_ORIGINAL=PASS "+row)
+            } catch(e:CancellationException){throw e}
+              catch(e:Exception){
+                val safe=e.message?.takeIf{it.matches(Regex("R88_[A-Z0-9_-]+|R87_[A-Z0-9_]+"))}?:"UNSPECIFIED"
+                log.appendLine(id.name+(if(nativeOnly)" NATIVE=FAIL" else " PROJECT=FAIL")+" TYPE="+e.javaClass.simpleName+" REASON="+safe)
+            }
+            log.appendLine("R99_FIXTURE_ELAPSED_MS="+id.name+" "+((System.nanoTime()-started)/1_000_000L))
+            progress(i+1,targets.size)
+        }
+        val packed=R76AptStorageReview.owners.count{R87PersistentContent.packedAvailable(app,it)}
+        if(nativeOnly)log.appendLine("R159_NATIVE="+(if(passed==1 && packed==7)"PASS" else "FAIL")+" PACKED_AVAILABLE="+packed+"/7 FULL_MATRIX=NOT_RUN NPM=NOT_RUN GRADLE=NOT_RUN")
+        else if(targets.size==7)log.appendLine("R88="+(if(passed==7 && packed==7)"PASS" else "FAIL")+" PROJECTS="+passed+"/7 PACKED_AVAILABLE="+packed+"/7")
+        else log.appendLine("R129_TARGETED="+(if(passed==targets.size && packed==7)"PASS" else "FAIL")+" PROJECTS="+passed+"/"+targets.size+" PACKED_AVAILABLE="+packed+"/7 FULL_MATRIX=NOT_RUN")
+        log.appendLine("FREE_BEFORE="+before+" FREE_AFTER="+app.noBackupFilesDir.usableSpace)
+        log.appendLine("USER_PROJECTS=UNTOUCHED; AUTO_BUILD_DISPATCH=NOT_TESTED; TARGET_DEVICE_EXECUTION=NOT_TESTED; MAIN_PROMOTION=NO")
+        return log.toString()
+    }
+}

@@ -516,25 +516,129 @@ require(!appforgeV9R2Isolated3UpgradeV551R30 ||
 // R31 original identity is opt-in and may NEVER use an isolated package suffix.
 // Do not publish unless the actual signing certificate matches the
 // pinned Google Cloud Android OAuth SHA-1. CI enforces the certificate.
+// R58-R62: one explicit original-identity device candidate profile. Historical
+// debug/Play/release modes remain unchanged; no automatic signing or publishing.
+val appforgeR309BuildCountCandidate =
+    providers.gradleProperty("appforgeR309BuildCountCandidate").orNull == "true"
+val appforgeR299AutomaticWizardCandidate =
+    providers.gradleProperty("appforgeR299AutomaticWizardCandidate").orNull == "true" || appforgeR309BuildCountCandidate
+val appforgeR289WizardCandidate =
+    providers.gradleProperty("appforgeR289WizardCandidate").orNull == "true" || appforgeR299AutomaticWizardCandidate
+val appforgeR279NormalExpoCandidate =
+    providers.gradleProperty("appforgeR279NormalExpoCandidate").orNull == "true" || appforgeR289WizardCandidate
+val appforgeR269CombinedCandidate =
+    providers.gradleProperty("appforgeR269CombinedCandidate").orNull == "true" || appforgeR279NormalExpoCandidate
+val appforgeR249RootfsCandidate =
+    providers.gradleProperty("appforgeR249RootfsCandidate").orNull == "true" || appforgeR269CombinedCandidate
+val appforgeR239RollbackCandidate =
+    providers.gradleProperty("appforgeR239RollbackCandidate").orNull == "true" || appforgeR249RootfsCandidate
+val appforgeR229TarCandidate =
+    providers.gradleProperty("appforgeR229TarCandidate").orNull == "true" || appforgeR239RollbackCandidate
+val appforgeR219ArchiveCandidate =
+    providers.gradleProperty("appforgeR219ArchiveCandidate").orNull == "true" || appforgeR229TarCandidate
+val appforgeR209XzCandidate =
+    providers.gradleProperty("appforgeR209XzCandidate").orNull == "true" || appforgeR219ArchiveCandidate
+val appforgeR199ExpoCandidate =
+    providers.gradleProperty("appforgeR199ExpoCandidate").orNull == "true" || appforgeR209XzCandidate
+val appforgeR189BuildToolsCandidate =
+    providers.gradleProperty("appforgeR189BuildToolsCandidate").orNull == "true" || appforgeR199ExpoCandidate
+val appforgeR179PackagingCandidate =
+    providers.gradleProperty("appforgeR179PackagingCandidate").orNull == "true" || appforgeR189BuildToolsCandidate
+val appforgeR169RestoreCandidate =
+    providers.gradleProperty("appforgeR169RestoreCandidate").orNull == "true" || appforgeR179PackagingCandidate
+val appforgeR159FastCandidate =
+    providers.gradleProperty("appforgeR159FastCandidate").orNull == "true" || appforgeR169RestoreCandidate
+val appforgeR149NinjaCandidate =
+    providers.gradleProperty("appforgeR149NinjaCandidate").orNull == "true" || appforgeR159FastCandidate
+val appforgeR139NativeCandidate =
+    providers.gradleProperty("appforgeR139NativeCandidate").orNull == "true" || appforgeR149NinjaCandidate
+val appforgeR129ZipCandidate =
+    providers.gradleProperty("appforgeR129ZipCandidate").orNull == "true" || appforgeR139NativeCandidate
+val appforgeR119ArchiveCandidate =
+    providers.gradleProperty("appforgeR119ArchiveCandidate").orNull == "true" || appforgeR129ZipCandidate
+val appforgeR109BlockCandidate =
+    providers.gradleProperty("appforgeR109BlockCandidate").orNull == "true" || appforgeR119ArchiveCandidate
+val appforgeR99SixGbCandidate =
+    providers.gradleProperty("appforgeR99SixGbCandidate").orNull == "true" || appforgeR109BlockCandidate
+val appforgeR91StorageCandidate =
+    providers.gradleProperty("appforgeR91StorageCandidate").orNull == "true" || appforgeR99SixGbCandidate
+val appforgeR90RepairCandidate =
+    providers.gradleProperty("appforgeR90RepairCandidate").orNull == "true" || appforgeR91StorageCandidate
+val appforgeR89FinalCandidate =
+    providers.gradleProperty("appforgeR89FinalCandidate").orNull == "true" || appforgeR90RepairCandidate
+val appforgeR88ProjectMatrixCandidate =
+    providers.gradleProperty("appforgeR88ProjectMatrixCandidate").orNull == "true" || appforgeR89FinalCandidate
+val appforgeR87PersistentCandidate =
+    providers.gradleProperty("appforgeR87PersistentCandidate").orNull == "true" || appforgeR88ProjectMatrixCandidate
+val appforgeR79R86GuestDebCandidate =
+    providers.gradleProperty("appforgeR79R86GuestDebCandidate").orNull == "true" || appforgeR87PersistentCandidate
+val appforgeR79R86IntegratedCandidate =
+    providers.gradleProperty("appforgeR79R86IntegratedCandidate").orNull == "true" || appforgeR79R86GuestDebCandidate
+val appforgeR78FNativeDiagnosticsCandidate =
+    providers.gradleProperty("appforgeR78FNativeDiagnosticsCandidate").orNull == "true" || appforgeR79R86IntegratedCandidate
+val appforgeR78ECombinedCandidate =
+    providers.gradleProperty("appforgeR78ECombinedCandidate").orNull == "true" || appforgeR78FNativeDiagnosticsCandidate
+val appforgeR78DTmpRecoveryCandidate =
+    providers.gradleProperty("appforgeR78DTmpRecoveryCandidate").orNull == "true" || appforgeR78ECombinedCandidate
+val appforgeR78CTmpProofCandidate =
+    providers.gradleProperty("appforgeR78CTmpProofCandidate").orNull == "true" || appforgeR78DTmpRecoveryCandidate
+val appforgeR78BSealDiagnosisCandidate =
+    providers.gradleProperty("appforgeR78BSealDiagnosisCandidate").orNull == "true" || appforgeR78CTmpProofCandidate
+val appforgeR78AptNativeProofCandidate =
+    providers.gradleProperty("appforgeR78AptNativeProofCandidate").orNull == "true" || appforgeR78BSealDiagnosisCandidate
+val appforgeR77AptCasReplayCandidate =
+    providers.gradleProperty("appforgeR77AptCasReplayCandidate").orNull == "true" || appforgeR78AptNativeProofCandidate
+val appforgeR76BIndexRepairCandidate =
+    providers.gradleProperty("appforgeR76BIndexRepairCandidate").orNull == "true" || appforgeR77AptCasReplayCandidate
+val appforgeR76AptReviewCandidate =
+    providers.gradleProperty("appforgeR76AptReviewCandidate").orNull == "true" || appforgeR76BIndexRepairCandidate
+val appforgeR75HostBrokerCandidate =
+    providers.gradleProperty("appforgeR75HostBrokerCandidate").orNull == "true" || appforgeR76AptReviewCandidate
+val appforgeR74GuestArchiveCompactionCandidate =
+    providers.gradleProperty("appforgeR74GuestArchiveCompactionCandidate").orNull == "true" || appforgeR75HostBrokerCandidate
+val appforgeR73GuestArchiveReviewCandidate =
+    providers.gradleProperty("appforgeR73GuestArchiveReviewCandidate").orNull == "true" || appforgeR74GuestArchiveCompactionCandidate
+val appforgeR72BPathRepairCandidate =
+    providers.gradleProperty("appforgeR72BPathRepairCandidate").orNull == "true" || appforgeR73GuestArchiveReviewCandidate
+val appforgeR72SharedBrokerCandidate =
+    providers.gradleProperty("appforgeR72SharedBrokerCandidate").orNull == "true" || appforgeR72BPathRepairCandidate
+val appforgeR71SharedRuntimePreflightCandidate =
+    providers.gradleProperty("appforgeR71SharedRuntimePreflightCandidate").orNull == "true" || appforgeR72SharedBrokerCandidate
+val appforgeR70SharedArchivesCandidate =
+    providers.gradleProperty("appforgeR70SharedArchivesCandidate").orNull == "true" || appforgeR71SharedRuntimePreflightCandidate
+val appforgeR69StorageInventoryCandidate =
+    providers.gradleProperty("appforgeR69StorageInventoryCandidate").orNull == "true" || appforgeR70SharedArchivesCandidate
+val appforgeR68PinnedAndroidCandidate =
+    providers.gradleProperty("appforgeR68PinnedAndroidCandidate").orNull == "true" || appforgeR69StorageInventoryCandidate
+val appforgeR67AcquisitionCandidate =
+    providers.gradleProperty("appforgeR67AcquisitionCandidate").orNull == "true" || appforgeR68PinnedAndroidCandidate
+val appforgeR66ModuleCenterCandidate =
+    providers.gradleProperty("appforgeR66ModuleCenterCandidate").orNull == "true" || appforgeR67AcquisitionCandidate
+val appforgeR64ExpoRepairCandidate =
+    providers.gradleProperty("appforgeR64ExpoRepairCandidate").orNull == "true" || appforgeR66ModuleCenterCandidate
+val appforgeR63PhysicalRepairCandidate =
+    providers.gradleProperty("appforgeR63PhysicalRepairCandidate").orNull == "true" || appforgeR64ExpoRepairCandidate
+val appforgeR58IntegratedDeviceCandidate =
+    providers.gradleProperty("appforgeR58IntegratedDeviceCandidate").orNull == "true" || appforgeR63PhysicalRepairCandidate
 val appforgeR31OriginalIdentity =
-    providers.gradleProperty("appforgeR31OriginalIdentity").orNull == "true"
+    providers.gradleProperty("appforgeR31OriginalIdentity").orNull == "true" || appforgeR58IntegratedDeviceCandidate
 // R32 only: in-place original-identity upgrade from versionCode 554.
 // R31 remains 554 unless this explicitly selected flag is enabled.
 val appforgeR32OriginalIdentityUpgrade =
-    providers.gradleProperty("appforgeR32OriginalIdentityUpgrade").orNull == "true"
+    providers.gradleProperty("appforgeR32OriginalIdentityUpgrade").orNull == "true" || appforgeR58IntegratedDeviceCandidate
 require(!appforgeR32OriginalIdentityUpgrade || appforgeR31OriginalIdentity) {
     "R32 original identity upgrade requires the existing R31 signing contract."
 }
 // R33 only: retain R31 signing identity, upgrade R32 code 555 -> 556.
 val appforgeR33OriginalIdentityUpgrade =
-    providers.gradleProperty("appforgeR33OriginalIdentityUpgrade").orNull == "true"
+    providers.gradleProperty("appforgeR33OriginalIdentityUpgrade").orNull == "true" || appforgeR58IntegratedDeviceCandidate
 require(!appforgeR33OriginalIdentityUpgrade ||
     (appforgeR31OriginalIdentity && appforgeR32OriginalIdentityUpgrade)) {
     "R33 requires original identity and the explicit R32 upgrade contract."
 }
 // R34 only: 556 -> 557 with unchanged R31/R32/R33 signature identity.
 val appforgeR34OriginalIdentityUpgrade =
-    providers.gradleProperty("appforgeR34OriginalIdentityUpgrade").orNull == "true"
+    providers.gradleProperty("appforgeR34OriginalIdentityUpgrade").orNull == "true" || appforgeR58IntegratedDeviceCandidate
 require(!appforgeR34OriginalIdentityUpgrade ||
     (appforgeR31OriginalIdentity && appforgeR32OriginalIdentityUpgrade &&
      appforgeR33OriginalIdentityUpgrade)) {
@@ -542,7 +646,7 @@ require(!appforgeR34OriginalIdentityUpgrade ||
 }
 // R35: diagnostic-only in-place original-identity upgrade 557 -> 558.
 val appforgeR35OriginalIdentityUpgrade =
-    providers.gradleProperty("appforgeR35OriginalIdentityUpgrade").orNull == "true"
+    providers.gradleProperty("appforgeR35OriginalIdentityUpgrade").orNull == "true" || appforgeR58IntegratedDeviceCandidate
 require(!appforgeR35OriginalIdentityUpgrade ||
     (appforgeR31OriginalIdentity && appforgeR32OriginalIdentityUpgrade &&
      appforgeR33OriginalIdentityUpgrade && appforgeR34OriginalIdentityUpgrade)) {
@@ -550,7 +654,7 @@ require(!appforgeR35OriginalIdentityUpgrade ||
 }
 // R36: original-identity upgrade 558 -> 559; only diagnostic-persistence fix.
 val appforgeR36OriginalIdentityUpgrade =
-    providers.gradleProperty("appforgeR36OriginalIdentityUpgrade").orNull == "true"
+    providers.gradleProperty("appforgeR36OriginalIdentityUpgrade").orNull == "true" || appforgeR58IntegratedDeviceCandidate
 require(!appforgeR36OriginalIdentityUpgrade ||
     (appforgeR31OriginalIdentity && appforgeR32OriginalIdentityUpgrade &&
      appforgeR33OriginalIdentityUpgrade && appforgeR34OriginalIdentityUpgrade &&
@@ -559,7 +663,7 @@ require(!appforgeR36OriginalIdentityUpgrade ||
 }
 // R37: isolated CMake early-patch candidate; preserve original package/signing identity.
 val appforgeR37OriginalIdentityUpgrade =
-    providers.gradleProperty("appforgeR37OriginalIdentityUpgrade").orNull == "true"
+    providers.gradleProperty("appforgeR37OriginalIdentityUpgrade").orNull == "true" || appforgeR58IntegratedDeviceCandidate
 require(!appforgeR37OriginalIdentityUpgrade ||
     (appforgeR31OriginalIdentity && appforgeR32OriginalIdentityUpgrade &&
      appforgeR33OriginalIdentityUpgrade && appforgeR34OriginalIdentityUpgrade &&
@@ -568,7 +672,7 @@ require(!appforgeR37OriginalIdentityUpgrade ||
 }
 // R38: guest-only signed librhash CMake candidate; original identity chain intact.
 val appforgeR38OriginalIdentityUpgrade =
-    providers.gradleProperty("appforgeR38OriginalIdentityUpgrade").orNull == "true"
+    providers.gradleProperty("appforgeR38OriginalIdentityUpgrade").orNull == "true" || appforgeR58IntegratedDeviceCandidate
 require(!appforgeR38OriginalIdentityUpgrade ||
     (appforgeR31OriginalIdentity && appforgeR32OriginalIdentityUpgrade &&
      appforgeR33OriginalIdentityUpgrade && appforgeR34OriginalIdentityUpgrade &&
@@ -578,7 +682,7 @@ require(!appforgeR38OriginalIdentityUpgrade ||
 }
 // R39 diagnostic only: preserve R38 functionality and original certificate chain.
 val appforgeR39OriginalIdentityUpgrade =
-    providers.gradleProperty("appforgeR39OriginalIdentityUpgrade").orNull == "true"
+    providers.gradleProperty("appforgeR39OriginalIdentityUpgrade").orNull == "true" || appforgeR58IntegratedDeviceCandidate
 require(!appforgeR39OriginalIdentityUpgrade ||
     (appforgeR31OriginalIdentity && appforgeR32OriginalIdentityUpgrade &&
      appforgeR33OriginalIdentityUpgrade && appforgeR34OriginalIdentityUpgrade &&
@@ -588,7 +692,7 @@ require(!appforgeR39OriginalIdentityUpgrade ||
 }
 // R40: signed CMake shared-library closure; keep complete original identity chain.
 val appforgeR40OriginalIdentityUpgrade =
-    providers.gradleProperty("appforgeR40OriginalIdentityUpgrade").orNull == "true"
+    providers.gradleProperty("appforgeR40OriginalIdentityUpgrade").orNull == "true" || appforgeR58IntegratedDeviceCandidate
 require(!appforgeR40OriginalIdentityUpgrade ||
     (appforgeR31OriginalIdentity && appforgeR32OriginalIdentityUpgrade &&
      appforgeR33OriginalIdentityUpgrade && appforgeR34OriginalIdentityUpgrade &&
@@ -599,7 +703,7 @@ require(!appforgeR40OriginalIdentityUpgrade ||
 }
 // R41: signed guest clang source-read probe, preserving R40's CMake closure.
 val appforgeR41OriginalIdentityUpgrade =
-    providers.gradleProperty("appforgeR41OriginalIdentityUpgrade").orNull == "true"
+    providers.gradleProperty("appforgeR41OriginalIdentityUpgrade").orNull == "true" || appforgeR58IntegratedDeviceCandidate
 require(!appforgeR41OriginalIdentityUpgrade ||
     (appforgeR31OriginalIdentity && appforgeR32OriginalIdentityUpgrade &&
      appforgeR33OriginalIdentityUpgrade && appforgeR34OriginalIdentityUpgrade &&
@@ -610,7 +714,7 @@ require(!appforgeR41OriginalIdentityUpgrade ||
 }
 // R42: verified bounded Clang SONAME symlink closure; same original identity.
 val appforgeR42OriginalIdentityUpgrade =
-    providers.gradleProperty("appforgeR42OriginalIdentityUpgrade").orNull == "true"
+    providers.gradleProperty("appforgeR42OriginalIdentityUpgrade").orNull == "true" || appforgeR58IntegratedDeviceCandidate
 require(!appforgeR42OriginalIdentityUpgrade ||
     (appforgeR31OriginalIdentity && appforgeR32OriginalIdentityUpgrade &&
      appforgeR33OriginalIdentityUpgrade && appforgeR34OriginalIdentityUpgrade &&
@@ -622,7 +726,7 @@ require(!appforgeR42OriginalIdentityUpgrade ||
 }
 // R43: guest-native Clang must locate the verified private LLD at link time.
 val appforgeR43OriginalIdentityUpgrade =
-    providers.gradleProperty("appforgeR43OriginalIdentityUpgrade").orNull == "true"
+    providers.gradleProperty("appforgeR43OriginalIdentityUpgrade").orNull == "true" || appforgeR58IntegratedDeviceCandidate
 require(!appforgeR43OriginalIdentityUpgrade ||
     (appforgeR31OriginalIdentity && appforgeR32OriginalIdentityUpgrade &&
      appforgeR33OriginalIdentityUpgrade && appforgeR34OriginalIdentityUpgrade &&
@@ -634,7 +738,7 @@ require(!appforgeR43OriginalIdentityUpgrade ||
 }
 // R44: signed Ubuntu guest LLD runtime; no installed data migration.
 val appforgeR44OriginalIdentityUpgrade =
-    providers.gradleProperty("appforgeR44OriginalIdentityUpgrade").orNull == "true"
+    providers.gradleProperty("appforgeR44OriginalIdentityUpgrade").orNull == "true" || appforgeR58IntegratedDeviceCandidate
 require(!appforgeR44OriginalIdentityUpgrade ||
     (appforgeR31OriginalIdentity && appforgeR32OriginalIdentityUpgrade &&
      appforgeR33OriginalIdentityUpgrade && appforgeR34OriginalIdentityUpgrade &&
@@ -647,7 +751,7 @@ require(!appforgeR44OriginalIdentityUpgrade ||
 }
 // R45: use R44's verified guest LLD from the actual Android NDK linker.
 val appforgeR45OriginalIdentityUpgrade =
-    providers.gradleProperty("appforgeR45OriginalIdentityUpgrade").orNull == "true"
+    providers.gradleProperty("appforgeR45OriginalIdentityUpgrade").orNull == "true" || appforgeR58IntegratedDeviceCandidate
 require(!appforgeR45OriginalIdentityUpgrade ||
     (appforgeR31OriginalIdentity && appforgeR32OriginalIdentityUpgrade &&
      appforgeR33OriginalIdentityUpgrade && appforgeR34OriginalIdentityUpgrade &&
@@ -660,7 +764,7 @@ require(!appforgeR45OriginalIdentityUpgrade ||
 }
 // R46: select byte-verified guest Ubuntu LLD via Clang --ld-path.
 val appforgeR46OriginalIdentityUpgrade =
-    providers.gradleProperty("appforgeR46OriginalIdentityUpgrade").orNull == "true"
+    providers.gradleProperty("appforgeR46OriginalIdentityUpgrade").orNull == "true" || appforgeR58IntegratedDeviceCandidate
 require(!appforgeR46OriginalIdentityUpgrade ||
     (appforgeR31OriginalIdentity && appforgeR32OriginalIdentityUpgrade &&
      appforgeR33OriginalIdentityUpgrade && appforgeR34OriginalIdentityUpgrade &&
@@ -674,7 +778,7 @@ require(!appforgeR46OriginalIdentityUpgrade ||
 }
 // R47: enable byte-authenticated guest Clang C++ driver for real source paths.
 val appforgeR47OriginalIdentityUpgrade =
-    providers.gradleProperty("appforgeR47OriginalIdentityUpgrade").orNull == "true"
+    providers.gradleProperty("appforgeR47OriginalIdentityUpgrade").orNull == "true" || appforgeR58IntegratedDeviceCandidate
 require(!appforgeR47OriginalIdentityUpgrade ||
     (appforgeR31OriginalIdentity && appforgeR32OriginalIdentityUpgrade &&
      appforgeR33OriginalIdentityUpgrade && appforgeR34OriginalIdentityUpgrade &&
@@ -688,7 +792,7 @@ require(!appforgeR47OriginalIdentityUpgrade ||
 }
 // R48: byte-verified native guest llvm-ar in the translated PRoot namespace.
 val appforgeR48OriginalIdentityUpgrade =
-    providers.gradleProperty("appforgeR48OriginalIdentityUpgrade").orNull == "true"
+    providers.gradleProperty("appforgeR48OriginalIdentityUpgrade").orNull == "true" || appforgeR58IntegratedDeviceCandidate
 require(!appforgeR48OriginalIdentityUpgrade ||
     (appforgeR31OriginalIdentity && appforgeR32OriginalIdentityUpgrade &&
      appforgeR33OriginalIdentityUpgrade && appforgeR34OriginalIdentityUpgrade &&
@@ -703,7 +807,7 @@ require(!appforgeR48OriginalIdentityUpgrade ||
 }
 // R49: discover only authenticated AppForge NDK ARM64 API26 linker.
 val appforgeR49OriginalIdentityUpgrade =
-    providers.gradleProperty("appforgeR49OriginalIdentityUpgrade").orNull == "true"
+    providers.gradleProperty("appforgeR49OriginalIdentityUpgrade").orNull == "true" || appforgeR58IntegratedDeviceCandidate
 require(!appforgeR49OriginalIdentityUpgrade ||
     (appforgeR31OriginalIdentity && appforgeR32OriginalIdentityUpgrade &&
      appforgeR33OriginalIdentityUpgrade && appforgeR34OriginalIdentityUpgrade &&
@@ -718,7 +822,7 @@ require(!appforgeR49OriginalIdentityUpgrade ||
 }
 // R50: private Android API26 sysroot linker for real Rust JNI validation.
 val appforgeR50OriginalIdentityUpgrade =
-    providers.gradleProperty("appforgeR50OriginalIdentityUpgrade").orNull == "true"
+    providers.gradleProperty("appforgeR50OriginalIdentityUpgrade").orNull == "true" || appforgeR58IntegratedDeviceCandidate
 require(!appforgeR50OriginalIdentityUpgrade ||
     (appforgeR31OriginalIdentity && appforgeR32OriginalIdentityUpgrade &&
      appforgeR33OriginalIdentityUpgrade && appforgeR34OriginalIdentityUpgrade &&
@@ -734,7 +838,7 @@ require(!appforgeR50OriginalIdentityUpgrade ||
 }
 // R51: verify API26 startup objects and Bionic link libraries for Rust.
 val appforgeR51OriginalIdentityUpgrade =
-    providers.gradleProperty("appforgeR51OriginalIdentityUpgrade").orNull == "true"
+    providers.gradleProperty("appforgeR51OriginalIdentityUpgrade").orNull == "true" || appforgeR58IntegratedDeviceCandidate
 require(!appforgeR51OriginalIdentityUpgrade ||
     (appforgeR31OriginalIdentity && appforgeR32OriginalIdentityUpgrade &&
      appforgeR33OriginalIdentityUpgrade && appforgeR34OriginalIdentityUpgrade &&
@@ -750,7 +854,7 @@ require(!appforgeR51OriginalIdentityUpgrade ||
 }
 // R52: original-identity upgrade gated on the complete R51 chain.
 val appforgeR52OriginalIdentityUpgrade =
-    providers.gradleProperty("appforgeR52OriginalIdentityUpgrade").orNull == "true"
+    providers.gradleProperty("appforgeR52OriginalIdentityUpgrade").orNull == "true" || appforgeR58IntegratedDeviceCandidate
 require(!appforgeR52OriginalIdentityUpgrade ||
     (appforgeR31OriginalIdentity && appforgeR32OriginalIdentityUpgrade &&
      appforgeR33OriginalIdentityUpgrade && appforgeR34OriginalIdentityUpgrade &&
@@ -767,7 +871,7 @@ require(!appforgeR52OriginalIdentityUpgrade ||
 }
 // R53: diagnostics-only original identity upgrade, retaining the R52 toolchain.
 val appforgeR53OriginalIdentityUpgrade =
-    providers.gradleProperty("appforgeR53OriginalIdentityUpgrade").orNull == "true"
+    providers.gradleProperty("appforgeR53OriginalIdentityUpgrade").orNull == "true" || appforgeR58IntegratedDeviceCandidate
 require(!appforgeR53OriginalIdentityUpgrade ||
     (appforgeR31OriginalIdentity && appforgeR32OriginalIdentityUpgrade &&
      appforgeR33OriginalIdentityUpgrade && appforgeR34OriginalIdentityUpgrade &&
@@ -785,7 +889,7 @@ require(!appforgeR53OriginalIdentityUpgrade ||
 // R54: retain the R53 original-identity chain while making bounded shell
 // diagnostics include the end of long native toolchain output.
 val appforgeR54OriginalIdentityUpgrade =
-    providers.gradleProperty("appforgeR54OriginalIdentityUpgrade").orNull == "true"
+    providers.gradleProperty("appforgeR54OriginalIdentityUpgrade").orNull == "true" || appforgeR58IntegratedDeviceCandidate
 require(!appforgeR54OriginalIdentityUpgrade ||
     (appforgeR31OriginalIdentity && appforgeR32OriginalIdentityUpgrade &&
      appforgeR33OriginalIdentityUpgrade && appforgeR34OriginalIdentityUpgrade &&
@@ -804,7 +908,7 @@ require(!appforgeR54OriginalIdentityUpgrade ||
 // R57W: incremental original-identity update, only after the complete R54 chain.
 // The package identity and original R31 signing certificate stay unchanged.
 val appforgeR57WOriginalIdentityUpgrade =
-    providers.gradleProperty("appforgeR57WOriginalIdentityUpgrade").orNull == "true"
+    providers.gradleProperty("appforgeR57WOriginalIdentityUpgrade").orNull == "true" || appforgeR58IntegratedDeviceCandidate
 require(!appforgeR57WOriginalIdentityUpgrade ||
     (appforgeR31OriginalIdentity && appforgeR54OriginalIdentityUpgrade)) {
     "R57W requires the existing R54 original-identity upgrade and signer chain."
@@ -1237,7 +1341,160 @@ androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->
         if (appforgeR31OriginalIdentity) {
             variant.outputs.forEach { output ->
-                if (appforgeR57WOriginalIdentityUpgrade) {
+                if (appforgeR309BuildCountCandidate) {
+                    output.versionCode.set(634)
+                    output.versionName.set("5.0.132-r370-r379-package-identity-candidate")
+                } else if (appforgeR299AutomaticWizardCandidate) {
+                    output.versionCode.set(628)
+                    output.versionName.set("5.0.126-r290-r299-auto-wizard-candidate")
+                } else if (appforgeR289WizardCandidate) {
+                    output.versionCode.set(627)
+                    output.versionName.set("5.0.125-r280-r289-wizard-candidate")
+                } else if (appforgeR279NormalExpoCandidate) {
+                    output.versionCode.set(626)
+                    output.versionName.set("5.0.124-r270-r279-normal-expo-candidate")
+                } else if (appforgeR269CombinedCandidate) {
+                    output.versionCode.set(625)
+                    output.versionName.set("5.0.123-r240-r269-combined-candidate")
+                } else if (appforgeR249RootfsCandidate) {
+                    output.versionCode.set(624)
+                    output.versionName.set("5.0.122-r240-r249-rootfs-candidate")
+                } else if (appforgeR239RollbackCandidate) {
+                    output.versionCode.set(623)
+                    output.versionName.set("5.0.121-r230-r239-rollback-candidate")
+                } else if (appforgeR229TarCandidate) {
+                    output.versionCode.set(622)
+                    output.versionName.set("5.0.120-r220-r229-tar-candidate")
+                } else if (appforgeR219ArchiveCandidate) {
+                    output.versionCode.set(621)
+                    output.versionName.set("5.0.119-r210-r219-archive-candidate")
+                } else if (appforgeR209XzCandidate) {
+                    output.versionCode.set(620)
+                    output.versionName.set("5.0.118-r200-r209-xz-candidate")
+                } else if (appforgeR199ExpoCandidate) {
+                    output.versionCode.set(619)
+                    output.versionName.set("5.0.117-r190-r199-expo-candidate")
+                } else if (appforgeR189BuildToolsCandidate) {
+                    output.versionCode.set(618)
+                    output.versionName.set("5.0.116-r180-r189-buildtools-candidate")
+                } else if (appforgeR179PackagingCandidate) {
+                    output.versionCode.set(617)
+                    output.versionName.set("5.0.115-r170-r179-packaging-candidate")
+                } else if (appforgeR169RestoreCandidate) {
+                    output.versionCode.set(616)
+                    output.versionName.set("5.0.114-r160-r169-restore-candidate")
+                } else if (appforgeR159FastCandidate) {
+                    output.versionCode.set(615)
+                    output.versionName.set("5.0.113-r150-r159-fast-candidate")
+                } else if (appforgeR149NinjaCandidate) {
+                    output.versionCode.set(614)
+                    output.versionName.set("5.0.112-r140-r149-ninja-candidate")
+                } else if (appforgeR139NativeCandidate) {
+                    output.versionCode.set(613)
+                    output.versionName.set("5.0.111-r130-r139-native-candidate")
+                } else if (appforgeR129ZipCandidate) {
+                    output.versionCode.set(612)
+                    output.versionName.set("5.0.110-r120-r129-zip-candidate")
+                } else if (appforgeR119ArchiveCandidate) {
+                    output.versionCode.set(611)
+                    output.versionName.set("5.0.109-r110-r119-archive-candidate")
+                } else if (appforgeR109BlockCandidate) {
+                    output.versionCode.set(610)
+                    output.versionName.set("5.0.108-r100-r109-block-candidate")
+                } else if (appforgeR99SixGbCandidate) {
+                    output.versionCode.set(609)
+                    output.versionName.set("5.0.107-r92-r99-six-gb-candidate")
+                } else if (appforgeR91StorageCandidate) {
+                    output.versionCode.set(608)
+                    output.versionName.set("5.0.106-r91-storage-candidate")
+                } else if (appforgeR90RepairCandidate) {
+                    output.versionCode.set(607)
+                    output.versionName.set("5.0.105-r90-repair-candidate")
+                } else if (appforgeR89FinalCandidate) {
+                    output.versionCode.set(606)
+                    output.versionName.set("5.0.104-r88-r89-final-candidate")
+                } else if (appforgeR88ProjectMatrixCandidate) {
+                    output.versionCode.set(605)
+                    output.versionName.set("5.0.103-r88-project-matrix")
+                } else if (appforgeR87PersistentCandidate) {
+                    output.versionCode.set(604)
+                    output.versionName.set("5.0.102-r87-persistent-content")
+                } else if (appforgeR79R86GuestDebCandidate) {
+                    output.versionCode.set(603)
+                    output.versionName.set("5.0.101-r79-r86-guest-deb")
+                } else if (appforgeR79R86IntegratedCandidate) {
+                    output.versionCode.set(602)
+                    output.versionName.set("5.0.100-r79-r86-integrated-candidate")
+                } else if (appforgeR78FNativeDiagnosticsCandidate) {
+                    output.versionCode.set(601)
+                    output.versionName.set("5.0.99-r78f-native-diagnostics")
+                } else if (appforgeR78ECombinedCandidate) {
+                    output.versionCode.set(600)
+                    output.versionName.set("5.0.98-r78e-combined")
+                } else if (appforgeR78DTmpRecoveryCandidate) {
+                    output.versionCode.set(599)
+                    output.versionName.set("5.0.97-r78d-tmp-recovery")
+                } else if (appforgeR78CTmpProofCandidate) {
+                    output.versionCode.set(598)
+                    output.versionName.set("5.0.96-r78c-tmp-proof")
+                } else if (appforgeR78BSealDiagnosisCandidate) {
+                    output.versionCode.set(597)
+                    output.versionName.set("5.0.95-r78b-seal-diagnosis")
+                } else if (appforgeR78AptNativeProofCandidate) {
+                    output.versionCode.set(596)
+                    output.versionName.set("5.0.94-r78-apt-native-proof")
+                } else if (appforgeR77AptCasReplayCandidate) {
+                    output.versionCode.set(595)
+                    output.versionName.set("5.0.93-r77-apt-cas-replay")
+                } else if (appforgeR76BIndexRepairCandidate) {
+                    output.versionCode.set(594)
+                    output.versionName.set("5.0.92-r76b-index-repair")
+                } else if (appforgeR76AptReviewCandidate) {
+                    output.versionCode.set(593)
+                    output.versionName.set("5.0.91-r76-apt-review")
+                } else if (appforgeR75HostBrokerCandidate) {
+                    output.versionCode.set(592)
+                    output.versionName.set("5.0.90-r75-host-broker")
+                } else if (appforgeR74GuestArchiveCompactionCandidate) {
+                    output.versionCode.set(591)
+                    output.versionName.set("5.0.89-r74-guest-archive-compaction")
+                } else if (appforgeR73GuestArchiveReviewCandidate) {
+                    output.versionCode.set(590)
+                    output.versionName.set("5.0.88-r73-guest-archive-review")
+                } else if (appforgeR72BPathRepairCandidate) {
+                    output.versionCode.set(589)
+                    output.versionName.set("5.0.87-r72b-path-repair")
+                } else if (appforgeR72SharedBrokerCandidate) {
+                    output.versionCode.set(588)
+                    output.versionName.set("5.0.86-r72-shared-broker")
+                } else if (appforgeR71SharedRuntimePreflightCandidate) {
+                    output.versionCode.set(587)
+                    output.versionName.set("5.0.85-r71-shared-runtime-preflight")
+                } else if (appforgeR70SharedArchivesCandidate) {
+                    output.versionCode.set(586)
+                    output.versionName.set("5.0.84-r70-shared-archives")
+                } else if (appforgeR69StorageInventoryCandidate) {
+                    output.versionCode.set(585)
+                    output.versionName.set("5.0.83-r69-storage-inventory")
+                } else if (appforgeR68PinnedAndroidCandidate) {
+                    output.versionCode.set(584)
+                    output.versionName.set("5.0.82-r68-pinned-android")
+                } else if (appforgeR67AcquisitionCandidate) {
+                    output.versionCode.set(583)
+                    output.versionName.set("5.0.81-r67-acquisition")
+                } else if (appforgeR66ModuleCenterCandidate) {
+                    output.versionCode.set(582)
+                    output.versionName.set("5.0.80-r66-module-center")
+                } else if (appforgeR64ExpoRepairCandidate) {
+                    output.versionCode.set(581)
+                    output.versionName.set("5.0.79-r64-expo-repair")
+                } else if (appforgeR63PhysicalRepairCandidate) {
+                    output.versionCode.set(580)
+                    output.versionName.set("5.0.78-r63-physical-repair")
+                } else if (appforgeR58IntegratedDeviceCandidate) {
+                    output.versionCode.set(579)
+                    output.versionName.set("5.0.77-r58-r62-integrated")
+                } else if (appforgeR57WOriginalIdentityUpgrade) {
                     output.versionCode.set(578)
                     output.versionName.set("5.0.76-r57w-original-upgrade")
                 } else if (appforgeR54OriginalIdentityUpgrade) {
@@ -1450,6 +1707,7 @@ dependencies {
     implementation("androidx.activity:activity-ktx:1.13.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")
     implementation("org.apache.commons:commons-compress:1.27.1")
+    implementation("org.tukaani:xz:1.12")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

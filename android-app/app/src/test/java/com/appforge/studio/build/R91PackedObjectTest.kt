@@ -1,0 +1,44 @@
+package com.appforge.studio.build
+
+import java.io.File
+import java.nio.file.Files
+import org.junit.Assert.*
+import org.junit.Test
+
+class R91PackedObjectTest {
+    @Test fun atomicCompressionRestoresExactOriginal() {
+        val dir=Files.createTempDirectory("r91-pack").toFile()
+        try {
+            val data=ByteArray(2*1024*1024){(it%19).toByte()}
+            val f=File(dir,"object").apply{writeBytes(data)}
+            val sha=VerifiedModuleDownload.sha(f)
+            assertTrue(R91PackedObject.compress(f,data.size.toLong(),sha)>0)
+            assertTrue(R91PackedObject.valid(f,data.size.toLong(),sha))
+            assertEquals(0L,R91PackedObject.compress(f,data.size.toLong(),sha))
+            val restored=File(dir,"restored")
+            R91PackedObject.materialize(f,restored,data.size.toLong(),sha)
+            assertArrayEquals(data,restored.readBytes())
+        } finally {dir.deleteRecursively()}
+    }
+    @Test fun wrongDigestOrExpansionCannotPass() {
+        val dir=Files.createTempDirectory("r91-bad").toFile()
+        try {
+            val f=File(dir,"object").apply{writeBytes(ByteArray(1024*1024))}
+            val size=f.length();val sha=VerifiedModuleDownload.sha(f)
+            R91PackedObject.compress(f,size,sha)
+            assertFalse(R91PackedObject.valid(f,size,"a".repeat(64)))
+            assertFalse(R91PackedObject.valid(f,size-1,sha))
+        } finally {dir.deleteRecursively()}
+    }
+    @Test fun canceledCompressionRetainsRawObject() {
+        val dir=Files.createTempDirectory("r91-cancel").toFile()
+        try {
+            val f=File(dir,"object").apply{writeBytes(ByteArray(1024*1024))}
+            val size=f.length();val sha=VerifiedModuleDownload.sha(f)
+            assertThrows(IllegalStateException::class.java){R91PackedObject.compress(f,size,sha){error("stop")}}
+            assertEquals(size,f.length())
+            assertTrue(R91PackedObject.valid(f,size,sha))
+            assertEquals(1,dir.listFiles()!!.size)
+        } finally {dir.deleteRecursively()}
+    }
+}

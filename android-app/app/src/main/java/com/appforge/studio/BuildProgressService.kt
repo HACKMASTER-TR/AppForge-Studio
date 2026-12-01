@@ -172,6 +172,15 @@ class BuildProgressService : Service() {
             )
         }
 
+        // A pending FGS launch must satisfy Android's startForeground contract
+        // even if the host resumed before delivery. Then release the tracker.
+        if (mode == MODE_SINGLE && hostVisible) {
+            preserveTerminalNotificationOnDestroy = false
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+
         monitorJob?.cancel()
 
         monitorJob =
@@ -246,11 +255,11 @@ class BuildProgressService : Service() {
                     }
                 }
 
-                showNotification(
+                if (active) showNotification(
                     appName = appName,
                     text = text,
                     progress = visibleProgress,
-                    ongoing = active,
+                    ongoing = true,
                     buildId = buildId,
                     serverUrl = serverUrl
                 )
@@ -261,12 +270,9 @@ class BuildProgressService : Service() {
                      * showNotification() has already converted the active
                      * progress entry into a terminal result notification.
                      */
-                    preserveTerminalNotificationOnDestroy =
-                        true
-
-                    stopForeground(
-                        STOP_FOREGROUND_DETACH
-                    )
+                    preserveTerminalNotificationOnDestroy = false
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
 
                     stopSelf(
                         startId
@@ -274,7 +280,8 @@ class BuildProgressService : Service() {
 
                     return
                 }
-            } catch (_: Throwable) {
+            } catch (error: Throwable) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
                 showNotification(
                     appName = appName,
                     text = "Derleme cihazda devam ediyor • %$lastVisibleProgress • durum yeniden okunacak",
@@ -724,6 +731,8 @@ class BuildProgressService : Service() {
         private const val NOTIFICATION_ID =
             7412
 
+        @Volatile private var hostVisible = false
+
         private const val PREFS =
             "appforge_background_build"
 
@@ -819,8 +828,9 @@ class BuildProgressService : Service() {
                 )
                 .apply()
 
-            /* FOREGROUND_NOTIFICATION_IMMEDIATE_V1 */
-            startPending(context)
+            // The visible Activity owns single-build polling; retain identity
+            // for reentry and start foreground tracking only when it leaves.
+            if (!hostVisible) startPending(context)
         }
 
         fun trackBatch(
@@ -1015,6 +1025,13 @@ class BuildProgressService : Service() {
                 return
             }
 
+            if (mode == MODE_SINGLE && hostVisible) return
+            if (mode == MODE_SINGLE) {
+                val id = prefs.getString(EXTRA_BUILD_ID, null) ?: return
+                val snapshot = DeviceBuildEngine.snapshot(id)
+                if (snapshot?.status?.trim()?.lowercase() in TERMINAL_STATES) return
+            }
+
             ContextCompat
                 .startForegroundService(
                     context,
@@ -1066,15 +1083,25 @@ class BuildProgressService : Service() {
          * Visibility changes do not own the foreground-service lifecycle.
          * The build itself owns it.
          */
-        fun onHostResumed(
-            @Suppress("UNUSED_PARAMETER")
-            context: Context
-        ) = Unit
+        fun onHostResumed(context: Context) {
+            hostVisible = true
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            if (prefs.getString(EXTRA_MODE, null) != MODE_BATCH) {
+                // Stopping the monitor does not cancel DeviceBuildEngine or erase
+                // the saved build identity used to reconnect after recreation.
+                stop(context)
+            }
+        }
 
-        fun onHostPaused(
-            @Suppress("UNUSED_PARAMETER")
-            context: Context
-        ) = Unit
+        fun onHostPaused(context: Context) {
+            hostVisible = false
+            if (activeSingleBuild(context) != null) {
+                // onPause is the visible-to-background handoff. If Android
+                // rejects the service start, do not crash or cancel the build.
+                runCatching { startPending(context) }
+                    .onFailure { android.util.Log.w("AppForgeBuild", "Background tracker start failed", it) }
+            }
+        }
 
         fun stop(
             context: Context

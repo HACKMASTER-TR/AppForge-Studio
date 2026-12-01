@@ -50,6 +50,10 @@ echo "APPFORGE_EXPO_NODE22_EXECUTION=PASS"
 if [ "${APPFORGE_DEVICE_OFFLINE:-0}" = "1" ]; then
   echo "APPFORGE_EXPO_NPM_MODE=OFFLINE"
 
+  if [ ! -f package-lock.json ]; then
+    "$NODE_HOME/bin/node" /workspace/runtime/r319-expo-offline-lock.cjs "$SOURCE/package.json" /workspace/runtime/r88-expo-package-lock.json "$SOURCE/package-lock.json"
+  fi
+
   if [ -f package-lock.json ]; then
     "$NODE_HOME/bin/node" "$NPM_CLI" ci \
       --offline \
@@ -107,6 +111,19 @@ const app =
   );
 
 app.expo = app.expo || {};
+const expectedPackage = process.env.APPFORGE_EXPO_PACKAGE_ID || "";
+if (expectedPackage) {
+  if (!/^[A-Za-z_][A-Za-z_0-9]*(\.[A-Za-z_][A-Za-z_0-9]*)+$/.test(expectedPackage)) {
+    throw new Error("APPFORGE_EXPO_PACKAGE_ID_INVALID");
+  }
+  // Only the isolated project copy is modified. Keep every other Android option.
+  app.expo.android = app.expo.android || {};
+  if (typeof app.expo.android !== "object" || Array.isArray(app.expo.android)) {
+    throw new Error("APPFORGE_EXPO_ANDROID_CONFIG_INVALID");
+  }
+  console.log("APPFORGE_EXPO_PACKAGE_REQUESTED=" + expectedPackage);
+  app.expo.android.package = expectedPackage;
+}
 if (process.env.APPFORGE_RUST_NEW_ARCH === "true") {
   app.expo.newArchEnabled = true;
 } else {
@@ -433,6 +450,23 @@ echo "APPFORGE_EXPO_PREBUILD_FS=NATIVE_ROOTFS"
 test -f android/gradle.properties
 test -f android/app/build.gradle
 test -f android/settings.gradle
+
+# Expo CNG consumes the chosen package before generating native namespaces.
+# A dynamic app.config can override app.json; do not silently publish a wrong ID.
+if [ -n "${APPFORGE_EXPO_PACKAGE_ID:-}" ]; then
+  "$NODE_HOME/bin/node" <<'APPFORGE_PACKAGE_NODE'
+const fs = require("fs");
+const expected = process.env.APPFORGE_EXPO_PACKAGE_ID;
+const text = fs.readFileSync("android/app/build.gradle", "utf8");
+const ids = Array.from(text.matchAll(/^\s*applicationId\s*(?:=\s*)?["']([A-Za-z_][A-Za-z_0-9.]*)["']/gm), m => m[1]);
+const actual = ids.length === 1 ? ids[0] : "<unresolved>";
+if (actual !== expected) {
+  console.error("APPFORGE_EXPO_PACKAGE_IDENTITY_MISMATCH EXPECTED=" + expected + " ACTUAL=" + actual);
+  process.exit(46);
+}
+console.log("APPFORGE_EXPO_PACKAGE_IDENTITY=PASS PACKAGE=" + actual);
+APPFORGE_PACKAGE_NODE
+fi
 
 MAIN_APPLICATION="$(
   find \

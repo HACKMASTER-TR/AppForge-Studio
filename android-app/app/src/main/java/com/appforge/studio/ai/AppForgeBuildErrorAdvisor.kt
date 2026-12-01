@@ -23,6 +23,38 @@ object AppForgeBuildErrorAdvisor {
     private val rules =
         listOf(
             Rule(
+                category = "APK kimliği",
+                title = "APK paket kimliği uyuşmuyor",
+                needles = listOf("apk package identity mismatch", "appforge_expo_package_identity_mismatch"),
+                reason = "Expo tarafından oluşturulan Android uygulama kimliği seçilen paket adıyla aynı değil veya APK kimliği okunamadı. Bu bir Kotlin derleyici hatası değildir.",
+                solution = "Hata kaydındaki beklenen ve üretilen paket adlarını karşılaştır. Expo app.json veya etkin app.config ayarının seçilen Android paket adını geçersiz kılmadığından emin ol. Kimlik doğrulamasını kapatma.",
+                confidence = 100
+            ),
+            Rule(
+                category = "npm önbelleği",
+                title = "Çevrimdışı npm bağımlılığı eksik",
+                needles = listOf("enotcached", "cache mode is 'only-if-cached'", "appforge_expo_offline_lock_required"),
+                reason = "Proje için gerekli npm paketi veya registry bilgisi yerel önbellekte yok.",
+                solution = "Gerekli bağımlılıkları doğrulanmış çevrimiçi hazırlıkla tamamla veya eksiksiz bir kilit dosyası ve çevrimdışı paket önbelleği kullan. Paket adı ve WebView ayarlarını değiştirme.",
+                confidence = 100
+            ),
+            Rule(
+                category = "Gradle önbelleği",
+                title = "Çevrimdışı Gradle bağımlılığı eksik",
+                needles = listOf("no cached version", "not available for offline mode", "no cached resource", "offline mode and no cached"),
+                reason = "Gradle gerekli bir bağımlılığı yerel önbellekte bulamadı.",
+                solution = "Eksik bağımlılığı doğrulanmış çevrimiçi hazırlıkla tamamla. Proje paket adını veya WebView ayarlarını değiştirme.",
+                confidence = 100
+            ),
+            Rule(
+                category = "Çalışma alanı",
+                title = "Korumalı çalışma yolu doğrulanamadı",
+                needles = listOf("recovery yolu symlink içeremez"),
+                reason = "Çalışma alanı güvenlik denetimi sembolik bağlantı tespit etti.",
+                solution = "Doğrulanmış çalışma alanını yeniden hazırla. Sembolik bağlantı güvenlik denetimini devre dışı bırakma.",
+                confidence = 100
+            ),
+            Rule(
                 category = "Uyumluluk / Eski sunucu yanıtı",
                 title = "Eski proje kotası yanıtı algılandı",
                 needles = listOf(
@@ -176,10 +208,14 @@ object AppForgeBuildErrorAdvisor {
                     "geçerli package name gir",
                     "package name geçersiz",
                     "geçersiz package name",
-                    "namespace",
+                    "namespace not specified",
+                    "namespace is not specified",
+                    "invalid namespace",
+                    "namespace is invalid",
                     "package name is not valid",
                     "invalid package",
-                    "applicationid",
+                    "invalid applicationid",
+                    "applicationid is invalid",
                     "package attribute is not a valid java package name"
                 ),
                 reason = "Android package name veya Gradle namespace değeri geçerli biçimde değil ya da beklenen değerle uyuşmuyor.",
@@ -190,7 +226,8 @@ object AppForgeBuildErrorAdvisor {
                 title = "Android resource linking hatası",
                 needles = listOf(
                     "android resource linking failed",
-                    "aapt2",
+                    "aapt2 error",
+                    "aapt2 daemon startup failed",
                     "resource not found",
                     "error: resource",
                     "failed linking references"
@@ -409,10 +446,11 @@ object AppForgeBuildErrorAdvisor {
                         )
                 }
 
+        val rootEvidence = logs.filter { it.startsWith("DIAG ROOT_CAUSE:") }.takeLast(8)
         val combinedLines =
             (
                 diagnosticPreflight +
-                    logs.takeLast(160) +
+                    (if (rootEvidence.isNotEmpty()) rootEvidence else logs.takeLast(160)) +
                     status
             )
                 .map {

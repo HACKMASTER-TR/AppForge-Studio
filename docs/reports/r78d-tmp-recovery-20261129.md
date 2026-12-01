@@ -1,0 +1,7 @@
+# R78D v599 — exact incident quarantine
+R78C physical PASS: 7 candidates, 127 projections, one exact match, one entry, 2463 bytes, original SHA-256 recovered in memory. R78D reruns the proof under runtime mutation lock, requires exact observed and original digests and one regular immediate tmp file, records durable intent, atomically renames to retained sibling file, checks both full inventories and retained content/mode, preserves original seal bytes and rollback copies. Resume before/after move; pending journal blocks normal READY and generation recovery. Completed evidence retained; no deletion or reseal. Scope is the recorded Android Core incident, not generic tmp cleanup. Local 826 tests and physical recovery pending. Native clone acceptance, real project builds, and permanent APT compaction remain pending.
+
+## Verified device acceptance (2026-11-29)
+- v599 local build: 826/826 tests, zero failures/errors/skips, original APK signing certificate and native library checks PASS; elapsed 6m27s; APK SHA-256 `95054b0621314dafca7c2877aea954c0ceeb74446879d0d194d3fcb82d66292b`.
+- R78D physical report: ANDROID_CORE READY=true SEAL=PASS; original seal `3483f8f6a75500a0c9acdc72ecc61bd53b2d49faa57f3a4e60d3c3a6b25454f0`; QUARANTINED=1 BYTES=2463 RESUMED=false; RESEAL=NO; DELETE=NO; RETAINED_FILE=VERIFIED; ROLLBACK_COPIES_UNCHANGED=YES.
+- Incident-specific recovery PASS. Fresh all-seven seal review and independent-clone native APT proof remain pending. No storage savings from quarantine. No main promotion or CI run.

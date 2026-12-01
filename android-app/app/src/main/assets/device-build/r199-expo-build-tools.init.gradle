@@ -1,0 +1,15 @@
+gradle.beforeProject { p ->
+    ["com.android.application", "com.android.library", "com.android.dynamic-feature", "com.android.test"].each { pluginId ->
+        p.pluginManager.withPlugin(pluginId) {
+            def components = p.extensions.getByName("androidComponents")
+            components.finalizeDsl { dsl ->
+                def previous = dsl.buildToolsVersion
+                dsl.buildToolsVersion = "36.0.0"
+                if (dsl.buildToolsVersion != "36.0.0") {
+                    throw new GradleException("R189_BUILD_TOOLS_SELECTION_FAILED:" + p.path)
+                }
+                println("R189_BUILD_TOOLS_MODULE=" + p.path + " PREVIOUS=" + previous + " SELECTED=" + dsl.buildToolsVersion)
+            }
+        }
+    }
+}

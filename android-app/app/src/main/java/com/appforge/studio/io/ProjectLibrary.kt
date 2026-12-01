@@ -38,7 +38,13 @@ data class SavedBuild(
     val exeUrl: String? = null,
     val buildOutput: String = "",
     val buildNo: Long? = null
-)
+) {
+    /** A terminal history entry is not necessarily a produced artifact. */
+    val successfulArtifact: Boolean get() =
+        status == "success" && listOf(apkUrl,aabUrl,exeUrl).any {
+            !it.isNullOrBlank() && it != "null"
+        }
+}
 
 object ProjectLibrary {
     private const val TRASH_RETENTION_MS =

@@ -12,7 +12,22 @@ import org.json.JSONObject
 internal class RuntimeGenerationStore @JvmOverloads constructor(private val active:File,private val defaultAvailableBytes:()->Long={requireNotNull(active.parentFile).canonicalFile.usableSpace}) {
     private val parent=requireNotNull(active.absoluteFile.parentFile)
     private val journal=File(parent,".module-generation.json")
-    private fun checkAnchor(){require(active.absoluteFile==active.canonicalFile && active.parentFile.canonicalFile==parent && active.isDirectory && !Files.isSymbolicLink(parent.toPath()))}
+    private val archiveJournal=File(parent,".r74-archive-compaction.json")
+    private val tmpRecoveryJournal=File(parent,".r78d-tmp-recovery.json")
+    private fun requireNoTmpRecovery() {
+        RecoveryPathAnchor.check(tmpRecoveryJournal)
+        require(!Files.exists(tmpRecoveryJournal.toPath(),LinkOption.NOFOLLOW_LINKS)){"R78D_PENDING: karantina işlemini sürdürün."}
+    }
+    private fun requireNoArchiveCompaction() {
+        RecoveryPathAnchor.check(archiveJournal)
+        require(!Files.exists(archiveJournal.toPath(),LinkOption.NOFOLLOW_LINKS)){"R74_PENDING: arşiv optimizasyonunu yeniden çalıştırın."}
+    }
+    private fun checkAnchor(allowArchiveCompaction:Boolean=false,allowTmpRecovery:Boolean=false){
+        require(!R87PersistentContent.hasMarker(active)){"R87_HYDRATE_REQUIRED"}
+        require(active.absoluteFile==active.canonicalFile && active.parentFile.canonicalFile==parent && active.isDirectory && !Files.isSymbolicLink(parent.toPath()))
+        if(!allowArchiveCompaction)requireNoArchiveCompaction()
+        if(!allowTmpRecovery)requireNoTmpRecovery()
+    }
     private fun child(name:String):File {require(name.matches(Regex("\\.v3-(stage|previous|discard)-[0-9a-f-]{36}")));return File(parent,name)}
     private fun atomicWrite(target:File,bytes:ByteArray,availableBytes:()->Long=defaultAvailableBytes) {
         require(!Files.isSymbolicLink(parent.toPath()) && !Files.isSymbolicLink(target.toPath()))
@@ -33,10 +48,306 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
         require(digest.matches(Regex("[a-f0-9]{64}")))
         atomicWrite(activeSeal,JSONObject().put("schema",1).put("active",active.name).put("digest",digest).toString().toByteArray(Charsets.UTF_8),availableBytes)
     }
-    private fun verifyActiveSeal() {
+    private fun verifyActiveSeal(canceled:()->Unit={}) {
         require(activeSeal.isFile && !Files.isSymbolicLink(activeSeal.toPath()) && activeSeal.length()<8192){"Eski ortamda generation mühürü yok; geri alma güvenle kanıtlanamıyor."}
         val j=JSONObject(activeSeal.readText());require(j.getInt("schema")==1 && j.getString("active")==active.name)
-        require(treeDigest(inventory(active,{}))==j.getString("digest")){"Aktif ortam son geçişten sonra değişmiş; kullanıcı dosyaları korunarak geri alma engellendi."}
+        require(treeDigest(inventory(active,canceled))==j.getString("digest")){"Aktif ortam son geçişten sonra değişmiş; kullanıcı dosyaları korunarak geri alma engellendi."}
+    }
+    /** Read-only evidence; no recovery, resealing or cleanup is invoked. Caller excludes mutations. */
+    internal fun reviewArchiveSeal(canceled:()->Unit={}) {
+        checkAnchor()
+        for(control in listOf(journal,File(parent,".rootfs-activation.json"))) {
+            RecoveryPathAnchor.check(control)
+            require(!Files.exists(control.toPath(),LinkOption.NOFOLLOW_LINKS)){"PENDING_GENERATION"}
+        }
+        canceled()
+        verifyActiveSeal(canceled)
+    }
+    internal data class SealDiagnostic(val matches:Boolean,val expected:String,val actual:String,val entries:Int,
+        val newer:Int,val areas:Map<String,Int>,val knownPaths:List<String>)
+    /** Historical seals contain only a digest, not a prior file manifest.
+     * Timestamp hints are not evidence of which bytes/permissions changed. */
+    internal fun diagnoseSeal(canceled:()->Unit={}):SealDiagnostic {
+        checkAnchor()
+        for(control in listOf(journal,File(parent,".rootfs-activation.json"),activeSeal)) RecoveryPathAnchor.check(control)
+        require(!journal.exists() && !File(parent,".rootfs-activation.json").exists())
+        require(activeSeal.isFile && activeSeal.length() in 1..8192)
+        val j=JSONObject(activeSeal.readText())
+        require(j.getInt("schema")==1 && j.getString("active")==active.name)
+        val expected=j.getString("digest")
+        require(expected.matches(Regex("[a-f0-9]{64}")))
+        val current=inventory(active,canceled)
+        val actual=treeDigest(current)
+        val since=Files.getLastModifiedTime(activeSeal.toPath(),LinkOption.NOFOLLOW_LINKS).toMillis()
+        val areas=sortedMapOf<String,Int>();val known=mutableListOf<String>();var newer=0
+        if(actual!=expected)for((relative,_) in current) {
+            canceled()
+            val path=if(relative.isEmpty())active.toPath() else File(active,relative).toPath()
+            val mtime=Files.getLastModifiedTime(path,LinkOption.NOFOLLOW_LINKS).toMillis()
+            val ctime=runCatching{(Files.getAttribute(path,"unix:ctime",LinkOption.NOFOLLOW_LINKS) as java.nio.file.attribute.FileTime).toMillis()}.getOrDefault(mtime)
+            if(maxOf(mtime,ctime)<=since)continue
+            newer++
+            val area=when {
+                relative.isEmpty()->"ROOT_DIRECTORY"
+                relative=="root/.gnupg" || relative.startsWith("root/.gnupg/")->"GNUPG"
+                relative=="root/.cache" || relative.startsWith("root/.cache/")->"ROOT_CACHE"
+                relative.substringBefore('/') in setOf("dev","proc","tmp","run","etc","usr","var","root","opt","workspace")->relative.substringBefore('/')
+                else->"OTHER"
+            }
+            areas[area]=(areas[area]?:0)+1
+            if(relative in setOf("dev","dev/null","dev/zero","dev/random","dev/urandom","dev/tty","proc","tmp","run","workspace","etc/mtab","etc/ld.so.cache","root/.gnupg","root/.cache","root/.profile","root/.bash_history","var/lib/dpkg/status","var/log/dpkg.log","var/log/apt/history.log"))known.add(relative)
+        }
+        return SealDiagnostic(actual==expected,expected,actual,current.size,newer,areas,known)
+    }
+    /** Incident-specific read-only proof. No timestamp can authorize removal.
+     * The only accepted projection reproduces the PREEXISTING whole-tree seal. */
+    internal fun proveTmpRecovery(expectedIncident:String,observedIncident:String,canceled:()->Unit={}):R78CTmpProof.Result {
+        checkAnchor()
+        for(control in listOf(journal,File(parent,".rootfs-activation.json"),activeSeal))RecoveryPathAnchor.check(control)
+        require(!journal.exists() && !File(parent,".rootfs-activation.json").exists())
+        require(activeSeal.isFile && activeSeal.length() in 1..8192)
+        val record=JSONObject(activeSeal.readText())
+        require(record.getInt("schema")==1 && record.getString("active")==active.name)
+        val expected=record.getString("digest")
+        val current=inventory(active,canceled)
+        val actual=treeDigest(current)
+        require(expected==expectedIncident && actual==observedIncident){"R78C_INCIDENT_FINGERPRINT_CHANGED"}
+        val tmp=File(active,"tmp");RecoveryPathAnchor.check(tmp)
+        require(current["tmp"]?.kind=="directory")
+        val names=current.keys.filter{it.startsWith("tmp/") && it.count{c->c=='/'}==1}.sorted()
+        val since=Files.getLastModifiedTime(activeSeal.toPath(),LinkOption.NOFOLLOW_LINKS).toMillis()
+        val newer=linkedSetOf<String>()
+        for(relative in current.keys.filter{it.startsWith("tmp/")}) {
+            canceled()
+            val path=File(active,relative).toPath()
+            val mtime=Files.getLastModifiedTime(path,LinkOption.NOFOLLOW_LINKS).toMillis()
+            val ctime=runCatching{(Files.getAttribute(path,"unix:ctime",LinkOption.NOFOLLOW_LINKS) as java.nio.file.attribute.FileTime).toMillis()}.getOrDefault(mtime)
+            if(maxOf(mtime,ctime)>since)newer.add("tmp/"+relative.removePrefix("tmp/").substringBefore('/'))
+        }
+        val candidates=if(names.size<=8)names else names.filter{it in newer}
+        val proof=R78CTmpProof.search(current,expected,candidates,::treeDigest,canceled)
+        require(treeDigest(inventory(active,canceled))==actual && JSONObject(activeSeal.readText()).getString("digest")==expected){"R78C_CONCURRENT_CHANGE"}
+        return proof
+    }
+    internal data class TmpRecovery(val bytes:Long,val originalSeal:String,val resumed:Boolean)
+    /** Exact incident, one regular immediate tmp file, atomic rename, durable
+     * intent and retained evidence. Never changes the original seal. */
+    internal fun quarantineProvenTmp(expected:String,observed:String,bytes:Long,
+        verify:()->Unit,canceled:()->Unit={},fault:(String)->Unit={}):TmpRecovery =
+        RuntimeMutationLock.acquire(parent).use {
+            checkAnchor(allowTmpRecovery=true)
+            require(expected.matches(Regex("[a-f0-9]{64}")) && observed.matches(Regex("[a-f0-9]{64}")) && expected!=observed && bytes in 1..65536)
+            val retained=File(parent,".r78d-quarantined-file")
+            val complete=File(parent,".r78d-tmp-recovery-complete.json")
+            for(f in listOf(journal,File(parent,".rootfs-activation.json"),activeSeal,tmpRecoveryJournal,retained,complete,File(tmpRecoveryJournal.path+".tmp"),File(active,"tmp")))RecoveryPathAnchor.check(f)
+            require(!journal.exists() && !File(parent,".rootfs-activation.json").exists())
+            require(activeSeal.isFile && activeSeal.length() in 1..8192)
+            val originalSeal=activeSeal.readText()
+            val sealRecord=JSONObject(originalSeal)
+            require(sealRecord.getInt("schema")==1 && sealRecord.getString("active")==active.name && sealRecord.getString("digest")==expected)
+            val current=inventory(active,canceled)
+            require(current["tmp"]?.kind=="directory")
+            fun record(f:File):JSONObject {
+                require(f.isFile && f.length() in 1..8192)
+                return JSONObject(f.readText()).also {
+                    require(it.getInt("schema")==1 && it.getString("expected")==expected && it.getString("observed")==observed && it.getLong("bytes")==bytes)
+                }
+            }
+            fun parseEntry(j:JSONObject)=Entry("file",j.getLong("bytes"),j.getString("sha"),j.getBoolean("executable"),j.getString("permissions"))
+            fun relative(j:JSONObject)=j.getString("relative").also {
+                require(it.matches(Regex("tmp/[^/]+")) && it !in setOf("tmp/.","tmp/.."))
+            }
+            fun retainedMatches(e:Entry):Boolean {
+                RecoveryPathAnchor.check(retained)
+                return Files.isRegularFile(retained.toPath(),LinkOption.NOFOLLOW_LINKS) && retained.length()==e.size &&
+                    VerifiedModuleDownload.sha(retained)==e.digest && Files.isExecutable(retained.toPath())==e.executable &&
+                    Files.getPosixFilePermissions(retained.toPath(),LinkOption.NOFOLLOW_LINKS).map{it.name}.sorted().joinToString(",")==e.permissions
+            }
+            if(complete.exists()) {
+                require(!tmpRecoveryJournal.exists())
+                val j=record(complete);val rel=relative(j);val e=parseEntry(j)
+                require(current[rel]==null && treeDigest(current)==expected && treeDigest(current+mapOf(rel to e))==observed && retainedMatches(e))
+                verify()
+                require(activeSeal.readText()==originalSeal)
+                return@use TmpRecovery(bytes,expected,true)
+            }
+            val resumed=tmpRecoveryJournal.exists()
+            val j=if(resumed)record(tmpRecoveryJournal) else {
+                require(!retained.exists() && treeDigest(current)==observed)
+                val proof=proveTmpRecovery(expected,observed,canceled)
+                require(proof.status=="EXACT_ORIGINAL_SEAL" && proof.matches==1 && proof.selected.size==1 && proof.entries==1 && proof.bytes==bytes)
+                val rel=proof.selected.single()
+                val e=current.getValue(rel)
+                require(e.kind=="file" && e.size==bytes && e.digest.matches(Regex("[a-f0-9]{64}")))
+                require(treeDigest(current-rel)==expected)
+                verify()
+                JSONObject().put("schema",1).put("expected",expected).put("observed",observed).put("relative",rel)
+                    .put("bytes",bytes).put("sha",e.digest).put("executable",e.executable).put("permissions",e.permissions).also {
+                        atomicWrite(tmpRecoveryJournal,it.toString().toByteArray(Charsets.UTF_8))
+                    }
+            }
+            val rel=relative(j);val e=parseEntry(j);val source=File(active,rel)
+            RecoveryPathAnchor.check(source)
+            require(treeDigest(current+mapOf(rel to e))==observed && treeDigest(current-rel)==expected){"R78D_UNRELATED_DRIFT"}
+            canceled()
+            if(current[rel]!=null) {
+                require(current[rel]==e && inspectRelative(rel)==e && !retained.exists())
+                require(treeDigest(inventory(active,canceled))==observed && activeSeal.readText()==originalSeal)
+                RuntimeFileClone.sync(source)
+                fault("before-move")
+                Files.move(source.toPath(),retained.toPath(),StandardCopyOption.ATOMIC_MOVE)
+                RuntimeFileClone.sync(parent,true)
+                RuntimeFileClone.sync(requireNotNull(source.parentFile),true)
+                fault("after-move")
+            } else require(retainedMatches(e))
+            require(retainedMatches(e) && !Files.exists(source.toPath(),LinkOption.NOFOLLOW_LINKS))
+            RuntimeFileClone.sync(retained)
+            RuntimeFileClone.sync(parent,true)
+            RuntimeFileClone.sync(requireNotNull(source.parentFile),true)
+            require(treeDigest(inventory(active,canceled))==expected && activeSeal.readText()==originalSeal){"R78D_FINAL_SEAL_MISMATCH"}
+            verify()
+            require(!complete.exists())
+            Files.move(tmpRecoveryJournal.toPath(),complete.toPath(),StandardCopyOption.ATOMIC_MOVE)
+            RuntimeFileClone.sync(parent,true)
+            TmpRecovery(bytes,expected,resumed)
+        }
+    /** Use a disposable independent copy for native probes; never activate it.
+     * Both original digest and full clone inventory must match before execution. */
+    internal suspend fun <T> withDiagnosticClone(scratchParent:File,canceled:()->Unit={},sourceFor:(String)->File?={null},action:suspend(File)->T):T =
+        RuntimeMutationLock.acquire(parent).use {
+            reviewArchiveSeal(canceled)
+            RecoveryPathAnchor.check(scratchParent)
+            require(scratchParent.isDirectory && !scratchParent.toPath().startsWith(active.toPath()) &&
+                !scratchParent.toPath().startsWith(parent.toPath()))
+            val before=inventory(active,canceled)
+            require(scratchParent.usableSpace>before.values.sumOf{it.size}+256L*1024*1024){"R78B_CLONE_SPACE"}
+            val outer=Files.createTempDirectory(scratchParent.toPath(),"r78b-native-").toFile()
+            val clone=File(outer,"rootfs")
+            try {
+                copyTree(active,clone,canceled,availableBytes={scratchParent.usableSpace},probeParent=outer,sourceFor=sourceFor)
+                require(inventory(clone,canceled)==before){"R78B_CLONE_MISMATCH"}
+                reviewArchiveSeal(canceled)
+                canceled()
+                action(clone)
+            } finally {
+                try {
+                    // Walk without following any guest symlink.
+                    Files.walkFileTree(outer.toPath(),object:SimpleFileVisitor<Path>() {
+                        override fun preVisitDirectory(dir:Path,attrs:BasicFileAttributes):FileVisitResult {
+                            val mode=Files.getPosixFilePermissions(dir).toMutableSet()
+                            mode.add(java.nio.file.attribute.PosixFilePermission.OWNER_WRITE)
+                            mode.add(java.nio.file.attribute.PosixFilePermission.OWNER_EXECUTE)
+                            Files.setPosixFilePermissions(dir,mode)
+                            return FileVisitResult.CONTINUE
+                        }
+                        override fun visitFile(file:Path,attrs:BasicFileAttributes):FileVisitResult {Files.delete(file);return FileVisitResult.CONTINUE}
+                        override fun postVisitDirectory(dir:Path,error:java.io.IOException?):FileVisitResult {if(error!=null)throw error;Files.delete(dir);return FileVisitResult.CONTINUE}
+                    })
+                } finally {reviewArchiveSeal()}
+            }
+        }
+    /**
+     * Compact only caller-approved pinned install archives. Reconstruct the exact
+     * old inventory from the journal and current tree on every resumed invocation.
+     * Never bless unrelated tree changes. Existing rollback snapshots stay intact.
+     */
+    internal fun compactInstallArchives(pins:List<R70SharedArchives.Pin>,central:File,
+        verify:()->Unit,canceled:()->Unit={},fault:(String)->Unit={}):Pair<Int,Long> =
+        RuntimeMutationLock.acquire(parent).use {
+        checkAnchor(allowArchiveCompaction=true)
+        require(central.name==R70SharedArchives.DIRECTORY)
+        RecoveryPathAnchor.check(central)
+        require(central.isDirectory && pins.isNotEmpty() && pins.size<=16)
+        val approved=pins.associateBy{"opt/appforge-device/cache/"+it.name}
+        require(approved.size==pins.size && pins.all{it.name.matches(Regex("[A-Za-z0-9_.-]+")) && it.name !in setOf(".","..") && it.sha.matches(Regex("[a-f0-9]{64}"))})
+        for(control in listOf(journal,File(parent,".rootfs-activation.json"),archiveJournal,activeSeal)) {
+            RecoveryPathAnchor.check(control)
+        }
+        require(!Files.exists(journal.toPath(),LinkOption.NOFOLLOW_LINKS) &&
+            !Files.exists(File(parent,".rootfs-activation.json").toPath(),LinkOption.NOFOLLOW_LINKS))
+        require(activeSeal.isFile && activeSeal.length() in 1..8192)
+        val sealRecord=JSONObject(activeSeal.readText())
+        require(sealRecord.getInt("schema")==1 && sealRecord.getString("active")==active.name)
+        val sealDigest=sealRecord.getString("digest")
+        val current=inventory(active,canceled)
+        val records=linkedMapOf<String,Entry>()
+        fun validateCentral(relative:String,entry:Entry) {
+            val pin=approved.getValue(relative)
+            require(entry.kind=="file" && entry.digest==pin.sha && entry.size in 1..(2L*1024*1024*1024))
+            require(pin.bytes==null || pin.bytes==entry.size)
+            val guest=File(active,relative)
+            RecoveryPathAnchor.check(guest)
+            val objectFile=R70SharedArchives.objectFile(central,pin.sha)
+            require(VerifiedArtifactCache.matches(objectFile,pin.sha,entry.size,2L*1024*1024*1024)){"R74_CENTRAL_MISMATCH:"+pin.name}
+            if(Files.exists(guest.toPath(),LinkOption.NOFOLLOW_LINKS)) {
+                require(!Files.isSameFile(guest.toPath(),objectFile.toPath())){"R74_SHARED_INODE"}
+            }
+        }
+        val beforeDigest:String
+        val afterDigest:String
+        if(archiveJournal.exists()) {
+            require(archiveJournal.isFile && archiveJournal.length() in 1..32768)
+            val j=JSONObject(archiveJournal.readText())
+            require(j.getInt("schema")==1 && j.getString("active")==active.name)
+            beforeDigest=j.getString("before");afterDigest=j.getString("after")
+            val files=j.getJSONObject("files")
+            require(files.length() in 1..approved.size)
+            for(relative in files.keys()) {
+                require(relative in approved)
+                val e=files.getJSONObject(relative)
+                val entry=Entry("file",e.getLong("size"),e.getString("digest"),e.getBoolean("executable"),e.getString("permissions"))
+                require(current[relative]==null || current[relative]==entry){"R74_GUEST_CHANGED"}
+                validateCentral(relative,entry)
+                records[relative]=entry
+            }
+            require(treeDigest(current+records)==beforeDigest && treeDigest(current-records.keys)==afterDigest){"R74_UNRELATED_CHANGE"}
+            require(sealDigest==beforeDigest || (sealDigest==afterDigest && records.keys.none{it in current})){"R74_SEAL_CHANGED"}
+        } else {
+            beforeDigest=treeDigest(current)
+            require(sealDigest==beforeDigest){"R74_EXISTING_SEAL_MISMATCH"}
+            for(relative in approved.keys) {
+                canceled()
+                val entry=current[relative]?:continue
+                validateCentral(relative,entry)
+                records[relative]=entry
+            }
+            verify()
+            if(records.isEmpty())return@use 0 to 0L
+            afterDigest=treeDigest(current-records.keys)
+            val files=JSONObject()
+            for((relative,e) in records)files.put(relative,JSONObject().put("size",e.size).put("digest",e.digest).put("executable",e.executable).put("permissions",e.permissions))
+            val j=JSONObject().put("schema",1).put("active",active.name).put("before",beforeDigest).put("after",afterDigest).put("files",files)
+            atomicWrite(archiveJournal,j.toString().toByteArray(Charsets.UTF_8))
+        }
+        verify()
+        fault("journal")
+        var removed=0;var bytes=0L
+        for((relative,entry) in records) {
+            canceled()
+            val guest=File(active,relative)
+            val pin=approved.getValue(relative)
+            RuntimeMutationLock.acquire(central,".artifact-"+pin.sha+".lock").use {
+                validateCentral(relative,entry)
+                val objectFile=R70SharedArchives.objectFile(central,pin.sha)
+                RuntimeFileClone.sync(objectFile);RuntimeFileClone.sync(central,true)
+                if(Files.exists(guest.toPath(),LinkOption.NOFOLLOW_LINKS)) {
+                    require(inspectRelative(relative)==entry){"R74_GUEST_CHANGED"}
+                    Files.delete(guest.toPath())
+                    RuntimeFileClone.sync(requireNotNull(guest.parentFile),true)
+                    removed++;bytes=Math.addExact(bytes,entry.size)
+                }
+            }
+            fault("archive-removed")
+        }
+        canceled()
+        require(treeDigest(inventory(active,canceled))==afterDigest){"R74_FINAL_TREE_MISMATCH"}
+        verify()
+        for((relative,entry) in records)validateCentral(relative,entry)
+        seal(afterDigest)
+        fault("sealed")
+        Files.delete(archiveJournal.toPath())
+        RuntimeFileClone.sync(parent,true)
+        removed to bytes
     }
     private fun cleanStaleTmpSidecars() {
         for(sidecar in listOf(File(journal.path+".tmp"),File(activeSeal.path+".tmp"),File(snapshotRegistry.path+".tmp"))) {
@@ -46,9 +357,12 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
     }
     fun recover() = RuntimeMutationLock.acquire(parent).use { recoverLocked() }
     private fun recoverLocked() {
+        require(!R87PersistentContent.hasMarker(active)){"R87_HYDRATE_REQUIRED"}
+        requireNoArchiveCompaction()
+        requireNoTmpRecovery()
         RecoveryPathAnchor.siblings(active,journal,activeSeal,snapshotRegistry,
             File(journal.path+".tmp"),File(activeSeal.path+".tmp"),File(snapshotRegistry.path+".tmp"))
-        if(!journal.exists()){cleanStaleTmpSidecars();return}
+        if(!journal.exists()){R239RollbackArchive.hydrateRegistered(parent);cleanStaleTmpSidecars();return}
         require(journal.isFile && !Files.isSymbolicLink(journal.toPath()) && journal.length()<8192)
         val j=JSONObject(journal.readText());require(j.getString("active")==active.name)
         val stage=child(j.getString("stage"));val old=child(j.getString("previous"))
@@ -252,11 +566,11 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
         val registered=registry()
         val snapshots=registered.keys().asSequence().map{child(it)}.filter{it.isDirectory}.toList()
         // Keep at least one *verified* rollback, regardless of wall-clock timestamps.
-        val verified=snapshots.filter{candidate->runCatching{treeDigest(inventory(candidate,canceled))==registered.getString(candidate.name)}.getOrDefault(false)}
+        val verified=snapshots.filter{candidate->runCatching{treeDigest(R239RollbackArchive.verifiedInventory(candidate,registered.getString(candidate.name),canceled))==registered.getString(candidate.name)}.getOrDefault(false)}
         if(snapshots.isNotEmpty())require(verified.isNotEmpty()){"Doğrulanmış geri alma yok; tüm kopyalar korundu."}
         if(keep.none{name->verified.any{it.name==name}})verified.maxByOrNull{it.lastModified()}?.let{keep.add(it.name)}
         val candidates=linkedMapOf<String,String>();var bytes=0L
-        for(candidate in snapshots.filter{it.name !in keep}) {
+        for(candidate in snapshots.filter{it.name !in keep && !R239RollbackArchive.packed(it)}) {
             canceled();val entries=inventory(candidate,canceled)
             if(runCatching{requireOwnedSnapshot(candidate,entries);require(treeDigest(entries)==registered.getString(candidate.name))}.isFailure)continue
             candidates[candidate.name]=treeDigest(entries);bytes=Math.addExact(bytes,entries.values.sumOf{it.size})
@@ -348,7 +662,7 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
         val j=JSONObject(f.readText());require(j.getString("module")==module.name){"Yalnız son doğrulanmış modül işlemi geri alınabilir."}
         verifyActiveSeal()
         val old=child(j.getString("previous"))
-        require(treeDigest(inventory(old,{}))==j.getString("previousDigest")){"Önceki generation bütünlüğü bozuk."}
+        require(treeDigest(R239RollbackArchive.verifiedInventory(old,j.getString("previousDigest")))==j.getString("previousDigest")){"Önceki generation bütünlüğü bozuk."}
         null
     }.getOrElse{it.message?:"Generation doğrulanamadı."}
     fun rollbackAvailable(module:OfflineModuleId):Boolean=rollbackReason(module)==null
@@ -423,7 +737,7 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
         if(latest.isFile){require(!Files.isSymbolicLink(latest.toPath()) && latest.length()<=4L*1024*1024);keep.add(JSONObject(latest.readText()).getString("previous"))}
         val candidates=j.keys().asSequence().map{child(it)}.filter{it.isDirectory}.sortedByDescending{it.lastModified()}.toList()
         keep.addAll(candidates.take(retain).map{it.name})
-        return candidates.filter{it.name !in keep}.sumOf{candidate->
+        return candidates.filter{it.name !in keep && !R239RollbackArchive.packed(it)}.sumOf{candidate->
             val files=inventory(candidate,{});requireOwnedSnapshot(candidate,files);require(treeDigest(files)==j.getString(candidate.name)){"Eski snapshot değiştirilmiş; silinebilir alan doğrulanamadı."};files.values.sumOf{it.size}
         }
     }
@@ -470,7 +784,7 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
         return freed
     }
     internal data class Entry(val kind:String,val size:Long,val digest:String,val executable:Boolean,val permissions:String)
-    private fun treeDigest(map:Map<String,Entry>):String = MessageDigest.getInstance("SHA-256").digest(map.toSortedMap().entries.joinToString("\n"){"${it.key}\t${it.value}"}.toByteArray()).joinToString(""){"%02x".format(it)}
+    internal fun treeDigest(map:Map<String,Entry>):String = MessageDigest.getInstance("SHA-256").digest(map.toSortedMap().entries.joinToString("\n"){"${it.key}\t${it.value}"}.toByteArray()).joinToString(""){"%02x".format(it)}
     internal fun inspectRelative(relative:String):Entry? {
         require(relative.isNotEmpty() && !File(relative).isAbsolute && relative.split('/').none{it==".."||it=="."||it.isEmpty()})
         val file=File(active,relative);require(file.parentFile.canonicalFile.toPath().startsWith(active.canonicalFile.toPath()))
@@ -481,6 +795,13 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
         return Entry(if(attributes.isDirectory)"directory" else "file",if(attributes.isDirectory)0 else attributes.size(),if(attributes.isDirectory)"" else VerifiedModuleDownload.sha(file),Files.isExecutable(path),Files.getPosixFilePermissions(path,LinkOption.NOFOLLOW_LINKS).map{it.name}.sorted().joinToString(","))
     }
     internal fun snapshot():Map<String,Entry> = inventory(active,{})
+    internal fun acceptanceInventory(canceled:()->Unit={}):Map<String,Entry> = inventory(active,canceled)
+    internal fun diagnosticInventory(canceled:()->Unit={}):Map<String,Entry> {
+        reviewArchiveSeal(canceled)
+        val entries=inventory(active,canceled)
+        require(treeDigest(entries)==JSONObject(activeSeal.readText()).getString("digest")){"R79_INVENTORY_CHANGED"}
+        return entries
+    }
     private fun inventory(root:File,canceled:()->Unit):Map<String,Entry> {
         require(root.isDirectory && !Files.isSymbolicLink(root.toPath()))
         val result=sortedMapOf<String,Entry>()
@@ -494,17 +815,65 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
             }
         });return result
     }
-    private fun copyTree(from:File,to:File,canceled:()->Unit,availableBytes:()->Long=defaultAvailableBytes) {
+    /** Caller holds original-root and CAS locks; copies only the physical packed tree.
+     * This copy has no execution authority until R87 restores and verifies its full seal. */
+    internal fun copyPackedForAcceptance(destination:File,canceled:()->Unit={}) {
+        require(R87PersistentContent.hasMarker(active)){"R88_PACKED_REQUIRED"}
+        RecoveryPathAnchor.check(destination)
+        require(!destination.toPath().startsWith(parent.toPath()) && !parent.toPath().startsWith(destination.toPath()))
+        val before=inventory(active,canceled)
+        copyTree(active,destination,canceled,availableBytes={destination.parentFile!!.usableSpace},probeParent=destination.parentFile!!)
+        require(inventory(destination,canceled)==before && inventory(active,canceled)==before){"R88_PACKED_COPY_MISMATCH"}
+    }
+    /** Unpublished scratch clone only. Caller has already hashed source and
+     * must verify the complete reconstructed inventory before running it. */
+    internal fun copyPackedDisposable(destination:File,canceled:()->Unit={}) {
+        require(R87PersistentContent.hasMarker(active)){"R88_PACKED_REQUIRED"}
+        RecoveryPathAnchor.check(destination)
+        require(!destination.toPath().startsWith(parent.toPath()) && !parent.toPath().startsWith(destination.toPath()))
+        copyTree(active,destination,canceled,availableBytes={destination.parentFile!!.usableSpace},probeParent=destination.parentFile!!,durable=false)
+    }
+    private fun copyTree(from:File,to:File,canceled:()->Unit,availableBytes:()->Long=defaultAvailableBytes,probeParent:File=parent,sourceFor:(String)->File?={null},durable:Boolean=true) {
         require(!to.exists() && !Files.isSymbolicLink(to.toPath()))
-        val reflink=RuntimeFileClone.supported(parent)
+        val reflink=durable && RuntimeFileClone.supported(probeParent)
+        // Scratch copies are unpublished: batch statfs calls, while retaining
+        // a conservative byte budget and independent ENOSPC failure/cleanup.
+        var scratchBudget=0L
+        var scratchFiles=0
+        fun requireCopySpace(bytes:Long) {
+            if(durable) {
+                require(availableBytes()>bytes+64L*1024*1024){"Kopyalama sırasında depolama alanı tükendi; aktif ortam korundu."}
+                return
+            }
+            if(scratchFiles>=128 || scratchBudget<=bytes || bytes>=16L*1024*1024) {
+                scratchBudget=(availableBytes()-64L*1024*1024).coerceAtLeast(0L)
+                scratchFiles=0
+            }
+            require(scratchBudget>bytes){"Kopyalama sırasında depolama alanı tükendi; aktif ortam korundu."}
+            scratchBudget-=bytes
+            scratchFiles++
+        }
         Files.walkFileTree(from.toPath(),object:SimpleFileVisitor<Path>() {
             override fun preVisitDirectory(dir:Path,attrs:BasicFileAttributes):FileVisitResult {canceled();Files.createDirectory(to.toPath().resolve(from.toPath().relativize(dir)));return FileVisitResult.CONTINUE}
             override fun visitFile(file:Path,attrs:BasicFileAttributes):FileVisitResult {
                 canceled();val dst=to.toPath().resolve(from.toPath().relativize(file))
                 if(Files.isSymbolicLink(file))Files.createSymbolicLink(dst,Files.readSymbolicLink(file)) else {
                     require(attrs.isRegularFile)
-                    require(availableBytes()>attrs.size()+64L*1024*1024){"Kopyalama sırasında depolama alanı tükendi; aktif ortam korundu."}
-                    RuntimeFileClone.copy(file,dst,reflink)
+                    requireCopySpace(attrs.size())
+                    val source=sourceFor(from.toPath().relativize(file).toString())
+                    if(source==null) {
+                        if(durable)RuntimeFileClone.copy(file,dst,reflink)
+                        else Files.copy(file,dst,StandardCopyOption.COPY_ATTRIBUTES)
+                    }
+                    else {
+                        RecoveryPathAnchor.check(source)
+                        require(Files.isRegularFile(source.toPath(),LinkOption.NOFOLLOW_LINKS) && source.length()==attrs.size()){"R79_OBJECT_SIZE"}
+                        RuntimeFileClone.copy(source.toPath(),dst,false)
+                        require(!Files.isSameFile(source.toPath(),dst)){"R79_SHARED_INODE"}
+                        Files.setPosixFilePermissions(dst,Files.getPosixFilePermissions(file,LinkOption.NOFOLLOW_LINKS))
+                        Files.setLastModifiedTime(dst,attrs.lastModifiedTime())
+                        RuntimeFileClone.sync(dst.toFile())
+                    }
                 }
                 return FileVisitResult.CONTINUE
             }

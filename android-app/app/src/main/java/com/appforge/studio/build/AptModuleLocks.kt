@@ -9,6 +9,7 @@ internal object AptModuleLocks {
     const val CATALOG="77efb669105e5c17fda85dbd653b78b22b0614eaf70c4db8c7d00a8bb4df9e2f"
     const val PROFILE="356b70db7922a69651eac67811f59c78a612709e134b00b324721dd93b6c3ea2"
     private val releases=mapOf("noble" to "cdb2f31d809f589719a53c6ad15f255b27569c4059542ada282aaa21b8e164b0","noble-updates" to "f8db4261891aad2963b51de65b6f2a7f52250df02109b8a16fcfe5692d2187c3","noble-security" to "f444994ac2ed9f6a64365d5baee6f9540f2cad3320d7f574b0efd4c0d514c32c","noble-backports" to "9bb3c4bace14bf88014e5a66c8d431e65da66fd055dc7fdb45423305cf132cce")
+    internal fun reviewPinnedMetadata(lists:File,arch:String) = PinnedAptMetadata.verify(lists,arch,releases)
     private val required=setOf("identity","profile.sha256","catalog.sha256","requests.txt","baseline.tsv","plan.tsv","packages.tsv","dependencies.tsv","installed.tsv","installed-files.sha256","verification","metadata.sha256")
     data class Summary(val transactions:Int,val packages:Int,val archiveBytes:Long,val versions:List<String>,val detail:String)
     fun inspect(root:File,id:OfflineModuleId):Summary=inspectWithMetadataAnchors(root,id,releases)
