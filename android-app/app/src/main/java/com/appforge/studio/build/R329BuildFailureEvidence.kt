@@ -9,6 +9,12 @@ internal object R329BuildFailureEvidence {
                 it.contains("APK package identity mismatch", ignoreCase = true)
         }.distinct()
         if (identity.isNotEmpty()) return identity.take(8)
+        val offlineMissing = values.filter {
+            val v = it.lowercase()
+            v.contains("no cached version") || v.contains("no cached resource") ||
+                v.contains("not available for offline mode")
+        }.distinct()
+        if (offlineMissing.isNotEmpty()) return offlineMissing.take(8)
         val concrete = values.filter {
             val v = it.lowercase()
             v.startsWith("e:") || v.startsWith("error:") ||
