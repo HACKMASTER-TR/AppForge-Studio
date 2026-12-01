@@ -15936,16 +15936,15 @@ private fun FeaturesStep(
         }
 
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Yerel ağ erişimi (Android 17+)", modifier = Modifier.weight(1f))
-                Switch(checked = d.localNetworkAccess, onCheckedChange = { update(d.copy(localNetworkAccess = it)) })
-            }
-            if (!minimal) NoteCard("Bilinen LAN/localhost URL'sinde Android 17 izni yükleme öncesi sorulur. Diğer hostların DNS sonucu önceden bilinmez; bu tercih kapalıysa LAN isteği sistemce engellenebilir. HTTP izni ve güvenli bridge kapsamı değişmez.")
+            FeatureToggleCard(
+                title = "Yerel ağ erişimi (Android 17+)",
+                description = "Yerel ağ bağlantılarına izin verir.",
+                checked = d.localNetworkAccess
+            ) { update(d.copy(localNetworkAccess = it)) }
         }
 
-        if (
-            d.webMixedContentAllowed
-        ) {
+        // Keep security settings intact; detailed guidance is shown outside the minimal wizard.
+        if (!minimal && d.webMixedContentAllowed) {
             item {
                 NoteCard(
                     "⚠ Mixed Content güvenliği azaltabilir. AppForge MIXED_CONTENT_ALWAYS_ALLOW yerine daha sınırlı COMPATIBILITY_MODE kullanır."
@@ -21720,7 +21719,8 @@ private fun BuildStep(
              * Prefer the exact Kotlin compiler diagnostic over Gradle's
              * generic CompilationErrorException wrapper.
              */
-            visibleLocalBuildLogs
+            visibleLocalBuildLogs.firstOrNull { it.startsWith("DIAG ROOT_CAUSE:") }
+                ?: visibleLocalBuildLogs
                 .firstOrNull {
                     line ->
 

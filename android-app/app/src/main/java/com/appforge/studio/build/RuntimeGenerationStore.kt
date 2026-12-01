@@ -836,13 +836,30 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
     private fun copyTree(from:File,to:File,canceled:()->Unit,availableBytes:()->Long=defaultAvailableBytes,probeParent:File=parent,sourceFor:(String)->File?={null},durable:Boolean=true) {
         require(!to.exists() && !Files.isSymbolicLink(to.toPath()))
         val reflink=durable && RuntimeFileClone.supported(probeParent)
+        // Scratch copies are unpublished: batch statfs calls, while retaining
+        // a conservative byte budget and independent ENOSPC failure/cleanup.
+        var scratchBudget=0L
+        var scratchFiles=0
+        fun requireCopySpace(bytes:Long) {
+            if(durable) {
+                require(availableBytes()>bytes+64L*1024*1024){"Kopyalama sırasında depolama alanı tükendi; aktif ortam korundu."}
+                return
+            }
+            if(scratchFiles>=128 || scratchBudget<=bytes || bytes>=16L*1024*1024) {
+                scratchBudget=(availableBytes()-64L*1024*1024).coerceAtLeast(0L)
+                scratchFiles=0
+            }
+            require(scratchBudget>bytes){"Kopyalama sırasında depolama alanı tükendi; aktif ortam korundu."}
+            scratchBudget-=bytes
+            scratchFiles++
+        }
         Files.walkFileTree(from.toPath(),object:SimpleFileVisitor<Path>() {
             override fun preVisitDirectory(dir:Path,attrs:BasicFileAttributes):FileVisitResult {canceled();Files.createDirectory(to.toPath().resolve(from.toPath().relativize(dir)));return FileVisitResult.CONTINUE}
             override fun visitFile(file:Path,attrs:BasicFileAttributes):FileVisitResult {
                 canceled();val dst=to.toPath().resolve(from.toPath().relativize(file))
                 if(Files.isSymbolicLink(file))Files.createSymbolicLink(dst,Files.readSymbolicLink(file)) else {
                     require(attrs.isRegularFile)
-                    require(availableBytes()>attrs.size()+64L*1024*1024){"Kopyalama sırasında depolama alanı tükendi; aktif ortam korundu."}
+                    requireCopySpace(attrs.size())
                     val source=sourceFor(from.toPath().relativize(file).toString())
                     if(source==null) {
                         if(durable)RuntimeFileClone.copy(file,dst,reflink)

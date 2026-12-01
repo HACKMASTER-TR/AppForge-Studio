@@ -345,6 +345,7 @@ internal object R87PersistentContent {
                 timing("R169_DISPOSABLE_COPY_MS="+((System.nanoTime()-copyStart)/1_000_000L))
                 val materialStart=System.nanoTime()
                 R129ZipSource.Session().use{session->
+                    var restored=0
                     for((path,e) in p.entries){
                         canceled()
                         val dest=File(clone,path)
@@ -353,6 +354,8 @@ internal object R87PersistentContent {
                         require(dest.parentFile!!.isDirectory && !exists(dest))
                         R91PackedObject.materializeDisposable(objectFile(cas,e),dest,e.size,e.digest,session,canceled)
                         Files.setPosixFilePermissions(dest.toPath(),e.permissions.split(',').filter{it.isNotEmpty()}.map{PosixFilePermission.valueOf(it)}.toSet())
+                        restored++
+                        if(restored%256==0 || restored==p.entries.size) timing("R329_MATERIALIZE_PROGRESS=$restored/${p.entries.size}")
                     }
                     timing("R169_MATERIALIZE_MS="+((System.nanoTime()-materialStart)/1_000_000L)+" FILES="+p.entries.size+" ZIP_OPENS="+session.opens)
                 }

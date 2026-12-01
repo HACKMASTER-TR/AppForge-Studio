@@ -1,0 +1,23 @@
+package com.appforge.studio.build
+
+/** Prefer causal diagnostics, not wrapper status lines or post-failure probes. */
+internal object R329BuildFailureEvidence {
+    fun extract(lines: List<String>): List<String> {
+        val values = lines.map { it.trim() }.filter { it.isNotEmpty() }
+        val concrete = values.filter {
+            val v = it.lowercase()
+            v.startsWith("e:") || v.startsWith("error:") ||
+                v.startsWith("npm error code") || v.contains("no cached version") ||
+                v.contains("not available for offline mode") || v.contains("no cached resource") ||
+                v.contains("could not resolve") || v.contains("could not find") ||
+                v.contains("failed to find build tools") || v.contains("cmake error") ||
+                v.startsWith("ninja: error") || v.contains("exec format error")
+        }.distinct()
+        val sectionStart = values.indexOfFirst { it == "* What went wrong:" }
+        val section = if (sectionStart < 0) emptyList() else values.drop(sectionStart+1)
+            .takeWhile { !it.startsWith("* Try:") && !it.startsWith("* Exception is:") && !it.startsWith("* Get more help") && !it.startsWith("BUILD FAILED") }
+            .filterNot { it.startsWith("at ") }.take(8)
+        val causes = values.filter { it.startsWith("Caused by:") }.distinct().take(3)
+        return (concrete.take(5) + section + causes).distinct().take(8)
+    }
+}

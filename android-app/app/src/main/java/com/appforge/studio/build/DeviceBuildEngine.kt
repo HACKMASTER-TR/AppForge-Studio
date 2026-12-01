@@ -104,15 +104,17 @@ object DeviceBuildEngine {
                     // cleanup and original postcheck. Success stays invisible
                     // until the entire verified scope returns.
                     state.packedExpoClone=true
-                    advanceProgress(state,5,"Expo doğrulanmış geçici ortam hazırlanıyor")
+                    advanceProgress(state,5,"Expo ortamı • dosya envanteri doğrulanıyor")
                     runBlocking {
                         R87PersistentContent.acceptanceCopy(app,OfflineModuleId.EXPO_REACT_NATIVE,
                             canceled={checkCancelled(state)},fast=true,timing={ detail ->
                                 state.logs.add(detail)
                                 when {
-                                    detail.startsWith("R169_SOURCE_INVENTORY_MS=") -> advanceProgress(state,5,"Expo geçici ortamı kopyalanıyor")
-                                    detail.startsWith("R169_DISPOSABLE_COPY_MS=") -> advanceProgress(state,5,"Expo araç arşivleri açılıyor")
-                                    detail.startsWith("R169_MATERIALIZE_MS=") -> advanceProgress(state,5,"Expo ortam bütünlüğü doğrulanıyor")
+                                    detail.startsWith("R169_SOURCE_INVENTORY_MS=") -> advanceProgress(state,10,"Expo geçici ortamı kopyalanıyor")
+                                    detail.startsWith("R169_DISPOSABLE_COPY_MS=") -> advanceProgress(state,15,"Expo araç arşivleri açılıyor")
+                                    detail.startsWith("R329_MATERIALIZE_PROGRESS=") -> advanceProgress(state,15,"Expo araçları: "+detail.substringAfter('='))
+                                    detail.startsWith("R169_MATERIALIZE_MS=") -> advanceProgress(state,20,"Expo ortam bütünlüğü doğrulanıyor")
+                                    detail.startsWith("R169_CLONE_SEAL_MS=") -> advanceProgress(state,24,"Expo ortamı doğrulandı")
                                     else -> Unit
                                 }
                             }){clone,_->
@@ -2279,7 +2281,7 @@ object DeviceBuildEngine {
             )
 
             append(sh(gradlePath))
-            append(" -p . --no-daemon --stacktrace ")
+            append(" -p . --no-daemon --console=plain --stacktrace ")
             // Typed transfer observation is incompatible with configuration-cache
             // replay. Keep task/build caches; explicitly retain resource events.
             append("--no-configuration-cache ")
@@ -2987,7 +2989,11 @@ object DeviceBuildEngine {
 
         check(!result.timedOut) { "Cihaz build komutu zaman aşımına uğradı." }
         check(result.exitCode == 0) {
-            result.output.takeLast(4000).ifBlank { "Cihaz build komutu başarısız." }
+            val evidence = R329BuildFailureEvidence.extract(outputLines)
+            evidence.forEach { state.logs.add("DIAG ROOT_CAUSE: ${it.take(700)}") }
+            evidence.joinToString("\n").take(4000).ifBlank {
+                "Cihaz build komutu başarısız: $suffix (exit ${result.exitCode})"
+            }
         }
         checkCancelled(state)
         return result.output

@@ -31,6 +31,14 @@ object AppForgeBuildErrorAdvisor {
                 confidence = 100
             ),
             Rule(
+                category = "Gradle önbelleği",
+                title = "Çevrimdışı Gradle bağımlılığı eksik",
+                needles = listOf("no cached version", "not available for offline mode", "no cached resource", "offline mode and no cached"),
+                reason = "Gradle gerekli bir bağımlılığı yerel önbellekte bulamadı.",
+                solution = "Eksik bağımlılığı doğrulanmış çevrimiçi hazırlıkla tamamla. Proje paket adını veya WebView ayarlarını değiştirme.",
+                confidence = 100
+            ),
+            Rule(
                 category = "Çalışma alanı",
                 title = "Korumalı çalışma yolu doğrulanamadı",
                 needles = listOf("recovery yolu symlink içeremez"),
@@ -430,10 +438,11 @@ object AppForgeBuildErrorAdvisor {
                         )
                 }
 
+        val rootEvidence = logs.filter { it.startsWith("DIAG ROOT_CAUSE:") }.takeLast(8)
         val combinedLines =
             (
                 diagnosticPreflight +
-                    logs.takeLast(160) +
+                    (if (rootEvidence.isNotEmpty()) rootEvidence else logs.takeLast(160)) +
                     status
             )
                 .map {
