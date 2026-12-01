@@ -23,6 +23,22 @@ object AppForgeBuildErrorAdvisor {
     private val rules =
         listOf(
             Rule(
+                category = "npm önbelleği",
+                title = "Çevrimdışı npm bağımlılığı eksik",
+                needles = listOf("enotcached", "cache mode is 'only-if-cached'"),
+                reason = "Proje için gerekli npm paketi veya registry bilgisi yerel önbellekte yok.",
+                solution = "Gerekli bağımlılıkları doğrulanmış çevrimiçi hazırlıkla tamamla veya eksiksiz bir kilit dosyası ve çevrimdışı paket önbelleği kullan. Paket adı ve WebView ayarlarını değiştirme.",
+                confidence = 100
+            ),
+            Rule(
+                category = "Çalışma alanı",
+                title = "Korumalı çalışma yolu doğrulanamadı",
+                needles = listOf("recovery yolu symlink içeremez"),
+                reason = "Çalışma alanı güvenlik denetimi sembolik bağlantı tespit etti.",
+                solution = "Doğrulanmış çalışma alanını yeniden hazırla. Sembolik bağlantı güvenlik denetimini devre dışı bırakma.",
+                confidence = 100
+            ),
+            Rule(
                 category = "Uyumluluk / Eski sunucu yanıtı",
                 title = "Eski proje kotası yanıtı algılandı",
                 needles = listOf(
@@ -176,10 +192,14 @@ object AppForgeBuildErrorAdvisor {
                     "geçerli package name gir",
                     "package name geçersiz",
                     "geçersiz package name",
-                    "namespace",
+                    "namespace not specified",
+                    "namespace is not specified",
+                    "invalid namespace",
+                    "namespace is invalid",
                     "package name is not valid",
                     "invalid package",
-                    "applicationid",
+                    "invalid applicationid",
+                    "applicationid is invalid",
                     "package attribute is not a valid java package name"
                 ),
                 reason = "Android package name veya Gradle namespace değeri geçerli biçimde değil ya da beklenen değerle uyuşmuyor.",
@@ -190,7 +210,8 @@ object AppForgeBuildErrorAdvisor {
                 title = "Android resource linking hatası",
                 needles = listOf(
                     "android resource linking failed",
-                    "aapt2",
+                    "aapt2 error",
+                    "aapt2 daemon startup failed",
                     "resource not found",
                     "error: resource",
                     "failed linking references"

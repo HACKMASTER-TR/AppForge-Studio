@@ -246,11 +246,11 @@ class BuildProgressService : Service() {
                     }
                 }
 
-                showNotification(
+                if (active) showNotification(
                     appName = appName,
                     text = text,
                     progress = visibleProgress,
-                    ongoing = active,
+                    ongoing = true,
                     buildId = buildId,
                     serverUrl = serverUrl
                 )
@@ -261,12 +261,9 @@ class BuildProgressService : Service() {
                      * showNotification() has already converted the active
                      * progress entry into a terminal result notification.
                      */
-                    preserveTerminalNotificationOnDestroy =
-                        true
-
-                    stopForeground(
-                        STOP_FOREGROUND_DETACH
-                    )
+                    preserveTerminalNotificationOnDestroy = false
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
 
                     stopSelf(
                         startId
@@ -274,7 +271,8 @@ class BuildProgressService : Service() {
 
                     return
                 }
-            } catch (_: Throwable) {
+            } catch (error: Throwable) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
                 showNotification(
                     appName = appName,
                     text = "Derleme cihazda devam ediyor • %$lastVisibleProgress • durum yeniden okunacak",

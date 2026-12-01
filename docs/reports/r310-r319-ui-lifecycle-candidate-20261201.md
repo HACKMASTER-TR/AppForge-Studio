@@ -1,0 +1,2 @@
+# R310–R319 v630 candidate
+Home counts only successful artifact metadata, wizard validation resets on exit, explicit selected chip colors, reduced WebView/appearance help, npm and recovery diagnosis, removal of unrelated safe-fix action, terminal single-build progress notification cleanup. Android foreground service notification requirement retained. Physical acceptance, npm cache closure and startup latency investigation pending. Main/R2 unchanged. Tests added, not run.

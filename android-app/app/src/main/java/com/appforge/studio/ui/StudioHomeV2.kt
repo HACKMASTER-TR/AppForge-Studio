@@ -130,7 +130,7 @@ fun StudioHomeV2(
             item {
                 ModernHomeHero(
                     projectCount = allProjects.size,
-                    buildCount = builds.size,
+                    buildCount = builds.count { it.successfulArtifact },
                     proUnlocked = proUnlocked,
                     onOpenOfflinePack = onOpenOfflinePack,
                     onCreateQuick = onCreateQuick,
@@ -167,7 +167,7 @@ fun StudioHomeV2(
                 ModernHomeActionRow(
                     "BUILD",
                     "Derlemeler",
-                    "${builds.size} derleme",
+                    "${builds.count { it.successfulArtifact }} derleme",
                     { buildFolderOpen.value = true },
                     "CONVERT",
                     "Dönüştür",

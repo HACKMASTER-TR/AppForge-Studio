@@ -1144,6 +1144,7 @@ private fun AppForgeApp() {
     }
 
     LaunchedEffect(screen) {
+        if (screen != AppScreen.BUILDER) wizardValidationStep = 0
         val privilegedScreen =
             screen == AppScreen.TERMINAL ||
             screen == AppScreen.SECOND_BRAIN ||
@@ -4940,6 +4941,7 @@ private fun AppForgeApp() {
                          * Persist terminal result/artifact metadata first.
                          * Only then may the active tracker be cleared.
                          */
+                        BuildProgressService.stop(context)
                         BuildProgressService.clear(
                             context
                         )
@@ -5533,6 +5535,7 @@ private fun AppForgeApp() {
                                 fresh.buildServiceUrl
 
                             step = 1
+                            wizardValidationStep = 0
 
                             status =
                                 "Gelişmiş oluşturma hazır."
@@ -6927,7 +6930,7 @@ private fun AppForgeApp() {
                                 LabeledActionButton(
                                     icon = "⌂",
                                     label = "Ana Sayfa",
-                                    onClick = { screen = AppScreen.HOME }
+                                    onClick = { wizardValidationStep = 0; screen = AppScreen.HOME }
                                 )
                             }
                         },
@@ -7391,7 +7394,7 @@ private fun AppForgeApp() {
 
                         if (step == 10) {
                             OutlinedButton(
-                                onClick = { screen = AppScreen.HOME },
+                                onClick = { wizardValidationStep = 0; screen = AppScreen.HOME },
                                 modifier = Modifier.weight(1f).height(
                                     if (builderCompact) 48.dp else 52.dp
                                 )
@@ -14613,6 +14616,7 @@ private fun SourceStep(
                     Arrangement.spacedBy(if (formCompact) 6.dp else 8.dp)
             ) {
                 FilterChip(
+                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Accent, selectedLabelColor = androidx.compose.ui.graphics.Color.Black),
                     selected =
                         d.sourceMode ==
                         SourceMode.LOCAL,
@@ -14632,6 +14636,7 @@ private fun SourceStep(
                 )
 
                 FilterChip(
+                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Accent, selectedLabelColor = androidx.compose.ui.graphics.Color.Black),
                     selected =
                         d.sourceMode ==
                         SourceMode.URL,
@@ -15553,6 +15558,7 @@ private fun FeaturesStep(
         LocalConfiguration.current
             .screenWidthDp < 380
 
+    val minimal = LocalWizardMinimal.current
     val enabledCount =
         listOf(
             d.webJavaScriptEnabled,
@@ -15584,7 +15590,7 @@ private fun FeaturesStep(
         }
 
         if (
-            analysis != null
+            !minimal && analysis != null
         ) {
             item {
                 OutlinedCard(
@@ -15705,7 +15711,7 @@ private fun FeaturesStep(
                             13.sp
                     )
 
-                    Text(
+                    if (!minimal) Text(
                         "Güvenli ve modern varsayılanlarla başla. İhtiyacın olmayan özellikleri kapatabilirsin.",
                         color =
                             TextSecondary,
@@ -15924,10 +15930,10 @@ private fun FeaturesStep(
 
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Yerel ağ erişimi (Android 17+): DNS takma adları, yönlendirme ve HTML alt kaynakları için açık tercih", modifier = Modifier.weight(1f))
+                Text("Yerel ağ erişimi (Android 17+)", modifier = Modifier.weight(1f))
                 Switch(checked = d.localNetworkAccess, onCheckedChange = { update(d.copy(localNetworkAccess = it)) })
             }
-            NoteCard("Bilinen LAN/localhost URL'sinde Android 17 izni yükleme öncesi sorulur. Diğer hostların DNS sonucu önceden bilinmez; bu tercih kapalıysa LAN isteği sistemce engellenebilir. HTTP izni ve güvenli bridge kapsamı değişmez.")
+            if (!minimal) NoteCard("Bilinen LAN/localhost URL'sinde Android 17 izni yükleme öncesi sorulur. Diğer hostların DNS sonucu önceden bilinmez; bu tercih kapalıysa LAN isteği sistemce engellenebilir. HTTP izni ve güvenli bridge kapsamı değişmez.")
         }
 
         if (
@@ -16328,15 +16334,7 @@ private fun AppearanceStep(
                                 )
                             }
                         }
-                    }
-
-                    Text(
-                        "PNG/JPEG otomatik yönlendirilir, gerçek PNG'ye çevrilir ve adaptive-icon güvenli alanına sığdırılır.",
-                        color =
-                            TextSecondary,
-                        fontSize =
-                            11.sp
-                    )
+                    } 
                 }
             }
         }
@@ -16363,6 +16361,7 @@ private fun AppearanceStep(
                     )
             ) {
                 FilterChip(
+                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Accent, selectedLabelColor = androidx.compose.ui.graphics.Color.Black),
                     selected =
                         d.appCategory == "auto",
                     onClick = {
@@ -16378,6 +16377,7 @@ private fun AppearanceStep(
                 )
 
                 FilterChip(
+                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Accent, selectedLabelColor = androidx.compose.ui.graphics.Color.Black),
                     selected =
                         d.appCategory == "game",
                     onClick = {
@@ -16393,6 +16393,7 @@ private fun AppearanceStep(
                 )
 
                 FilterChip(
+                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Accent, selectedLabelColor = androidx.compose.ui.graphics.Color.Black),
                     selected =
                         d.appCategory == "none",
                     onClick = {
@@ -16428,6 +16429,7 @@ private fun AppearanceStep(
                     Arrangement.spacedBy(if (formCompact) 5.dp else 7.dp)
             ) {
                 FilterChip(
+                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Accent, selectedLabelColor = androidx.compose.ui.graphics.Color.Black),
                     selected =
                         d.orientation ==
                             "unspecified",
@@ -16447,6 +16449,7 @@ private fun AppearanceStep(
                 )
 
                 FilterChip(
+                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Accent, selectedLabelColor = androidx.compose.ui.graphics.Color.Black),
                     selected =
                         d.orientation ==
                             "portrait",
@@ -16466,6 +16469,7 @@ private fun AppearanceStep(
                 )
 
                 FilterChip(
+                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Accent, selectedLabelColor = androidx.compose.ui.graphics.Color.Black),
                     selected =
                         d.orientation ==
                             "landscape",
@@ -16504,6 +16508,7 @@ private fun AppearanceStep(
                     Modifier.horizontalScroll(rememberScrollState()).fillMaxWidth()
             ) {
                 FilterChip(
+                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Accent, selectedLabelColor = androidx.compose.ui.graphics.Color.Black),
                     selected =
                         darkPresetSelected,
                     onClick = {
@@ -16531,6 +16536,7 @@ private fun AppearanceStep(
                 )
 
                 FilterChip(
+                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Accent, selectedLabelColor = androidx.compose.ui.graphics.Color.Black),
                     selected =
                         lightPresetSelected,
                     onClick = {
@@ -16558,6 +16564,7 @@ private fun AppearanceStep(
                 )
 
                 FilterChip(
+                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Accent, selectedLabelColor = androidx.compose.ui.graphics.Color.Black),
                     selected =
                         oledPresetSelected,
                     onClick = {
@@ -21881,16 +21888,6 @@ private fun BuildStep(
             }
         }
 
-    val safeFixPreview =
-        remember(
-            draft
-        ) {
-            AppForgeProjectAdvisor
-                .applySafeFixes(
-                    draft
-                )
-        }
-
     LaunchedEffect(
         normalizedStatus
     ) {
@@ -22808,46 +22805,6 @@ private fun BuildStep(
                                     }
                                 }
                             }
-                        }
-
-                        if (
-                            safeFixPreview
-                                .changes
-                                .isNotEmpty()
-                        ) {
-                            Button(
-                                onClick = {
-                                    val fixed =
-                                        AppForgeProjectAdvisor
-                                            .applySafeFixes(
-                                                draft
-                                            )
-
-                                    onDraftChange(
-                                        fixed.draft
-                                    )
-
-                                    onRetryBuild(
-                                        fixed.draft
-                                    )
-                                },
-                                modifier =
-                                    Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    "⚡ GÜVENLİ DÜZELT VE TEKRAR DENE"
-                                )
-                            }
-
-                            Text(
-                                "Otomatik düzeltilecek: ${safeFixPreview.changes.joinToString(" • ")}",
-                                color =
-                                    TextSecondary,
-                                fontSize =
-                                    11.sp,
-                                lineHeight =
-                                    16.sp
-                            )
                         }
 
                         OutlinedButton(
@@ -27894,7 +27851,7 @@ private fun ColorField(label: String, value: String, onChange: (String) -> Unit)
         value = value,
         onValueChange = onChange,
         label = { Text(label) },
-        supportingText = { Text("HEX: #RRGGBB") },
+        supportingText = null,
         modifier = Modifier.fillMaxWidth()
     )
 }
