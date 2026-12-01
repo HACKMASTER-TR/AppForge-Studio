@@ -59,8 +59,8 @@ internal object R87PersistentContent {
     }
     private fun encode(e:RuntimeGenerationStore.Entry)=JSONObject().put("bytes",e.size).put("sha",e.digest).put("executable",e.executable).put("permissions",e.permissions)
     private fun decode(relative:String,j:JSONObject):RuntimeGenerationStore.Entry {
-        require(R79R86Integrated.category(relative)!=null && j.length()==4)
         val size=j.getLong("bytes");val sha=j.getString("sha");val permissions=j.getString("permissions")
+        require(R259ReviewedTools.category(relative,sha,size)!=null && j.length()==4)
         require(size in 0..(2L*1024*1024*1024) && shaPattern.matches(sha))
         val mode=permissions.split(',').filter{it.isNotEmpty()}.map{PosixFilePermission.valueOf(it)}
         require(mode.map{it.name}.distinct().sorted().joinToString(",")==permissions)
@@ -212,7 +212,8 @@ internal object R87PersistentContent {
     }
     internal fun packRoot(root:File,cas:File,p:Plan,canceled:()->Unit={},fault:(String)->Unit={}):Long =
         RuntimeMutationLock.acquire(requireNotNull(root.parentFile)).use {
-            val current=validate(root,cas,p,canceled)
+            R129ZipSource.Session().use{session->
+            val current=validate(root,cas,p,canceled,session=session)
             if(hasMarker(root)) {
                 require(markerState(root,p)!="RESTORING"){"R87_RESTORE_PENDING"}
             } else {
@@ -227,7 +228,7 @@ internal object R87PersistentContent {
                 canceled();val f=File(root,path);RecoveryPathAnchor.check(f)
                 if(exists(f)) {
                     require(store.inspectRelative(path)==e){"R87_CHANGED_FILE"}
-                    val obj=verifyObject(cas,e)
+                    val obj=verifyObject(cas,e,session=session,canceled=canceled)
                     require(!Files.isSameFile(obj.toPath(),f.toPath())){"R87_SHARED_INODE"}
                     RuntimeFileClone.sync(obj);RuntimeFileClone.sync(objects(cas),true)
                     Files.delete(f.toPath())
@@ -236,9 +237,10 @@ internal object R87PersistentContent {
                     fault("packed-file")
                 }
             }
-            validate(root,cas,p,canceled,true)
+            validate(root,cas,p,canceled,true,session)
             setMarker(root,p,"PACKED")
             removed
+            }
         }
     internal fun restoreRoot(root:File,cas:File,p:Plan,canceled:()->Unit={},fault:(String)->Unit={}):Long =
         RuntimeMutationLock.acquire(requireNotNull(root.parentFile)).use {
@@ -451,24 +453,25 @@ internal object R87PersistentContent {
     /** Extend the existing durable plan, never replace the original seal.
      * Catalog publication precedes any extra deletion. Interrupted extension
      * uses the existing R87 PACKING resume or full restore path. */
-    fun extendForR89(app:Context,canceled:()->Unit={},progress:(Int,Int)->Unit={_,_->},additionalPass:Boolean=false,r91:Boolean=false,r99:Boolean=false,r119:Boolean=false):String {
+    fun extendForR89(app:Context,canceled:()->Unit={},progress:(Int,Int)->Unit={_,_->},additionalPass:Boolean=false,r91:Boolean=false,r99:Boolean=false,r119:Boolean=false,r259:Boolean=false):String {
         require(com.appforge.studio.BuildConfig.DEBUG)
         val home=home(app);val cas=central(app)
         val before=home.usableSpace
         return RuntimeMutationLock.acquire(cas).use {
             val file=catalog(cas);val j=read(file)
-            val prefix=if(r119 && j.optBoolean("r99Extended",false) && (j.getString("state")=="READY" || j.optBoolean("r119Extended",false)))"r119" else if(r99 && j.optBoolean("r91Extended",false) && (j.getString("state")=="READY" || j.optBoolean("r99Extended",false)))"r99" else if(r91 && j.optBoolean("r90Extended",false) && (j.getString("state")=="READY" || j.optBoolean("r91Extended",false)))"r91" else if(additionalPass && j.optBoolean("r89Extended",false) && (j.getString("state")=="READY" || j.optBoolean("r90Extended",false)))"r90" else "r89"
+            val prefix=if(r259 && j.optBoolean("r119Extended",false) && (j.getString("state")=="READY" || j.optBoolean("r259Extended",false)))"r259" else if(r119 && j.optBoolean("r99Extended",false) && (j.getString("state")=="READY" || j.optBoolean("r119Extended",false)))"r119" else if(r99 && j.optBoolean("r91Extended",false) && (j.getString("state")=="READY" || j.optBoolean("r99Extended",false)))"r99" else if(r91 && j.optBoolean("r90Extended",false) && (j.getString("state")=="READY" || j.optBoolean("r91Extended",false)))"r91" else if(additionalPass && j.optBoolean("r89Extended",false) && (j.getString("state")=="READY" || j.optBoolean("r90Extended",false)))"r90" else "r89"
+            require(!r259 || prefix=="r259"){"R259_BASE_REQUIRED"}
             val already=j.optBoolean(prefix+"Extended",false)
             require(j.getString("state")=="READY" || (already && j.getString("state")=="PACKING")){"R89_CATALOG_NOT_READY"}
             val plans=R76AptStorageReview.owners.associateWith{plan(j,it)}
             val current=linkedMapOf<OfflineModuleId,Map<String,RuntimeGenerationStore.Entry>>()
-            for(id in R76AptStorageReview.owners) {
+            R129ZipSource.Session().use{session->for(id in R76AptStorageReview.owners) {
                 canceled()
                 val root=root(app,id);val p=plans.getValue(id)
                 val state=markerState(root,p)
                 require(state=="PACKED" || (already && state=="PACKING")){"R89_ALL_ROOTS_PACKED_REQUIRED"}
-                current[id]=validate(root,cas,p,canceled,requireAbsent=!already)
-            }
+                current[id]=validate(root,cas,p,canceled,requireAbsent=!already,session=session)
+            }}
             if(!already) {
                 val referenced=plans.values.flatMap{it.entries.values}.associate{it.digest to it.size}
                 val candidates=mutableListOf<R79R86Integrated.Candidate>()
@@ -489,7 +492,8 @@ internal object R87PersistentContent {
                     }.keys else emptySet()
                     for((relative,e) in current.getValue(id)) {
                         canceled()
-                        val cat=R79R86Integrated.category(relative)?:continue
+                        val cat=if(prefix=="r259")R259ReviewedTools.category(relative,e.digest,e.size)?:continue else R79R86Integrated.category(relative)?:continue
+                        if(prefix=="r259" && !R259ReviewedTools.reviewed(relative,e.digest,e.size) && e.digest !in referenced)continue
                         if((relative in protected && relative !in reviewed) || relative in plans.getValue(id).entries || e.kind!="file" || e.size<65536L)continue
                         if(prefix=="r119" && relative !in reviewed && e.digest !in referenced)continue
                         val f=File(root,relative);RecoveryPathAnchor.check(f)
@@ -500,12 +504,12 @@ internal object R87PersistentContent {
                         require(candidates.size<=60000){"R89_CANDIDATE_LIMIT"}
                     }
                 }
-                val selected=R89FinalAcceptance.select(candidates,referenced,plans.mapValues{it.value.entries.size},maxPaths=if(prefix=="r91")4000 else 10000,maxNewObjects=if(prefix=="r91")800 else 2000)
+                val selected=R89FinalAcceptance.select(candidates,referenced,plans.mapValues{it.value.entries.size},maxPaths=if(prefix=="r259")2000 else if(prefix=="r91")4000 else 10000,maxNewObjects=if(prefix=="r259")64 else if(prefix=="r91")800 else 2000)
                 var newBytes=selected.filter{!it.reuse}.sumOf{it.bytes}
                 var gain=selected.sumOf{it.gain}
                 require(cas.usableSpace>newBytes+256L*1024*1024){"R89_CAS_SPACE"}
                 val owners=j.getJSONObject("owners")
-                for(g in selected) {
+                R129ZipSource.Session().use{session->for(g in selected) {
                     canceled()
                     val first=g.copies.first();val e=current.getValue(first.owner).getValue(first.relative)
                     val source=File(root(app,first.owner),first.relative)
@@ -522,9 +526,9 @@ internal object R87PersistentContent {
                         Files.move(tmp.toPath(),dest.toPath(),StandardCopyOption.ATOMIC_MOVE)
                         RuntimeFileClone.sync(objects(cas),true)
                     }
-                    verifyObject(cas,e)
+                    verifyObject(cas,e,session=session,canceled=canceled)
                     require(!Files.isSameFile(source.toPath(),dest.toPath()))
-                    if(prefix=="r119" && !g.reuse && dest.length()==e.size) {
+                    if(prefix in setOf("r119","r259") && !g.reuse && dest.length()==e.size) {
                         val saved=R91PackedObject.compress(dest,e.size,e.digest,canceled)
                         newBytes-=saved;gain+=saved
                         verifyObject(cas,e)
@@ -535,7 +539,7 @@ internal object R87PersistentContent {
                         require(!entries.has(c.relative))
                         entries.put(c.relative,encode(entry))
                     }
-                }
+                }}
                 var singlePaths=0;var singleObjects=0;var singleGain=0L
                 if(prefix=="r99") {
                     // New R99 single-object packing: admission only if measured encoded

@@ -18,7 +18,7 @@ internal object R89FinalAcceptance {
         require(existing.values.all{it in 0..maxOwnerEntries})
         require(candidates.map{it.owner to it.relative}.distinct().size==candidates.size)
         require(candidates.all{it.bytes in 65536L..(2L*1024*1024*1024) && it.sha.matches(Regex("[a-f0-9]{64}")) &&
-            it.inode.isNotBlank() && R79R86Integrated.category(it.relative)==it.category})
+            it.inode.isNotBlank() && R259ReviewedTools.category(it.relative,it.sha,it.bytes)==it.category})
         val groups=candidates.groupBy{it.sha to it.bytes}.map{(k,items)->
             require(referenced[k.first]==null || referenced[k.first]==k.second)
             Addition(k.first,k.second,items,referenced[k.first]==k.second)
@@ -43,8 +43,8 @@ internal object R89FinalAcceptance {
         R76AptStorageReview.owners.all{id->report.lineSequence().count{it.startsWith(id.name+" PROJECT=PASS PACKED_ORIGINAL=PASS ARTIFACT=")}==1}
     enum class Mode { STORAGE, NATIVE, EXPO, FULL }
     suspend fun run(app:Context,canceled:()->Unit={},mode:Mode=Mode.FULL,progress:(Int,Int)->Unit={_,_->}):String {
-        val log=StringBuilder("AppForge R240–R249 — shared verified rootfs downloads\n")
-        log.appendLine("R249_MODE="+mode.name)
+        val log=StringBuilder("AppForge R240–R269 — combined verified storage optimization\n")
+        log.appendLine("R269_MODE="+mode.name)
         val total=when(mode){Mode.STORAGE->4;Mode.NATIVE,Mode.EXPO->2;Mode.FULL->8}
         val before=app.noBackupFilesDir.usableSpace
         try {
@@ -52,9 +52,10 @@ internal object R89FinalAcceptance {
                 log.append(R109Blocks.inventory(app.noBackupFilesDir,canceled))
                 progress(1,total)
                 log.append(R139StorageProbe.sample(app,"BEFORE",canceled))
-                log.append(R87PersistentContent.rootfsCacheForR249(app,canceled))
+                log.append(R87PersistentContent.extendForR89(app,canceled,r259=true))
                 progress(2,total)
-                log.appendLine("R249_ROLLBACK_REPACK=NOT_REPEATED; TAR_RESCAN=NOT_REPEATED")
+                log.append(R87PersistentContent.rootfsCacheForR249(app,canceled))
+                log.appendLine("R269_ROLLBACK_REPACK=NOT_REPEATED; TAR_RESCAN=NOT_REPEATED")
                 progress(3,total)
                 log.append(R109Blocks.inventory(app.noBackupFilesDir,canceled))
                 log.append(R139StorageProbe.sample(app,"AFTER",canceled))
@@ -62,7 +63,7 @@ internal object R89FinalAcceptance {
             log.appendLine("ROLLBACK_COPIES=UNCHANGED; TAR_ENTRY_REFERENCES=RETAINED; ZSTD=NOT_APPLIED; R109_BLOCK_TRIAL=NOT_REPEATED; XZ_TRIAL=NOT_REPEATED")
         } catch(e:CancellationException){throw e}
           catch(e:Exception){
-            val safe=e.message?.takeIf{it.matches(Regex("R(87|89|91|99|109|119|129|139|209|219|229|239|249)_[A-Z0-9_]+"))}?:"UNSPECIFIED"
+            val safe=e.message?.takeIf{it.matches(Regex("R(87|89|91|99|109|119|129|139|209|219|229|239|249|259|269)_[A-Z0-9_]+"))}?:"UNSPECIFIED"
             log.appendLine("R89_EXTENSION=FAIL TYPE="+e.javaClass.simpleName+" REASON="+safe)
             log.appendLine("FINAL_CANDIDATE=BLOCKED; RECOVERY=R87_RESUME_OR_RESTORE; MAIN_PROMOTION=NO")
             return log.toString()
