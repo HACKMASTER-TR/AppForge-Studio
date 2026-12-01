@@ -33,6 +33,9 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
@@ -3199,7 +3202,7 @@ private fun AppForgeApp() {
                                 8.dp
                             )
                     ) {
-                        FilterChip(
+                        R390ChoiceChip(
                             selected =
                                 pendingIconFill,
                             onClick = {
@@ -3217,7 +3220,7 @@ private fun AppForgeApp() {
                                 )
                         )
 
-                        FilterChip(
+                        R390ChoiceChip(
                             selected =
                                 !pendingIconFill,
                             onClick = {
@@ -4550,8 +4553,8 @@ private fun AppForgeApp() {
                 verifiedBuildDraft
             }
 
-        draft =
-            effectiveBuildDraft
+        // Dependency repair consent is scoped to this build only.
+        draft = effectiveBuildDraft.copy(allowDependencyDownloads = false)
 
             status = "Derleme kaynakları hazırlanıyor"
             progress = 2
@@ -8562,7 +8565,7 @@ private fun QuickCreateScreenContent(
                                     if (quickCompact) 6.dp else 8.dp
                                 )
                         ) {
-                            FilterChip(
+                            R390ChoiceChip(
                                 selected =
                                     draft.sourceMode ==
                                     SourceMode.LOCAL,
@@ -8581,7 +8584,7 @@ private fun QuickCreateScreenContent(
                                 }
                             )
 
-                            FilterChip(
+                            R390ChoiceChip(
                                 selected =
                                     draft.sourceMode ==
                                     SourceMode.URL,
@@ -10300,7 +10303,7 @@ private fun AppPreviewScreen(
                                 .entries
                                 .forEach {
                                     tab ->
-                                    FilterChip(
+                                    R390ChoiceChip(
                                         selected =
                                             selectedTab ==
                                             tab,
@@ -10353,7 +10356,7 @@ private fun AppPreviewScreen(
                                 previewPresets
                                     .forEach {
                                         item ->
-                                        FilterChip(
+                                        R390ChoiceChip(
                                             selected =
                                                 preset.key ==
                                                 item.key,
@@ -14622,8 +14625,7 @@ private fun SourceStep(
                 horizontalArrangement =
                     Arrangement.spacedBy(if (formCompact) 6.dp else 8.dp)
             ) {
-                FilterChip(
-                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Accent, selectedLabelColor = androidx.compose.ui.graphics.Color.Black),
+                R390ChoiceChip(
                     selected =
                         d.sourceMode ==
                         SourceMode.LOCAL,
@@ -14642,8 +14644,7 @@ private fun SourceStep(
                     }
                 )
 
-                FilterChip(
-                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Accent, selectedLabelColor = androidx.compose.ui.graphics.Color.Black),
+                R390ChoiceChip(
                     selected =
                         d.sourceMode ==
                         SourceMode.URL,
@@ -16078,6 +16079,40 @@ private fun WizardErrorText(vararg fields:String) {
     return com.appforge.studio.build.WizardAutomaticEngine.feature(d,key)
 }
 
+/** Shared, explicit selection visuals; do not depend on the current Material chip palette. */
+@Composable
+private fun R390ChoiceChip(
+    selected: Boolean,
+    onClick: () -> Unit,
+    label: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
+    val foreground = if (!enabled) TextSecondary.copy(alpha = 0.48f)
+        else if (selected) Color.Black else Color.White
+    val background = if (enabled && selected) Accent else Color.Black
+    Surface(
+        modifier = modifier,
+        color = background,
+        contentColor = foreground,
+        shape = RoundedCornerShape(50),
+        border = BorderStroke(1.dp, if (enabled) Accent else Accent.copy(alpha = 0.24f))
+    ) {
+        Row(
+            modifier = Modifier
+                .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
+                .defaultMinSize(minHeight = 40.dp)
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CompositionLocalProvider(LocalContentColor provides foreground) {
+                ProvideTextStyle(MaterialTheme.typography.labelLarge) { label() }
+            }
+        }
+    }
+}
+
 @Composable
 private fun FeatureToggleCard(
     title: String,
@@ -16366,8 +16401,7 @@ private fun AppearanceStep(
                         if (formCompact) 5.dp else 7.dp
                     )
             ) {
-                FilterChip(
-                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Accent, selectedLabelColor = androidx.compose.ui.graphics.Color.Black),
+                R390ChoiceChip(
                     selected =
                         d.appCategory == "auto",
                     onClick = {
@@ -16382,8 +16416,7 @@ private fun AppearanceStep(
                     }
                 )
 
-                FilterChip(
-                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Accent, selectedLabelColor = androidx.compose.ui.graphics.Color.Black),
+                R390ChoiceChip(
                     selected =
                         d.appCategory == "game",
                     onClick = {
@@ -16398,8 +16431,7 @@ private fun AppearanceStep(
                     }
                 )
 
-                FilterChip(
-                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Accent, selectedLabelColor = androidx.compose.ui.graphics.Color.Black),
+                R390ChoiceChip(
                     selected =
                         d.appCategory == "none",
                     onClick = {
@@ -16434,8 +16466,7 @@ private fun AppearanceStep(
                 horizontalArrangement =
                     Arrangement.spacedBy(if (formCompact) 5.dp else 7.dp)
             ) {
-                FilterChip(
-                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Accent, selectedLabelColor = androidx.compose.ui.graphics.Color.Black),
+                R390ChoiceChip(
                     selected =
                         d.orientation ==
                             "unspecified",
@@ -16454,8 +16485,7 @@ private fun AppearanceStep(
                     }
                 )
 
-                FilterChip(
-                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Accent, selectedLabelColor = androidx.compose.ui.graphics.Color.Black),
+                R390ChoiceChip(
                     selected =
                         d.orientation ==
                             "portrait",
@@ -16474,8 +16504,7 @@ private fun AppearanceStep(
                     }
                 )
 
-                FilterChip(
-                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Accent, selectedLabelColor = androidx.compose.ui.graphics.Color.Black),
+                R390ChoiceChip(
                     selected =
                         d.orientation ==
                             "landscape",
@@ -16513,8 +16542,7 @@ private fun AppearanceStep(
                 modifier =
                     Modifier.horizontalScroll(rememberScrollState()).fillMaxWidth()
             ) {
-                FilterChip(
-                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Accent, selectedLabelColor = androidx.compose.ui.graphics.Color.Black),
+                R390ChoiceChip(
                     selected =
                         darkPresetSelected,
                     onClick = {
@@ -16541,8 +16569,7 @@ private fun AppearanceStep(
                         )
                 )
 
-                FilterChip(
-                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Accent, selectedLabelColor = androidx.compose.ui.graphics.Color.Black),
+                R390ChoiceChip(
                     selected =
                         lightPresetSelected,
                     onClick = {
@@ -16569,8 +16596,7 @@ private fun AppearanceStep(
                         )
                 )
 
-                FilterChip(
-                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Accent, selectedLabelColor = androidx.compose.ui.graphics.Color.Black),
+                R390ChoiceChip(
                     selected =
                         oledPresetSelected,
                     onClick = {
@@ -19097,7 +19123,7 @@ private fun SigningStep(
                 horizontalArrangement =
                     Arrangement.spacedBy(if (formCompact) 6.dp else 8.dp)
             ) {
-                FilterChip(
+                R390ChoiceChip(
                     selected =
                         d.signingMode ==
                             SigningMode.DEBUG,
@@ -19116,7 +19142,7 @@ private fun SigningStep(
                     }
                 )
 
-                FilterChip(
+                R390ChoiceChip(
                     enabled = com.appforge.studio.build.WizardAutomaticEngine.feature(d,"customSigning").selectable,
                     selected =
                         d.signingMode ==
@@ -20415,8 +20441,7 @@ private fun BuildSettingsStep(
                                 output.uppercase()
                         }
 
-                    FilterChip(
-                        colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Accent, selectedLabelColor = androidx.compose.ui.graphics.Color.Black),
+                    R390ChoiceChip(
                         selected =
                             draft.buildOutput ==
                                 output,
@@ -22695,18 +22720,31 @@ private fun BuildStep(
                             }
                         }
 
+                        // R390: the regular build remains strictly offline. This action is
+                        // shown only for an evidenced offline dependency resolution failure.
+                        if (draft.sourceBuildEngine == "android-gradle" &&
+                            logs.any { line ->
+                                line.contains("No cached version", ignoreCase = true) ||
+                                    line.contains("No cached resource", ignoreCase = true) ||
+                                    line.contains("not available for offline mode", ignoreCase = true)
+                            }
+                        ) {
+                            Button(
+                                onClick = {
+                                    onRetryBuild(draft.copy(allowDependencyDownloads = true))
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("EKSİK BAĞIMLILIKLARI İNDİR VE TEKRAR DENE")
+                            }
+                        }
                         OutlinedButton(
                             onClick = {
-                                onRetryBuild(
-                                    draft
-                                )
+                                onRetryBuild(draft.copy(allowDependencyDownloads = false))
                             },
-                            modifier =
-                                Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
-                                "↻ AYNI AYARLARLA TEKRAR DENE"
-                            )
+                            Text("↻ AYNI AYARLARLA TEKRAR DENE")
                         }
 
                         Text(
