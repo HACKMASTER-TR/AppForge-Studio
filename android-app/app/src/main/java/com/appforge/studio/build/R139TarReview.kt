@@ -8,7 +8,15 @@ import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 /** Bounded read-only TAR review. No extraction, link traversal or archive
  * mutation. XZ decoding uses the explicit Java codec dependency. */
 internal object R139TarReview {
-    data class Result(val matches:Set<String>,val bytes:Long,val partial:Boolean,val unavailable:Boolean=false)
+    data class Result(val matches:Set<String>,val bytes:Long,val partial:Boolean,val unavailable:Boolean=false,
+        val memoryNeededKiB:Int=0,val memoryLimitKiB:Int=0)
+    // Never request unbounded XZ memory. Keep 64 MiB of heap headroom.
+    internal fun archiveMemoryLimitKiB(maxHeap:Long,usedHeap:Long):Int =
+        ((maxHeap-usedHeap-64L*1024*1024).coerceIn(0L,128L*1024*1024)/1024L).toInt()
+    private fun archiveMemoryLimitKiB():Int {
+        val rt=Runtime.getRuntime()
+        return archiveMemoryLimitKiB(rt.maxMemory(),rt.totalMemory()-rt.freeMemory())
+    }
     private class Limit:IOException()
     private class Budget(input:InputStream,val max:Long,val checkpoint:()->Unit):FilterInputStream(input) {
         var count=0L
@@ -38,21 +46,23 @@ internal object R139TarReview {
     }
     fun compare(archive:File,name:String,expected:Map<String,Long>,budget:Long,canceled:()->Unit={}):Result {
         RecoveryPathAnchor.check(archive);require(archive.isFile && budget>0)
+        val memoryLimit=if(name.endsWith(".tar.xz"))archiveMemoryLimitKiB() else 0
         val raw=archive.inputStream().buffered()
         val expanded=try {
             when {
                 name.endsWith(".tar.gz")||name.endsWith(".tgz")->GZIPInputStream(raw,128*1024)
                 name.endsWith(".tar.xz")->{
-                    org.tukaani.xz.XZInputStream(raw,65536)
+                    org.tukaani.xz.XZInputStream(raw,memoryLimit)
                 }
                 else->error("R139_TAR_FORMAT")
             }
         }catch(e:ClassNotFoundException){raw.close();return Result(emptySet(),0,true,true)}
          catch(e:NoClassDefFoundError){raw.close();return Result(emptySet(),0,true,true)}
+         catch(e:org.tukaani.xz.MemoryLimitException){raw.close();return Result(emptySet(),0,true,false,e.memoryNeeded,e.memoryLimit)}
          catch(e:Throwable){raw.close();throw e}
         val bounded=Budget(expanded,budget,canceled)
         val sizes=expected.values.toHashSet()
-        val matches=linkedSetOf<String>();var partial=false;var entries=0
+        val matches=linkedSetOf<String>();var partial=false;var entries=0;var needed=0;var applied=memoryLimit
         try {
             TarArchiveInputStream(bounded).use{tar->
                 val buf=ByteArray(128*1024)
@@ -75,7 +85,7 @@ internal object R139TarReview {
                 }
             }
         }catch(e:Limit){partial=true}
-         catch(e:org.tukaani.xz.MemoryLimitException){partial=true}
-        return Result(matches,bounded.count,partial)
+         catch(e:org.tukaani.xz.MemoryLimitException){partial=true;needed=e.memoryNeeded;applied=e.memoryLimit}
+        return Result(matches,bounded.count,partial,false,needed,applied)
     }
 }

@@ -43,8 +43,8 @@ internal object R89FinalAcceptance {
         R76AptStorageReview.owners.all{id->report.lineSequence().count{it.startsWith(id.name+" PROJECT=PASS PACKED_ORIGINAL=PASS ARTIFACT=")}==1}
     enum class Mode { STORAGE, NATIVE, EXPO, FULL }
     suspend fun run(app:Context,canceled:()->Unit={},mode:Mode=Mode.FULL,progress:(Int,Int)->Unit={_,_->}):String {
-        val log=StringBuilder("AppForge R200–R209 — XZ archive coverage and measured CAS compression\n")
-        log.appendLine("R209_MODE="+mode.name)
+        val log=StringBuilder("AppForge R210–R219 — bounded archive scan and sealed rollback overlap\n")
+        log.appendLine("R219_MODE="+mode.name)
         val total=when(mode){Mode.STORAGE->4;Mode.NATIVE,Mode.EXPO->2;Mode.FULL->8}
         val before=app.noBackupFilesDir.usableSpace
         try {
@@ -59,10 +59,10 @@ internal object R89FinalAcceptance {
                 log.append(R109Blocks.inventory(app.noBackupFilesDir,canceled))
                 log.append(R139StorageProbe.sample(app,"AFTER",canceled))
             }
-            log.appendLine("ROLLBACK_COPIES=UNCHANGED; TAR_ENTRY_REFERENCES=NOT_APPLIED; ZSTD=NOT_APPLIED; R109_BLOCK_TRIAL=NOT_REPEATED; XZ_TRIAL="+(if(mode==Mode.STORAGE)"RUN" else "NOT_RUN")+"")
+            log.appendLine("ROLLBACK_COPIES=UNCHANGED; TAR_ENTRY_REFERENCES=NOT_APPLIED; ZSTD=NOT_APPLIED; R109_BLOCK_TRIAL=NOT_REPEATED; XZ_TRIAL=NOT_REPEATED")
         } catch(e:CancellationException){throw e}
           catch(e:Exception){
-            val safe=e.message?.takeIf{it.matches(Regex("R(87|89|91|99|109|119|129|139|209)_[A-Z0-9_]+"))}?:"UNSPECIFIED"
+            val safe=e.message?.takeIf{it.matches(Regex("R(87|89|91|99|109|119|129|139|209|219)_[A-Z0-9_]+"))}?:"UNSPECIFIED"
             log.appendLine("R89_EXTENSION=FAIL TYPE="+e.javaClass.simpleName+" REASON="+safe)
             log.appendLine("FINAL_CANDIDATE=BLOCKED; RECOVERY=R87_RESUME_OR_RESTORE; MAIN_PROMOTION=NO")
             return log.toString()
@@ -88,6 +88,8 @@ internal object R89FinalAcceptance {
             log.appendLine("REMAINING_DUPLICATE_GROUPS="+report.duplicateGroups+" REMAINING_LOGICAL_EXCESS="+report.logicalExtraBytes)
             for(group in report.duplicates) {
                 log.appendLine("R90_RESIDUAL SHA256="+group.sha256+" BYTES_PER_FILE="+group.bytesPerFile+" COPIES="+group.copies+" LOGICAL_EXCESS="+group.logicalExtraBytes)
+                val namespaces=group.evidence.groupingBy{it.namespace}.eachCount().toSortedMap()
+                log.appendLine("R219_RESIDUAL_NAMESPACE SHA256="+group.sha256+" COPIES_SHOWN="+group.evidence.size+" GROUP_COPIES="+group.copies+" NAMESPACES="+namespaces.entries.joinToString(","){it.key+":"+it.value})
                 for(e in group.evidence.take(6))log.appendLine("R90_RESIDUAL_PATH OWNER="+e.owner+" CATEGORY="+e.category+" PATH="+e.relativePath.take(320))
             }
             for(row in report.byOwner)log.appendLine("OWNER="+row.name+" BYTES="+row.bytes+" FILES="+row.files)

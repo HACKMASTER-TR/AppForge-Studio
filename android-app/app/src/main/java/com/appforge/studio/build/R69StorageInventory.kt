@@ -16,7 +16,7 @@ import java.security.MessageDigest
 internal object R69StorageInventory {
     data class Bucket(val name:String,val bytes:Long,val files:Long)
     data class Progress(val entries:Long,val hashedBytes:Long,val hashing:Boolean)
-    data class Evidence(val owner:String,val category:String,val relativePath:String)
+    data class Evidence(val owner:String,val category:String,val relativePath:String,val namespace:String="UNKNOWN")
     data class Duplicate(val bytesPerFile:Long,val copies:Int,val logicalExtraBytes:Long,val owners:List<String>,
         val sha256:String="",val evidence:List<Evidence> = emptyList())
     data class Report(
@@ -86,6 +86,33 @@ internal object R69StorageInventory {
             (name.endsWith(".archive") || name.endsWith(".zip") || name.endsWith(".tar.gz") ||
                 name.endsWith(".tar.xz") || name.endsWith(".deb")))return parts.joinToString("/")
         return "[korumali yol]"
+    }
+    /** Fixed namespace labels only; never disclose unknown user file names. */
+    internal fun evidenceNamespace(parts:List<String>):String {
+        if(parts.firstOrNull()!="no_backup")return "OTHER_PRIVATE"
+        val top=parts.getOrNull(1).orEmpty()
+        if(top==R87PersistentContent.DIRECTORY)return when(parts.getOrNull(2)){
+            "objects"->"CAS_OBJECT";"blocks-v1"->"CAS_BLOCK";"zip-sources-v1"->"CAS_RETAINED_ARCHIVE";else->"CAS_OTHER"
+        }
+        if(top==R70SharedArchives.DIRECTORY)return "SHARED_TOOL_ARCHIVE"
+        if(top==R72BrokerArchives.DIRECTORY)return "SHARED_BROKER_ARCHIVE"
+        if(top=="v9-signed-r2-canary")return "SIGNED_R2_CANARY"
+        if(top=="verified-rootfs-downloads")return "VERIFIED_ROOTFS_DOWNLOAD"
+        if(top=="module-downloads")return "MODULE_DOWNLOAD"
+        if(parts.any{it.startsWith(".v3-previous-") || it=="restore-points"})return "ROLLBACK"
+        val root=parts.indexOfLast{it=="rootfs"}
+        if(root>=0){
+            val relative=parts.drop(root+1).joinToString("/")
+            return R79R86Integrated.category(relative)?.let{"REVIEWED_"+it}?:when {
+                relative.startsWith("opt/appforge-device/")->"TOOL_ROOT_OTHER"
+                relative.startsWith("root/.gradle-appforge/")->"GRADLE_OTHER"
+                relative.startsWith("usr/")->"USR_OTHER"
+                else->"RUNTIME_OTHER"
+            }
+        }
+        if(parts.any{it==".module-archive-cache-v5"})return "MODULE_BROKER_CACHE"
+        if(parts.any{it=="downloads"})return "MODULE_DOWNLOAD"
+        return "OTHER_MANAGED"
     }
     fun scan(dataDir:File,canceled:()->Unit={},progress:(Progress)->Unit={},
         allocated:(String)->Long={RuntimeFileClone.allocatedBytes(it)},
@@ -182,7 +209,7 @@ internal object R69StorageInventory {
                 result.add(Duplicate(size,group.size,Math.multiplyExact(size,(group.size-1).toLong()),
                     group.map { it.owner }.distinct().sorted(),sha,
                     group.sortedBy { it.path.toString() }.take(20).map { c ->
-                        Evidence(c.owner,c.category,evidencePath(rootPath.relativize(c.path).map { it.toString() }))
+                        Evidence(c.owner,c.category,evidencePath(rootPath.relativize(c.path).map { it.toString() }),evidenceNamespace(rootPath.relativize(c.path).map { it.toString() }))
                     }))
             }
         }

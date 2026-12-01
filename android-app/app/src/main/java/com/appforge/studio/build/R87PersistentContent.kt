@@ -754,10 +754,10 @@ internal object R87PersistentContent {
                     if(result.unavailable){unavailable++;continue}
                     reviewed++;scanned+=result.bytes;partial=partial||result.partial
                     matched.addAll(result.matches)
-                    tarLog.appendLine("R209_TAR_ARCHIVE="+pin.name+" MATCHES="+result.matches.size+" EXPANDED_BYTES="+result.bytes+" PARTIAL="+result.partial)
+                    tarLog.appendLine("R219_TAR_ARCHIVE="+pin.name+" MATCHES="+result.matches.size+" EXPANDED_BYTES="+result.bytes+" PARTIAL="+result.partial+" MEMORY_LIMIT_KIB="+result.memoryLimitKiB+" MEMORY_NEEDED_KIB="+result.memoryNeededKiB)
                 }
             }
-            val xz=R209XzCodec.optimize(entries.map{R109Blocks.Item(objectFile(cas,it),it.size,it.digest)},canceled)
+            val xz="R219_XZ_RECOMPRESSION=NOT_REPEATED"
             val swept=R109Blocks.sweep(objects(cas),entries.map{R109Blocks.Item(objectFile(cas,it),it.size,it.digest)},canceled)
             for(id in R76AptStorageReview.owners)validate(root(app,id),cas,plan(j,id),canceled,true)
             val matches=entries.filter{it.digest in matched && !R129ZipSource.isReference(objectFile(cas,it))}
@@ -768,23 +768,56 @@ internal object R87PersistentContent {
                 " TAR_MUTATION=NO\n"+tarLog.toString()+xz+" ORIGINAL_SEALS=PASS\n"
         }
     }
+    /** Read-only feasibility: compare independently sealed rollback files with
+     * active CAS and with other verified rollback files. No snapshots rewritten. */
     fun rollbackReviewForR139(app:Context,canceled:()->Unit={}):String {
         val cas=central(app)
         return RuntimeMutationLock.acquire(cas).use {
             val j=read(catalog(cas));require(j.getString("state")=="READY"){"R139_CATALOG_NOT_READY"}
             var bytes=0L;var copies=0;var files=0L
+            val known=R76AptStorageReview.owners.flatMap{plan(j,it).entries.values}.associate{it.digest to it.size}
+            val seen=linkedMapOf<String,Long>()
+            var verified=0;var unverified=0;var verifiedBytes=0L;var casOverlap=0L;var repeatBytes=0L
+            val details=StringBuilder()
             for(id in R76AptStorageReview.owners) {
                 canceled()
                 val parent=requireNotNull(root(app,id).parentFile)
                 RecoveryPathAnchor.check(parent)
+                val registryFile=File(parent,".v3-snapshots.json")
+                val registry=if(exists(registryFile))read(registryFile,1024L*1024) else JSONObject()
                 for(dir in parent.listFiles().orEmpty().filter{it.name.matches(Regex("[.]v3-previous-[0-9a-f-]{36}"))}) {
                     RecoveryPathAnchor.check(dir)
                     require(dir.isDirectory)
                     val usage=RuntimeStorageBudget.measure(dir,canceled)
                     bytes+=usage.logicalBytes;files+=usage.files;copies++
+                    val store=RuntimeGenerationStore(dir)
+                    val inventory=store.acceptanceInventory(canceled)
+                    val actual=store.treeDigest(inventory)
+                    val expected=registry.optString(dir.name)
+                    if(!shaPattern.matches(expected)||expected!=actual){
+                        unverified++
+                        details.appendLine("R219_ROLLBACK_OWNER="+id.name+" SEAL=UNVERIFIED LOGICAL_BYTES="+usage.logicalBytes)
+                        continue
+                    }
+                    verified++
+                    var localCas=0L;var localRepeat=0L;var localUnique=0L;var localBytes=0L
+                    for(e in inventory.values){
+                        canceled()
+                        if(e.kind!="file")continue
+                        localBytes+=e.size
+                        if(known[e.digest]==e.size)localCas+=e.size
+                        else if(seen[e.digest]==e.size)localRepeat+=e.size
+                        else {seen[e.digest]=e.size;localUnique+=e.size}
+                    }
+                    verifiedBytes+=localBytes;casOverlap+=localCas;repeatBytes+=localRepeat
+                    details.appendLine("R219_ROLLBACK_OWNER="+id.name+" SEAL=PASS LOGICAL_BYTES="+localBytes+
+                        " CAS_MATCH_BYTES="+localCas+" ROLLBACK_REPEAT_BYTES="+localRepeat+" UNIQUE_RAW_BYTES="+localUnique)
                 }
             }
-            "R139_ROLLBACK_REVIEW=PASS COPIES="+copies+" LOGICAL_BYTES="+bytes+" ENTRIES="+files+" MUTATION=NO\n"
+            "R139_ROLLBACK_REVIEW=PASS COPIES="+copies+" LOGICAL_BYTES="+bytes+" ENTRIES="+files+" MUTATION=NO\n"+
+                details.toString()+"R219_ROLLBACK_PLAN=READ_ONLY VERIFIED="+verified+" UNVERIFIED="+unverified+
+                " VERIFIED_BYTES="+verifiedBytes+" CAS_MATCH_BYTES="+casOverlap+" ROLLBACK_REPEAT_BYTES="+repeatBytes+
+                " UNIQUE_RAW_BYTES="+seen.values.sum()+" ESTIMATED_PHYSICAL_SAVINGS=NOT_CLAIMED\n"
         }
     }
     /** Block encoding only of catalog-owned objects; original tree and file hashes remain unchanged. */
