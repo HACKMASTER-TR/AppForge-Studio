@@ -236,7 +236,7 @@ object DeviceBuildEngine {
         val workspace = File(context.cacheDir, "device-build/${state.id}")
 
         try {
-            state.offline = !draft.allowDependencyDownloads || runCatching {
+            val validatedNetwork = runCatching {
                 val manager = context.getSystemService(
                     ConnectivityManager::class.java
                 )
@@ -245,8 +245,10 @@ object DeviceBuildEngine {
                 }
                 capabilities?.hasCapability(
                     NetworkCapabilities.NET_CAPABILITY_VALIDATED
-                ) != true
-            }.getOrDefault(true)
+                ) == true
+            }.getOrDefault(false)
+            state.offline = !draft.allowDependencyDownloads || !validatedNetwork
+            state.logs.add("R390_DEPENDENCY_DOWNLOAD_CONSENT=${draft.allowDependencyDownloads}; VALIDATED_NETWORK=$validatedNetwork; OFFLINE=${state.offline}")
 
             state.logs.add(
                 if (state.offline) {
@@ -2989,7 +2991,9 @@ object DeviceBuildEngine {
             )
         }
 
-        outputLines
+        // Full bounded detail below already contains the tail on failure.
+        // Keep the normal tail only for successful shell stages.
+        if (result.exitCode == 0 && !result.timedOut) outputLines
             .takeLast(
                 120
             )
