@@ -730,6 +730,7 @@ internal object R87PersistentContent {
             val shared=R70SharedArchives.directory(app.noBackupFilesDir)
             var count=0;var saved=0L;var reviewed=0;var unavailable=0;var partial=false;var scanned=0L
             val matched=linkedSetOf<String>()
+            val tarLog=StringBuilder()
             for(pin in R70SharedArchives.pins(app).distinctBy{it.sha}) {
                 canceled()
                 val source=R70SharedArchives.objectFile(shared,pin.sha)
@@ -747,14 +748,16 @@ internal object R87PersistentContent {
                 if(pin.name.endsWith(".tar.xz")||pin.name.endsWith(".tar.gz")||pin.name.endsWith(".tgz")) {
                     val archive=R70SharedArchives.objectFile(shared,pin.sha)
                     val candidates=entries.filter{!R129ZipSource.isReference(objectFile(cas,it)) && it.size>=65536L}.associate{it.digest to it.size}
-                    val budget=(3L*1024*1024*1024-scanned).coerceAtLeast(0)
+                    val budget=(8L*1024*1024*1024-scanned).coerceAtLeast(0)
                     if(budget==0L){partial=true;continue}
                     val result=R139TarReview.compare(archive,pin.name,candidates,budget,canceled)
                     if(result.unavailable){unavailable++;continue}
                     reviewed++;scanned+=result.bytes;partial=partial||result.partial
                     matched.addAll(result.matches)
+                    tarLog.appendLine("R209_TAR_ARCHIVE="+pin.name+" MATCHES="+result.matches.size+" EXPANDED_BYTES="+result.bytes+" PARTIAL="+result.partial)
                 }
             }
+            val xz=R209XzCodec.optimize(entries.map{R109Blocks.Item(objectFile(cas,it),it.size,it.digest)},canceled)
             val swept=R109Blocks.sweep(objects(cas),entries.map{R109Blocks.Item(objectFile(cas,it),it.size,it.digest)},canceled)
             for(id in R76AptStorageReview.owners)validate(root(app,id),cas,plan(j,id),canceled,true)
             val matches=entries.filter{it.digest in matched && !R129ZipSource.isReference(objectFile(cas,it))}
@@ -762,7 +765,7 @@ internal object R87PersistentContent {
                 " ORIGINAL_SEALS=PASS\nR139_TAR_REVIEW="+(if(partial||unavailable>0)"PARTIAL" else "PASS")+
                 " ARCHIVES="+reviewed+" CODEC_UNAVAILABLE="+unavailable+" EXPANDED_BYTES="+scanned+
                 " MATCHED_OBJECTS="+matches.size+" MATCHED_OBJECT_FILE_BYTES="+matches.sumOf{objectFile(cas,it).length()}+
-                " TAR_MUTATION=NO\n"
+                " TAR_MUTATION=NO\n"+tarLog.toString()+xz+" ORIGINAL_SEALS=PASS\n"
         }
     }
     fun rollbackReviewForR139(app:Context,canceled:()->Unit={}):String {

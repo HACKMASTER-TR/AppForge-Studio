@@ -19,6 +19,7 @@ internal object R91PackedObject {
     internal fun decodedInput(f:File,size:Long,session:R129ZipSource.Session?=null):java.io.InputStream = when {
         f.length()==size->f.inputStream()
         gzip(f)->GZIPInputStream(f.inputStream(),128*1024)
+        R209XzCodec.isXz(f)->org.tukaani.xz.XZInputStream(f.inputStream().buffered(),65536)
         R99Codec.isBzip(f)->org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream(f.inputStream(),true)
         R109Blocks.isManifest(f)->R109Blocks.open(f,size)
         R129ZipSource.isReference(f)->R129ZipSource.open(f,size,session)
@@ -45,7 +46,7 @@ internal object R91PackedObject {
     fun valid(f:File,size:Long,sha:String,hash:Boolean=true,session:R129ZipSource.Session?=null,canceled:()->Unit={}):Boolean=runCatching {
         if(size==0L) return@runCatching regular(f) && f.length()==0L && (!hash || VerifiedModuleDownload.sha(f)==sha)
         require(regular(f) && f.length() in 1..size)
-        if(f.length()<size)require(gzip(f)||R99Codec.isBzip(f)||R109Blocks.isManifest(f)||R129ZipSource.isReference(f))
+        if(f.length()<size)require(gzip(f)||R99Codec.isBzip(f)||R209XzCodec.isXz(f)||R109Blocks.isManifest(f)||R129ZipSource.isReference(f))
         if(hash)decode(f,size,sha,canceled=canceled,session=session)
         true
     }.getOrDefault(false)

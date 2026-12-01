@@ -518,8 +518,10 @@ require(!appforgeV9R2Isolated3UpgradeV551R30 ||
 // pinned Google Cloud Android OAuth SHA-1. CI enforces the certificate.
 // R58-R62: one explicit original-identity device candidate profile. Historical
 // debug/Play/release modes remain unchanged; no automatic signing or publishing.
+val appforgeR209XzCandidate =
+    providers.gradleProperty("appforgeR209XzCandidate").orNull == "true"
 val appforgeR199ExpoCandidate =
-    providers.gradleProperty("appforgeR199ExpoCandidate").orNull == "true"
+    providers.gradleProperty("appforgeR199ExpoCandidate").orNull == "true" || appforgeR209XzCandidate
 val appforgeR189BuildToolsCandidate =
     providers.gradleProperty("appforgeR189BuildToolsCandidate").orNull == "true" || appforgeR199ExpoCandidate
 val appforgeR179PackagingCandidate =
@@ -1321,7 +1323,10 @@ androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->
         if (appforgeR31OriginalIdentity) {
             variant.outputs.forEach { output ->
-                if (appforgeR199ExpoCandidate) {
+                if (appforgeR209XzCandidate) {
+                    output.versionCode.set(620)
+                    output.versionName.set("5.0.118-r200-r209-xz-candidate")
+                } else if (appforgeR199ExpoCandidate) {
                     output.versionCode.set(619)
                     output.versionName.set("5.0.117-r190-r199-expo-candidate")
                 } else if (appforgeR189BuildToolsCandidate) {
@@ -1657,6 +1662,7 @@ dependencies {
     implementation("androidx.activity:activity-ktx:1.13.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")
     implementation("org.apache.commons:commons-compress:1.27.1")
+    implementation("org.tukaani:xz:1.12")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

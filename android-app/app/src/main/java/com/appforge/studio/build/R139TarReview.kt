@@ -6,7 +6,7 @@ import java.util.zip.GZIPInputStream
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 
 /** Bounded read-only TAR review. No extraction, link traversal or archive
- * mutation. XZ is optional: no new dependency is fetched by the local build. */
+ * mutation. XZ decoding uses the explicit Java codec dependency. */
 internal object R139TarReview {
     data class Result(val matches:Set<String>,val bytes:Long,val partial:Boolean,val unavailable:Boolean=false)
     private class Limit:IOException()
@@ -43,9 +43,7 @@ internal object R139TarReview {
             when {
                 name.endsWith(".tar.gz")||name.endsWith(".tgz")->GZIPInputStream(raw,128*1024)
                 name.endsWith(".tar.xz")->{
-                    // Tukaani XZ may not be part of the pinned offline APK dependencies.
-                    val cls=Class.forName("org.tukaani.xz.XZInputStream")
-                    cls.getConstructor(InputStream::class.java,Int::class.javaPrimitiveType!!).newInstance(raw,65536) as InputStream
+                    org.tukaani.xz.XZInputStream(raw,65536)
                 }
                 else->error("R139_TAR_FORMAT")
             }
@@ -77,6 +75,7 @@ internal object R139TarReview {
                 }
             }
         }catch(e:Limit){partial=true}
+         catch(e:org.tukaani.xz.MemoryLimitException){partial=true}
         return Result(matches,bounded.count,partial)
     }
 }
