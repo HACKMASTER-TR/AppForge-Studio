@@ -20179,6 +20179,15 @@ private fun BuildSettingsStep(
             )
         }
 
+        if (draft.sourceBuildEngine == "android-gradle") {
+            item {
+                Toggle(
+                    label = "Eksik bağımlılıkları indir (bir kez)",
+                    value = draft.allowDependencyDownloads
+                ) { allowed -> update(draft.copy(allowDependencyDownloads = allowed)) }
+            }
+        }
+
         item {
             OutlinedCard(
                 colors =
