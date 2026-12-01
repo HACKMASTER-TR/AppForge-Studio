@@ -118,6 +118,7 @@ internal object R88ProjectMatrix {
                     if(repair)log.appendLine("R91_REPAIR_NETWORK="+id.name+" "+(if(online)"ALLOWED_BY_POLICY" else "OFFLINE_ONLY"))
                     val seed=if(id==OfflineModuleId.EXPO_REACT_NATIVE && !nativeOnly)R159NpmSeed.prepare(app,workspace,canceled) else null
                     val gradleSeed=if(id==OfflineModuleId.EXPO_REACT_NATIVE && !nativeOnly)R339GradleSeed.prepare(app,workspace,canceled) else false
+                    val partialBaseline=if(id==OfflineModuleId.EXPO_REACT_NATIVE && !nativeOnly && !gradleSeed) R340PartialGradleSeed.baseline(clone) else emptySet()
                     if(id==OfflineModuleId.EXPO_REACT_NATIVE && !nativeOnly && !gradleSeed) log.appendLine(R340PartialGradleSeed.prepare(app,clone,canceled))
                     val shellStart=System.nanoTime()
                     val result=LinuxShellEngine(app).execute("r88-"+UUID.randomUUID(),clone,workspace,
@@ -130,18 +131,18 @@ internal object R88ProjectMatrix {
                     result.output.lineSequence().filter{it.startsWith("R189_BUILD_TOOLS_MODULE=")}.distinct().take(40).forEach{line->diagnosticTail(line).forEach{log.appendLine(it)}}
                     if(result.exitCode!=0 || result.timedOut) {
                         if(id==OfflineModuleId.EXPO_REACT_NATIVE && !nativeOnly) {
-                            for(name in listOf("r340-first-warmup.log","r129-expo-warmup.log","r109-expo-gradle.log")) {
+                            val lastLog=if(result.output.contains("R179_OFFLINE_RETRY=SKIPPED_ONLINE_FAILURE")) "r129-expo-warmup.log" else "r109-expo-gradle.log"
+                            for(name in listOf("r340-first-warmup.log",lastLog)) {
                                 val detail=File(workspace,name)
                                 RecoveryPathAnchor.check(detail)
                                 if(Files.isRegularFile(detail.toPath(),LinkOption.NOFOLLOW_LINKS)) {
                                     log.appendLine("R340_DETAIL_BEGIN=$name")
-                                    if(detail.length()<=512*1024L) log.appendLine(R340FailureReport.payload(detail.readText()))
-                                    else log.appendLine("R340_DETAIL=EXCEEDS_LIMIT_BYTES_"+detail.length()+"; see causal diagnostics below")
+                                    log.appendLine(R340FailureReport.fromFile(detail))
                                     log.appendLine("R340_DETAIL_END=$name")
                                 }
                             }
                             if(!gradleSeed && !result.timedOut) {
-                                try { log.appendLine(R340PartialGradleSeed.persist(app,clone,canceled)) }
+                                try { log.appendLine(R340PartialGradleSeed.persist(app,clone,partialBaseline,canceled)) }
                                 catch(e:CancellationException){throw e}
                                 catch(e:Exception){log.appendLine("R340_PARTIAL_RETAIN=FAIL TYPE="+e.javaClass.simpleName)}
                             }

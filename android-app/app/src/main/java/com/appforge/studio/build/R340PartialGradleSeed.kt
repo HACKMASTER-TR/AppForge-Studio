@@ -69,6 +69,10 @@ internal object R340PartialGradleSeed {
             return true
         } finally { temp.delete() }
     }
+    fun baseline(clone: File): Set<String> {
+        val root = cache(clone)
+        return files(root).map { it.relativeTo(root).invariantSeparatorsPath }.filter(::allowed).toSet()
+    }
     fun prepare(app: Context, clone: File, canceled: () -> Unit): String {
         val root = store(app); val dest = cache(clone)
         var count = 0; var bytes = 0L
@@ -82,7 +86,7 @@ internal object R340PartialGradleSeed {
         }
         return "R340_PARTIAL_REUSE=PASS FILES=$count"
     }
-    fun persist(app: Context, clone: File, canceled: () -> Unit): String {
+    fun persist(app: Context, clone: File, baseline: Set<String>, canceled: () -> Unit): String {
         val root = store(app); val source = cache(clone)
         val existing = files(root)
         var total = existing.sumOf { it.length() }
@@ -91,7 +95,7 @@ internal object R340PartialGradleSeed {
         for (f in files(source)) {
             canceled()
             val rel = f.relativeTo(source).invariantSeparatorsPath
-            if (!allowed(rel) || f.length() > LIMIT - total || count >= MAX_FILES) continue
+            if (!allowed(rel) || rel in baseline || f.length() > LIMIT - total || count >= MAX_FILES) continue
             if (copy(f, File(root, rel), rel.split('/')[3], canceled)) {
                 count++; added++; total += f.length(); bytes += f.length()
             }
