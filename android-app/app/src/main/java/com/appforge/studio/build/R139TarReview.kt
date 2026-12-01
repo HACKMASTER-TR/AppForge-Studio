@@ -9,16 +9,16 @@ import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
  * mutation. XZ decoding uses the explicit Java codec dependency. */
 internal object R139TarReview {
     data class Result(val matches:Set<String>,val bytes:Long,val partial:Boolean,val unavailable:Boolean=false,
-        val memoryNeededKiB:Int=0,val memoryLimitKiB:Int=0)
+        val memoryNeededKiB:Int=0,val memoryLimitKiB:Int=0,val ordinals:Map<String,Int> = emptyMap())
     // Never request unbounded XZ memory. Keep 64 MiB of heap headroom.
     internal fun archiveMemoryLimitKiB(maxHeap:Long,usedHeap:Long):Int =
         ((maxHeap-usedHeap-64L*1024*1024).coerceIn(0L,128L*1024*1024)/1024L).toInt()
-    private fun archiveMemoryLimitKiB():Int {
+    internal fun archiveMemoryLimitKiB():Int {
         val rt=Runtime.getRuntime()
         return archiveMemoryLimitKiB(rt.maxMemory(),rt.totalMemory()-rt.freeMemory())
     }
     private class Limit:IOException()
-    private class Budget(input:InputStream,val max:Long,val checkpoint:()->Unit):FilterInputStream(input) {
+    internal class Budget(input:InputStream,val max:Long,val checkpoint:()->Unit):FilterInputStream(input) {
         var count=0L
         override fun read():Int {
             checkpoint()
@@ -62,7 +62,7 @@ internal object R139TarReview {
          catch(e:Throwable){raw.close();throw e}
         val bounded=Budget(expanded,budget,canceled)
         val sizes=expected.values.toHashSet()
-        val matches=linkedSetOf<String>();var partial=false;var entries=0;var needed=0;var applied=memoryLimit
+        val matches=linkedSetOf<String>();val ordinals=linkedMapOf<String,Int>();var partial=false;var entries=0;var needed=0;var applied=memoryLimit
         try {
             TarArchiveInputStream(bounded).use{tar->
                 val buf=ByteArray(128*1024)
@@ -70,7 +70,7 @@ internal object R139TarReview {
                     canceled()
                     val entry=tar.nextTarEntry?:break
                     if(++entries>100_000){partial=true;break}
-                    if(!entry.isFile||entry.isSymbolicLink||entry.isLink||entry.size !in sizes||entry.size<=0)continue
+                    if(!entry.isFile||entry.isSymbolicLink||entry.isLink||entry.isSparse||entry.size !in sizes||entry.size<=0)continue
                     if(entry.size>budget-bounded.count){partial=true;break}
                     val md=MessageDigest.getInstance("SHA-256");var bytes=0L
                     while(true){
@@ -81,11 +81,11 @@ internal object R139TarReview {
                     }
                     require(bytes==entry.size){"R139_TAR_SIZE"}
                     val sha=md.digest().joinToString(""){"%02x".format(it.toInt() and 255)}
-                    if(expected[sha]==bytes)matches.add(sha)
+                    if(expected[sha]==bytes){matches.add(sha);ordinals.putIfAbsent(sha,entries)}
                 }
             }
         }catch(e:Limit){partial=true}
          catch(e:org.tukaani.xz.MemoryLimitException){partial=true;needed=e.memoryNeeded;applied=e.memoryLimit}
-        return Result(matches,bounded.count,partial,false,needed,applied)
+        return Result(matches,bounded.count,partial,false,needed,applied,ordinals)
     }
 }

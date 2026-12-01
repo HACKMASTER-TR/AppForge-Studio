@@ -80,9 +80,9 @@ internal object R87PersistentContent {
         require(shaPattern.matches(e.digest))
         return File(objects(cas),e.digest).also{RecoveryPathAnchor.check(it)}
     }
-    private fun verifyObject(cas:File,e:RuntimeGenerationStore.Entry,hash:Boolean=true):File {
+    private fun verifyObject(cas:File,e:RuntimeGenerationStore.Entry,hash:Boolean=true,session:R129ZipSource.Session?=null,canceled:()->Unit={}):File {
         val f=objectFile(cas,e)
-        require(R91PackedObject.valid(f,e.size,e.digest,hash)){"R87_OBJECT_INVALID"}
+        require(R91PackedObject.valid(f,e.size,e.digest,hash,session,canceled)){"R87_OBJECT_INVALID"}
         return f
     }
     internal fun projection(current:Map<String,RuntimeGenerationStore.Entry>,entries:Map<String,RuntimeGenerationStore.Entry>):Map<String,RuntimeGenerationStore.Entry> {
@@ -90,6 +90,7 @@ internal object R87PersistentContent {
         return current+entries
     }
     private fun validate(root:File,cas:File,p:Plan,canceled:()->Unit={},requireAbsent:Boolean=false,session:R129ZipSource.Session?=null,verifyBytes:Boolean=true):Map<String,RuntimeGenerationStore.Entry> {
+        if(verifyBytes&&session==null)return R129ZipSource.Session().use{validate(root,cas,p,canceled,requireAbsent,it,true)}
         RecoveryPathAnchor.check(root)
         for(name in listOf(".module-generation.json",".rootfs-activation.json",".r74-archive-compaction.json",".r78d-tmp-recovery.json")) {
             val f=File(root.parentFile,name);RecoveryPathAnchor.check(f);require(!exists(f)){"R87_OTHER_JOURNAL"}
@@ -252,11 +253,12 @@ internal object R87PersistentContent {
             RecoveryPathAnchor.check(tmp)
             if(exists(tmp)){require(Files.isRegularFile(tmp.toPath(),nofollow));Files.delete(tmp.toPath())}
             var bytes=0L
+            R129ZipSource.Session().use{session->
             for((path,e) in missing) {
                 canceled();val f=File(root,path);RecoveryPathAnchor.check(f)
                 require(!exists(f))
                 try {
-                    R91PackedObject.materialize(verifyObject(cas,e),tmp,e.size,e.digest)
+                    R91PackedObject.materialize(verifyObject(cas,e,session=session,canceled=canceled),tmp,e.size,e.digest,session,canceled)
                     Files.setPosixFilePermissions(tmp.toPath(),e.permissions.split(',').filter{it.isNotEmpty()}.map{PosixFilePermission.valueOf(it)}.toSet())
                     require(tmp.length()==e.size && VerifiedModuleDownload.sha(tmp)==e.digest)
                     RuntimeFileClone.sync(tmp)
@@ -266,6 +268,7 @@ internal object R87PersistentContent {
                     bytes=Math.addExact(bytes,e.size)
                 } finally {Files.deleteIfExists(tmp.toPath())}
                 fault("restored-file")
+            }
             }
             require(store.treeDigest(store.snapshot())==p.seal && seal(root)==p.seal){"R87_RESTORE_SEAL"}
             Files.delete(marker(root).toPath());RuntimeFileClone.sync(requireNotNull(root.parentFile),true)
@@ -725,12 +728,15 @@ internal object R87PersistentContent {
         return RuntimeMutationLock.acquire(cas).use {
             val j=read(catalog(cas));require(j.getString("state")=="READY"){"R139_CATALOG_NOT_READY"}
             val entries=R76AptStorageReview.owners.flatMap{plan(j,it).entries.values}.distinctBy{it.digest}
-            for(id in R76AptStorageReview.owners)validate(root(app,id),cas,plan(j,id),canceled,true)
+            R129ZipSource.Session().use{session->for(id in R76AptStorageReview.owners)validate(root(app,id),cas,plan(j,id),canceled,true,session)}
             val indexed=entries.associateBy{it.digest}
+            val protected=R76AptStorageReview.owners.flatMap{id->plan(j,id).entries.filterKeys{R119ArchiveReview.directEvidence(it)}.values}.map{it.digest}.toSet()
             val shared=R70SharedArchives.directory(app.noBackupFilesDir)
             var count=0;var saved=0L;var reviewed=0;var unavailable=0;var partial=false;var scanned=0L
             val matched=linkedSetOf<String>()
             val tarLog=StringBuilder()
+            var tarCount=0;var tarSaved=0L
+            R129ZipSource.Session().use{session->
             for(pin in R70SharedArchives.pins(app).distinctBy{it.sha}) {
                 canceled()
                 val source=R70SharedArchives.objectFile(shared,pin.sha)
@@ -754,18 +760,32 @@ internal object R87PersistentContent {
                     if(result.unavailable){unavailable++;continue}
                     reviewed++;scanned+=result.bytes;partial=partial||result.partial
                     matched.addAll(result.matches)
+                    if(!result.partial){
+                        val eligible=result.ordinals.filterKeys{it !in protected}.filter{(sha,_)->objectFile(cas,indexed.getValue(sha)).length()>8192L}
+                        if(eligible.isNotEmpty()){
+                            val destination=R129ZipSource.retain(cas,archive,pin.sha)
+                            for((sha,ordinal) in eligible){
+                                canceled();val entry=indexed.getValue(sha)
+                                val delta=R129ZipSource.replace(R129ZipSource.Item(objectFile(cas,entry),entry.size,sha),destination,pin.sha,R229TarSource.name(pin.name,ordinal),canceled,session)
+                                if(delta>0){tarCount++;tarSaved+=delta}
+                            }
+                        }
+                    }
                     tarLog.appendLine("R219_TAR_ARCHIVE="+pin.name+" MATCHES="+result.matches.size+" EXPANDED_BYTES="+result.bytes+" PARTIAL="+result.partial+" MEMORY_LIMIT_KIB="+result.memoryLimitKiB+" MEMORY_NEEDED_KIB="+result.memoryNeededKiB)
                 }
             }
+            tarLog.appendLine("R229_TAR_INDEX_OPENS="+session.tarOpens)
+            }
             val xz="R219_XZ_RECOMPRESSION=NOT_REPEATED"
             val swept=R109Blocks.sweep(objects(cas),entries.map{R109Blocks.Item(objectFile(cas,it),it.size,it.digest)},canceled)
-            for(id in R76AptStorageReview.owners)validate(root(app,id),cas,plan(j,id),canceled,true)
+            R129ZipSource.Session().use{session->for(id in R76AptStorageReview.owners)validate(root(app,id),cas,plan(j,id),canceled,true,session)}
             val matches=entries.filter{it.digest in matched && !R129ZipSource.isReference(objectFile(cas,it))}
             "R139_WHOLE_ARCHIVES=PASS OBJECTS="+count+" OBJECT_BYTES_SAVED="+saved+" UNUSED_BLOCK_BYTES="+swept+
                 " ORIGINAL_SEALS=PASS\nR139_TAR_REVIEW="+(if(partial||unavailable>0)"PARTIAL" else "PASS")+
                 " ARCHIVES="+reviewed+" CODEC_UNAVAILABLE="+unavailable+" EXPANDED_BYTES="+scanned+
                 " MATCHED_OBJECTS="+matches.size+" MATCHED_OBJECT_FILE_BYTES="+matches.sumOf{objectFile(cas,it).length()}+
-                " TAR_MUTATION=NO\n"+tarLog.toString()+xz+" ORIGINAL_SEALS=PASS\n"
+                " TAR_MUTATION="+(if(tarCount>0)"YES" else "NO")+"\n"+tarLog.toString()+
+                "R229_TAR_REFERENCES=PASS OBJECTS="+tarCount+" OBJECT_BYTES_SAVED="+tarSaved+" SOURCE_ARCHIVES_RETAINED=YES ORIGINAL_SEALS=PASS\n"+xz+" ORIGINAL_SEALS=PASS\n"
         }
     }
     /** Read-only feasibility: compare independently sealed rollback files with
@@ -853,11 +873,11 @@ internal object R87PersistentContent {
             // independently hashed objects can be retired. Never touch other files.
             require(R76AptStorageReview.owners.none{hasMarker(root(app,it))})
             val entries=R76AptStorageReview.owners.flatMap{plan(j,it).entries.values}.distinctBy{it.digest}
-            for(e in entries) {
+            R129ZipSource.Session().use{session->for(e in entries) {
                 canceled()
                 val f=objectFile(cas,e)
-                if(exists(f)){verifyObject(cas,e);Files.delete(f.toPath());RuntimeFileClone.sync(objects(cas),true)}
-            }
+                if(exists(f)){verifyObject(cas,e,session=session,canceled=canceled);Files.delete(f.toPath());RuntimeFileClone.sync(objects(cas),true)}
+            }}
             R109Blocks.sweep(objects(cas),emptyList(),canceled)
             R129ZipSource.returnArchives(cas,File(home,R70SharedArchives.DIRECTORY),canceled)
             Files.delete(file.toPath());RuntimeFileClone.sync(cas,true)

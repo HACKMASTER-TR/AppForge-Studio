@@ -43,6 +43,9 @@ internal object R129ZipSource {
      * archives. No archive handle is retained across a guest shell run. */
     internal class Session:Closeable {
         private val archives=linkedMapOf<File,ZipFile>()
+        private val tarIndexes=linkedMapOf<Pair<File,Boolean>,R229TarSource.Index>()
+        private var tarBytes=0L
+        var tarOpens=0;private set
         private var closed=false
         var opens=0;private set
         fun archive(file:File):ZipFile {
@@ -52,16 +55,31 @@ internal object R129ZipSource {
                 ZipFile(file).also{opens++}
             }
         }
+        fun tar(archive:File,ref:R229TarSource.Ref,canceled:()->Unit={}):ZipFile {
+            check(!closed)
+            val index=tarIndexes.getOrPut(archive to ref.xz){
+                require(tarIndexes.size<8 && tarBytes<3L*1024*1024*1024){"R229_SESSION_BOUND"}
+                val expected=archive.name.removeSuffix(".archive")
+                require(shaPattern.matches(expected) && VerifiedModuleDownload.sha(archive)==expected){"R229_ARCHIVE_PIN"}
+                val limit=minOf(2L*1024*1024*1024,3L*1024*1024*1024-tarBytes)
+                val result=R229TarSource.index(archive,ref.xz,limit,canceled)
+                tarBytes+=result.file.length();tarOpens++
+                result
+            }
+            return index.zip
+        }
         override fun close() {
             if(closed)return
             closed=true
             var failure:IOException?=null
             for(zip in archives.values)try{zip.close()}catch(e:IOException){if(failure==null)failure=e else failure?.addSuppressed(e)}
             archives.clear()
+            for(index in tarIndexes.values)try{index.close()}catch(e:IOException){if(failure==null)failure=e else failure?.addSuppressed(e)}
+            tarIndexes.clear()
             failure?.let{throw it}
         }
     }
-    fun open(f:File,size:Long,session:Session?=null):InputStream {
+    fun open(f:File,size:Long,session:Session?=null,canceled:()->Unit={}):InputStream {
         val ref=parse(f,size)
         val objects=requireNotNull(f.parentFile)
         require(objects.name=="objects")
@@ -70,6 +88,14 @@ internal object R129ZipSource {
         if(ref.name==WHOLE_ARCHIVE) {
             require(archive.length()==size){"R139_ARCHIVE_LENGTH"}
             return archive.inputStream()
+        }
+        val tarRef=R229TarSource.parse(ref.name)
+        if(tarRef!=null){
+            if(session==null)return R229TarSource.open(archive,tarRef,size)
+            val zip=session.tar(archive,tarRef,canceled)
+            val entry=requireNotNull(zip.getEntry(tarRef.ordinal.toString()))
+            require(!entry.isDirectory&&entry.size==size)
+            return zip.getInputStream(entry)
         }
         val zip=session?.archive(archive)?:ZipFile(archive)
         try {
@@ -103,7 +129,7 @@ internal object R129ZipSource {
         require(regular(target)&&VerifiedModuleDownload.sha(target)==sha)
         return target
     }
-    fun replace(item:Item,archive:File,archiveSha:String,entryName:String,canceled:()->Unit={}):Long {
+    fun replace(item:Item,archive:File,archiveSha:String,entryName:String,canceled:()->Unit={},session:Session?=null):Long {
         val objects=requireNotNull(item.file.parentFile);val cas=requireNotNull(objects.parentFile)
         require(objects.name=="objects" && item.file.name==item.sha && shaPattern.matches(item.sha))
         require(archive==retainedPath(cas,archiveSha) && regular(archive))
@@ -121,7 +147,7 @@ internal object R129ZipSource {
                 out.write(magic);out.write(archiveSha.toByteArray(Charsets.US_ASCII));out.writeLong(item.size)
                 out.writeShort(name.size);out.write(name);out.flush();raw.fd.sync()
             }
-            require(R91PackedObject.valid(tmp,item.size,item.sha)){"R129_ENTRY_SHA"}
+            require(R91PackedObject.valid(tmp,item.size,item.sha,session=session,canceled=canceled)){"R129_ENTRY_SHA"}
             canceled()
             require(R91PackedObject.valid(item.file,item.size,item.sha))
             Files.move(tmp.toPath(),item.file.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)
