@@ -20416,6 +20416,7 @@ private fun BuildSettingsStep(
                         }
 
                     FilterChip(
+                        colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Accent, selectedLabelColor = androidx.compose.ui.graphics.Color.Black),
                         selected =
                             draft.buildOutput ==
                                 output,
@@ -22082,83 +22083,25 @@ private fun BuildStep(
                     verticalArrangement =
                         Arrangement.spacedBy(if (formCompact) 7.dp else 10.dp)
                 ) {
-                    Text(
-                        "Derleme durumu",
-                        fontWeight =
-                            FontWeight.Bold
-                    )
-
-                    Text(
-                        statusLabel,
-                        color =
-                            if (
-                                buildSucceeded
-                            ) {
-                                Accent
-                            } else {
-                                TextSecondary
-                            },
-                        fontWeight =
-                            FontWeight.Bold,
-                        fontSize =
-                            16.sp
-                    )
-
-                    Text(
-                        if (
-                            reentryPending
-                        ) {
-                            stageLabel
-                        } else {
-                            "$stageLabel • %$displayProgress"
-                        },
-                        color =
-                            TextSecondary,
-                        fontSize =
-                            12.sp
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement =
-                            Arrangement.spacedBy(4.dp)
-                    ) {
-                        LinearProgressIndicator(
-                            progress = {
-                                (displayProgress / 25f)
-                                    .coerceIn(0f, 1f)
-                            },
-                            modifier = Modifier.weight(25f),
-                            color =
-                                androidx.compose.ui.graphics.Color(
-                                    0xFF38BDF8
-                                )
-                        )
-
-                        LinearProgressIndicator(
-                            progress = {
-                                ((displayProgress - 25) / 65f)
-                                    .coerceIn(0f, 1f)
-                            },
-                            modifier = Modifier.weight(65f),
-                            color =
-                                androidx.compose.ui.graphics.Color(
-                                    0xFFA78BFA
-                                )
-                        )
-
-                        LinearProgressIndicator(
-                            progress = {
-                                ((displayProgress - 90) / 10f)
-                                    .coerceIn(0f, 1f)
-                            },
-                            modifier = Modifier.weight(10f),
-                            color =
-                                androidx.compose.ui.graphics.Color(
-                                    0xFF4ADE80
-                                )
-                        )
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Derleme durumu", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        if (!buildActive && (buildSucceeded || buildFailed || normalizedStatus in setOf("cancelled","canceled"))) {
+                            Text(statusLabel, color = if (buildSucceeded) Accent else MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                        }
+                        if (buildActive) Text("%$displayProgress", color = Accent)
                     }
+                    LinearProgressIndicator(
+                        progress = { (displayProgress / 100f).coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = when {
+                            buildFailed -> androidx.compose.ui.graphics.Color(0xFFEF4444)
+                            buildSucceeded -> androidx.compose.ui.graphics.Color(0xFF22C55E)
+                            displayProgress < 25 -> androidx.compose.ui.graphics.Color(0xFFEF4444)
+                            displayProgress < 65 -> androidx.compose.ui.graphics.Color(0xFFF97316)
+                            displayProgress < 90 -> androidx.compose.ui.graphics.Color(0xFFEAB308)
+                            else -> androidx.compose.ui.graphics.Color(0xFF22C55E)
+                        }
+                    )
 
                     if (
                         buildTimerRunning ||
@@ -22334,20 +22277,7 @@ private fun BuildStep(
                         }
                     }
 
-                    if (
-                        logs.isNotEmpty() &&
-                        buildActive
-                    ) {
-                        Text(
-                            "Derleme işlemi devam ediyor.",
-                            color =
-                                TextSecondary,
-                            fontSize =
-                                11.sp,
-                            lineHeight =
-                                16.sp
-                        )
-                    }
+
                 }
             }
         }
@@ -22394,57 +22324,6 @@ private fun BuildStep(
                 NoteCard(
                     cancelMessage
                 )
-            }
-        }
-
-        if (
-            generalPreflight.isNotEmpty()
-        ) {
-            item {
-                Text(
-                    "Kontroller",
-                    fontWeight =
-                        FontWeight.Bold,
-                    fontSize =
-                        14.sp
-                )
-            }
-
-            item {
-                OutlinedCard(
-                    colors =
-                        CardDefaults.outlinedCardColors(containerColor = androidx.compose.ui.graphics.Color.Black),
-                    shape =
-                        RoundedCornerShape(
-                            18.dp
-                        ),
-                    modifier =
-                        Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier =
-                            Modifier.padding(if (formCompact) 12.dp else 16.dp),
-                        verticalArrangement =
-                            Arrangement.spacedBy(if (formCompact) 6.dp else 8.dp)
-                    ) {
-                        Text(
-                            "${generalPreflight.size} kontrol tamamlandı",
-                            color =
-                                TextSecondary,
-                            fontSize =
-                                12.sp
-                        )
-
-                        generalPreflight.forEach {
-                            check ->
-                            Text(
-                                check,
-                                fontSize =
-                                    12.sp
-                            )
-                        }
-                    }
-                }
             }
         }
 

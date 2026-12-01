@@ -117,9 +117,10 @@ internal object R88ProjectMatrix {
                     val online=!nativeOnly && repair && DownloadNetwork.allowed() && runCatching{DownloadNetwork.requireExternalConsent()}.isSuccess
                     if(repair)log.appendLine("R91_REPAIR_NETWORK="+id.name+" "+(if(online)"ALLOWED_BY_POLICY" else "OFFLINE_ONLY"))
                     val seed=if(id==OfflineModuleId.EXPO_REACT_NATIVE && !nativeOnly)R159NpmSeed.prepare(app,workspace,canceled) else null
+                    val gradleSeed=if(id==OfflineModuleId.EXPO_REACT_NATIVE && !nativeOnly)R339GradleSeed.prepare(app,workspace,canceled) else false
                     val shellStart=System.nanoTime()
                     val result=LinuxShellEngine(app).execute("r88-"+UUID.randomUUID(),clone,workspace,
-                        "APPFORGE_R159_NATIVE_ONLY="+(if(nativeOnly)"1" else "0")+" APPFORGE_R159_SEED_BYTES="+(seed?.initialBytes?:0L)+
+                        (if(gradleSeed)"GRADLE_RO_DEP_CACHE=/workspace/r339-gradle-seed " else "")+"APPFORGE_R159_NATIVE_ONLY="+(if(nativeOnly)"1" else "0")+" APPFORGE_R159_SEED_BYTES="+(seed?.initialBytes?:0L)+
                         " APPFORGE_R91_NETWORK="+(if(online)"1" else "0")+" /bin/sh /workspace/runtime/r88-project-matrix.sh "+id.name,
                         confirmed=true,timeoutMs=if(nativeOnly)180_000L else 3_600_000L)
                     log.appendLine("R159_SHELL_ELAPSED_MS="+((System.nanoTime()-shellStart)/1_000_000L))
@@ -139,6 +140,9 @@ internal object R88ProjectMatrix {
                     require(result.output.lineSequence().count{it==sentinel+id.name}==1){"R88_MISSING_SENTINEL"}
                     val file=File(workspace,if(nativeOnly)"r159-native.so" else outputName(id))
                     require(validOutput(file,if(nativeOnly)OfflineModuleId.RUST_ANDROID_NDK else id)){"R88_ARTIFACT_INVALID"}
+                    if(id==OfflineModuleId.EXPO_REACT_NATIVE && !nativeOnly && !gradleSeed) {
+                        log.appendLine(R339GradleSeed.persist(app,clone,canceled))
+                    }
                     "ARTIFACT="+file.name+" BYTES="+file.length()+" SHA256="+VerifiedModuleDownload.sha(file)
                 }
                 passed++

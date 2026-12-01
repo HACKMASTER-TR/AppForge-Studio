@@ -103,6 +103,16 @@ internal object R87PersistentContent {
         for(e in p.entries.values.distinctBy{it.digest}){canceled();require(R91PackedObject.valid(objectFile(cas,e),e.size,e.digest,verifyBytes,session,canceled)){"R87_OBJECT_INVALID"}}
         return current
     }
+    // Scratch admission uses the complete reconstructed seal before execution.
+    // Avoid hashing the identical packed source immediately before its independent copy.
+    private fun checkDisposableRecords(root:File,cas:File,p:Plan,canceled:()->Unit) {
+        RecoveryPathAnchor.check(root)
+        for(name in listOf(".module-generation.json",".rootfs-activation.json",".r74-archive-compaction.json",".r78d-tmp-recovery.json")) {
+            val f=File(root.parentFile,name);RecoveryPathAnchor.check(f);require(!exists(f)){"R87_OTHER_JOURNAL"}
+        }
+        require(seal(root)==p.seal){"R87_ORIGINAL_SEAL_CHANGED"}
+        for(e in p.entries.values.distinctBy{it.digest}){canceled();verifyObject(cas,e,false,canceled=canceled)}
+    }
     private fun setMarker(root:File,p:Plan,state:String) {
         write(marker(root),JSONObject().put("schema",1).put("seal",p.seal).put("state",state))
     }
@@ -330,19 +340,21 @@ internal object R87PersistentContent {
             val start=System.nanoTime()
             // Every packed payload is checked while materializing below, and
             // all original payloads are rehashed after the guest exits.
-            val current=validate(root,cas,p,canceled,true,verifyBytes=false)
-            val expected=projection(current,p.entries)
+            checkDisposableRecords(root,cas,p,canceled)
+            var verifiedSource:Map<String,RuntimeGenerationStore.Entry>?=null
             val beforeSeal=File(root.parentFile,".v3-active-generation.json").readBytes()
             val beforeMarker=marker(root).readBytes()
-            timing("R169_SOURCE_INVENTORY_MS="+((System.nanoTime()-start)/1_000_000L))
+            timing("R339_SOURCE_RECORDS_MS="+((System.nanoTime()-start)/1_000_000L))
             RecoveryPathAnchor.check(scratch)
-            require(scratch.isDirectory && scratch.usableSpace>expected.values.sumOf{it.size}+512L*1024*1024){"R88_SCRATCH_SPACE"}
+            val restoreBytes=p.entries.values.sumOf{it.size}
+            require(scratch.isDirectory && scratch.usableSpace>restoreBytes+512L*1024*1024){"R88_SCRATCH_SPACE"}
             val outer=Files.createTempDirectory(scratch.toPath(),"r88-project-").toFile()
             try {
                 val clone=File(outer,root.name)
                 val copyStart=System.nanoTime()
                 RuntimeGenerationStore(root).copyPackedDisposable(clone,canceled)
                 timing("R169_DISPOSABLE_COPY_MS="+((System.nanoTime()-copyStart)/1_000_000L))
+                require(scratch.usableSpace>restoreBytes+512L*1024*1024){"R88_SCRATCH_SPACE"}
                 val materialStart=System.nanoTime()
                 R129ZipSource.Session().use{session->
                     var restored=0
@@ -362,7 +374,8 @@ internal object R87PersistentContent {
                 val verifyStart=System.nanoTime()
                 val store=RuntimeGenerationStore(clone)
                 val actual=store.acceptanceInventory(canceled)
-                require(actual==expected && store.treeDigest(actual)==p.seal){"R88_RESTORED_INVENTORY"}
+                require(p.entries.all{(path,entry)->actual[path]==entry} && store.treeDigest(actual)==p.seal){"R88_RESTORED_INVENTORY"}
+                verifiedSource=actual-p.entries.keys
                 // Preserve original seal evidence in the scratch root, no
                 // marker or recovery journal is ever published for it.
                 Files.write(File(outer,".v3-active-generation.json").toPath(),beforeSeal,StandardOpenOption.CREATE_NEW)
@@ -388,7 +401,8 @@ internal object R87PersistentContent {
                     require(beforeSeal.contentEquals(File(root.parentFile,".v3-active-generation.json").readBytes()) &&
                         beforeMarker.contentEquals(marker(root).readBytes())){"R88_ORIGINAL_RECORD_CHANGED"}
                     R129ZipSource.Session().use{session->
-                        require(validate(root,cas,p,requireAbsent=true,session=session)==current){"R88_ORIGINAL_TREE_CHANGED"}
+                        val checked=validate(root,cas,p,requireAbsent=true,session=session)
+                        require(verifiedSource==null || checked==verifiedSource){"R88_ORIGINAL_TREE_CHANGED"}
                         timing("R169_ORIGINAL_POSTCHECK_MS="+((System.nanoTime()-postStart)/1_000_000L)+" ZIP_OPENS="+session.opens)
                     }
                 }

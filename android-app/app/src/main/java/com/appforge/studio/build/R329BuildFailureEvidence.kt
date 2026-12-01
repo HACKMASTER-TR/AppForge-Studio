@@ -10,6 +10,7 @@ internal object R329BuildFailureEvidence {
                 v.startsWith("npm error code") || v.contains("no cached version") ||
                 v.contains("not available for offline mode") || v.contains("no cached resource") ||
                 v.contains("could not resolve") || v.contains("could not find") ||
+                v.contains("was not found in any of the following sources") ||
                 v.contains("failed to find build tools") || v.contains("cmake error") ||
                 v.startsWith("ninja: error") || v.contains("exec format error")
         }.distinct()

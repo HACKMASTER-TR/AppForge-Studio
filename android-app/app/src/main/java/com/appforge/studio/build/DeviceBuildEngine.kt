@@ -110,7 +110,7 @@ object DeviceBuildEngine {
                             canceled={checkCancelled(state)},fast=true,timing={ detail ->
                                 state.logs.add(detail)
                                 when {
-                                    detail.startsWith("R169_SOURCE_INVENTORY_MS=") -> advanceProgress(state,10,"Expo geçici ortamı kopyalanıyor")
+                                    detail.startsWith("R339_SOURCE_RECORDS_MS=") -> advanceProgress(state,10,"Expo geçici ortamı kopyalanıyor")
                                     detail.startsWith("R169_DISPOSABLE_COPY_MS=") -> advanceProgress(state,15,"Expo araç arşivleri açılıyor")
                                     detail.startsWith("R329_MATERIALIZE_PROGRESS=") -> advanceProgress(state,15,"Expo araçları: "+detail.substringAfter('='))
                                     detail.startsWith("R169_MATERIALIZE_MS=") -> advanceProgress(state,20,"Expo ortam bütünlüğü doğrulanıyor")
@@ -2103,6 +2103,11 @@ object DeviceBuildEngine {
                 relativeProject
         )
         advanceProgress(state, 56, "Gradle hazırlanıyor")
+        val gradleSeed = if (nodeRequired && state.packedExpoClone && gradleVersion=="8.14.3") {
+            R339GradleSeed.prepare(context,safeWorkspace){checkCancelled(state)}.also{
+                state.logs.add("R339_GRADLE_SEED="+(if(it)"VERIFIED" else "MISSING"))
+            }
+        } else false
         val gradlePath = runShellBlocking(
             shell,
             rootfs,
@@ -2180,6 +2185,7 @@ object DeviceBuildEngine {
             append("export GRADLE_USER_HOME=/root/.gradle-appforge; export APPFORGE_DOWNLOAD_TELEMETRY=/workspace/module-download.json; ")
 
             if (nodeRequired) {
+                if (gradleSeed) append("export GRADLE_RO_DEP_CACHE=/workspace/r339-gradle-seed; ")
                 append(
                     "APPFORGE_EXPO_NATIVE_ROOT=\$(grep -oE " +
                         "'/opt/appforge-device/expo-native-gradle-work/[0-9]+' " +
@@ -2308,6 +2314,7 @@ object DeviceBuildEngine {
                 )
             }
 
+            if (nodeRequired) append("-Porg.gradle.java.installations.auto-download=false -Porg.gradle.java.installations.paths=/opt/appforge-device/jdk-17 ")
             if (state.offline) append("--offline ")
             append(tasks.joinToString(" "))
             if (signingArgs.isNotBlank()) append(" $signingArgs")
@@ -2891,6 +2898,7 @@ object DeviceBuildEngine {
         val sessionId = "device-${state.id}-$suffix"
         state.shellSessionId = sessionId
         state.transferFile=File(workspace,"module-download.json").also{it.delete()}
+        val stageStarted=System.nanoTime()
         val result = shell.execute(
             sessionId = sessionId,
             rootfs = rootfs,
@@ -2900,6 +2908,7 @@ object DeviceBuildEngine {
             timeoutMs = timeoutMs
         )
         state.shellSessionId = null
+        state.logs.add("R339_STAGE_MS="+suffix+" "+((System.nanoTime()-stageStarted)/1_000_000L))
 
         val outputLines =
             result.output
