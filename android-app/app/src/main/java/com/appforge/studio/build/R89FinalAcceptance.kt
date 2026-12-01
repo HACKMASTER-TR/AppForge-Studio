@@ -43,8 +43,8 @@ internal object R89FinalAcceptance {
         R76AptStorageReview.owners.all{id->report.lineSequence().count{it.startsWith(id.name+" PROJECT=PASS PACKED_ORIGINAL=PASS ARTIFACT=")}==1}
     enum class Mode { STORAGE, NATIVE, EXPO, FULL }
     suspend fun run(app:Context,canceled:()->Unit={},mode:Mode=Mode.FULL,progress:(Int,Int)->Unit={_,_->}):String {
-        val log=StringBuilder("AppForge R230–R239 — independent sealed rollback archives\n")
-        log.appendLine("R239_MODE="+mode.name)
+        val log=StringBuilder("AppForge R240–R249 — shared verified rootfs downloads\n")
+        log.appendLine("R249_MODE="+mode.name)
         val total=when(mode){Mode.STORAGE->4;Mode.NATIVE,Mode.EXPO->2;Mode.FULL->8}
         val before=app.noBackupFilesDir.usableSpace
         try {
@@ -52,17 +52,17 @@ internal object R89FinalAcceptance {
                 log.append(R109Blocks.inventory(app.noBackupFilesDir,canceled))
                 progress(1,total)
                 log.append(R139StorageProbe.sample(app,"BEFORE",canceled))
-                log.append(R87PersistentContent.rollbackPackForR239(app,canceled))
+                log.append(R87PersistentContent.rootfsCacheForR249(app,canceled))
                 progress(2,total)
-                log.appendLine("R239_TAR_RESCAN=NOT_REPEATED")
+                log.appendLine("R249_ROLLBACK_REPACK=NOT_REPEATED; TAR_RESCAN=NOT_REPEATED")
                 progress(3,total)
                 log.append(R109Blocks.inventory(app.noBackupFilesDir,canceled))
                 log.append(R139StorageProbe.sample(app,"AFTER",canceled))
             }
-            log.appendLine("ROLLBACK_COPIES="+(if(mode==Mode.STORAGE)"INDEPENDENT_VERIFIED_ARCHIVES" else "NOT_RUN")+"; TAR_ENTRY_REFERENCES=RETAINED; ZSTD=NOT_APPLIED; R109_BLOCK_TRIAL=NOT_REPEATED; XZ_TRIAL=NOT_REPEATED")
+            log.appendLine("ROLLBACK_COPIES=UNCHANGED; TAR_ENTRY_REFERENCES=RETAINED; ZSTD=NOT_APPLIED; R109_BLOCK_TRIAL=NOT_REPEATED; XZ_TRIAL=NOT_REPEATED")
         } catch(e:CancellationException){throw e}
           catch(e:Exception){
-            val safe=e.message?.takeIf{it.matches(Regex("R(87|89|91|99|109|119|129|139|209|219|229|239)_[A-Z0-9_]+"))}?:"UNSPECIFIED"
+            val safe=e.message?.takeIf{it.matches(Regex("R(87|89|91|99|109|119|129|139|209|219|229|239|249)_[A-Z0-9_]+"))}?:"UNSPECIFIED"
             log.appendLine("R89_EXTENSION=FAIL TYPE="+e.javaClass.simpleName+" REASON="+safe)
             log.appendLine("FINAL_CANDIDATE=BLOCKED; RECOVERY=R87_RESUME_OR_RESTORE; MAIN_PROMOTION=NO")
             return log.toString()

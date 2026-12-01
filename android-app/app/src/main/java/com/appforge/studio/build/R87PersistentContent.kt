@@ -788,6 +788,21 @@ internal object R87PersistentContent {
                 "R229_TAR_REFERENCES=PASS OBJECTS="+tarCount+" OBJECT_BYTES_SAVED="+tarSaved+" SOURCE_ARCHIVES_RETAINED=YES ORIGINAL_SEALS=PASS\n"+xz+" ORIGINAL_SEALS=PASS\n"
         }
     }
+    /** Rootfs archive migration leaves packed roots and rollback payloads unchanged. */
+    fun rootfsCacheForR249(app:Context,canceled:()->Unit={}):String {
+        val cas=central(app)
+        return RuntimeMutationLock.acquire(cas).use {
+            val j=read(catalog(cas));require(j.getString("state")=="READY"){"R249_CATALOG_NOT_READY"}
+            R129ZipSource.Session().use{session->for(id in R76AptStorageReview.owners)validate(root(app,id),cas,plan(j,id),canceled,true,session)}
+            val manifest=requireNotNull(com.appforge.studio.terminal.LinuxRuntimeManifestRegistry.find(LinuxDistribution.UBUNTU,LinuxArchitecture.ARM64)){"R249_MANIFEST"}
+            val result=R249RootfsCache.compact(home(app),manifest.archiveSha256,manifest.maxArchiveBytes,canceled)
+            require(VerifiedArtifactCache.matches(result.file,manifest.archiveSha256,null,manifest.maxArchiveBytes)){"R249_CANONICAL_MISSING"}
+            R129ZipSource.Session().use{session->for(id in R76AptStorageReview.owners)validate(root(app,id),cas,plan(j,id),canceled,true,session)}
+            "R249_ROOTFS_CACHE=PASS SHA256="+manifest.archiveSha256+" CANONICAL_BYTES="+result.file.length()+
+                " MIGRATED="+result.migrated+" REMOVED_DUPLICATES="+result.removed+" LOGICAL_BYTES_SAVED="+result.saved+
+                " PRESERVED_INVALID_OR_NONREGULAR="+result.preserved+" ORIGINAL_SEALS=PASS NETWORK=NOT_USED\n"
+        }
+    }
     /** Independent rollback storage; active CAS is never a rollback dependency. */
     fun rollbackPackForR239(app:Context,canceled:()->Unit={}):String {
         val cas=central(app)

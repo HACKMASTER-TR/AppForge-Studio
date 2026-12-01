@@ -102,11 +102,14 @@ internal class VerifiedLinuxRootfsInstaller(
             transaction.mkdirs()
 
             try {
+                val installJob=coroutineContext[kotlinx.coroutines.Job]
                 downloadVerifiedSource(
                     manifest = manifest,
                     target = archive,
-                    cache = File(appContext.noBackupFilesDir,"verified-rootfs-downloads/"+manifest.archiveSha256+"-"+
-                        java.security.MessageDigest.getInstance("SHA-256").digest(layout.runtimeDirectory.absolutePath.toByteArray()).take(8).joinToString(""){"%02x".format(it)}+".tar.gz"),
+                    cache = com.appforge.studio.build.R249RootfsCache.compact(
+                        appContext.noBackupFilesDir,manifest.archiveSha256,manifest.maxArchiveBytes,
+                        canceled={installJob?.ensureActive()}
+                    ).file,
                     onProgress = onProgress
                 )
 
