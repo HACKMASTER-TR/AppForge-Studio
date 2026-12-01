@@ -43,7 +43,11 @@ internal object R209XzCodec {
                             md.update(buf,0,n);out.write(buf,0,n)
                         }
                     }
-                    out.finish();out.flush();raw.fd.sync()
+                    // XZOutputStream rejects flush() after finish().
+                    // The underlying file stream stays open until use closes it.
+                    out.finish()
+                    raw.flush()
+                    raw.fd.sync()
                 }
             }
             require(total==size && md.digest().joinToString(""){"%02x".format(it.toInt() and 255)}==sha){"R209_SOURCE_SHA"}
