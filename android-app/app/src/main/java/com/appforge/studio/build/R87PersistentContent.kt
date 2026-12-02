@@ -424,8 +424,11 @@ internal object R87PersistentContent {
         return id==OfflineModuleId.EXPO_REACT_NATIVE && draft.sourceBuildEngine.trim().equals("expo",true) && hasMarker(root(app,id))
     }
     fun restoreForProject(app:Context,draft:ProjectDraft,canceled:()->Unit={},onRestoring:()->Unit={}) {
+        restoreForPlan(app,draft,OfflineModules.forProject(draft),canceled,onRestoring)
+    }
+    internal fun restoreForPlan(app:Context,draft:ProjectDraft,plan:OfflineModulePlan,canceled:()->Unit={},onRestoring:()->Unit={}) {
         require(!pending(app)){"R87_PACK_PENDING"}
-        val id=target(draft,OfflineModules.forProject(draft))?:return
+        val id=target(draft,plan)?:return
         val root=root(app,id)
         if(!hasMarker(root))return
         val cas=central(app)
