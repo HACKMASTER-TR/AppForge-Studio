@@ -67,6 +67,8 @@ OutlinedButton(enabled=!ProjectDependencyPreparation.stopPending.value,onClick={
     var library by remember{mutableStateOf<java.io.File?>(null)}
     fun store()=RustPreparedProjects(RecoveryPathAnchor.androidPlatformPath(java.io.File(context.filesDir,"rust-prepared-v1")))
     var continueAfterPreparation by remember(draft){mutableStateOf(false)}
+    // Show consent once on entering the normal build preflight; never execute Cargo automatically without it.
+    var autoPromptShown by remember(draft){mutableStateOf(false)}
     LaunchedEffect(draft,busy,status){
         if(busy)return@LaunchedEffect
         val restored=withContext(Dispatchers.IO){
@@ -75,6 +77,14 @@ OutlinedButton(enabled=!ProjectDependencyPreparation.stopPending.value,onClick={
             Triple(isolatedAndroid || OfflineBuildPackManager.moduleReady(context,OfflineModuleId.RUST),store().restore(draft),store().restoreLibrary(draft))
         }
         moduleReady=restored.first;checkedModules=true;prepared=restored.second;library=restored.third
+        if(autoContinue && !autoPromptShown && !continueAfterPreparation && moduleReady &&
+            restored.second==null && restored.third==null &&
+            !RustProjectPolicy.isWindowsLibrary(draft) &&
+            runCatching{RustProjectPolicy.preparationProjects(draft).all{RustProjectPolicy.preparationTarget(it.second).isNotBlank()}}.getOrDefault(false)){
+            autoPromptShown=true
+            trusted=false
+            confirm=true
+        }
         if(continueAfterPreparation && activeFolder==draft.importedFolder){
             continueAfterPreparation=false
             if(restored.second!=null && status.startsWith("Rust çıktısı özel kopyada doğrulandı")){
