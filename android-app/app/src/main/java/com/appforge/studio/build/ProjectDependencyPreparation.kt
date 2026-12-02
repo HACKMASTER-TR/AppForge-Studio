@@ -63,7 +63,7 @@ internal object ProjectDependencyPreparation {
                     require(connectivity.allNetworks.isEmpty()){"Ağ yeniden açıldı; doğrulama başlamadı."}
                 }
                 permit=BuildModuleUsage.preparationLease()
-                reviewedSource=File(context.cacheDir,"dependency-review/${java.util.UUID.randomUUID()}/source")
+                reviewedSource=RecoveryPathAnchor.checkedAndroidPath(File(context.cacheDir,"dependency-review/${java.util.UUID.randomUUID()}/source"))
                 ProjectDependencyEvidence.copyReviewedSource(draft,reviewedSource!!)
                 require(ProjectDependencyEvidence.analyze(draft.copy(importedFolder=reviewedSource!!.path)).fingerprint==plan.fingerprint)
                 val activeRoot=DeviceBuildRuntimeV3.ensureReady(context)
