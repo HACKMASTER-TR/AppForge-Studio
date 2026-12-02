@@ -4544,10 +4544,6 @@ private fun AppForgeApp() {
             step =
                 10
 
-            if (preflightFailure == "dependency-missing") {
-                openOfflinePack()
-            }
-
             return@prepare
         }
 
@@ -7220,7 +7216,6 @@ private fun AppForgeApp() {
                                         retryDraft
                                     )
                                 },
-                                onOpenOfflineModules = { openOfflinePack() },
                                 reentryPending =
                                     builderReentryUiGuard,
                                 serverUrl =
@@ -7563,7 +7558,6 @@ private fun BuildRuntimeStep(
     draft: ProjectDraft,
     onDraftChange: (ProjectDraft) -> Unit,
     onRetryBuild: (ProjectDraft) -> Unit,
-    onOpenOfflineModules: () -> Unit,
     reentryPending: Boolean,
     serverUrl: String,
     apiKey: String
@@ -7629,7 +7623,6 @@ private fun BuildRuntimeStep(
             onDraftChange,
         onRetryBuild =
             onRetryBuild,
-        onOpenOfflineModules = onOpenOfflineModules,
         status =
             status,
         progress =
@@ -20997,7 +20990,6 @@ private fun BuildStep(
     draft: ProjectDraft,
     onDraftChange: (ProjectDraft) -> Unit,
     onRetryBuild: (ProjectDraft) -> Unit,
-    onOpenOfflineModules: () -> Unit,
     status: String,
     progress: Int,
     buildElapsedMs: Long,
@@ -22085,13 +22077,6 @@ private fun BuildStep(
                     if (it != status) Text(it, color = TextSecondary, fontSize = 12.sp)
                 }
             }
-            if ("R400_RUST_PREPARATION_REQUIRED=YES" in preflight) {
-                item {
-                    OutlinedButton(onClick = onOpenOfflineModules, modifier = Modifier.fillMaxWidth()) {
-                        Text("ÇEVRİMDIŞI MODÜLLER")
-                    }
-                }
-            }
         }
 
         item {
@@ -22724,21 +22709,6 @@ private fun BuildStep(
                             }
                         }
 
-                        // Dependency remediation is owned by the offline modules screen.
-                        if (draft.sourceBuildEngine in setOf("android-gradle","android-ndk","python-android") &&
-                            logs.any { line ->
-                                line.contains("No cached version", ignoreCase = true) ||
-                                    line.contains("No cached resource", ignoreCase = true) ||
-                                    line.contains("not available for offline mode", ignoreCase = true)
-                            }
-                        ) {
-                            Button(
-                                onClick = onOpenOfflineModules,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("ÇEVRİMDIŞI MODÜLLER")
-                            }
-                        }
                         OutlinedButton(
                             onClick = {
                                 onRetryBuild(draft.copy(allowDependencyDownloads = false))
