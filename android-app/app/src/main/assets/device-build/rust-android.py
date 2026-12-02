@@ -123,9 +123,32 @@ def install_target(prefix,cache,base=None,target='aarch64-linux-android'):
         entries=list(pathlib.Path(work).iterdir())
         if len(entries)!=1:raise ValueError('Invalid target archive root')
         subprocess.run(['/bin/sh',str(entries[0]/'install.sh'),'--prefix='+str(prefix),'--disable-ldconfig'],check=True)
-    result=subprocess.check_output([str(prefix/'bin/rustc'),'--print','target-libdir','--target',target],text=True).strip()
+    verify_native_target(prefix,target)
+
+def verify_native_target(prefix,target):
+    # PRoot can expose the backing executable path through /proc/self/exe.
+    # Never infer the sysroot from that path: use the caller's verified private prefix.
+    expected=prefix/'lib/rustlib'/target/'lib'
+    if expected.resolve()!=expected or not expected.is_dir():
+        raise ValueError('R470_TARGET_DIRECTORY_MISSING: '+str(expected))
+    libs=list(expected.glob('libstd-*.rlib'))
+    if not libs or any(p.is_symlink() or not p.is_file() or p.stat().st_size==0 for p in libs):
+        raise ValueError('R470_TARGET_STD_MISSING: '+str(expected))
+    rustc=str(prefix/'bin/rustc')
+    result=subprocess.check_output([rustc,'--sysroot',str(prefix),'--print','target-libdir','--target',target],text=True).strip()
     target_dir=pathlib.Path(result)
-    if not target_dir.resolve().is_relative_to(prefix) or not list(target_dir.glob('libstd-*.rlib')):raise ValueError('Native target not installed')
+    if not target_dir.is_absolute() or target_dir.resolve()!=expected:
+        raise ValueError('R470_TARGET_LIBDIR_MISMATCH: expected='+str(expected)+' reported='+result[:500])
+    # A directory listing alone is not proof the compiler can load target std.
+    with tempfile.TemporaryDirectory(prefix='rust-std-probe-',dir=prefix.parent) as work:
+        output=pathlib.Path(work)/'probe.rmeta'
+        subprocess.run([rustc,'--sysroot',str(prefix),'--edition=2021','--crate-name','appforge_std_probe',
+            '--crate-type','lib','--target',target,'--emit=metadata','-o',str(output),'-'],
+            input='pub fn answer() -> usize { std::mem::size_of::<usize>() }\n',text=True,check=True)
+        if not output.is_file() or output.stat().st_size==0:
+            raise ValueError('R470_STD_COMPILE_PROBE_MISSING')
+    print('R470_NATIVE_SYSROOT=PASS',flush=True)
+
 
 def probe_linker(path):
     # Fixed app-authored C probe, not source-project code. It must link against
