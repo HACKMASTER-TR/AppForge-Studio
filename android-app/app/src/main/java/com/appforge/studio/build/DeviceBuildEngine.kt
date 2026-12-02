@@ -69,6 +69,8 @@ object DeviceBuildEngine {
         preparationPermit:BuildModuleUsage.PreparationPermit?=null,
         preparationRoot:File?=null
     ): DeviceBuildStart {
+        val effectiveDraft = if(preparationPermit!=null && preparationRoot!=null) draft
+            else draft.copy(allowDependencyDownloads=false)
 
         /*
          * OFFLINE_BUILD_PREFLIGHT_GATE_V1
@@ -77,13 +79,13 @@ object DeviceBuildEngine {
             require(preparationPermit!=null && preparationRoot.isDirectory && preparationRoot.absoluteFile==preparationRoot.canonicalFile)
             require(preparationRoot.name.matches(Regex("\\.v3-stage-[0-9a-f-]{36}")) && preparationRoot.parentFile.canonicalFile==OfflineBuildPackManager.runtimeRootfs(context)?.parentFile?.canonicalFile)
         }
-        if(preparationRoot==null && !FastHtmlApkPolicy.isCandidate(draft))OfflineBuildPackManager.recoverPending(context)
+        if(preparationRoot==null && !FastHtmlApkPolicy.isCandidate(effectiveDraft))OfflineBuildPackManager.recoverPending(context)
         val moduleLease=BuildModuleUsage.buildLease(preparationPermit)
         try {
         OfflineBuildPackManager
             .requireReadyForBuild(
                 context.applicationContext,
-                draft
+                effectiveDraft
             )
 
         val id = "local-" + UUID.randomUUID().toString().replace("-", "").take(20)
@@ -98,8 +100,8 @@ object DeviceBuildEngine {
             try {
                 val app=context.applicationContext
                 if(preparationRoot==null && com.appforge.studio.BuildConfig.DEBUG &&
-                    !FastHtmlApkPolicy.isCandidate(draft) && effectiveSourceEngine(draft)=="expo" &&
-                    R87PersistentContent.packedExpoForProject(app,draft)){
+                    !FastHtmlApkPolicy.isCandidate(effectiveDraft) && effectiveSourceEngine(effectiveDraft)=="expo" &&
+                    R87PersistentContent.packedExpoForProject(app,effectiveDraft)){
                     // The CAS/root locks cover clone creation, execution,
                     // cleanup and original postcheck. Success stays invisible
                     // until the entire verified scope returns.
@@ -118,7 +120,7 @@ object DeviceBuildEngine {
                                     else -> Unit
                                 }
                             }){clone,_->
-                            runBuild(app,draft.copy(),projectZip,state,runtimeOverride=clone)
+                            runBuild(app,effectiveDraft.copy(),projectZip,state,runtimeOverride=clone)
                         }
                     }
                     checkCancelled(state)
@@ -126,7 +128,7 @@ object DeviceBuildEngine {
                         state.logs.add("R199_PACKED_EXPO_ORIGINAL_POSTCHECK=PASS")
                         state.complete("Hazır • Expo geçici ortamı temizlendi, orijinal mühür doğrulandı.")
                     }
-                }else runBuild(app,draft.copy(),projectZip,state,runtimeOverride=preparationRoot)
+                }else runBuild(app,effectiveDraft.copy(),projectZip,state,runtimeOverride=preparationRoot)
             }catch(t:Throwable){
                 state.fail("Expo/cihaz derleme kapsamı: "+(t.message?:t.javaClass.simpleName))
                 state.apk?.delete();state.aab?.delete();state.exe?.delete()
