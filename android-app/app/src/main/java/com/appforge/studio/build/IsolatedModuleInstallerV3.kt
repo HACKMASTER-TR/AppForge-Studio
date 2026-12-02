@@ -497,6 +497,19 @@ internal object IsolatedModuleInstallerV3 {
                 }
             }.also { require(it.isNotEmpty()) }
         }
+        OfflineModuleId.RUST_ANDROID_NDK -> {
+            val pin = JSONObject(app.assets.open("device-build/rust-android-target-v1.json")
+                .bufferedReader().use { it.readText() })
+            require(pin.getInt("schema")==1 && pin.getString("version")=="1.85.1" &&
+                pin.getString("target")=="aarch64-linux-android")
+            val artifact=pin.getJSONObject("artifact")
+            val name=artifact.getString("file")
+            val url=artifact.getString("url")
+            val sha=artifact.getString("sha256")
+            require(name=="rust-std-1.85.1-aarch64-linux-android.tar.xz" &&
+                url=="https://static.rust-lang.org/dist/2025-03-18/$name" && sha.matches(Regex("[a-f0-9]{64}")))
+            listOf(ToolArchive(name,url,sha))
+        }
         else -> emptyList()
     }
 
