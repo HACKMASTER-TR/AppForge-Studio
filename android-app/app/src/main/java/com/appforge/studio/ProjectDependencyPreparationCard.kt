@@ -62,7 +62,7 @@ OutlinedButton(enabled=!ProjectDependencyPreparation.stopPending.value,onClick={
     val transfer by ProjectDependencyPreparation.transfer.collectAsState()
     var mobileConsent by remember{mutableStateOf(false)}
     var confirm by remember{mutableStateOf<Boolean?>(null)};var trusted by remember{mutableStateOf(false)}
-    var moduleReady by remember{mutableStateOf(false)};var prepared by remember{mutableStateOf<ProjectDraft?>(null)}
+    var moduleReady by remember{mutableStateOf(false)};var checkedModules by remember(draft){mutableStateOf(false)};var prepared by remember{mutableStateOf<ProjectDraft?>(null)}
     var detail by remember{mutableStateOf("")}
     var library by remember{mutableStateOf<java.io.File?>(null)}
     fun store()=RustPreparedProjects(RecoveryPathAnchor.androidPlatformPath(java.io.File(context.filesDir,"rust-prepared-v1")))
@@ -74,7 +74,7 @@ OutlinedButton(enabled=!ProjectDependencyPreparation.stopPending.value,onClick={
                 IsolatedModuleInstallerV3.ready(context,OfflineModuleId.RUST_ANDROID_NDK)
             Triple(isolatedAndroid || OfflineBuildPackManager.moduleReady(context,OfflineModuleId.RUST),store().restore(draft),store().restoreLibrary(draft))
         }
-        moduleReady=restored.first;prepared=restored.second;library=restored.third
+        moduleReady=restored.first;checkedModules=true;prepared=restored.second;library=restored.third
         if(continueAfterPreparation && activeFolder==draft.importedFolder){
             continueAfterPreparation=false
             if(restored.second!=null && status.startsWith("Rust çıktısı özel kopyada doğrulandı")){
@@ -107,10 +107,10 @@ OutlinedButton(enabled=!ProjectDependencyPreparation.stopPending.value,onClick={
     }},confirmButton={TextButton(enabled=trusted && !busy,onClick={val offline=confirm!!;confirm=null;if(!offline && DownloadNetwork.policy==DownloadNetworkPolicy.WIFI_PREFERRED && !DownloadNetwork.allowed())mobileConsent=true else begin(offline);trusted=false}){Text("Bu işlemi onayla")}},dismissButton={TextButton(onClick={confirm=null;trusted=false}){Text("Vazgeç")}})
     OutlinedCard(Modifier.fillMaxWidth()){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         Text("Rust projesini hazırla",style=MaterialTheme.typography.titleMedium)
-        Text("Hedef: "+runCatching{RustProjectPolicy.preparationProjects(draft).joinToString { RustProjectPolicy.preparationTarget(it.second) }}.getOrDefault("Desteklenmeyen motor")+" • Cargo.lock ve doğrulanmış Rust modülü gerekir. Android Gradle için açık JNI bildirimiyle ARM64/API26 hedefi kullanılır; Windows Native için ayrıca MinGW linker gerekir. Python3.12 PyO3 ve Expo54/RN0.81 legacy JSI, açık bağlama bildirimi gerektirir; fiziksel kabul ayrıdır.")
-        if(!moduleReady)Text("Önce Rust + Cargo modülünü kurun. WASM için SDK/JDK/Gradle gerekmez; Android JNI için doğrulanmış NDK/Android araçları ayrıca gerekir.")
-        OutlinedButton(enabled=!busy && moduleReady && runCatching{RustProjectPolicy.preparationProjects(draft).all{RustProjectPolicy.preparationTarget(it.second).isNotBlank()}}.getOrDefault(false),onClick={trusted=false;confirm=false}){Text("Kilitli Cargo bağımlılıklarını indirmeyi onayla")}
-        Button(enabled=!busy && moduleReady && runCatching{RustProjectPolicy.preparationProjects(draft).all{RustProjectPolicy.preparationTarget(it.second).isNotBlank()}}.getOrDefault(false),onClick={trusted=false;confirm=true}){Text("Ağlar kapalıyken Rust hedefini hazırla")}
+        Text("Hedef: "+runCatching{RustProjectPolicy.preparationProjects(draft).joinToString { RustProjectPolicy.preparationTarget(it.second) }}.getOrDefault("Desteklenmeyen motor"))
+        if(!checkedModules)Text("Araçlar kontrol ediliyor.") else if(!moduleReady)Text("Gerekli Rust araç paketi hazır değil.")
+        OutlinedButton(enabled=!busy && moduleReady && runCatching{RustProjectPolicy.preparationProjects(draft).all{RustProjectPolicy.preparationTarget(it.second).isNotBlank()}}.getOrDefault(false),onClick={trusted=false;confirm=false}){Text("Eksik bağımlılıkları indir")}
+        Button(enabled=!busy && moduleReady && runCatching{RustProjectPolicy.preparationProjects(draft).all{RustProjectPolicy.preparationTarget(it.second).isNotBlank()}}.getOrDefault(false),onClick={trusted=false;confirm=true}){Text(if(autoContinue)"Rust hazırla ve derle" else "Rust hedefini hazırla")}
         if(RustProjectPolicy.isWindowsLibrary(draft))Text("DLL bir kitaplık çıktısıdır; EXE uygulaması veya modül Hazır durumu değildir.")
         if(library!=null)OutlinedButton(enabled=!busy,onClick={exportLibrary.launch(library!!.name)}){Text("Doğrulanmış DLL dosyasını dışa aktar")}
         if(prepared!=null) {
@@ -120,7 +120,8 @@ OutlinedButton(enabled=!ProjectDependencyPreparation.stopPending.value,onClick={
                 if(checked==null){prepared=null;detail="Kaynak/çıktı değişti; hazırlanmış kopya seçilmedi."}else onPrepared?.invoke(checked)
             }}){Text("Hazırlanan kopyayı bu projede kullan")}
         }
-        Text(if(activeFolder==draft.importedFolder)"Son işlem (hazır kanıtı değildir): $status" else "Bu projenin hazır durumu yalnız kendi kaynak/çıktı kaydıyla doğrulanır.");if(detail.isNotBlank())Text(detail)
+        if(activeFolder==draft.importedFolder && (sourceBusy || status.startsWith("Rust hazırlığı engellendi") || !autoContinue))Text(status)
+        if(detail.isNotBlank())Text(detail)
         if(installing && !sourceBusy)Text("Paket işlemi sürüyor; proje hazırlığı başlamaz.")
         if(sourceBusy && activeFolder==draft.importedFolder){
             val event=transfer
