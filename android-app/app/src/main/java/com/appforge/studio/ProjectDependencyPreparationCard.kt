@@ -69,7 +69,11 @@ OutlinedButton(enabled=!ProjectDependencyPreparation.stopPending.value,onClick={
     var continueAfterPreparation by remember(draft){mutableStateOf(false)}
     LaunchedEffect(draft,busy,status){
         if(busy)return@LaunchedEffect
-        val restored=withContext(Dispatchers.IO){Triple(OfflineBuildPackManager.moduleReady(context,OfflineModuleId.RUST),store().restore(draft),store().restoreLibrary(draft))}
+        val restored=withContext(Dispatchers.IO){
+            val isolatedAndroid=com.appforge.studio.BuildConfig.DEBUG && draft.sourceBuildEngine in setOf("android-gradle","android-ndk") &&
+                IsolatedModuleInstallerV3.ready(context,OfflineModuleId.RUST_ANDROID_NDK)
+            Triple(isolatedAndroid || OfflineBuildPackManager.moduleReady(context,OfflineModuleId.RUST),store().restore(draft),store().restoreLibrary(draft))
+        }
         moduleReady=restored.first;prepared=restored.second;library=restored.third
         if(continueAfterPreparation && activeFolder==draft.importedFolder){
             continueAfterPreparation=false
