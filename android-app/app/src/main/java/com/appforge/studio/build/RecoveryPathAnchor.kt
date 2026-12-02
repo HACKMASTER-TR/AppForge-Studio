@@ -28,6 +28,9 @@ internal object RecoveryPathAnchor {
         }
         return file
     }
+    /** Normalize only the recognized system alias, then enforce the strict path check. */
+    fun checkedAndroidPath(file:File):File = androidPlatformPath(file).also(::check)
+
     fun check(file:File) {
         val absolute=file.absoluteFile
         require(absolute.toPath().normalize()==absolute.toPath()) { "Recovery yolu normalize edilmemiş" }
