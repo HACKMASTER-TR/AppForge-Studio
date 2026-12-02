@@ -135,6 +135,7 @@ currentCoroutineContext().ensureActive();if(offlineVerification && connectivity!
             var registered=false
             var permit:BuildModuleUsage.PreparationPermit?=null
             var stage:RuntimeGenerationStore.Prepared?=null
+            var checkpoint="RUST_PREFLIGHT"
             fun phase(value:ModulePhase,message:String) {
                 status.value=message;val event=ModuleProgress(OfflineModuleId.RUST,operation,value,detail=message)
                 transfer.value=event;DownloadCoordinator.modulePhase(event)
@@ -148,17 +149,20 @@ currentCoroutineContext().ensureActive();if(offlineVerification && connectivity!
                 require(isolatedAndroid || (!OfflineBuildPackManager.hasPendingLifecycle(context,OfflineModuleId.RUST) && OfflineBuildPackManager.moduleReady(context,OfflineModuleId.RUST))){"Rust modülü/kesilmiş generation yeniden doğrulanamadı."}
                 if(offlineVerification){connectivity.registerNetworkCallback(NetworkRequest.Builder().build(),callback);registered=true
                 require(connectivity.allNetworks.isEmpty() && !networkSeen.get()){"Ağ açıldı; Rust hazırlığı başlamadı."}}
+                checkpoint="RUST_SOURCE_ANALYSIS"
                 val plan=ProjectDependencyEvidence.analyze(draft)
                 val storeRoot=RecoveryPathAnchor.androidPlatformPath(File(context.filesDir,"rust-prepared-v1")).apply{mkdirs()}
                 val workspace=File(storeRoot,java.util.UUID.randomUUID().toString()).apply{mkdir()}
                 val source=File(workspace,"source")
                 phase(ModulePhase.PREPARING,"Rust kaynağı ayrı özel kopyaya alınıyor; özgün kaynak korunur.")
+                checkpoint="RUST_SOURCE_COPY"
                 ProjectDependencyEvidence.copyReviewedSource(draft,source)
                 val runtime=File(workspace,"runtime").apply{mkdir()}
                 val helpers=listOf("rust-project.py","rust-layout.py","rust-git.py","rust-vendor.py","rust-android.py","rust-android-target-v1.json","rust-windows.py","rust-windows-target-v1.json","rust-python.py","rust-python-target-v1.json","rust-react-native.py","install-rust-module.py")
                 for(name in helpers){context.assets.open("device-build/$name").use{input->File(runtime,name).outputStream().use{input.copyTo(it)}}}
                 val currentJob=currentCoroutineContext()[Job]!!
-                val root = if(isolatedAndroid) {
+                checkpoint="RUST_RUNTIME_RESTORE"
+                val selectedRoot = if(isolatedAndroid) {
                     // Preparation needs the tools before the Rust receipt exists; the final
                     // APK admission still requires the receipt and all original checks.
                     val toolPlan = OfflineModulePlan(OfflineModules.resolve(setOf(OfflineModuleId.RUST_ANDROID_NDK)))
@@ -168,11 +172,14 @@ currentCoroutineContext().ensureActive();if(offlineVerification && connectivity!
                     IsolatedModuleInstallerV3.rootForProject(context,draft,toolPlan)
                         ?:error("Doğrulanmış Rust Android NDK çalışma ortamı yok")
                 } else OfflineBuildPackManager.runtimeRootfs(context)?:error("Rust runtime yok")
+                val root=RecoveryPathAnchor.checkedAndroidPath(selectedRoot)
+                checkpoint="RUST_RUNTIME_EVIDENCE"
                 val protected = if(isolatedAndroid) IsolatedModuleInstallerV3.protectedEvidencePaths(OfflineModuleId.RUST_ANDROID_NDK).associateWith { rel ->
                     val f=File(root,rel)
-                    require(f.isFile && f.canonicalFile.toPath().startsWith(root.canonicalFile.toPath()))
+                    require(f.isFile && f.canonicalFile.toPath().startsWith(root.canonicalFile.toPath())){"Rust araç kanıtı eksik: $rel"}
                     RustProjectPolicy.digest(f)
                 } else OfflineBuildPackManager.protectedTools(context)
+                checkpoint="RUST_RUNTIME_STAGE"
                 stage=RuntimeGenerationStore(root).prepareOwner("RUST_PROJECT_PREPARATION",canceled={if(!currentJob.isActive)throw CancellationException("İptal edildi")})
                 suspend fun trustedTool(command:String) {
                     control.checkpoint()
@@ -193,7 +200,9 @@ currentCoroutineContext().ensureActive();if(offlineVerification && connectivity!
                     val python=targetDraft.sourceBuildEngine=="python-android"
                     val jsi=targetDraft.sourceBuildEngine in setOf("expo","react-native")
                     val targetHelper=if(windows)"rust-windows.py" else if(python)"rust-python.py" else if(jsi)"rust-react-native.py" else "rust-android.py"
+                checkpoint="RUST_BINDING_CHECK"
                 if(native)trustedTool("/usr/bin/python3.12 -I -S /workspace/runtime/$targetHelper $projectArgument --check-project")
+                checkpoint="RUST_CARGO_PLAN"
                 phase(ModulePhase.RESOLVING,"Cargo.lock kaynakları çözülüyor; proje kodu çalıştırılmaz.")
                 trustedTool("/usr/bin/python3.12 -I -S /workspace/runtime/rust-vendor.py plan $projectArgument --output /workspace/crate-plan-$targetIndex.json")
                 val planFile=File(workspace,"crate-plan-$targetIndex.json")
@@ -234,6 +243,7 @@ currentCoroutineContext().ensureActive();if(offlineVerification && connectivity!
                     require(workspace.usableSpace>archive.length()+64L*1024*1024){"Rust cache kopyası için alan yetersiz."}
                     archive.inputStream().use{input->File(stagedCache,"$sha.$extension").outputStream().use{input.copyTo(it)}}
                 }
+                checkpoint="RUST_TARGET_CACHE"
                 if(native) {
                     val target=org.json.JSONObject(File(runtime,if(windows)"rust-windows-target-v1.json" else "rust-android-target-v1.json").readText())
                     require(target.getInt("schema")==1 && target.getString("version")=="1.85.1" && target.getString("target")==targetId)
@@ -260,6 +270,7 @@ currentCoroutineContext().ensureActive();if(offlineVerification && connectivity!
                     require(workspace.usableSpace>archive.length()+64L*1024*1024)
                     archive.inputStream().use{input->File(stagedCache,name).outputStream().use{input.copyTo(it)}}
                 }
+                checkpoint="RUST_VENDOR"
                 phase(ModulePhase.VERIFYING,"SHA-256 doğrulanan crate arşivleri Cargo vendor biçimine hazırlanıyor; kurulum Hazır değildir.")
                 val gitMetadata=(0 until crates.length()).any{crates.getJSONObject(it).optString("kind")=="git-bundle"}
                 if(gitMetadata && !offlineVerification){phase(ModulePhase.PREPARING,"Pinli Git bundle cache hazır; Git/Cargo metadata işlemi yalnız ayrı çevrimdışı onaydan sonra çalışır.");continue}
@@ -268,10 +279,12 @@ currentCoroutineContext().ensureActive();if(offlineVerification && connectivity!
                     phase(ModulePhase.PREPARING,"Kilitli Cargo cache hazırlandı; proje kodu çalıştırılmadı. Ağları kapatıp ayrıca Rust hedef derlemesini onaylayın.")
                     continue
                 }
+                checkpoint="RUST_COMPILER_PREPARE"
                 if(native)trustedTool("/usr/bin/python3.12 -I -S /workspace/runtime/$targetHelper --prepare-target --prefix /workspace/$compilerName --base-prefix /opt/appforge-device/rust-1.85.1 --cache /workspace/crate-cache")
                 val trustedRuntime=RuntimeGenerationStore(stage!!.root).snapshot()
                 val compilerSnapshot=if(native)RuntimeGenerationStore(File(workspace,compilerName)).snapshot()else null
                 val helperHashes=helpers.associateWith{RustProjectPolicy.digest(File(runtime,it))}
+                checkpoint="RUST_OFFLINE_BUILD"
                 phase(ModulePhase.OFFLINE_TEST,"Onaylı Cargo --frozen --offline hedef derlemesi; indirme yapılmaz. Toplam iş miktarı bilinmiyor.")
                 val command=if(native)"/usr/bin/python3.12 -I -S /workspace/runtime/$targetHelper $projectArgument --prefix /workspace/$compilerName --source-execution-consent --vendor /workspace/vendor-$targetIndex"+(if(python)" --cache /workspace/crate-cache" else "")
                     else "/usr/bin/python3.12 -I -S /workspace/runtime/rust-project.py $projectArgument --target wasm32-unknown-unknown --source-execution-consent --vendor /workspace/vendor-$targetIndex"
@@ -303,10 +316,15 @@ currentCoroutineContext().ensureActive();if(offlineVerification && connectivity!
                 }
                 // This is intentionally not a runtime-generation commit: source scripts cannot alter active tools/cache.
                 phase(ModulePhase.VERIFYING,"Rust hedef çıktısı ve kaynak kimliği doğrulanıyor; runtime stage etkinleştirilmeyecek.")
+                checkpoint="RUST_RECEIPT_PUBLISH"
                 RustPreparedProjects(storeRoot).publish(draft,workspace,plan.fingerprint){currentJob.isActive && control.request==DownloadControl.Request.NONE && !networkSeen.get() && connectivity.allNetworks.isEmpty()}
                 phase(ModulePhase.PREPARING,if(RustProjectPolicy.isWindowsLibrary(draft))"DLL kitaplığı doğrulandı; uygulama Hazır değildir. Hazırlık kartından ayrı dosya olarak dışa aktarın."else "Rust çıktısı özel kopyada doğrulandı. Kopyayı ayrıca seçin; fiziksel çalışma kabulü yapılmadı.")
             }catch(e:CancellationException){phase(ModulePhase.PAUSED,"Rust hazırlığı durdu; yarım çıktı hazır kabul edilmez.");throw e}
-            catch(e:Exception){phase(ModulePhase.ERROR,"Rust hazırlığı engellendi: "+(e.message?:"bilinmeyen hata"))}
+            catch(e:Exception){
+                val location=e.stackTrace.firstOrNull{it.className.startsWith("com.appforge.studio.")}?.let{"${it.fileName}:${it.lineNumber}"}?:"?"
+                val reason=com.appforge.studio.terminal.TerminalSecretMasker.redact(e.message?:e.javaClass.simpleName)
+                phase(ModulePhase.ERROR,"Rust hazırlığı engellendi [$checkpoint / $location]: $reason")
+            }
             finally{if(registered)runCatching{connectivity.unregisterNetworkCallback(callback)};withContext(NonCancellable){try{stage?.close()}finally{permit?.close();busy.value=false;DownloadNetwork.restorePreference()}}}
         }
     }
