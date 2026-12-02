@@ -1342,8 +1342,8 @@ androidComponents {
         if (appforgeR31OriginalIdentity) {
             variant.outputs.forEach { output ->
                 if (appforgeR309BuildCountCandidate) {
-                    output.versionCode.set(637)
-                    output.versionName.set("5.0.135-r400-r409-package-rust-candidate")
+                    output.versionCode.set(638)
+                    output.versionName.set("5.0.136-r410-r419-rust-path-candidate")
                 } else if (appforgeR299AutomaticWizardCandidate) {
                     output.versionCode.set(628)
                     output.versionName.set("5.0.126-r290-r299-auto-wizard-candidate")
