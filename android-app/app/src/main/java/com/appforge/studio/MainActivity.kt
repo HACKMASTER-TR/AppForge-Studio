@@ -22105,7 +22105,8 @@ private fun BuildStep(
                 preflight.filterNot { it.startsWith("BUILD_BLOCKED=") || it.startsWith("R400_") ||
                     it.startsWith("ENGINE=") || it.startsWith("PREFLIGHT_FAILURE=") ||
                     it.startsWith("NORMAL_ENGINE_REQUIRED:") }.distinct().take(6).forEach {
-                    if (it != status) Text(it, color = TextSecondary, fontSize = 12.sp)
+                    if (it != status && it != status.removePrefix("Hata: ").trim())
+                        Text(it, color = TextSecondary, fontSize = 12.sp)
                 }
             }
         }
