@@ -142,7 +142,10 @@ currentCoroutineContext().ensureActive();if(offlineVerification && connectivity!
             try {
                 OfflineBuildPackManager.recoverPending(context)
                 permit=BuildModuleUsage.preparationLease()
-                require(!OfflineBuildPackManager.hasPendingLifecycle(context,OfflineModuleId.RUST) && OfflineBuildPackManager.moduleReady(context,OfflineModuleId.RUST)){"Rust modülü/kesilmiş generation yeniden doğrulanamadı."}
+                val isolatedAndroid = com.appforge.studio.BuildConfig.DEBUG &&
+                    draft.sourceBuildEngine in setOf("android-gradle","android-ndk") &&
+                    IsolatedModuleInstallerV3.ready(context,OfflineModuleId.RUST_ANDROID_NDK)
+                require(isolatedAndroid || (!OfflineBuildPackManager.hasPendingLifecycle(context,OfflineModuleId.RUST) && OfflineBuildPackManager.moduleReady(context,OfflineModuleId.RUST))){"Rust modülü/kesilmiş generation yeniden doğrulanamadı."}
                 if(offlineVerification){connectivity.registerNetworkCallback(NetworkRequest.Builder().build(),callback);registered=true
                 require(connectivity.allNetworks.isEmpty() && !networkSeen.get()){"Ağ açıldı; Rust hazırlığı başlamadı."}}
                 val plan=ProjectDependencyEvidence.analyze(draft)
@@ -154,9 +157,22 @@ currentCoroutineContext().ensureActive();if(offlineVerification && connectivity!
                 val runtime=File(workspace,"runtime").apply{mkdir()}
                 val helpers=listOf("rust-project.py","rust-layout.py","rust-git.py","rust-vendor.py","rust-android.py","rust-android-target-v1.json","rust-windows.py","rust-windows-target-v1.json","rust-python.py","rust-python-target-v1.json","rust-react-native.py","install-rust-module.py")
                 for(name in helpers){context.assets.open("device-build/$name").use{input->File(runtime,name).outputStream().use{input.copyTo(it)}}}
-                val root=OfflineBuildPackManager.runtimeRootfs(context)?:error("Rust runtime yok")
-                val protected=OfflineBuildPackManager.protectedTools(context)
                 val currentJob=currentCoroutineContext()[Job]!!
+                val root = if(isolatedAndroid) {
+                    // Preparation needs the tools before the Rust receipt exists; the final
+                    // APK admission still requires the receipt and all original checks.
+                    val toolPlan = OfflineModulePlan(OfflineModules.resolve(setOf(OfflineModuleId.RUST_ANDROID_NDK)))
+                    R87PersistentContent.restoreForPlan(context,draft,toolPlan,
+                        canceled={currentJob.ensureActive();control.checkpoint()},
+                        onRestoring={phase(ModulePhase.PREPARING,"Rust NDK araçları doğrulanıyor.")})
+                    IsolatedModuleInstallerV3.rootForProject(context,draft,toolPlan)
+                        ?:error("Doğrulanmış Rust Android NDK çalışma ortamı yok")
+                } else OfflineBuildPackManager.runtimeRootfs(context)?:error("Rust runtime yok")
+                val protected = if(isolatedAndroid) IsolatedModuleInstallerV3.protectedEvidencePaths(OfflineModuleId.RUST_ANDROID_NDK).associateWith { rel ->
+                    val f=File(root,rel)
+                    require(f.isFile && f.canonicalFile.toPath().startsWith(root.canonicalFile.toPath()))
+                    RustProjectPolicy.digest(f)
+                } else OfflineBuildPackManager.protectedTools(context)
                 stage=RuntimeGenerationStore(root).prepareOwner("RUST_PROJECT_PREPARATION",canceled={if(!currentJob.isActive)throw CancellationException("İptal edildi")})
                 suspend fun trustedTool(command:String) {
                     control.checkpoint()
@@ -273,7 +289,12 @@ currentCoroutineContext().ensureActive();if(offlineVerification && connectivity!
                 require(helperHashes.all{(name,sha)->RustProjectPolicy.digest(File(runtime,name))==sha}){"Rust hazırlık doğrulayıcısı değişti"}
                 if(native)require(compilerSnapshot==RuntimeGenerationStore(File(workspace,compilerName)).snapshot()){"Özel Rust derleyicisi değişti"}
                 trustedTool("/usr/bin/python3.12 -I -S /workspace/runtime/rust-vendor.py verify $projectArgument --cache /workspace/crate-cache --output /workspace/vendor-$targetIndex"+(if(offlineVerification)" --offline-metadata-consent" else ""))
-                OfflineBuildPackManager.verifyProtectedTools(stage!!.root,protected)
+                if(isolatedAndroid) {
+                    require(protected.all{(path,hash)->
+                        val f=File(stage!!.root,path)
+                        f.isFile && f.canonicalFile.toPath().startsWith(stage!!.root.canonicalFile.toPath()) && RustProjectPolicy.digest(f)==hash
+                    }){"Rust hazırlığı doğrulanmış izole araçları değiştirdi."}
+                } else OfflineBuildPackManager.verifyProtectedTools(stage!!.root,protected)
                 require(AndroidRuntimeTrust.ready(stage!!.root)){"Rust hazırlığı runtime güven yapılandırmasını değiştirdi."}
                 }
                 if(!offlineVerification) {
