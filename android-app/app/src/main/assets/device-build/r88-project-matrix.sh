@@ -76,8 +76,8 @@ case "$MODULE" in
    echo R91_RUST_ANDROID_STD=PASS
    echo R88_STAGE=RUST_ANDROID_LINK
    "$ROOT/rust-1.85.1/bin/rustc" --version
-   "$ROOT/rust-1.85.1/bin/rustc" --print target-libdir --target aarch64-linux-android
-   "$ROOT/rust-1.85.1/bin/rustc" --edition=2021 --crate-name r88_probe --crate-type cdylib --target aarch64-linux-android -C linker="$linker" -C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384 /tmp/r88-rust-android/lib.rs -o /tmp/r88-rust-android/libr88.so
+   "$ROOT/rust-1.85.1/bin/rustc" --sysroot "$prefix" --print target-libdir --target aarch64-linux-android
+   "$ROOT/rust-1.85.1/bin/rustc" --sysroot "$prefix" --edition=2021 --crate-name r88_probe --crate-type cdylib --target aarch64-linux-android -C linker="$linker" -C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384 /tmp/r88-rust-android/lib.rs -o /tmp/r88-rust-android/libr88.so
    echo R88_STAGE=RUST_ANDROID_ELF_VALIDATE
    /usr/bin/python3.12 -I -S -c 'import runpy,pathlib; m=runpy.run_path("/workspace/runtime/rust-android.py"); assert "Java_com_appforge_r88_Native_answer" in m["exports"](pathlib.Path("/tmp/r88-rust-android/libr88.so"))'
    cp /tmp/r88-rust-android/libr88.so /workspace/r88-output.so
