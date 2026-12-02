@@ -117,6 +117,27 @@ currentCoroutineContext().ensureActive();if(offlineVerification && connectivity!
     }
     /** Shares this controller, FGS, cancellation and usage lease. No parallel installer.
      * All Android networks must remain absent: Cargo --offline alone cannot constrain build.rs. */
+    /** Normal build entry: strictly local, uses the same consent, isolated
+     * staging, network-disconnection and receipt verification as module preparation. */
+    suspend fun compileRustForBuild(context:Context,draft:ProjectDraft,sourceExecutionConsent:Boolean,onStatus:(String)->Unit):ProjectDraft {
+        val store=RustPreparedProjects(RecoveryPathAnchor.checkedAndroidPath(File(context.filesDir,"rust-prepared-v1")))
+        withContext(Dispatchers.IO){store.restore(draft)}?.let{return it}
+        require(sourceExecutionConsent){"Rust kaynak çalıştırma onayı gerekir."}
+        start(context,draft.copy(allowDependencyDownloads=false),true,true,rustOnly=true)
+        try {
+            while(busy.value){
+                currentCoroutineContext().ensureActive()
+                onStatus("Rust derleniyor")
+                delay(250)
+            }
+            return withContext(Dispatchers.IO){store.restore(draft)}
+                ?: error(status.value)
+        } catch(e:CancellationException) {
+            cancel()
+            throw e
+        }
+    }
+
     private fun startRust(context:Context,draft:ProjectDraft,offlineVerification:Boolean) {
         val projects=RustProjectPolicy.preparationProjects(draft)
         require(projects.isNotEmpty()){"Universal seçili hedeflerinde Rust kaynağı bulunamadı"}
@@ -249,11 +270,21 @@ currentCoroutineContext().ensureActive();if(offlineVerification && connectivity!
                     require(target.getInt("schema")==1 && target.getString("version")=="1.85.1" && target.getString("target")==targetId)
                     val item=target.getJSONObject("artifact");val name=item.getString("file");val sha=item.getString("sha256");val url=item.getString("url")
                     require(name=="rust-std-1.85.1-$targetId.tar.xz" && sha.matches(Regex("[a-f0-9]{64}")) && url=="https://static.rust-lang.org/dist/2025-03-18/$name")
-                    val archive=File(cache,name)
-                    RecoveryPathAnchor.check(archive)
-                    if(!offlineVerification)VerifiedModuleDownload.download(url,sha,archive,OfflineModuleId.RUST,operation,
+                    val legacyArchive=File(cache,name)
+                    RecoveryPathAnchor.check(legacyArchive)
+                    if(!offlineVerification)VerifiedModuleDownload.download(url,sha,legacyArchive,OfflineModuleId.RUST,operation,
                         canceled={!currentJob.isActive || control.request!=DownloadControl.Request.NONE},progress={transfer.value=it.copy(detail="Rust $targetId standard library")},maxBytes=128L*1024*1024)
-                    require(archive.isFile && !java.nio.file.Files.isSymbolicLink(archive.toPath()) && archive.length()<=128L*1024*1024 && VerifiedModuleDownload.sha(archive)==sha){"Rust $targetId target cache eksik/bozuk; açık indirme onayı gerekir"}
+                    // Installed module archives and host CAS are preferred over
+                    // project-specific downloads. Every candidate is hash-pinned.
+                    val shared=R70SharedArchives.objectFile(R70SharedArchives.directory(context.noBackupFilesDir),sha)
+                    val archive=listOf(File(root,"opt/appforge-device/cache/$name"),shared,legacyArchive)
+                        .firstOrNull { candidate ->
+                            runCatching {
+                                RecoveryPathAnchor.check(candidate)
+                                candidate.isFile && candidate.length() in 1..128L*1024*1024 &&
+                                    VerifiedModuleDownload.sha(candidate)==sha
+                            }.getOrDefault(false)
+                        } ?: error("OFFLINE_RUST_TARGET_MISSING: $targetId / Rust 1.85.1")
                     require(workspace.usableSpace>archive.length()+64L*1024*1024)
                     archive.inputStream().use{input->File(stagedCache,name).outputStream().use{input.copyTo(it)}}
                 }
