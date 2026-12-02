@@ -277,14 +277,8 @@ currentCoroutineContext().ensureActive();if(offlineVerification && connectivity!
                     // Installed module archives and host CAS are preferred over
                     // project-specific downloads. Every candidate is hash-pinned.
                     val shared=R70SharedArchives.objectFile(R70SharedArchives.directory(context.noBackupFilesDir),sha)
-                    val archive=listOf(File(root,"opt/appforge-device/cache/$name"),shared,legacyArchive)
-                        .firstOrNull { candidate ->
-                            runCatching {
-                                RecoveryPathAnchor.check(candidate)
-                                candidate.isFile && candidate.length() in 1..128L*1024*1024 &&
-                                    VerifiedModuleDownload.sha(candidate)==sha
-                            }.getOrDefault(false)
-                        } ?: error("OFFLINE_RUST_TARGET_MISSING: $targetId / Rust 1.85.1")
+                    val archive=R455LocalArtifact.select(listOf(File(root,"opt/appforge-device/cache/$name"),shared,legacyArchive),sha,128L*1024*1024)
+                        ?: error("OFFLINE_RUST_TARGET_MISSING: $targetId / Rust 1.85.1")
                     require(workspace.usableSpace>archive.length()+64L*1024*1024)
                     archive.inputStream().use{input->File(stagedCache,name).outputStream().use{input.copyTo(it)}}
                 }
