@@ -31,4 +31,41 @@ class AndroidRustTests(unittest.TestCase):
         p=subprocess.run([sys.executable,'-I','-S',str(ASSETS/'rust-android.py'),str(self.root)],capture_output=True,text=True)
         self.assertNotEqual(p.returncode,0);self.assertIn('Explicit source execution consent',p.stderr)
     def test_missing_linker_fails_closed(self):self.assertRaisesRegex(ValueError,'linker missing',scope['discover_linker'],self.root)
+    def native_target_fixture(self):
+        prefix=self.root/'compiler';target='aarch64-linux-android'
+        directory=prefix/'lib/rustlib'/target/'lib';directory.mkdir(parents=True)
+        (directory/'libstd-fixture.rlib').write_bytes(b'std')
+        return prefix,target,directory
+    def test_explicit_sysroot_and_real_probe_required(self):
+        from unittest import mock
+        prefix,target,directory=self.native_target_fixture()
+        def output(args,**kwargs):
+            self.assertEqual(args[1:3],['--sysroot',str(prefix)])
+            return str(directory)+'\n'
+        def run(args,**kwargs):
+            self.assertEqual(args[1:3],['--sysroot',str(prefix)])
+            self.assertIn('--emit=metadata',args)
+            self.assertIn('std::',kwargs['input'])
+            pathlib.Path(args[args.index('-o')+1]).write_bytes(b'metadata')
+        with mock.patch.object(subprocess,'check_output',side_effect=output),mock.patch.object(subprocess,'run',side_effect=run) as compile_probe:
+            scope['verify_native_target'](prefix,target)
+            compile_probe.assert_called_once()
+    def test_foreign_target_path_rejected(self):
+        from unittest import mock
+        prefix,target,directory=self.native_target_fixture()
+        with mock.patch.object(subprocess,'check_output',return_value='/foreign/sysroot/lib'),mock.patch.object(subprocess,'run') as compiler:
+            self.assertRaisesRegex(ValueError,'R470_TARGET_LIBDIR_MISMATCH',scope['verify_native_target'],prefix,target)
+            compiler.assert_not_called()
+    def test_missing_std_rejected_before_probe(self):
+        from unittest import mock
+        prefix,target,directory=self.native_target_fixture()
+        (directory/'libstd-fixture.rlib').unlink()
+        with mock.patch.object(subprocess,'check_output') as compiler:
+            self.assertRaisesRegex(ValueError,'R470_TARGET_STD_MISSING',scope['verify_native_target'],prefix,target)
+            compiler.assert_not_called()
+    def test_missing_compiler_output_rejected(self):
+        from unittest import mock
+        prefix,target,directory=self.native_target_fixture()
+        with mock.patch.object(subprocess,'check_output',return_value=str(directory)),mock.patch.object(subprocess,'run'):
+            self.assertRaisesRegex(ValueError,'R470_STD_COMPILE_PROBE_MISSING',scope['verify_native_target'],prefix,target)
 if __name__=='__main__':unittest.main()
