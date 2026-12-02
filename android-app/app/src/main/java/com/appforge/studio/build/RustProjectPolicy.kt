@@ -14,7 +14,7 @@ internal object RustProjectPolicy {
     fun preparationProjects(draft:ProjectDraft):List<Pair<String,ProjectDraft>> {
         if(draft.sourceBuildEngine!="universal-cross-platform")return listOf("" to draft)
         require(draft.sourceMode==SourceMode.LOCAL)
-        val root=File(requireNotNull(draft.importedFolder));RecoveryPathAnchor.check(root)
+        val root=RecoveryPathAnchor.checkedAndroidPath(File(requireNotNull(draft.importedFolder)))
         require(!File(root,"Cargo.toml").exists()){"Universal Rust kaynakları açık hedef köklerinde olmalı; kök Cargo workspace sessizce yönlendirilemez"}
         val file=File(root,"appforge.universal.json");RecoveryPathAnchor.check(file);require(file.isFile && file.length() in 1..65536)
         val j=JSONObject(file.readText());require(j.getString("format")=="appforge-universal" && j.getInt("formatVersion")==1)
@@ -75,7 +75,8 @@ internal object RustProjectPolicy {
         file.inputStream().use { input -> val bytes=ByteArray(65536);while(true){val n=input.read(bytes);if(n<0)break;update(bytes,0,n)} }
         digest().joinToString(""){"%02x".format(it)}
     }
-    fun sourceDigest(root:File):String {
+    fun sourceDigest(source:File):String {
+        val root=RecoveryPathAnchor.checkedAndroidPath(source)
         val files=mutableListOf<File>();var bytes=0L
         val ignored=setOf("target","node_modules",".git",".gradle",".expo",".next","appforge-rust")
         require(File(root,"src").isDirectory || File(root,"appforge-rust-project.json").isFile || !File(root,"Cargo.toml").exists() && File(root,"appforge.universal.json").isFile){"Rust src dizini eksik"}
@@ -102,7 +103,7 @@ internal object RustProjectPolicy {
             preparationProjects(draft).forEach{requirePackageable(it.second)}
             return
         }
-        val root=sourceRoot(draft)?:return
+        val root=sourceRoot(draft)?.let(RecoveryPathAnchor::checkedAndroidPath)?:return
         val engine=draft.sourceBuildEngine.trim().lowercase().ifBlank{"webview-static"}
         if(engine in setOf("android-gradle","android-ndk")) { requireAndroidJni(draft);return }
         if(engine=="windows-native") { requireWindowsNative(draft);return }
@@ -154,7 +155,7 @@ internal object RustProjectPolicy {
     }
     fun requireReactNativeJsi(draft:ProjectDraft):File {
         require(draft.minSdk>=26 && DeviceBuildCapabilities.requestedOutputs(draft.buildOutput).all{it in setOf(DeviceArtifactKind.APK,DeviceArtifactKind.AAB)})
-        val root=requireNotNull(sourceRoot(draft));val config=File(root,"appforge-rust-jsi.json");RecoveryPathAnchor.check(config)
+        val root=RecoveryPathAnchor.checkedAndroidPath(requireNotNull(sourceRoot(draft)));val config=File(root,"appforge-rust-jsi.json");RecoveryPathAnchor.check(config)
         require(config.isFile && config.length() in 1..4096)
         val binding=reactNativeBinding(root)
         require(draft.sourceBuildEngine!="expo" || binding.expoSdk==54)
@@ -203,7 +204,7 @@ internal object RustProjectPolicy {
 
     fun requirePythonModule(draft:ProjectDraft):File {
         require(draft.minSdk>=26 && DeviceBuildCapabilities.requestedOutputs(draft.buildOutput).all{it in setOf(DeviceArtifactKind.APK,DeviceArtifactKind.AAB)})
-        val root=requireNotNull(sourceRoot(draft));val config=File(root,"appforge-rust-python.json");RecoveryPathAnchor.check(config)
+        val root=RecoveryPathAnchor.checkedAndroidPath(requireNotNull(sourceRoot(draft)));val config=File(root,"appforge-rust-python.json");RecoveryPathAnchor.check(config)
         require(config.isFile && config.length() in 1..4096)
         val c=JSONObject(config.readText());val module=c.getString("module")
         require(c.getInt("schema")==1 && c.getString("pythonVersion")=="3.12" && c.getInt("minApi")==26 && module.matches(Regex("[A-Za-z_][A-Za-z0-9_]{0,63}")))
@@ -264,7 +265,7 @@ internal object RustProjectPolicy {
     fun requireWindowsNative(draft:ProjectDraft):File {
         require(!isWindowsLibrary(draft)){"Bu proje DLL kitaplığıdır; EXE gibi derlenemez. Rust hazırlık kartından doğrulanmış DLL dosyasını dışa aktarın."}
         require(DeviceBuildCapabilities.requestedOutputs(draft.buildOutput)==setOf(DeviceArtifactKind.WINDOWS_NATIVE_EXE)){"Rust Windows native yalnız Native EXE çıktısına bağlanabilir"}
-        val root=requireNotNull(sourceRoot(draft));val config=File(root,"appforge-rust-windows.json");RecoveryPathAnchor.check(config)
+        val root=RecoveryPathAnchor.checkedAndroidPath(requireNotNull(sourceRoot(draft)));val config=File(root,"appforge-rust-windows.json");RecoveryPathAnchor.check(config)
         require(config.isFile && config.length() in 1..4096)
         val c=JSONObject(config.readText());val name=c.getString("executable")
         require(c.getInt("schema")==1 && c.getString("target")=="x86_64-pc-windows-gnu" && name.matches(Regex("[A-Za-z0-9_-]{1,64}\\.exe")))
@@ -297,14 +298,14 @@ internal object RustProjectPolicy {
     }
     fun isWindowsLibrary(draft:ProjectDraft):Boolean=runCatching {
         if(draft.sourceBuildEngine!="windows-native")return@runCatching false
-        val root=sourceRoot(draft)?:return@runCatching false
+        val root=sourceRoot(draft)?.let(RecoveryPathAnchor::checkedAndroidPath)?:return@runCatching false
         val file=File(root,"appforge-rust-windows.json");RecoveryPathAnchor.check(file)
         if(!file.isFile || file.length() !in 1..4096)return@runCatching false
         val j=JSONObject(file.readText());j.getInt("schema")==2 && j.getString("target")=="x86_64-pc-windows-gnu"
     }.getOrDefault(false)
     fun requireWindowsLibrary(draft:ProjectDraft):File {
         require(isWindowsLibrary(draft))
-        val root=requireNotNull(sourceRoot(draft));val c=JSONObject(File(root,"appforge-rust-windows.json").readText())
+        val root=RecoveryPathAnchor.checkedAndroidPath(requireNotNull(sourceRoot(draft)));val c=JSONObject(File(root,"appforge-rust-windows.json").readText())
         val name=c.getString("library");val symbol=c.getString("export")
         require(name.matches(Regex("[A-Za-z0-9_-]{1,64}\\.dll")) && symbol.matches(Regex("[A-Za-z_][A-Za-z0-9_]{0,127}")))
         val record=File(root,"appforge-rust/artifacts.json");RecoveryPathAnchor.check(record);require(record.isFile && record.length() in 1..16384)
@@ -442,7 +443,7 @@ internal object RustProjectPolicy {
     }
     private fun requireAndroidJni(draft:ProjectDraft):File {
         require(DeviceBuildCapabilities.requestedOutputs(draft.buildOutput).all{it in setOf(DeviceArtifactKind.APK,DeviceArtifactKind.AAB)}){"Rust JNI yalnız Android APK/AAB çıktısına bağlanabilir"}
-        val root=requireNotNull(sourceRoot(draft));val config=File(root,"appforge-rust-android.json");RecoveryPathAnchor.check(config)
+        val root=RecoveryPathAnchor.checkedAndroidPath(requireNotNull(sourceRoot(draft)));val config=File(root,"appforge-rust-android.json");RecoveryPathAnchor.check(config)
         require(config.isFile && config.length() in 1..4096){"Açık appforge-rust-android.json JNI bağlama bildirimi gerekir"}
         val c=JSONObject(config.readText());val library=c.getString("library")
         require(c.getInt("schema")==1 && c.getString("module")=="app" && c.getInt("minApi")==26 && library.matches(Regex("[A-Za-z][A-Za-z0-9_]{0,63}")))
@@ -463,7 +464,7 @@ internal object RustProjectPolicy {
     fun stageAndroidJni(draft:ProjectDraft,buildSource:File) {
         if(sourceRoot(draft)==null)return
         val source=requireAndroidJni(draft)
-        val directory=File(buildSource,"app/src/main/jniLibs/arm64-v8a");RecoveryPathAnchor.check(directory)
+        val directory=File(RecoveryPathAnchor.checkedAndroidPath(buildSource),"app/src/main/jniLibs/arm64-v8a");RecoveryPathAnchor.check(directory)
         require(directory.canonicalFile.toPath().startsWith(buildSource.canonicalFile.toPath()))
         require(directory.isDirectory || directory.mkdirs())
         val dest=File(directory,source.name);RecoveryPathAnchor.check(dest)
@@ -485,7 +486,7 @@ internal object RustProjectPolicy {
     }
 
     private fun webArtifact(draft:ProjectDraft):Pair<String,File>? {
-        val root=sourceRoot(draft)?:return null
+        val root=sourceRoot(draft)?.let(RecoveryPathAnchor::checkedAndroidPath)?:return null
         requirePackageable(draft)
         require(draft.sourceBuildEngine in setOf("webview-static","node-web")){"Bu motorun Rust çıktısı WASM web payload'ı değildir"}
         val receipt=File(root,"appforge-rust/artifacts.json");val j=JSONObject(receipt.readText())
@@ -527,7 +528,7 @@ internal object RustProjectPolicy {
     /** Explicit project JS owns the binding; the bundler cannot silently drop or
      * substitute a previously verified WASM binary. No JavaScript is injected. */
     fun stageNodeWebPayload(draft:ProjectDraft,buildSource:File,site:File) {
-        val root=sourceRoot(draft)?:return
+        val root=sourceRoot(draft)?.let(RecoveryPathAnchor::checkedAndroidPath)?:return
         requirePackageable(draft)
         require(site.canonicalFile.toPath().startsWith(buildSource.canonicalFile.toPath())){"Rust web çıktısı proje çalışma alanı dışında"}
         RecoveryPathAnchor.check(site)
