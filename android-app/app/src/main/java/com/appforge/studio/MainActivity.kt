@@ -2903,7 +2903,14 @@ private fun AppForgeApp() {
                                             analysis.qrScanner
                                 )
 
-                            val nextDraft = analyzedDraft.copy(requiredCapabilities = analysis.requiredCapabilities,allowDependencyDownloads=false)
+                            val importedIdentity = if (analysis.buildEngine in setOf("android-gradle","android-ndk")) io {
+                                runCatching { com.appforge.studio.build.R400NativeIdentity.detect(result.projectDir) }.getOrNull()
+                            } else null
+                            val nextDraft = analyzedDraft.copy(
+                                packageName = importedIdentity ?: analyzedDraft.packageName,
+                                requiredCapabilities = analysis.requiredCapabilities,
+                                allowDependencyDownloads = false
+                            )
 
                             val successMessage =
                                 if (
@@ -4400,9 +4407,31 @@ private fun AppForgeApp() {
         scope.launch prepare@{
         try {
         val verifiedBuildDraft = withContext(Dispatchers.IO) {
-            com.appforge.studio.build.WizardAutomaticEngine.resolve(
+            val routed = com.appforge.studio.build.WizardAutomaticEngine.resolve(
                 refreshLocalSourceBuildMetadata(buildDraft)
             )
+            if (com.appforge.studio.build.RustProjectPolicy.hasRust(routed) &&
+                !runCatching { com.appforge.studio.build.RustProjectPolicy.requirePackageable(routed) }.isSuccess) {
+                val root = com.appforge.studio.build.RecoveryPathAnchor.androidPlatformPath(File(context.filesDir,"rust-prepared-v1"))
+                com.appforge.studio.build.RustPreparedProjects(root).restore(routed) ?: routed
+            } else routed
+        }
+
+        // Do not enter Gradle or allocate a build number until Rust's verified artifact exists.
+        if (com.appforge.studio.build.RustProjectPolicy.hasRust(verifiedBuildDraft)) {
+            val rustFailure = withContext(Dispatchers.IO) {
+                runCatching { com.appforge.studio.build.RustProjectPolicy.requirePackageable(verifiedBuildDraft) }.exceptionOrNull()
+            }
+            if (rustFailure != null) {
+                draft = verifiedBuildDraft.copy(allowDependencyDownloads = false)
+                status = "Rust hazırlığı gerekiyor"
+                preflight = listOf("BUILD_BLOCKED=YES", "R400_RUST_PREPARATION_REQUIRED=YES",
+                    rustFailure.message ?: "Rust çıktısı doğrulanamadı.")
+                logs = listOf(rustFailure.message ?: "Rust çıktısı doğrulanamadı.")
+                buildProjectKey = null
+                step = 10
+                return@prepare
+            }
         }
 
         val sourceEngineCorrected =
@@ -5022,6 +5051,7 @@ private fun AppForgeApp() {
 
                         if (buildId == null) {
                             progress = 0
+                            preflight = listOf("BUILD_BLOCKED=YES", t.message ?: "Derleme ön kontrolü başarısız.")
                         }
 
                         screen =
@@ -8470,6 +8500,7 @@ private fun QuickCreateScreenContent(
                             onValueChange = { entered ->
                                 val automaticBefore = quickPackageName(draft.appName)
                                 val shouldSyncPackage = !quickPackageManualOverride &&
+                                    draft.sourceBuildEngine !in setOf("android-gradle","android-ndk") &&
                                     draft.packageName in setOf(
                                         automaticBefore,
                                         "com.appforgestudio.myapp",
@@ -14696,6 +14727,7 @@ private fun SourceStep(
                             )
 
                     val autoMode =
+                        d.sourceBuildEngine !in setOf("android-gradle","android-ndk") && (
                         currentPackage.isBlank() ||
                         currentPackage ==
                             "com.example.myapp" ||
@@ -14704,7 +14736,7 @@ private fun SourceStep(
                         currentPackage ==
                             oldAutoPackage ||
                         currentPackage ==
-                            oldLegacyAutoPackage
+                            oldLegacyAutoPackage)
 
                     /*
                      * AUTO_PACKAGE_FROM_APP_NAME_V1
@@ -20179,15 +20211,6 @@ private fun BuildSettingsStep(
             )
         }
 
-        if (draft.sourceBuildEngine == "android-gradle") {
-            item {
-                Toggle(
-                    label = "Eksik bağımlılıkları indir (bir kez)",
-                    value = draft.allowDependencyDownloads
-                ) { allowed -> update(draft.copy(allowDependencyDownloads = allowed)) }
-            }
-        }
-
         item {
             OutlinedCard(
                 colors =
@@ -22101,6 +22124,23 @@ private fun BuildStep(
             )
         }
 
+        if (!effectiveBuildBusy && buildId == null && "BUILD_BLOCKED=YES" in preflight) {
+            item {
+                Text(status, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Medium)
+                preflight.filterNot { it.startsWith("BUILD_BLOCKED=") || it.startsWith("R400_") ||
+                    it.startsWith("ENGINE=") || it.startsWith("PREFLIGHT_FAILURE=") ||
+                    it.startsWith("NORMAL_ENGINE_REQUIRED:") }.distinct().take(6).forEach {
+                    if (it != status) Text(it, color = TextSecondary, fontSize = 12.sp)
+                }
+            }
+            if ("R400_RUST_PREPARATION_REQUIRED=YES" in preflight) {
+                item { ProjectDependencyPreparationCard(draft, onPrepared = { prepared ->
+                    onDraftChange(prepared)
+                    onRetryBuild(prepared)
+                }, autoContinue = true) }
+            }
+        }
+
         item {
             OutlinedCard(
                 colors =
@@ -22120,7 +22160,9 @@ private fun BuildStep(
                 ) {
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("Derleme durumu", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        if (!buildActive && (buildSucceeded || buildFailed || normalizedStatus in setOf("cancelled","canceled"))) {
+                        if (!buildActive && buildId == null && "BUILD_BLOCKED=YES" in preflight) {
+                            Text("Engellendi", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                        } else if (!buildActive && (buildSucceeded || buildFailed || normalizedStatus in setOf("cancelled","canceled"))) {
                             Text(statusLabel, color = if (buildSucceeded) Accent else MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
                         }
                         if (buildActive) Text("%$displayProgress", color = Accent)
@@ -22731,7 +22773,7 @@ private fun BuildStep(
 
                         // R390: the regular build remains strictly offline. This action is
                         // shown only for an evidenced offline dependency resolution failure.
-                        if (draft.sourceBuildEngine == "android-gradle" &&
+                        if (draft.sourceBuildEngine in setOf("android-gradle","android-ndk","python-android") &&
                             logs.any { line ->
                                 line.contains("No cached version", ignoreCase = true) ||
                                     line.contains("No cached resource", ignoreCase = true) ||
