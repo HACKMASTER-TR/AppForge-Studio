@@ -6992,68 +6992,6 @@ private fun AppForgeApp() {
                                 .fillMaxWidth()
                     )
 
-                    Row(
-                        modifier =
-                            Modifier
-                                .align(
-                                    Alignment.CenterHorizontally
-                                )
-                                .widthIn(
-                                    max =
-                                        builderContentMaxWidth
-                                )
-                                .fillMaxWidth()
-                                .padding(
-                                    horizontal =
-                                        if (builderCompact) {
-                                            6.dp
-                                        } else {
-                                            10.dp
-                                        },
-                                    vertical =
-                                        4.dp
-                                ),
-                        horizontalArrangement =
-                            Arrangement
-                                .spacedBy(
-                                    if (builderCompact) {
-                                        4.dp
-                                    } else {
-                                        8.dp
-                                    }
-                                )
-                    ) {
-                        Button(
-                            onClick = {
-                                openWorkspaceScreen(
-                                    AppScreen.PRODUCTION
-                                )
-                            },
-                            modifier =
-                                Modifier
-                                    .weight(
-                                        1f
-                                    )
-                        ) {
-                            Text(
-                                if (builderCompact) {
-                                    "Üretim"
-                                } else {
-                                    "🚀 Üretim"
-                                },
-                                fontSize =
-                                    if (builderCompact) {
-                                        12.sp
-                                    } else {
-                                        14.sp
-                                    },
-                                maxLines = 1
-                            )
-                        }
-
-
-                    }
-
                     Column(
                         modifier =
                             Modifier
