@@ -1882,6 +1882,9 @@ object DeviceBuildEngine {
             "Android Gradle settings.gradle(.kts) bulunamadı."
         }
         RustProjectPolicy.stageAndroidJni(draft,project)
+        if (R400NativeIdentity.applyRequested(project,draft.packageName)) {
+            state.logs.add("R400_NATIVE_APPLICATION_ID=APPLIED_TO_BUILD_COPY")
+        }
         DeviceProjectIcon.install(context, draft, project)
         writeSdkFiles(project)
         val gradleVersion = detectGradleVersion(project)
