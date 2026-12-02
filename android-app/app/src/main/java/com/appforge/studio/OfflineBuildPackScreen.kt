@@ -177,7 +177,8 @@ internal object ModuleInstallOperations {
                         diagnosticOperation.value=event.operationId
                         publish(event)
                     }
-                check(IsolatedModuleInstallerV3.ready(context.applicationContext,selected)) {
+                check(IsolatedModuleInstallerV3.ready(context.applicationContext,selected) &&
+                    (selected!=OfflineModuleId.RUST_ANDROID_NDK || R460RustAndroidTarget.available(context.applicationContext))) {
                     "İzole kurulum tüm fiziksel kontrolleri geçmeden hazır olamaz."
                 }
                 publish(ModuleProgress(selected,operation,ModulePhase.READY,
@@ -347,6 +348,8 @@ internal object ModuleInstallOperations {
                     IsolatedModuleInstallerV3.ready(context,module.id))
                     statuses[module.id]=true
             }
+            if(statuses[OfflineModuleId.RUST_ANDROID_NDK]==true &&
+                !R460RustAndroidTarget.available(context)) statuses[OfflineModuleId.RUST_ANDROID_NDK]=false
             val files=OfflineModules.all.filter {
                 OfflineBuildPackManager.hasExistingFiles(context,it.id)
             }.map { it.id }.toSet()
@@ -648,6 +651,8 @@ internal object ModuleInstallOperations {
         AlertDialog(onDismissRequest={chosen=null},title={Text("Kurulumu onayla")},text={Column {
             Text(if(modules==null)"Kurulum planı hazırlanıyor…" else
                 "Seçilen modül: "+OfflineModules.spec(id).title)
+            if(id==OfflineModuleId.RUST_ANDROID_NDK && isolatedReady)
+                Text("Mevcut ortam korunur; yalnız eksik sabit hedef arşivi tamamlanır.")
             if(needsSdk){
                 Text("Bu işlemde Android SDK kurulumu veya güncellemesi gerekirse lisans onayı kullanılır.")
                 TextButton(onClick={android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("https://developer.android.com/studio/terms")).also{context.startActivity(it)}}){Text("Android SDK lisansını incele")}
