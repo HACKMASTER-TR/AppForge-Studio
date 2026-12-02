@@ -138,8 +138,12 @@ internal object R87PersistentContent {
     }.getOrDefault(false)
     /** Missing direct evidence is admissible only through a sealed catalog entry
      * and its full original digest. No arbitrary path or receipt is accepted. */
+    fun packedRustTargetMatches(app:Context):Boolean=packedEvidenceMatches(app,OfflineModuleId.RUST_ANDROID_NDK,
+        R460RustAndroidTarget.RELATIVE,R460RustAndroidTarget.SHA)
+
     fun packedEvidenceMatches(app:Context,id:OfflineModuleId,relative:String,sha:String):Boolean=runCatching {
-        require(R119ArchiveReview.directEvidence(relative))
+        require(R119ArchiveReview.directEvidence(relative) ||
+            (id==OfflineModuleId.RUST_ANDROID_NDK && relative==R460RustAndroidTarget.RELATIVE && sha==R460RustAndroidTarget.SHA))
         val r=root(app,id);val f=File(r,relative)
         RecoveryPathAnchor.check(f)
         require(!exists(f) && f.canonicalFile==f.absoluteFile)
