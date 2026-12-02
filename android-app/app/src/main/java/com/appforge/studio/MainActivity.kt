@@ -4372,7 +4372,9 @@ private fun AppForgeApp() {
     }
 
     val startBuildWithDraft: (ProjectDraft) -> Unit =
-        buildStart@{ buildDraft ->
+        buildStart@{ requestedDraft ->
+        // Normal project builds never request downloads. Only module management owns preparation.
+        val buildDraft = requestedDraft.copy(allowDependencyDownloads = false)
 
         if (
             buildBusy ||
@@ -4424,7 +4426,7 @@ private fun AppForgeApp() {
             }
             if (rustFailure != null) {
                 draft = verifiedBuildDraft.copy(allowDependencyDownloads = false)
-                status = "Rust hazırlığı gerekiyor"
+                status = "Proje çevrimdışı derlemeye hazır değil."
                 preflight = listOf("BUILD_BLOCKED=YES", "R400_RUST_PREPARATION_REQUIRED=YES",
                     rustFailure.message ?: "Rust çıktısı doğrulanamadı.")
                 logs = listOf(rustFailure.message ?: "Rust çıktısı doğrulanamadı.")
@@ -7210,6 +7212,7 @@ private fun AppForgeApp() {
                                         retryDraft
                                     )
                                 },
+                                onOpenOfflineModules = { openOfflinePack() },
                                 reentryPending =
                                     builderReentryUiGuard,
                                 serverUrl =
@@ -7552,6 +7555,7 @@ private fun BuildRuntimeStep(
     draft: ProjectDraft,
     onDraftChange: (ProjectDraft) -> Unit,
     onRetryBuild: (ProjectDraft) -> Unit,
+    onOpenOfflineModules: () -> Unit,
     reentryPending: Boolean,
     serverUrl: String,
     apiKey: String
@@ -7617,6 +7621,7 @@ private fun BuildRuntimeStep(
             onDraftChange,
         onRetryBuild =
             onRetryBuild,
+        onOpenOfflineModules = onOpenOfflineModules,
         status =
             status,
         progress =
@@ -20984,6 +20989,7 @@ private fun BuildStep(
     draft: ProjectDraft,
     onDraftChange: (ProjectDraft) -> Unit,
     onRetryBuild: (ProjectDraft) -> Unit,
+    onOpenOfflineModules: () -> Unit,
     status: String,
     progress: Int,
     buildElapsedMs: Long,
@@ -22072,10 +22078,11 @@ private fun BuildStep(
                 }
             }
             if ("R400_RUST_PREPARATION_REQUIRED=YES" in preflight) {
-                item { ProjectDependencyPreparationCard(draft, onPrepared = { prepared ->
-                    onDraftChange(prepared)
-                    onRetryBuild(prepared)
-                }, autoContinue = true) }
+                item {
+                    OutlinedButton(onClick = onOpenOfflineModules, modifier = Modifier.fillMaxWidth()) {
+                        Text("ÇEVRİMDIŞI MODÜLLER")
+                    }
+                }
             }
         }
 
@@ -22709,8 +22716,7 @@ private fun BuildStep(
                             }
                         }
 
-                        // R390: the regular build remains strictly offline. This action is
-                        // shown only for an evidenced offline dependency resolution failure.
+                        // Dependency remediation is owned by the offline modules screen.
                         if (draft.sourceBuildEngine in setOf("android-gradle","android-ndk","python-android") &&
                             logs.any { line ->
                                 line.contains("No cached version", ignoreCase = true) ||
@@ -22719,12 +22725,10 @@ private fun BuildStep(
                             }
                         ) {
                             Button(
-                                onClick = {
-                                    onRetryBuild(draft.copy(allowDependencyDownloads = true))
-                                },
+                                onClick = onOpenOfflineModules,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("EKSİK BAĞIMLILIKLARI İNDİR VE TEKRAR DENE")
+                                Text("ÇEVRİMDIŞI MODÜLLER")
                             }
                         }
                         OutlinedButton(
