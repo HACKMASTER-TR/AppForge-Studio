@@ -562,7 +562,7 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
         checkAnchor();require(!journal.exists())
         val keep=ModuleOwnershipStore(active).protectedSnapshots().toMutableSet()
         val latest=File(active,"opt/appforge-device/generations-v4/latest.json")
-        if(latest.isFile){RecoveryPathAnchor.check(latest);require(latest.length()<=4L*1024*1024);keep.add(JSONObject(latest.readText()).getString("previous"))}
+        if(latest.isFile)keep.add(R420GenerationRecord.read(latest).previous)
         val registered=registry()
         val snapshots=registered.keys().asSequence().map{child(it)}.filter{it.isDirectory}.toList()
         // Keep at least one *verified* rollback, regardless of wall-clock timestamps.
@@ -637,8 +637,8 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
             require(ownership.canonicalFile.toPath().startsWith(root.canonicalFile.toPath()))
             ownership.mkdirs()
             val latest=File(ownership,"latest.json");require(!Files.isSymbolicLink(latest.toPath()))
-            latest.writeText(JSONObject().put("module",j.getString("module")).put("previous",old.name)
-                .put("previousDigest",treeDigest(before)).put("changed",org.json.JSONArray(changed)).put("schema",1).toString())
+            R420GenerationRecord.write(latest,JSONObject().put("module",j.getString("module")).put("previous",old.name)
+                .put("previousDigest",treeDigest(before)).put("changed",org.json.JSONArray(changed)).put("schema",1))
             registerSnapshot(old.name,treeDigest(before),availableBytes)
             val stagedDigest=treeDigest(inventory(root,canceled))
             j.put("stagedDigest",stagedDigest)
@@ -658,19 +658,19 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
     fun rollbackReason(module:OfflineModuleId):String?=runCatching {
         checkAnchor();require(!journal.exists()){"Kesilmiş işlem önce güvenle kurtarılmalı."}
         val f=File(active,"opt/appforge-device/generations-v4/latest.json")
-        require(!Files.isSymbolicLink(f.toPath()) && f.canonicalFile.toPath().startsWith(active.canonicalFile.toPath()) && f.isFile && f.length()<=4L*1024*1024)
-        val j=JSONObject(f.readText());require(j.getString("module")==module.name){"Yalnız son doğrulanmış modül işlemi geri alınabilir."}
+        require(f.canonicalFile.toPath().startsWith(active.canonicalFile.toPath()))
+        val j=R420GenerationRecord.read(f);require(j.module==module.name){"Yalnız son doğrulanmış modül işlemi geri alınabilir."}
         verifyActiveSeal()
-        val old=child(j.getString("previous"))
-        require(treeDigest(R239RollbackArchive.verifiedInventory(old,j.getString("previousDigest")))==j.getString("previousDigest")){"Önceki generation bütünlüğü bozuk."}
+        val old=child(j.previous)
+        require(treeDigest(R239RollbackArchive.verifiedInventory(old,j.previousDigest))==j.previousDigest){"Önceki generation bütünlüğü bozuk."}
         null
     }.getOrElse{it.message?:"Generation doğrulanamadı."}
     fun rollbackAvailable(module:OfflineModuleId):Boolean=rollbackReason(module)==null
     fun rollback(module:OfflineModuleId,availableBytes:()->Long=defaultAvailableBytes,fault:(String)->Unit={},canceled:()->Unit={}) {
         RuntimeMutationLock.acquire(parent).use {
         recoverLocked();checkAnchor();require(rollbackReason(module)==null){rollbackReason(module)?:"Geri alma engellendi."}
-        val record=JSONObject(File(active,"opt/appforge-device/generations-v4/latest.json").readText())
-        val old=child(record.getString("previous"));val target=inventory(old,canceled)
+        val record=R420GenerationRecord.read(File(active,"opt/appforge-device/generations-v4/latest.json"))
+        val old=child(record.previous);val target=inventory(old,canceled)
         require(availableBytes()>target.values.sumOf{it.size}+256L*1024*1024){"Geri alma stage'i için depolama yetersiz; çalışan ortam korundu."}
         val before=inventory(active,canceled)
         val stage=child(".v3-stage-${UUID.randomUUID()}");val current=child(".v3-previous-${UUID.randomUUID()}")
@@ -734,7 +734,7 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
         val j=registry();val keep=protected.toMutableSet()
         val latest=File(active,"opt/appforge-device/generations-v4/latest.json")
         require(latest.canonicalFile.toPath().startsWith(active.canonicalFile.toPath()))
-        if(latest.isFile){require(!Files.isSymbolicLink(latest.toPath()) && latest.length()<=4L*1024*1024);keep.add(JSONObject(latest.readText()).getString("previous"))}
+        if(latest.isFile)keep.add(R420GenerationRecord.read(latest).previous)
         val candidates=j.keys().asSequence().map{child(it)}.filter{it.isDirectory}.sortedByDescending{it.lastModified()}.toList()
         keep.addAll(candidates.take(retain).map{it.name})
         return candidates.filter{it.name !in keep && !R239RollbackArchive.packed(it)}.sumOf{candidate->
@@ -753,7 +753,7 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
         saveRegistry(j)
         val latest=File(active,"opt/appforge-device/generations-v4/latest.json")
         require(latest.canonicalFile.toPath().startsWith(active.canonicalFile.toPath()))
-        if(latest.isFile){require(!Files.isSymbolicLink(latest.toPath()) && latest.length()<=4L*1024*1024);keep.add(JSONObject(latest.readText()).getString("previous"))}
+        if(latest.isFile)keep.add(R420GenerationRecord.read(latest).previous)
         val candidates=j.keys().asSequence().map{child(it)}.filter{it.isDirectory}.sortedByDescending{it.lastModified()}.toList()
         keep.addAll(candidates.take(retain).map{it.name})
         var freed=0L
