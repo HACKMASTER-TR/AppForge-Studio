@@ -206,6 +206,21 @@ internal object IsolatedModuleInstallerV3 {
         }
         control.checkpoint()
         if (ready(app, target)) {
+            // Legacy installations may have accepted a C-only NDK probe.
+            // Update only the missing immutable Rust target, never the installed root.
+            if(target==OfflineModuleId.RUST_ANDROID_NDK && !R460RustAndroidTarget.available(app)) {
+                BuildModuleUsage.mutationLease().use {
+                    control.checkpoint()
+                    DownloadNetwork.configure(app)
+                    val pin=toolArchives(app,target).single()
+                    require(pin.name==R460RustAndroidTarget.NAME && pin.sha256==R460RustAndroidTarget.SHA)
+                    val job=currentCoroutineContext()
+                    VerifiedModuleDownload.download(pin.url,pin.sha256,R460RustAndroidTarget.shared(app),target,operation,
+                        canceled={ !job.isActive || control.request!=DownloadControl.Request.NONE },
+                        progress=onProgress,maxBytes=R460RustAndroidTarget.MAX_BYTES)
+                    require(R460RustAndroidTarget.available(app)){"OFFLINE_RUST_TARGET_MISSING"}
+                }
+            }
             phase(target, ModulePhase.READY, "Bağımsız modülün SHA-256 kanıtları tekrar doğrulandı.")
             return@withLock
         }
@@ -485,6 +500,8 @@ internal object IsolatedModuleInstallerV3 {
                     require(File(candidate, "var/lib/dpkg/status").isFile)
                 })
             }
+            if(target==OfflineModuleId.RUST_ANDROID_NDK)
+                require(R460RustAndroidTarget.available(app)){"OFFLINE_RUST_TARGET_MISSING"}
             require(ready(app, target)) {
                 "ISOLATED_FINAL_RECEIPT_INVALID: installation retained, not marked READY"
             }
