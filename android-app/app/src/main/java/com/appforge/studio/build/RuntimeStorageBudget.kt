@@ -51,9 +51,7 @@ internal object RuntimeStorageBudget {
         val protected=ModuleOwnershipStore(active).protectedSnapshots().toMutableSet()
         val latest=File(active,"opt/appforge-device/generations-v4/latest.json")
         if(latest.isFile){
-            RecoveryPathAnchor.check(latest)
-            require(latest.length()<=4L*1024*1024)
-            protected.add(org.json.JSONObject(latest.readText()).getString("previous"))
+            protected.add(R420GenerationRecord.read(latest).previous)
         }
         val obsolete=children.filter{it.name.startsWith(".v3-previous-") && it.name !in protected}
         var bytes=0L
