@@ -488,15 +488,14 @@ object DeviceBuildEngine {
             val rootfs = runtimeOverride ?:
                 (if (com.appforge.studio.BuildConfig.DEBUG)
                     IsolatedModuleInstallerV3.rootForProject(context,draft) else null) ?:
-                runBlocking {
-                    DeviceBuildRuntimeV3
-                        .ensureReady(
-                            context
-                        ) { detail ->
-                            state.logs.add(
-                                detail
-                            )
-                        }
+                run {
+                    // Normal builds may use only a previously installed, trusted runtime.
+                    // Never call the installer here, even if connectivity is available.
+                    require(DeviceBuildRuntimeV3.isReady(context)) {
+                        "OFFLINE_RUNTIME_NOT_READY: Yerel derleme ortamı doğrulanamadı."
+                    }
+                    OfflineBuildPackManager.runtimeRootfs(context)
+                        ?: error("OFFLINE_RUNTIME_NOT_READY: Yerel derleme ortamı yok.")
                 }
 
             DownloadInstrumentation.install(context,rootfs)
