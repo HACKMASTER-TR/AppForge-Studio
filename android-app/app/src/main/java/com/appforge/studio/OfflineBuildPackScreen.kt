@@ -402,6 +402,9 @@ internal object ModuleInstallOperations {
         val id=chosen ?: return@LaunchedEffect
         val result=withContext(Dispatchers.IO) {
             runCatching {
+                if(id==OfflineModuleId.RUST_ANDROID_NDK && IsolatedModuleInstallerV3.ready(context,id) &&
+                    !R460RustAndroidTarget.available(context))
+                    return@runCatching Pair<String?,List<OfflineModuleId>>(null,listOf(id))
                 val blocked=OfflineBuildPackManager.aptMigrationBlockedReason(context,id)
                 require(!IsolatedModuleInstallerV3.hasProtectedCandidate(context,id)) {
                     "Korunan yarım kurulum var; güvenli kurtarma gerekli."
