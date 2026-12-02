@@ -393,8 +393,19 @@ internal object IsolatedModuleInstallerV3 {
                             workspace,id,operation,
                             "APPFORGE_R91_NETWORK=${if(allowWarmup) 1 else 0} /bin/sh /workspace/runtime/r88-project-matrix.sh EXPO_REACT_NATIVE",
                             { onProgress(observed(it)) },control)
-                        require(File(workspace,"r88-output.apk").let{it.isFile && it.length()>0}){
-                            "OFFLINE_EXPO_APK_ACCEPTANCE_MISSING"
+                        require(R88ProjectMatrix.validOutput(RecoveryPathAnchor.checkedAndroidPath(File(workspace,"r88-output.apk")),id)){
+                            "OFFLINE_EXPO_APK_ACCEPTANCE_INVALID"
+                        }
+                    }
+                    // For standalone Node and Windows module installs, exercise
+                    // the production build scripts as well as interpreter/compiler probes.
+                    if(id==target && id in setOf(OfflineModuleId.NODE_WEB,OfflineModuleId.WINDOWS_NATIVE)) {
+                        OfflineBuildPackManager.executeIsolatedForAcceptance(app,staged,
+                            workspace,id,operation,
+                            "APPFORGE_R91_NETWORK=0 /bin/sh /workspace/runtime/r88-project-matrix.sh ${id.name}",
+                            { onProgress(observed(it)) },control)
+                        require(R88ProjectMatrix.validOutput(RecoveryPathAnchor.checkedAndroidPath(File(workspace,R88ProjectMatrix.outputName(id))),id)){
+                            "OFFLINE_PROJECT_ACCEPTANCE_INVALID:${id.name}"
                         }
                     }
                     onProgress(observed(ModuleProgress(id,operation,ModulePhase.OFFLINE_TEST,
