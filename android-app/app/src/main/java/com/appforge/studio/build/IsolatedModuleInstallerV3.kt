@@ -380,6 +380,23 @@ internal object IsolatedModuleInstallerV3 {
                             workspace, id, operation, prefix + exec + " /workspace/runtime/$command",
                             { onProgress(observed(it)) }, control)
                     }
+                    // Expo is not accepted on a native linker probe alone. Build the
+                    // pinned application fixture and require the offline APK result.
+                    // The fixed fixture can warm missing pinned caches only during
+                    // this explicitly approved module installation, never a user build.
+                    if(id==OfflineModuleId.EXPO_REACT_NATIVE) {
+                        val allowWarmup=OfflineBuildPackManager.hasValidatedInternet(app)
+                        if(allowWarmup)DownloadNetwork.requireExternalConsent()
+                        onProgress(observed(ModuleProgress(id,operation,ModulePhase.PREPARING,
+                            detail="Expo SDK54 sabit bağımlılık paketi doğrulanıyor.")))
+                        OfflineBuildPackManager.executeIsolatedForAcceptance(app,staged,
+                            workspace,id,operation,
+                            "APPFORGE_R91_NETWORK=${if(allowWarmup) 1 else 0} /bin/sh /workspace/runtime/r88-project-matrix.sh EXPO_REACT_NATIVE",
+                            { onProgress(observed(it)) },control)
+                        require(File(workspace,"r88-output.apk").let{it.isFile && it.length()>0}){
+                            "OFFLINE_EXPO_APK_ACCEPTANCE_MISSING"
+                        }
+                    }
                     onProgress(observed(ModuleProgress(id,operation,ModulePhase.OFFLINE_TEST,
                         detail="${id.name}: gerçek çevrimdışı fonksiyon testi çalıştırılıyor.")))
                     // Verify the actual prepared Android/Python Gradle cache with a
