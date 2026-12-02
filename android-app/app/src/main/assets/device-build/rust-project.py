@@ -75,6 +75,15 @@ def build(root,target,prefix,source_consent=False,linker=None,vendor=None):
     # Keep the actual project builder consistent with the verified Rust probe.
     # Cargo's child compiler must be resolved to this pinned toolchain.
     env=dict(os.environ,PATH=str(prefix/'bin')+os.pathsep+os.environ.get('PATH',''),CARGO_NET_OFFLINE='true',CARGO_TARGET_DIR=str(root/'target'),RUSTC=str(prefix/'bin/rustc'))
+    if target!='wasm32-unknown-unknown':
+        # Pass the same explicit sysroot used by the native std probe to Cargo.
+        # Encoded flags preserve paths with spaces and override inherited flag
+        # sources, while retaining the adapter's fixed 16KiB/linker arguments.
+        import shlex
+        flags=shlex.split(env.pop('RUSTFLAGS',''))
+        if any(flag=='--sysroot' or flag.startswith('--sysroot=') for flag in flags):
+            raise ValueError('Unexpected inherited Rust sysroot flag')
+        env['CARGO_ENCODED_RUSTFLAGS']='\x1f'.join(['--sysroot',str(prefix)]+flags)
     if linker:env['CARGO_TARGET_'+target.upper().replace('-','_')+'_LINKER']=linker
     layout_scope={'__name__':'appforge_rust_layout','__file__':str(pathlib.Path(__file__).with_name('rust-layout.py'))}
     exec(compile(pathlib.Path(layout_scope['__file__']).read_bytes(),layout_scope['__file__'],'exec'),layout_scope)
