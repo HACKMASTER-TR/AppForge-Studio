@@ -14,8 +14,8 @@ internal data class ProjectDependencyPlan(val fingerprint:String,val engine:Stri
 internal object ProjectDependencyEvidence {
     private fun digest(value:String)=MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString(""){"%02x".format(it)}
     fun analyze(d:ProjectDraft):ProjectDependencyPlan {
-        val root=File(d.importedFolder?:error("Proje kaynak klasörü yok; önce kaynağı içe aktarın."))
-        require(root.isDirectory && root.canonicalFile==root.absoluteFile)
+        val root=RecoveryPathAnchor.checkedAndroidPath(File(d.importedFolder?:error("Proje kaynak klasörü yok; önce kaynağı içe aktarın.")))
+        require(root.isDirectory){"Proje kaynak klasörü bulunamadı."}
         val files=sourceFiles(root)
         val manifests=files.filter{it.name in setOf("package.json","package-lock.json","build.gradle","build.gradle.kts","settings.gradle","settings.gradle.kts","gradle.lockfile","verification-metadata.xml","requirements.txt","requirements.lock","pyproject.toml","pom.xml")}.sortedBy{it.relativeTo(root).path}
         val sourceHash=digest(files.sortedBy{it.relativeTo(root).path}.joinToString("\n"){it.relativeTo(root).path+":"+VerifiedModuleDownload.sha(it)})
@@ -113,8 +113,9 @@ internal object ProjectDependencyEvidence {
         };return result
     }
     fun copyReviewedSource(d:ProjectDraft,destination:File) {
-        require(!destination.exists());destination.mkdirs()
-        val root=File(d.importedFolder?:error("Kaynak yok"))
+        RecoveryPathAnchor.check(destination)
+        require(!destination.exists() && destination.mkdirs()){"Özel kaynak kopyası oluşturulamadı."}
+        val root=RecoveryPathAnchor.checkedAndroidPath(File(d.importedFolder?:error("Kaynak yok")))
         for(source in sourceFiles(root)) {
             val target=File(destination,source.relativeTo(root).path)
             target.parentFile.mkdirs();require(target.canonicalFile.toPath().startsWith(destination.canonicalFile.toPath()))
