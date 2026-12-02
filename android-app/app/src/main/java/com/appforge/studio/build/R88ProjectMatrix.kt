@@ -114,8 +114,20 @@ internal object R88ProjectMatrix {
                     log.appendLine("R159_RESTORE_ELAPSED_MS="+((System.nanoTime()-started)/1_000_000L))
                     prepare(app,workspace,id)
                     val repair=id in setOf(OfflineModuleId.EXPO_REACT_NATIVE,OfflineModuleId.RUST_ANDROID_NDK)
-                    val online=!nativeOnly && repair && DownloadNetwork.allowed() && runCatching{DownloadNetwork.requireExternalConsent()}.isSuccess
+                    val online=!nativeOnly && id==OfflineModuleId.EXPO_REACT_NATIVE && DownloadNetwork.allowed() && runCatching{DownloadNetwork.requireExternalConsent()}.isSuccess
                     if(repair)log.appendLine("R91_REPAIR_NETWORK="+id.name+" "+(if(online)"ALLOWED_BY_POLICY" else "OFFLINE_ONLY"))
+                    if(id==OfflineModuleId.RUST_ANDROID_NDK) {
+                        val local=R460RustAndroidTarget.find(app,RecoveryPathAnchor.checkedAndroidPath(clone))
+                            ?: error("R88_RUST_TARGET_MISSING")
+                        val destination=RecoveryPathAnchor.checkedAndroidPath(File(clone,R460RustAndroidTarget.RELATIVE))
+                        if(local!=destination) {
+                            require(destination.parentFile!!.isDirectory || destination.parentFile!!.mkdirs())
+                            local.copyTo(destination,overwrite=true)
+                            require(R455LocalArtifact.select(listOf(destination),R460RustAndroidTarget.SHA,
+                                R460RustAndroidTarget.MAX_BYTES)!=null){"R88_RUST_TARGET_HASH"}
+                        }
+                        log.appendLine("R460_RUST_TARGET=LOCAL_SHA256_PASS")
+                    }
                     val seed=if(id==OfflineModuleId.EXPO_REACT_NATIVE && !nativeOnly)R159NpmSeed.prepare(app,workspace,canceled) else null
                     val gradleSeed=if(id==OfflineModuleId.EXPO_REACT_NATIVE && !nativeOnly)R339GradleSeed.prepare(app,workspace,canceled) else false
                     val partialBaseline=if(id==OfflineModuleId.EXPO_REACT_NATIVE && !nativeOnly && !gradleSeed) R340PartialGradleSeed.baseline(clone) else emptySet()
