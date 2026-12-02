@@ -107,7 +107,7 @@ PY
     linker=$(/usr/bin/python3.12 -I -S -c 'import runpy,pathlib; m=runpy.run_path("/workspace/runtime/rust-android.py"); print(m["discover_linker"](pathlib.Path("/opt/appforge-device/android-sdk")))')
     test -x "$linker"
     printf '%s\n' '#[no_mangle] pub extern "system" fn Java_com_appforge_probe_Native_answer(_: *mut core::ffi::c_void,_: *mut core::ffi::c_void)->i32 {42}' > "$WORK/lib.rs"
-    "$WORK/compiler/bin/rustc" --edition=2021 --crate-name offline_jni --crate-type cdylib \
+    "$WORK/compiler/bin/rustc" --sysroot "$WORK/compiler" --edition=2021 --crate-name offline_jni --crate-type cdylib \
       --target aarch64-linux-android -C linker="$linker" -C link-arg=-Wl,-z,max-page-size=16384 \
       -C link-arg=-Wl,-z,common-page-size=16384 "$WORK/lib.rs" -o "$WORK/liboffline_jni.so"
     /usr/bin/python3.12 -I -S -c 'import runpy,pathlib,sys; m=runpy.run_path("/workspace/runtime/rust-android.py"); assert "Java_com_appforge_probe_Native_answer" in m["exports"](pathlib.Path(sys.argv[1]))' "$WORK/liboffline_jni.so"
