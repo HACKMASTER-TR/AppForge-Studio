@@ -99,7 +99,21 @@ PY
   # already required by the Rust installer. No bare host clang invocation.
   /usr/bin/python3.12 -I -S /workspace/runtime/rust-android.py --probe-linker --sdk "$ROOT/android-sdk"
   echo 'APPFORGE_R63_NATIVE_API26_FUNCTIONAL_LINK=PASS'
-  # This is a real Android native compilation, not an Expo project/phone execution claim.
+  if [ "$MODULE" = RUST_ANDROID_NDK ]; then
+    # Compile real Rust against the pinned native standard library, not only C.
+    # The compiler copy is discarded with this module-owned probe workspace.
+    /usr/bin/python3.12 -I -S /workspace/runtime/rust-android.py --prepare-target \
+       --prefix "$WORK/compiler" --base-prefix "$ROOT/rust-1.85.1" --cache "$ROOT/cache"
+    linker=$(/usr/bin/python3.12 -I -S -c 'import runpy,pathlib; m=runpy.run_path("/workspace/runtime/rust-android.py"); print(m["discover_linker"](pathlib.Path("/opt/appforge-device/android-sdk")))')
+    test -x "$linker"
+    printf '%s\n' '#[no_mangle] pub extern "system" fn Java_com_appforge_probe_Native_answer(_: *mut core::ffi::c_void,_: *mut core::ffi::c_void)->i32 {42}' > "$WORK/lib.rs"
+    "$WORK/compiler/bin/rustc" --edition=2021 --crate-name offline_jni --crate-type cdylib \
+      --target aarch64-linux-android -C linker="$linker" -C link-arg=-Wl,-z,max-page-size=16384 \
+      -C link-arg=-Wl,-z,common-page-size=16384 "$WORK/lib.rs" -o "$WORK/liboffline_jni.so"
+    /usr/bin/python3.12 -I -S -c 'import runpy,pathlib,sys; m=runpy.run_path("/workspace/runtime/rust-android.py"); assert "Java_com_appforge_probe_Native_answer" in m["exports"](pathlib.Path(sys.argv[1]))' "$WORK/liboffline_jni.so"
+    echo 'APPFORGE_RUST_ANDROID_OFFLINE_JNI=PASS'
+  fi
+  # No claim of physical Android application execution is made here.
   ;;
  WINDOWS_NATIVE)
   printf '%s\n' 'int main(void) { return 6*7 == 42 ? 0 : 1; }' > "$WORK/probe.c"
