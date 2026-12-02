@@ -12,12 +12,12 @@ import com.appforge.studio.build.*
 import com.appforge.studio.model.ProjectDraft
 import kotlinx.coroutines.*
 
-@Composable internal fun ProjectDependencyPreparationCard(draft:ProjectDraft,onPrepared:((ProjectDraft)->Unit)?=null) {
+@Composable internal fun ProjectDependencyPreparationCard(draft:ProjectDraft,onPrepared:((ProjectDraft)->Unit)?=null,autoContinue:Boolean=false) {
     val context=LocalContext.current;val scope=rememberCoroutineScope()
     val preparing by ProjectDependencyPreparation.busy.collectAsState()
     var preparedNodeRust by remember(draft){mutableStateOf(false)}
     LaunchedEffect(draft,preparing){preparedNodeRust=withContext(Dispatchers.IO){RustProjectPolicy.canPrepareEngineDependencies(draft)}}
-    if(RustProjectPolicy.hasRust(draft) && !preparedNodeRust){RustProjectPreparationCard(draft,onPrepared);return}
+    if(RustProjectPolicy.hasRust(draft) && !preparedNodeRust){RustProjectPreparationCard(draft,onPrepared,autoContinue);return}
     var plan by remember(draft){mutableStateOf<ProjectDependencyPlan?>(null)}
     var info by remember{mutableStateOf("")};var ready by remember{mutableStateOf(false)}
     var confirmation by remember{mutableStateOf<Boolean?>(null)};var trusted by remember{mutableStateOf(false)}
@@ -52,7 +52,7 @@ OutlinedButton(enabled=!ProjectDependencyPreparation.stopPending.value,onClick={
     }}
 }
 
-@Composable private fun RustProjectPreparationCard(draft:ProjectDraft,onPrepared:((ProjectDraft)->Unit)?) {
+@Composable private fun RustProjectPreparationCard(draft:ProjectDraft,onPrepared:((ProjectDraft)->Unit)?,autoContinue:Boolean) {
     val context=LocalContext.current;val scope=rememberCoroutineScope()
     val sourceBusy by ProjectDependencyPreparation.busy.collectAsState()
     val installing by ModuleInstallOperations.busy.collectAsState()
@@ -66,7 +66,18 @@ OutlinedButton(enabled=!ProjectDependencyPreparation.stopPending.value,onClick={
     var detail by remember{mutableStateOf("")}
     var library by remember{mutableStateOf<java.io.File?>(null)}
     fun store()=RustPreparedProjects(RecoveryPathAnchor.androidPlatformPath(java.io.File(context.filesDir,"rust-prepared-v1")))
-    LaunchedEffect(draft,busy){val restored=withContext(Dispatchers.IO){Triple(OfflineBuildPackManager.moduleReady(context,OfflineModuleId.RUST),store().restore(draft),store().restoreLibrary(draft))};moduleReady=restored.first;prepared=restored.second;library=restored.third}
+    var continueAfterPreparation by remember(draft){mutableStateOf(false)}
+    LaunchedEffect(draft,busy,status){
+        if(busy)return@LaunchedEffect
+        val restored=withContext(Dispatchers.IO){Triple(OfflineBuildPackManager.moduleReady(context,OfflineModuleId.RUST),store().restore(draft),store().restoreLibrary(draft))}
+        moduleReady=restored.first;prepared=restored.second;library=restored.third
+        if(continueAfterPreparation && activeFolder==draft.importedFolder){
+            continueAfterPreparation=false
+            if(restored.second!=null && status.startsWith("Rust çıktısı özel kopyada doğrulandı")){
+                onPrepared?.invoke(restored.second!!)
+            }
+        }
+    }
     val exportLibrary=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.microsoft.portable-executable")){uri->
         if(uri!=null)scope.launch {
             runCatching {withContext(Dispatchers.IO) {
@@ -78,7 +89,13 @@ OutlinedButton(enabled=!ProjectDependencyPreparation.stopPending.value,onClick={
             }}.onSuccess{detail="DLL yazma işlemi tamamlandı; kaynak ve gönderilen baytlar doğrulandı. Windows fiziksel kabulü yapılmadı."}.onFailure{detail="DLL dışa aktarma başarısız: "+(it.message?:"bilinmeyen hata")}
         }
     }
-    fun begin(offline:Boolean){runCatching{ProjectDependencyPreparation.start(context,draft,true,offline,rustOnly=true)}.onFailure{DownloadNetwork.restorePreference();detail=it.message?:"Rust hazırlığı başlamadı"}}
+    fun begin(offline:Boolean){
+        continueAfterPreparation=offline && autoContinue
+        runCatching{ProjectDependencyPreparation.start(context,draft,true,offline,rustOnly=true)}.onFailure{
+            continueAfterPreparation=false
+            DownloadNetwork.restorePreference();detail=it.message?:"Rust hazırlığı başlamadı"
+        }
+    }
     if(mobileConsent)AlertDialog(onDismissRequest={mobileConsent=false},title={Text("Bu işlem için ağ kullanım onayı")},text={Text("Mobil/ölçümlü bağlantı ve VPN dahil etkin doğrulanmış ağ, yalnız bu işlem için kullanılabilir. Kalan toplam boyut bilinmiyor. Sonraki işlemlerin izni değişmez.")},confirmButton={TextButton(enabled=!busy,onClick={mobileConsent=false;runCatching{DownloadNetwork.allowMobileOnce();begin(false)}.onFailure{DownloadNetwork.restorePreference();detail=it.message?:"Ağ onayı alınamadı"}}){Text("Yalnız bu işleme izin ver")}},dismissButton={TextButton(onClick={mobileConsent=false}){Text("Reddet • Wi-Fi bekle")}})
     if(confirm!=null)AlertDialog(onDismissRequest={confirm=null},title={Text(if(confirm==true)"Rust kaynak kodunu çalıştırma onayı" else "Kilitli Cargo bağımlılıklarını indirme onayı")},text={Column {
         Text(if(confirm==true)"Cargo build.rs/proc macro kodu çalışabilir. Proot güvenlik sandbox'ı değildir. Yalnız güvendiğiniz kaynağı onaylayın. Bütün ağları kapatın; eksik Cargo cache'inde güvenle durur. Özgün proje yerine ayrı özel kopya hazırlanır." else "Cargo.lock içindeki crates.io arşivleri ve gerekiyorsa pinli Rust Android hedefi sabit SHA-256 ile yönetilen indiriciden alınacak. Ağ tercihiniz korunur. Proje kodu bu aşamada çalıştırılmaz. Toplam boyut bilinmiyor; her aktarım gerçek baytlarla izlenir.")
