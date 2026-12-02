@@ -21820,9 +21820,10 @@ private fun BuildStep(
     var errorCopyOwner by remember(buildId) {
         mutableStateOf(OwnerAccessPolicy.isActiveOwner(context))
     }
-    LaunchedEffect(buildId, buildFailed) {
+    val blockedPreflight = !effectiveBuildBusy && buildId == null && "BUILD_BLOCKED=YES" in preflight
+    LaunchedEffect(buildId, buildFailed, blockedPreflight) {
         errorCopyOwner = OwnerAccessPolicy.isActiveOwner(context)
-        if (buildFailed) {
+        if (buildFailed || blockedPreflight) {
             while (true) {
                 delay(1_000L)
                 errorCopyOwner = OwnerAccessPolicy.isActiveOwner(context)
@@ -22099,14 +22100,34 @@ private fun BuildStep(
             )
         }
 
-        if (!effectiveBuildBusy && buildId == null && "BUILD_BLOCKED=YES" in preflight) {
+        if (blockedPreflight) {
             item {
-                Text(status, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Medium)
-                preflight.filterNot { it.startsWith("BUILD_BLOCKED=") || it.startsWith("R400_") ||
-                    it.startsWith("ENGINE=") || it.startsWith("PREFLIGHT_FAILURE=") ||
-                    it.startsWith("NORMAL_ENGINE_REQUIRED:") }.distinct().take(6).forEach {
-                    if (it != status && it != status.removePrefix("Hata: ").trim())
-                        Text(it, color = TextSecondary, fontSize = 12.sp)
+                val rustStage = Regex("""\[(RUST_[A-Z_]+)\s*/""").find(status)?.groupValues?.get(1)
+                val rustReason = status.lineSequence().lastOrNull { line ->
+                    line.trimStart().startsWith("ValueError:") || line.trimStart().startsWith("OFFLINE_RUST_TARGET_MISSING:")
+                }?.trim()?.take(300)
+                val summary = if (rustStage != null) {
+                    "Rust derlemesi başarısız ($rustStage)." +
+                        (rustReason?.let { "\n$it" } ?: "")
+                } else status
+                Text(summary, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Medium)
+                if (rustStage == null) {
+                    preflight.filterNot { it.startsWith("BUILD_BLOCKED=") || it.startsWith("R400_") ||
+                        it.startsWith("ENGINE=") || it.startsWith("PREFLIGHT_FAILURE=") ||
+                        it.startsWith("NORMAL_ENGINE_REQUIRED:") }.distinct().take(6).forEach {
+                        if (it != status && it != status.removePrefix("Hata: ").trim())
+                            Text(it, color = TextSecondary, fontSize = 12.sp)
+                    }
+                }
+                if (errorCopyOwner && OwnerAccessPolicy.isActiveOwner(context)) {
+                    OutlinedButton(onClick = {
+                        if (OwnerAccessPolicy.isActiveOwner(context)) {
+                            val payload = com.appforge.studio.build.R340FailureReport.payload(
+                                (listOf(status) + preflight + logs).distinct().joinToString("\n"))
+                            (context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)
+                                ?.setPrimaryClip(ClipData.newPlainText("AppForge build error", payload))
+                        } else errorCopyOwner = false
+                    }, modifier = Modifier.fillMaxWidth()) { Text("HATA KAYDINI KOPYALA") }
                 }
             }
         }
