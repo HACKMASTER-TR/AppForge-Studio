@@ -4371,6 +4371,10 @@ private fun AppForgeApp() {
         }
     }
 
+    var rustSourceConsent by remember {
+        mutableStateOf<kotlinx.coroutines.CompletableDeferred<Boolean>?>(null)
+    }
+
     val startBuildWithDraft: (ProjectDraft) -> Unit =
         buildStart@{ requestedDraft ->
         // Normal project builds never request downloads. Only module management owns preparation.
@@ -4408,7 +4412,7 @@ private fun AppForgeApp() {
         step = 10
         scope.launch prepare@{
         try {
-        val verifiedBuildDraft = withContext(Dispatchers.IO) {
+        var verifiedBuildDraft = withContext(Dispatchers.IO) {
             val routed = com.appforge.studio.build.WizardAutomaticEngine.resolve(
                 refreshLocalSourceBuildMetadata(buildDraft)
             )
@@ -4425,14 +4429,31 @@ private fun AppForgeApp() {
                 runCatching { com.appforge.studio.build.RustProjectPolicy.requirePackageable(verifiedBuildDraft) }.exceptionOrNull()
             }
             if (rustFailure != null) {
-                draft = verifiedBuildDraft.copy(allowDependencyDownloads = false)
-                status = "Proje çevrimdışı derlemeye hazır değil."
-                preflight = listOf("BUILD_BLOCKED=YES", "R400_RUST_PREPARATION_REQUIRED=YES",
-                    rustFailure.message ?: "Rust çıktısı doğrulanamadı.")
-                logs = listOf(rustFailure.message ?: "Rust çıktısı doğrulanamadı.")
-                buildProjectKey = null
-                step = 10
-                return@prepare
+                // A Rust DLL is a library, not an APK/EXE. Preserve the existing
+                // fail-closed route for unsupported library-only project outputs.
+                if (com.appforge.studio.build.RustProjectPolicy.isWindowsLibrary(verifiedBuildDraft)) {
+                    status = rustFailure.message ?: "Rust kitaplığı uygulama çıktısı değildir."
+                    preflight = listOf("BUILD_BLOCKED=YES")
+                    return@prepare
+                }
+                val consent = kotlinx.coroutines.CompletableDeferred<Boolean>()
+                rustSourceConsent = consent
+                try {
+                    if (!consent.await()) {
+                        status = "Derleme iptal edildi."
+                        return@prepare
+                    }
+                } finally {
+                    rustSourceConsent = null
+                }
+                status = "Rust derleniyor"
+                verifiedBuildDraft = com.appforge.studio.build.ProjectDependencyPreparation.compileRustForBuild(
+                    context, verifiedBuildDraft, true
+                ) { stage -> status = stage }
+                // Fail closed even after the internal Rust compile returned.
+                withContext(Dispatchers.IO) {
+                    com.appforge.studio.build.RustProjectPolicy.requirePackageable(verifiedBuildDraft)
+                }
             }
         }
 
@@ -5064,6 +5085,16 @@ private fun AppForgeApp() {
                 buildTimerRunning = false
             }
         }
+    }
+
+    rustSourceConsent?.let { pending ->
+        AlertDialog(
+            onDismissRequest = { pending.complete(false) },
+            title = { Text("Kaynak kodunu çalıştır") },
+            text = { Text("Rust derlemesi kaynak kodu ve build.rs çalıştırabilir. Yalnız güvendiğiniz projeyi derleyin. Ağlar kapalı olmalıdır.") },
+            confirmButton = { TextButton(onClick = { pending.complete(true) }) { Text("Derle") } },
+            dismissButton = { TextButton(onClick = { pending.complete(false) }) { Text("Vazgeç") } }
+        )
     }
 
     LaunchedEffect(
