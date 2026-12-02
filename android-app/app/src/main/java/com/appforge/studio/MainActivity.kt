@@ -6323,7 +6323,15 @@ private fun AppForgeApp() {
                 AppScreen.OFFLINE_PACK ->
                     OfflineBuildPackScreen(
                         project = if(offlinePackReturnScreen in setOf(AppScreen.BUILDER,AppScreen.QUICK))draft else null,
-                        onRustPrepared = { prepared -> draft=prepared;screen=offlinePackReturnScreen },
+                        onRustPrepared = { prepared ->
+                            draft = prepared.copy(allowDependencyDownloads = false)
+                            if ("R400_RUST_PREPARATION_REQUIRED=YES" in preflight) {
+                                preflight = emptyList()
+                                logs = emptyList()
+                                status = ""
+                            }
+                            screen = offlinePackReturnScreen
+                        },
                         onBack = {
                             screen =
                                 offlinePackReturnScreen
