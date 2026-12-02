@@ -168,6 +168,12 @@ currentCoroutineContext().ensureActive();if(offlineVerification && connectivity!
                     draft.sourceBuildEngine in setOf("android-gradle","android-ndk") &&
                     IsolatedModuleInstallerV3.ready(context,OfflineModuleId.RUST_ANDROID_NDK)
                 require(isolatedAndroid || (!OfflineBuildPackManager.hasPendingLifecycle(context,OfflineModuleId.RUST) && OfflineBuildPackManager.moduleReady(context,OfflineModuleId.RUST))){"Rust modülü/kesilmiş generation yeniden doğrulanamadı."}
+                if(isolatedAndroid && offlineVerification) {
+                    checkpoint="RUST_TARGET_ADMISSION"
+                    require(R460RustAndroidTarget.available(context)){
+                        "OFFLINE_RUST_TARGET_MISSING: aarch64-linux-android / Rust 1.85.1"
+                    }
+                }
                 if(offlineVerification){connectivity.registerNetworkCallback(NetworkRequest.Builder().build(),callback);registered=true
                 require(connectivity.allNetworks.isEmpty() && !networkSeen.get()){"Ağ açıldı; Rust hazırlığı başlamadı."}}
                 checkpoint="RUST_SOURCE_ANALYSIS"
