@@ -320,11 +320,28 @@ EOF
 </manifest>
 EOF
 
+    # R452: an empty/Java-only APK cannot prove the Kotlin Build Tools classpath.
+    mkdir -p "$PROJECT/app/src/main/kotlin/com/appforge/offlinewarmup"
+    cat > "$PROJECT/app/src/main/kotlin/com/appforge/offlinewarmup/KotlinProbe.kt" <<'EOF'
+package com.appforge.offlinewarmup
+
+object KotlinProbe {
+    fun verify(values: List<Int> = listOf(1, 2, 3)): Int = values.sum()
+}
+EOF
+
     write_gradle_properties \
       "$PROJECT"
 
     LOG="$BASE/android-gradle.log"
     gradle_warmup "$PROJECT" "$LOG" "ANDROID" 62
+    grep -Eq '^> Task :app:compileDebugKotlin([[:space:]]|$)' "$LOG" || {
+      echo 'APPFORGE_ANDROID_KOTLIN_PREWARM=FAIL: Kotlin task missing'; exit 62;
+    }
+    test -n "$(find "$PROJECT/app/build" -name 'KotlinProbe.class' -type f -print -quit)" || {
+      echo 'APPFORGE_ANDROID_KOTLIN_PREWARM=FAIL: Kotlin class missing'; exit 62;
+    }
+    echo 'APPFORGE_ANDROID_KOTLIN_PREWARM=PASS'
     ;;
 
 
