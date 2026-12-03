@@ -4323,12 +4323,8 @@ private fun AppForgeApp() {
         }
     }
 
-    var rustSourceConsent by remember {
-        mutableStateOf<kotlinx.coroutines.CompletableDeferred<Boolean>?>(null)
-    }
-
-    val startBuildWithDraft: (ProjectDraft) -> Unit =
-        buildStart@{ requestedDraft ->
+    val startBuildWithDraft: (ProjectDraft, BuildRequestOrigin) -> Unit =
+        buildStart@{ requestedDraft, origin ->
         // Normal project builds never request downloads. Only module management owns preparation.
         val buildDraft = requestedDraft.copy(allowDependencyDownloads = false)
 
@@ -4389,19 +4385,12 @@ private fun AppForgeApp() {
                     preflight = listOf("BUILD_BLOCKED=YES")
                     return@prepare
                 }
-                val consent = kotlinx.coroutines.CompletableDeferred<Boolean>()
-                rustSourceConsent = consent
-                try {
-                    if (!consent.await()) {
-                        status = "Derleme iptal edildi."
-                        return@prepare
-                    }
-                } finally {
-                    rustSourceConsent = null
-                }
+                // R492: pressing the build button authorizes this build only.
+                // Automatic conversion/navigation cannot grant source execution.
+                require(origin.allowsSourceExecution) { "Kaynak kodunu derlemek için Uygulamayı Derle düğmesini kullanın." }
                 status = "Rust derleniyor"
                 verifiedBuildDraft = com.appforge.studio.build.ProjectDependencyPreparation.compileRustForBuild(
-                    context, verifiedBuildDraft, true,
+                    context, verifiedBuildDraft, origin.allowsSourceExecution,
                     onStatus = { stage -> status = stage },
                     onProgress = { milestone -> progress = maxOf(progress, milestone) }
                 )
@@ -5050,16 +5039,6 @@ private fun AppForgeApp() {
         }
     }
 
-    rustSourceConsent?.let { pending ->
-        AlertDialog(
-            onDismissRequest = { pending.complete(false) },
-            title = { Text("Kaynak kodunu çalıştır") },
-            text = { Text("Rust derlemesi kaynak kodu ve build.rs çalıştırabilir. Yalnız güvendiğiniz projeyi derleyin. Ağlar kapalı olmalıdır.") },
-            confirmButton = { TextButton(onClick = { pending.complete(true) }) { Text("Derle") } },
-            dismissButton = { TextButton(onClick = { pending.complete(false) }) { Text("Vazgeç") } }
-        )
-    }
-
     LaunchedEffect(
         conversionApkUri
     ) {
@@ -5154,7 +5133,7 @@ private fun AppForgeApp() {
                 conversionDraft
 
             startBuildWithDraft(
-                conversionDraft
+                conversionDraft, BuildRequestOrigin.AUTOMATIC_CONVERSION
             )
 
             /*
@@ -5276,7 +5255,7 @@ private fun AppForgeApp() {
                 conversionDraft
 
             startBuildWithDraft(
-                conversionDraft
+                conversionDraft, BuildRequestOrigin.AUTOMATIC_CONVERSION
             )
 
             /*
@@ -5898,7 +5877,7 @@ private fun AppForgeApp() {
                              * değiştirilmiş ayarları sıfırlıyordu.
                              */
                             startBuildWithDraft(
-                                draft
+                                draft, BuildRequestOrigin.USER_BUILD
                             )
                         }
                     )
@@ -7207,7 +7186,7 @@ private fun AppForgeApp() {
                                 onRetryBuild = {
                                     retryDraft ->
                                     startBuildWithDraft(
-                                        retryDraft
+                                        retryDraft, BuildRequestOrigin.USER_BUILD
                                     )
                                 },
                                 reentryPending =
@@ -7446,7 +7425,7 @@ private fun AppForgeApp() {
                                                                 }
                                                             } else {
                                                                 startBuildWithDraft(
-                                                                    draft
+                                                                    draft, BuildRequestOrigin.USER_BUILD
                                                                 )
                                                             }
                                                         },
@@ -22068,7 +22047,7 @@ private fun BuildStep(
                 val rustStage = Regex("""\[(RUST_[A-Z_]+)\s*/""").find(status)?.groupValues?.get(1)
                 val rustReason = status.lineSequence().lastOrNull { line ->
                     line.trimStart().startsWith("ValueError:") || line.trimStart().startsWith("OFFLINE_RUST_TARGET_MISSING:")
-                }?.trim()?.take(300)
+                }?.trim()?.take(300) ?: RustBuildErrorSummary.reason(status)
                 val summary = if (rustStage != null) {
                     "Rust derlemesi başarısız ($rustStage)." +
                         (rustReason?.let { "\n$it" } ?: "")
