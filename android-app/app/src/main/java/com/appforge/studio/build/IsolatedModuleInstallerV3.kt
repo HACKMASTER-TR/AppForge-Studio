@@ -182,6 +182,14 @@ internal object IsolatedModuleInstallerV3 {
         return root.takeUnless{R87PersistentContent.hasMarker(it) || R87PersistentContent.pending(context)}
     }
 
+    /** Only an existing, restored module may execute in its own namespace. */
+    internal fun executionRoot(context:Context,target:OfflineModuleId):File {
+        require(com.appforge.studio.BuildConfig.DEBUG && ready(context,target)){"OFFLINE_MODULE_NOT_VERIFIED: ${target.name}"}
+        val root=IsolatedModuleRuntimeV2.layout(context.applicationContext.noBackupFilesDir,target,requireNotNull(arch())).linux.rootfsDirectory
+        require(!R87PersistentContent.hasMarker(root) && !R87PersistentContent.pending(context)){"OFFLINE_MODULE_NOT_RESTORED: ${target.name}"}
+        return root
+    }
+
     internal fun protectedEvidencePaths(target:OfflineModuleId):List<String> = pathsFor(ModuleIsolationV1.request(target).dependencyOrder)
 
     private fun pathsFor(order: List<OfflineModuleId>): List<String> =
