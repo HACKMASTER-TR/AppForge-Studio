@@ -486,10 +486,20 @@ object DeviceBuildEngine {
 
             // Only a physically verified debug-acceptance root is eligible.
             // The legacy runtime is never migrated or replaced implicitly.
-            if(runtimeOverride==null && com.appforge.studio.BuildConfig.DEBUG) {
+            val splitNodeAndroid = runtimeOverride==null && com.appforge.studio.BuildConfig.DEBUG &&
+                R490NodeAndroidRoute.eligible(draft,OfflineModules.forProject(draft)) &&
+                R490NodeAndroidRoute.ready { IsolatedModuleInstallerV3.ready(context,it) }
+            val nodeAndroidRoots = if(splitNodeAndroid) {
+                R490NodeAndroidRoute.owners.forEach { owner ->
+                    R87PersistentContent.restoreForOwner(context,owner,canceled={checkCancelled(state)},
+                        onRestoring={state.logs.add("R490_LOCAL_RESTORE=${owner.name}")})
+                }
+                R490NodeAndroidRoute.owners.associateWith { IsolatedModuleInstallerV3.executionRoot(context,it) }
+            } else emptyMap()
+            if(!splitNodeAndroid && runtimeOverride==null && com.appforge.studio.BuildConfig.DEBUG) {
                 R87PersistentContent.restoreForProject(context,draft,canceled={checkCancelled(state)},onRestoring={state.logs.add("R87: bağımsız araç dosyaları doğrulanarak geri yükleniyor.")})
             }
-            val rootfs = runtimeOverride ?:
+            val rootfs = nodeAndroidRoots[OfflineModuleId.NODE_WEB] ?: runtimeOverride ?:
                 (if (com.appforge.studio.BuildConfig.DEBUG)
                     IsolatedModuleInstallerV3.rootForProject(context,draft) else null) ?:
                 run {
@@ -503,6 +513,8 @@ object DeviceBuildEngine {
                 }
 
             DownloadInstrumentation.install(context,rootfs)
+            val androidPackagingRoot=nodeAndroidRoots[OfflineModuleId.ANDROID_CORE] ?: rootfs
+            if(splitNodeAndroid)DownloadInstrumentation.install(context,androidPackagingRoot)
             advanceProgress(state, 12, "Araçlar hazırlanıyor")
             val shell =
                 LinuxShellEngine(
@@ -543,7 +555,13 @@ object DeviceBuildEngine {
                 sourceEngine ==
                     "unknown"
 
-            if(state.packedExpoClone){
+            if(splitNodeAndroid) {
+                require(state.offline){"R490_NODE_ANDROID_OFFLINE_REQUIRED"}
+                require(staticWebToolchainReady(androidPackagingRoot)){"R490_ANDROID_TOOLS_INCOMPLETE"}
+                require(File(rootfs,"opt/appforge-device/node-22.23.3/bin/node").isFile &&
+                    File(rootfs,"opt/appforge-device/node-22.23.3/lib/node_modules/npm/bin/npm-cli.js").isFile){"R490_NODE_TOOLS_INCOMPLETE"}
+                state.logs.add("R490_NODE_ANDROID_SPLIT=VERIFIED")
+            } else if(state.packedExpoClone){
                 // Original sealed module was restored and fully verified by
                 // R87; never reinstall its tools in this cloned runtime.
                 require(sourceEngine=="expo" && runtimeOverride!=null)
@@ -586,7 +604,7 @@ object DeviceBuildEngine {
             advanceProgress(state, 25, "Derleniyor")
 
             when (sourceEngine) {
-                "node-web" -> buildNodeWeb(context, draft, workspace, rootfs, shell, state)
+                "node-web" -> buildNodeWeb(context, draft, workspace, rootfs, shell, state, androidPackagingRoot)
                 "universal-cross-platform" ->
                     buildUniversalProject(
                         context,
@@ -1681,16 +1699,19 @@ object DeviceBuildEngine {
         workspace: File,
         rootfs: File,
         shell: LinuxShellEngine,
-        state: JobState
+        state: JobState,
+        androidPackagingRoot: File = rootfs
     ) {
         state.logs.add("📦 Node/Web bağımlılıkları hazırlanıyor.")
-        runShellBlocking(shell, rootfs, workspace, state, "APPFORGE_DEVICE_OFFLINE=${if (state.offline) 1 else 0} /bin/sh /workspace/runtime/build-node.sh", "node-web")
+        val nodePath=if(androidPackagingRoot!=rootfs) "export PATH=/opt/appforge-device/node-22.23.3/bin:\$PATH; " else ""
+        runShellBlocking(shell, rootfs, workspace, state, nodePath+"APPFORGE_DEVICE_OFFLINE=${if (state.offline) 1 else 0} /bin/sh /workspace/runtime/build-node.sh", "node-web")
 
         val relative = File(workspace, ".appforge-web-output").readText().trim()
         require(relative.isNotBlank()) { "Web build çıktısı belirlenemedi." }
 
-        val site = File(File(workspace, "source"), relative).canonicalFile
-        require(site.isDirectory && File(site, "index.html").isFile) {
+        val sourceRoot=File(workspace,"source").canonicalFile
+        val site = File(sourceRoot, relative).canonicalFile
+        require(site.toPath().startsWith(sourceRoot.toPath()) && site.isDirectory && File(site, "index.html").isFile) {
             "Derlenmiş web index.html bulunamadı."
         }
 
@@ -1707,7 +1728,7 @@ object DeviceBuildEngine {
                 context,
                 draft,
                 workspace,
-                rootfs,
+                androidPackagingRoot,
                 shell,
                 state,
                 site,
