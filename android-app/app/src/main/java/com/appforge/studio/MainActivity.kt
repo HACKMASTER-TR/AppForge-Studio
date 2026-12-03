@@ -2866,14 +2866,18 @@ private fun AppForgeApp() {
                             withContext(
                                 Dispatchers.Main.immediate
                             ) {
-                                sourceAnalysis =
-                                    analysis
-
-                                draft =
-                                    nextDraft
-
-                                status =
-                                    successMessage
+                                // R497: persist imported sources immediately, independent of build success.
+                                if (currentProjectId != baseProjectId || draft.packageName != baseDraft.packageName) {
+                                    status = "Aktif proje değişti; içe aktarma uygulanmadı."
+                                    return@withContext
+                                }
+                                val savedDraft = nextDraft.copy(allowDependencyDownloads = false)
+                                val savedId = ProjectLibrary.save(context, savedDraft, baseProjectId)
+                                sourceAnalysis = analysis
+                                draft = savedDraft
+                                currentProjectId = savedId
+                                autosaveBaseline = savedId to savedDraft
+                                status = successMessage
                             }
 
                             reportProgress(
@@ -4336,10 +4340,21 @@ private fun AppForgeApp() {
         step = 10
         scope.launch prepare@{
         try {
+        val originalBuildDraft = withContext(Dispatchers.IO) {
+            com.appforge.studio.build.WizardAutomaticEngine.resolve(refreshLocalSourceBuildMetadata(buildDraft))
+        }
+        // R497: save the original project before any preparation or preflight.
+        // Failed/cancelled builds and process restarts must not lose imports.
+        val originalSavedDraft = originalBuildDraft.copy(allowDependencyDownloads = false)
+        if (originalSavedDraft.sourceMode == SourceMode.LOCAL &&
+            originalSavedDraft.importedFolder?.let { File(it).isDirectory } == true) {
+            val savedId = ProjectLibrary.save(context, originalSavedDraft, currentProjectId)
+            draft = originalSavedDraft
+            currentProjectId = savedId
+            autosaveBaseline = savedId to originalSavedDraft
+        }
         var verifiedBuildDraft = withContext(Dispatchers.IO) {
-            val routed = com.appforge.studio.build.WizardAutomaticEngine.resolve(
-                refreshLocalSourceBuildMetadata(buildDraft)
-            )
+            val routed = originalSavedDraft
             if (com.appforge.studio.build.RustProjectPolicy.hasRust(routed) &&
                 !runCatching { com.appforge.studio.build.RustProjectPolicy.requirePackageable(routed) }.isSuccess) {
                 val root = com.appforge.studio.build.RecoveryPathAnchor.androidPlatformPath(File(context.filesDir,"rust-prepared-v1"))
@@ -4390,7 +4405,7 @@ private fun AppForgeApp() {
 
         val wizardReadiness = withContext(Dispatchers.IO) { com.appforge.studio.build.WizardReadinessEvaluator.evaluate(verifiedBuildDraft) }
         if (!wizardReadiness.ready) {
-            draft = verifiedBuildDraft
+            draft = com.appforge.studio.io.R497ProjectPersistence.libraryDraft(originalSavedDraft, verifiedBuildDraft)
             preflight = listOf("BUILD_BLOCKED=YES") + wizardReadiness.diagnostics.map { it.turkish() }
             status = "Derleme başlamadı. Seçimlerinizi koruduk:\n" +
                 wizardReadiness.diagnostics.filter { it.blocking }.joinToString("\n") { it.turkish() }
@@ -4523,7 +4538,8 @@ private fun AppForgeApp() {
             }
 
         // Dependency repair consent is scoped to this build only.
-        draft = effectiveBuildDraft.copy(allowDependencyDownloads = false)
+        val libraryBuildDraft = com.appforge.studio.io.R497ProjectPersistence.libraryDraft(originalSavedDraft, effectiveBuildDraft)
+        draft = libraryBuildDraft
 
             status = "Derleme kaynakları hazırlanıyor"
             progress = if (rustWorkflow) com.appforge.studio.build.R480BuildProgress.RUST_HANDOFF else 1
@@ -4543,9 +4559,9 @@ private fun AppForgeApp() {
 
             preflight = normalRouteReasons.map { "NORMAL_ENGINE_REQUIRED: $it" }
             buildProjectKey =
-                "${effectiveBuildDraft.packageName}|" +
-                    "${effectiveBuildDraft.importedFolder.orEmpty()}|" +
-                    effectiveBuildDraft.sourceUri.orEmpty()
+                "${libraryBuildDraft.packageName}|" +
+                    "${libraryBuildDraft.importedFolder.orEmpty()}|" +
+                    libraryBuildDraft.sourceUri.orEmpty()
             buildId = null
             buildNo = null
             apkUrl = null
@@ -4864,12 +4880,11 @@ private fun AppForgeApp() {
                                             }
                                             ?.id
 
-                                currentProjectId =
-                                    ProjectLibrary.save(
-                                        context,
-                                        effectiveBuildDraft,
-                                        existingProjectId
-                                    )
+                                val savedId = ProjectLibrary.save(
+                                    context, libraryBuildDraft, existingProjectId
+                                )
+                                currentProjectId = savedId
+                                autosaveBaseline = savedId to libraryBuildDraft
                             }
 
                             hostActivity?.let {
