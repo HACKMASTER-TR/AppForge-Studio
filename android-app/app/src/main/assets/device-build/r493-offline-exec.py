@@ -24,12 +24,29 @@ ARCH = {
 DENY = 0x00050000 | errno.EPERM
 ALLOW = 0x7fff0000
 
-def install():
-    arch, sock, pair, denied = ARCH[platform.machine()]
+def stage(name, fn):
+    try:
+        return fn()
+    except Exception as exc:
+        raise RuntimeError(name + ': ' + str(exc)) from exc
+
+def close_inherited():
     for fd in range(3):
         if stat.S_ISSOCK(os.fstat(fd).st_mode):
             raise RuntimeError('inherited socket on stdio')
-    for name in os.listdir('/proc/self/fd'):
+    try:
+        names = os.listdir('/proc/self/fd')
+    except OSError:
+        # Some Android/PRoot combinations restrict procfs. close_range is
+        # atomic and covers the complete descriptor table, not a guessed cap.
+        libc = ctypes.CDLL(None, use_errno=True)
+        libc.syscall.restype = ctypes.c_long
+        result = libc.syscall(ctypes.c_long(436), ctypes.c_uint(3),
+                              ctypes.c_uint(0xffffffff), ctypes.c_uint(0))
+        if result != 0:
+            raise OSError(ctypes.get_errno(), 'close_range unavailable; descriptor safety not proven')
+        return
+    for name in names:
         fd = int(name)
         if fd > 2:
             try:
@@ -37,6 +54,10 @@ def install():
             except OSError as e:
                 if e.errno != errno.EBADF:
                     raise
+
+def install():
+    arch, sock, pair, denied = ARCH[platform.machine()]
+    stage('FD_CLEANUP', close_inherited)
     code = [Filter(0x20, 0, 0, 4), Filter(0x15, 1, 0, arch), Filter(0x06, 0, 0, DENY),
             Filter(0x20, 0, 0, 0)]
     if arch == 0xc000003e:
@@ -51,9 +72,11 @@ def install():
     program = Program(len(code), array)
     libc = ctypes.CDLL(None, use_errno=True)
     libc.prctl.restype = ctypes.c_int
+    libc.prctl.argtypes = [ctypes.c_int, ctypes.c_ulong, ctypes.c_ulong,
+                          ctypes.c_ulong, ctypes.c_ulong]
     if libc.prctl(38, 1, 0, 0, 0) != 0:
         raise OSError(ctypes.get_errno(), 'PR_SET_NO_NEW_PRIVS')
-    if libc.prctl(22, 2, ctypes.byref(program), 0, 0) != 0:
+    if libc.prctl(22, 2, ctypes.addressof(program), 0, 0) != 0:
         raise OSError(ctypes.get_errno(), 'PR_SET_SECCOMP')
 
 def probe():
@@ -66,25 +89,42 @@ def probe():
         else:
             sock.close()
             raise RuntimeError('socket filter not enforced')
-    a, b = socket.socketpair()
+
+def pipe_probe():
+    # Cargo can use anonymous pipes. A device may additionally restrict
+    # socketpair; that is not evidence that direct network access is allowed.
+    r, w = os.pipe()
     try:
-        a.send(b'OK')
-        if b.recv(2) != b'OK':
-            raise RuntimeError('local IPC failed')
+        os.write(w, b'OK')
+        if os.read(r, 2) != b'OK':
+            raise RuntimeError('local pipe failed')
     finally:
-        a.close(); b.close()
+        os.close(r); os.close(w)
+
+def descendant_probe():
+    # Avoid subprocess/vfork/posix_spawn interactions with PRoot tracing.
+    pid = os.fork()
+    if pid == 0:
+        try:
+            os.execv(sys.executable, [sys.executable, '-I', '-S', '-c',
+                'import socket,errno\nfor f in (socket.AF_INET,socket.AF_INET6,socket.AF_UNIX):\n try: s=socket.socket(f,socket.SOCK_STREAM)\n except OSError as e:\n  assert e.errno==errno.EPERM\n else:\n  s.close();raise RuntimeError("socket allowed after exec")'])
+        except BaseException as exc:
+            print('R494_CHILD_EXEC: ' + str(exc), file=sys.stderr, flush=True)
+        os._exit(78)
+    _, status = os.waitpid(pid, 0)
+    if not os.WIFEXITED(status) or os.WEXITSTATUS(status) != 0:
+        raise RuntimeError('descendant socket denial not verified: wait status ' + str(status))
 
 if __name__ == '__main__':
     try:
         if len(sys.argv) != 2:
             raise ValueError('exactly one command required')
-        install()
-        probe()
-        import subprocess
-        subprocess.run([sys.executable, '-I', '-S', '-c',
-            'import socket,errno\nfor f in (socket.AF_INET,socket.AF_INET6,socket.AF_UNIX):\n try: s=socket.socket(f,socket.SOCK_STREAM)\n except OSError as e:\n  assert e.errno==errno.EPERM\n else:\n  s.close();raise RuntimeError("socket allowed after exec")'], check=True)
+        stage('FILTER_INSTALL', install)
+        stage('DIRECT_SOCKET_PROBE', probe)
+        stage('LOCAL_PIPE_PROBE', pipe_probe)
+        stage('DESCENDANT_PROBE', descendant_probe)
         print('R493_RUST_SOCKET_FILTER=PASS', flush=True)
-        os.execv('/bin/sh', ['/bin/sh', '-c', sys.argv[1]])
+        stage('COMMAND_EXEC', lambda: os.execv('/bin/sh', ['/bin/sh', '-c', sys.argv[1]]))
     except Exception as exc:
         print('R493_RUST_SOCKET_FILTER=FAIL: ' + str(exc), file=sys.stderr, flush=True)
         sys.exit(78)

@@ -11,6 +11,10 @@ class R493RustNetworkGuardTest {
     @Test fun explicitModuleAcquisitionRemainsSeparate() {
         assertEquals("review", R493RustNetworkGuard.command("review", false))
     }
+    @Test fun failedExecAfterProbeCannotAuthorizeGuard() {
+        assertFalse(R493RustNetworkGuard.witnessed(
+            "R493_RUST_SOCKET_FILTER=PASS\nR493_RUST_SOCKET_FILTER=FAIL: COMMAND_EXEC: denied"))
+    }
     @Test fun witnessMustBeAnExactLine() {
         assertTrue(R493RustNetworkGuard.witnessed("R493_RUST_SOCKET_FILTER=PASS\nresult"))
         assertFalse(R493RustNetworkGuard.witnessed("fake R493_RUST_SOCKET_FILTER=PASS"))

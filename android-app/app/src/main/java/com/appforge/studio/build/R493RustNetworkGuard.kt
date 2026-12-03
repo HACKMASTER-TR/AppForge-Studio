@@ -9,5 +9,8 @@ internal object R493RustNetworkGuard {
     fun command(command: String, offline: Boolean): String =
         if (offline) "/usr/bin/python3.12 -I -S /workspace/runtime/" + ASSET + " " + ShellEscaper.quote(command)
         else command
-    fun witnessed(output: String): Boolean = output.lineSequence().any { it.trim() == PASS }
+    fun witnessed(output: String): Boolean {
+        val lines = output.lineSequence().map { it.trim() }.toList()
+        return PASS in lines && lines.none { it.startsWith("R493_RUST_SOCKET_FILTER=FAIL:") }
+    }
 }
