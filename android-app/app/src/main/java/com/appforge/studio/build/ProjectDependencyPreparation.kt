@@ -176,7 +176,15 @@ currentCoroutineContext().ensureActive();if(offlineVerification && connectivity!
                 val isolatedAndroid = com.appforge.studio.BuildConfig.DEBUG &&
                     draft.sourceBuildEngine in setOf("android-gradle","android-ndk") &&
                     IsolatedModuleInstallerV3.ready(context,OfflineModuleId.RUST_ANDROID_NDK)
-                require(isolatedAndroid || (!OfflineBuildPackManager.hasPendingLifecycle(context,OfflineModuleId.RUST) && OfflineBuildPackManager.moduleReady(context,OfflineModuleId.RUST))){"Rust modülü/kesilmiş generation yeniden doğrulanamadı."}
+                // WASM uses the independent RUST owner, not the historical
+                // shared runtime. The plan is evaluated before a receipt exists.
+                val isolatedWasmRoot=if(offlineVerification &&
+                    projects.all{RustProjectPolicy.preparationTarget(it.second)=="wasm32-unknown-unknown"})
+                    IsolatedModuleInstallerV3.verifiedRootForOwner(context,OfflineModuleId.RUST,allowPacked=true)
+                    else null
+                require(isolatedAndroid || isolatedWasmRoot!=null ||
+                    (!OfflineBuildPackManager.hasPendingLifecycle(context,OfflineModuleId.RUST) &&
+                    OfflineBuildPackManager.moduleReady(context,OfflineModuleId.RUST))){"Rust modülü/kesilmiş generation yeniden doğrulanamadı."}
                 if(isolatedAndroid && offlineVerification) {
                     mark("RUST_TARGET_ADMISSION")
                     require(R460RustAndroidTarget.available(context)){
@@ -207,20 +215,26 @@ currentCoroutineContext().ensureActive();if(offlineVerification && connectivity!
                         onRestoring={phase(ModulePhase.PREPARING,"Rust NDK araçları doğrulanıyor.")})
                     IsolatedModuleInstallerV3.rootForProject(context,draft,toolPlan)
                         ?:error("Doğrulanmış Rust Android NDK çalışma ortamı yok")
-                } else OfflineBuildPackManager.runtimeRootfs(context)?:error("Rust runtime yok")
-                val root=RecoveryPathAnchor.checkedAndroidPath(selectedRoot)
+                } else isolatedWasmRoot ?: OfflineBuildPackManager.runtimeRootfs(context)?:error("Rust runtime yok")
+                val owner=if(isolatedAndroid)OfflineModuleId.RUST_ANDROID_NDK
+                    else if(isolatedWasmRoot!=null)OfflineModuleId.RUST else null
+                suspend fun runInVerifiedRoot(selected:File,disposable:Boolean) {
+                val root=RecoveryPathAnchor.checkedAndroidPath(selected)
                 mark("RUST_RUNTIME_EVIDENCE")
-                val protected = if(isolatedAndroid) IsolatedModuleInstallerV3.protectedEvidencePaths(OfflineModuleId.RUST_ANDROID_NDK).associateWith { rel ->
+                val protected = if(owner!=null) IsolatedModuleInstallerV3.protectedEvidencePaths(owner).associateWith { rel ->
                     val f=File(root,rel)
                     require(f.isFile && f.canonicalFile.toPath().startsWith(root.canonicalFile.toPath())){"Rust araç kanıtı eksik: $rel"}
                     RustProjectPolicy.digest(f)
                 } else OfflineBuildPackManager.protectedTools(context)
                 mark("RUST_RUNTIME_STAGE")
-                stage=RuntimeGenerationStore(root).prepareOwner("RUST_PROJECT_PREPARATION",canceled={if(!currentJob.isActive)throw CancellationException("İptal edildi")})
+                val workingRoot=if(disposable)root else {
+                    stage=RuntimeGenerationStore(root).prepareOwner("RUST_PROJECT_PREPARATION",canceled={if(!currentJob.isActive)throw CancellationException("İptal edildi")})
+                    requireNotNull(stage).root
+                }
                 suspend fun trustedTool(command:String) {
                     control.checkpoint()
                     if(offlineVerification)require(!networkSeen.get() && connectivity.allNetworks.isEmpty()){"Ağ açıldı; Rust hazırlığı durdu."}
-                    val result=shell.execute(operation,stage!!.root,workspace,command,confirmed=true,timeoutMs=1_800_000L)
+                    val result=shell.execute(operation,workingRoot,workspace,command,confirmed=true,timeoutMs=1_800_000L)
                     require(!result.timedOut && result.exitCode==0){"Rust bağımlılık verisi/cache doğrulanamadı (exit ${result.exitCode}). "+com.appforge.studio.terminal.TerminalSecretMasker.redact(result.output.takeLast(1500))}
                 }
                 for((targetIndex,pair) in projects.withIndex()) {
@@ -321,7 +335,7 @@ currentCoroutineContext().ensureActive();if(offlineVerification && connectivity!
                 }
                 mark("RUST_COMPILER_PREPARE")
                 if(native)trustedTool("/usr/bin/python3.12 -I -S /workspace/runtime/$targetHelper --prepare-target --prefix /workspace/$compilerName --base-prefix /opt/appforge-device/rust-1.85.1 --cache /workspace/crate-cache")
-                val trustedRuntime=RuntimeGenerationStore(stage!!.root).snapshot()
+                val trustedRuntime=RuntimeGenerationStore(workingRoot).snapshot()
                 val compilerSnapshot=if(native)RuntimeGenerationStore(File(workspace,compilerName)).snapshot()else null
                 val helperHashes=helpers.associateWith{RustProjectPolicy.digest(File(runtime,it))}
                 mark("RUST_OFFLINE_BUILD")
@@ -331,29 +345,40 @@ currentCoroutineContext().ensureActive();if(offlineVerification && connectivity!
                 for(step in listOf(command+(if(native)" --export" else " --export-wasm"),command)) {
                     require(helperHashes.all{(name,sha)->RustProjectPolicy.digest(File(runtime,name))==sha}){"Rust hazırlık doğrulayıcısı değişti"}
                     if(native)require(compilerSnapshot==RuntimeGenerationStore(File(workspace,compilerName)).snapshot()){"Özel Rust derleyicisi değişti"}
-                    RustPreparationIntegrity.requireUnchangedRuntime(trustedRuntime,RuntimeGenerationStore(stage!!.root).snapshot())
+                    RustPreparationIntegrity.requireUnchangedRuntime(trustedRuntime,RuntimeGenerationStore(workingRoot).snapshot())
                     control.checkpoint();require(!networkSeen.get() && connectivity.allNetworks.isEmpty()){"Ağ açıldı; Rust çıktısı kabul edilmedi."}
-                    val result=shell.execute(operation,stage!!.root,workspace,step,confirmed=true,timeoutMs=1_800_000L)
+                    val result=shell.execute(operation,workingRoot,workspace,step,confirmed=true,timeoutMs=1_800_000L)
                     require(!result.timedOut && result.exitCode==0){"Rust derlemesi başarısız; cache/target eksik olabilir. "+com.appforge.studio.terminal.TerminalSecretMasker.redact(result.output.takeLast(2000))}
                 }
                 control.checkpoint();currentCoroutineContext().ensureActive()
                 require(!networkSeen.get() && connectivity.allNetworks.isEmpty()){"Ağ açıldı; Rust hazır kaydı yazılmadı."}
-                RustPreparationIntegrity.requireUnchangedRuntime(trustedRuntime,RuntimeGenerationStore(stage!!.root).snapshot())
+                RustPreparationIntegrity.requireUnchangedRuntime(trustedRuntime,RuntimeGenerationStore(workingRoot).snapshot())
                 require(helperHashes.all{(name,sha)->RustProjectPolicy.digest(File(runtime,name))==sha}){"Rust hazırlık doğrulayıcısı değişti"}
                 if(native)require(compilerSnapshot==RuntimeGenerationStore(File(workspace,compilerName)).snapshot()){"Özel Rust derleyicisi değişti"}
                 trustedTool("/usr/bin/python3.12 -I -S /workspace/runtime/rust-vendor.py verify $projectArgument --cache /workspace/crate-cache --output /workspace/vendor-$targetIndex"+(if(offlineVerification)" --offline-metadata-consent" else ""))
-                if(isolatedAndroid) {
+                if(owner!=null) {
                     require(protected.all{(path,hash)->
-                        val f=File(stage!!.root,path)
-                        f.isFile && f.canonicalFile.toPath().startsWith(stage!!.root.canonicalFile.toPath()) && RustProjectPolicy.digest(f)==hash
+                        val f=File(workingRoot,path)
+                        f.isFile && f.canonicalFile.toPath().startsWith(workingRoot.canonicalFile.toPath()) && RustProjectPolicy.digest(f)==hash
                     }){"Rust hazırlığı doğrulanmış izole araçları değiştirdi."}
-                } else OfflineBuildPackManager.verifyProtectedTools(stage!!.root,protected)
-                require(AndroidRuntimeTrust.ready(stage!!.root)){"Rust hazırlığı runtime güven yapılandırmasını değiştirdi."}
+                } else OfflineBuildPackManager.verifyProtectedTools(workingRoot,protected)
+                require(AndroidRuntimeTrust.ready(workingRoot)){"Rust hazırlığı runtime güven yapılandırmasını değiştirdi."}
                 }
+                }
+                // Packed WASM owner is materialized only into a verified scratch
+                // copy; no live module is unpacked or promoted. Publish after
+                // the copy cleanup and original seal postcheck have succeeded.
+                if(isolatedWasmRoot!=null && R87PersistentContent.hasMarker(isolatedWasmRoot)) {
+                    R87PersistentContent.acceptanceCopy(context,OfflineModuleId.RUST,
+                        canceled={currentJob.ensureActive();control.checkpoint()},fast=true){clone,_->
+                        runInVerifiedRoot(clone,true)
+                    }
+                } else runInVerifiedRoot(selectedRoot,false)
                 if(!offlineVerification) {
                     phase(ModulePhase.PREPARING,"Seçilen bütün Cargo hedeflerinin cache'i hazırlandı; çevrimdışı build kabulü yapılmadı.")
                     return@launch
                 }
+                require(!networkSeen.get() && connectivity.allNetworks.isEmpty()){"Ağ açıldı; Rust hazır kaydı yazılmadı."}
                 // This is intentionally not a runtime-generation commit: source scripts cannot alter active tools/cache.
                 phase(ModulePhase.VERIFYING,"Rust hedef çıktısı ve kaynak kimliği doğrulanıyor; runtime stage etkinleştirilmeyecek.")
                 mark("RUST_RECEIPT_PUBLISH")

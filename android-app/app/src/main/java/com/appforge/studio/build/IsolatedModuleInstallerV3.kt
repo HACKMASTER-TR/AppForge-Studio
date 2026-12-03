@@ -188,11 +188,18 @@ internal object IsolatedModuleInstallerV3 {
         if (!com.appforge.studio.BuildConfig.DEBUG) return null
         if (plan.error != null) return null
         val target = targetForPlan(draft, plan) ?: return null
-        if (!ready(context, target)) return null
-        val a = arch() ?: return null
+        return verifiedRootForOwner(context,target)
+    }
+
+    /** Owner lookup for pre-receipt compiler preparation. A packed root may
+     * only be used as the source of an R87 verified disposable copy. */
+    internal fun verifiedRootForOwner(context:Context,target:OfflineModuleId,allowPacked:Boolean=false):File? {
+        if (!com.appforge.studio.BuildConfig.DEBUG || R87PersistentContent.pending(context)) return null
+        if (!ready(context,target)) return null
+        val a=arch() ?: return null
         val root=IsolatedModuleRuntimeV2.layout(context.applicationContext.noBackupFilesDir,
-            target, a).linux.rootfsDirectory
-        return root.takeUnless{R87PersistentContent.hasMarker(it) || R87PersistentContent.pending(context)}
+            target,a).linux.rootfsDirectory
+        return root.takeUnless{!allowPacked && R87PersistentContent.hasMarker(it)}
     }
 
     internal fun protectedEvidencePaths(target:OfflineModuleId):List<String> = pathsFor(ModuleIsolationV1.request(target).dependencyOrder)
