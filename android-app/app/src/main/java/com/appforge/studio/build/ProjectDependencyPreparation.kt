@@ -176,7 +176,17 @@ currentCoroutineContext().ensureActive();if(offlineVerification && connectivity!
                 val isolatedAndroid = com.appforge.studio.BuildConfig.DEBUG &&
                     draft.sourceBuildEngine in setOf("android-gradle","android-ndk") &&
                     IsolatedModuleInstallerV3.ready(context,OfflineModuleId.RUST_ANDROID_NDK)
-                require(isolatedAndroid || (!OfflineBuildPackManager.hasPendingLifecycle(context,OfflineModuleId.RUST) && OfflineBuildPackManager.moduleReady(context,OfflineModuleId.RUST))){"Rust modülü/kesilmiş generation yeniden doğrulanamadı."}
+                // WASM preparation uses the Rust owner itself, not the legacy
+                // shared runtime or the later Android/Node packaging owner.
+                val isolatedWasm = com.appforge.studio.BuildConfig.DEBUG &&
+                    draft.sourceBuildEngine in setOf("webview-static","node-web") &&
+                    IsolatedModuleInstallerV3.ready(context,OfflineModuleId.RUST)
+                val isolatedOwner = when {
+                    isolatedAndroid -> OfflineModuleId.RUST_ANDROID_NDK
+                    isolatedWasm -> OfflineModuleId.RUST
+                    else -> null
+                }
+                require(isolatedOwner != null || (!OfflineBuildPackManager.hasPendingLifecycle(context,OfflineModuleId.RUST) && OfflineBuildPackManager.moduleReady(context,OfflineModuleId.RUST))){"Rust modülü/kesilmiş generation yeniden doğrulanamadı."}
                 if(isolatedAndroid && offlineVerification) {
                     mark("RUST_TARGET_ADMISSION")
                     require(R460RustAndroidTarget.available(context)){
@@ -207,10 +217,15 @@ currentCoroutineContext().ensureActive();if(offlineVerification && connectivity!
                         onRestoring={phase(ModulePhase.PREPARING,"Rust NDK araçları doğrulanıyor.")})
                     IsolatedModuleInstallerV3.rootForProject(context,draft,toolPlan)
                         ?:error("Doğrulanmış Rust Android NDK çalışma ortamı yok")
+                } else if (isolatedWasm) {
+                    R87PersistentContent.restoreForOwner(context,OfflineModuleId.RUST,
+                        canceled={currentJob.ensureActive();control.checkpoint()})
+                    IsolatedModuleInstallerV3.verifiedExecutableRoot(context,OfflineModuleId.RUST)
+                        ?:error("Doğrulanmış Rust/WASM çalışma ortamı yok")
                 } else OfflineBuildPackManager.runtimeRootfs(context)?:error("Rust runtime yok")
                 val root=RecoveryPathAnchor.checkedAndroidPath(selectedRoot)
                 mark("RUST_RUNTIME_EVIDENCE")
-                val protected = if(isolatedAndroid) IsolatedModuleInstallerV3.protectedEvidencePaths(OfflineModuleId.RUST_ANDROID_NDK).associateWith { rel ->
+                val protected = if(isolatedOwner!=null) IsolatedModuleInstallerV3.protectedEvidencePaths(isolatedOwner).associateWith { rel ->
                     val f=File(root,rel)
                     require(f.isFile && f.canonicalFile.toPath().startsWith(root.canonicalFile.toPath())){"Rust araç kanıtı eksik: $rel"}
                     RustProjectPolicy.digest(f)
@@ -342,7 +357,7 @@ currentCoroutineContext().ensureActive();if(offlineVerification && connectivity!
                 require(helperHashes.all{(name,sha)->RustProjectPolicy.digest(File(runtime,name))==sha}){"Rust hazırlık doğrulayıcısı değişti"}
                 if(native)require(compilerSnapshot==RuntimeGenerationStore(File(workspace,compilerName)).snapshot()){"Özel Rust derleyicisi değişti"}
                 trustedTool("/usr/bin/python3.12 -I -S /workspace/runtime/rust-vendor.py verify $projectArgument --cache /workspace/crate-cache --output /workspace/vendor-$targetIndex"+(if(offlineVerification)" --offline-metadata-consent" else ""))
-                if(isolatedAndroid) {
+                if(isolatedOwner!=null) {
                     require(protected.all{(path,hash)->
                         val f=File(stage!!.root,path)
                         f.isFile && f.canonicalFile.toPath().startsWith(stage!!.root.canonicalFile.toPath()) && RustProjectPolicy.digest(f)==hash

@@ -4323,10 +4323,6 @@ private fun AppForgeApp() {
         }
     }
 
-    var rustSourceConsent by remember {
-        mutableStateOf<kotlinx.coroutines.CompletableDeferred<Boolean>?>(null)
-    }
-
     val startBuildWithDraft: (ProjectDraft) -> Unit =
         buildStart@{ requestedDraft ->
         // Normal project builds never request downloads. Only module management owns preparation.
@@ -4389,16 +4385,9 @@ private fun AppForgeApp() {
                     preflight = listOf("BUILD_BLOCKED=YES")
                     return@prepare
                 }
-                val consent = kotlinx.coroutines.CompletableDeferred<Boolean>()
-                rustSourceConsent = consent
-                try {
-                    if (!consent.await()) {
-                        status = "Derleme iptal edildi."
-                        return@prepare
-                    }
-                } finally {
-                    rustSourceConsent = null
-                }
+                // R492: the explicit user build action authorizes this project's
+                // local source execution once. No secondary modal or network consent.
+                // The compiler still enforces physical offline and integrity gates.
                 status = "Rust derleniyor"
                 verifiedBuildDraft = com.appforge.studio.build.ProjectDependencyPreparation.compileRustForBuild(
                     context, verifiedBuildDraft, true,
@@ -5048,16 +5037,6 @@ private fun AppForgeApp() {
                 buildTimerRunning = false
             }
         }
-    }
-
-    rustSourceConsent?.let { pending ->
-        AlertDialog(
-            onDismissRequest = { pending.complete(false) },
-            title = { Text("Kaynak kodunu çalıştır") },
-            text = { Text("Rust derlemesi kaynak kodu ve build.rs çalıştırabilir. Yalnız güvendiğiniz projeyi derleyin. Ağlar kapalı olmalıdır.") },
-            confirmButton = { TextButton(onClick = { pending.complete(true) }) { Text("Derle") } },
-            dismissButton = { TextButton(onClick = { pending.complete(false) }) { Text("Vazgeç") } }
-        )
     }
 
     LaunchedEffect(
@@ -22070,8 +22049,9 @@ private fun BuildStep(
                     line.trimStart().startsWith("ValueError:") || line.trimStart().startsWith("OFFLINE_RUST_TARGET_MISSING:")
                 }?.trim()?.take(300)
                 val summary = if (rustStage != null) {
-                    "Rust derlemesi başarısız ($rustStage)." +
-                        (rustReason?.let { "\n$it" } ?: "")
+                    val reason = rustReason ?: status.substringAfter("]:", "").trim()
+                        .take(300).takeIf { it.isNotBlank() }
+                    "Rust derlemesi başarısız." + (reason?.let { "\n$it" } ?: "")
                 } else status
                 Text(summary, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Medium)
                 if (rustStage == null) {
