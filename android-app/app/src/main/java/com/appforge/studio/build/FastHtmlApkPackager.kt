@@ -58,7 +58,7 @@ internal object FastHtmlApkPackager {
                 TemplateIntegrity.requireAsset(context, ASSET, template.readBytes())
             }
             val icon = FastHtmlIcon.read(context, draft)
-            val config = runtimeConfig(draft, htmlProject?.first ?: "")
+            val config = runtimeConfig(draft, htmlProject?.first ?: "", hasWasmAssets(htmlProject?.second.orEmpty()))
             val additions = mutableMapOf("assets/appforge-html-config.json" to config)
             htmlProject?.second?.let(additions::putAll)
             ZipFile(template).use { zip ->
@@ -110,7 +110,11 @@ internal object FastHtmlApkPackager {
         }
     }
 
-    internal fun runtimeConfig(draft: ProjectDraft, entry: String): ByteArray = JSONObject()
+    internal fun hasWasmAssets(assets: Map<String, ByteArray>): Boolean =
+        assets.keys.any { it.startsWith("assets/site/") && it.endsWith(".wasm", ignoreCase = true) }
+
+    internal fun runtimeConfig(draft: ProjectDraft, entry: String, hasWasm: Boolean = false): ByteArray = JSONObject()
+        .put("localHttpsAssets", draft.sourceMode == SourceMode.LOCAL && hasWasm)
         .put("mode", draft.sourceMode.name).put("url", if (draft.sourceMode == SourceMode.URL) draft.webUrl else "")
         .put("deepLinkEnabled", draft.deepLinkEnabled).put("deepLinkScheme", draft.deepLinkScheme)
         .put("deepLinkHost", draft.deepLinkHost).put("deepLinkPathPrefix", draft.deepLinkPathPrefix)

@@ -7,6 +7,35 @@ import java.io.File
 import java.nio.file.Files
 
 class FastHtmlV2AssetsTest {
+    @Test fun wasmAssetsSelectLocalHttpsWithoutChangingOtherProjects() {
+        val root = Files.createTempDirectory("fast-html-wasm-origin-").toFile()
+        try {
+            File(root, "index.html").writeText("<html>WASM</html>")
+            val wasm = File(root, "appforge-rust/appforge_wasm_example.wasm")
+            wasm.parentFile.mkdirs()
+            val bytes = byteArrayOf(0,97,115,109,1,0,0,0)
+            wasm.writeBytes(bytes)
+            val draft = ProjectDraft(importedFolder=root.path, startPage=File(root,"index.html").path)
+            val (entry, packed) = FastHtmlApkPackager.readHtmlProject(draft)
+            assertArrayEquals(bytes, packed.getValue("assets/site/appforge-rust/appforge_wasm_example.wasm"))
+            assertTrue(FastHtmlApkPackager.hasWasmAssets(packed))
+            val config = org.json.JSONObject(FastHtmlApkPackager.runtimeConfig(draft,entry,
+                FastHtmlApkPackager.hasWasmAssets(packed)).toString(Charsets.UTF_8))
+            assertTrue(config.getBoolean("localHttpsAssets"))
+            assertFalse(org.json.JSONObject(FastHtmlApkPackager.runtimeConfig(draft,entry).toString(Charsets.UTF_8))
+                .getBoolean("localHttpsAssets"))
+            assertFalse(org.json.JSONObject(FastHtmlApkPackager.runtimeConfig(
+                draft.copy(sourceMode=com.appforge.studio.model.SourceMode.URL),entry,true).toString(Charsets.UTF_8))
+                .getBoolean("localHttpsAssets"))
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test fun nonWasmAssetsDoNotChangeLocalOrigin() {
+        assertFalse(FastHtmlApkPackager.hasWasmAssets(mapOf("assets/site/index.html" to byteArrayOf(1))))
+        assertFalse(FastHtmlApkPackager.hasWasmAssets(mapOf("assets/site/test.wasm.txt" to byteArrayOf(1))))
+        assertTrue(FastHtmlApkPackager.hasWasmAssets(mapOf("assets/site/module.WASM" to byteArrayOf(1))))
+    }
+
     @Test fun staticMediaAndDocumentsKeepExactOfflineBytes() {
         val root=Files.createTempDirectory("fast-html-v2-assets-").toFile()
         try {

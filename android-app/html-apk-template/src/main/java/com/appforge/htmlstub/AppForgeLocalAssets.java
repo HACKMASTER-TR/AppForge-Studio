@@ -13,8 +13,13 @@ import java.util.Locale;
 
 final class AppForgeLocalAssets {
 
-    static final String START_URL =
-        "https://appassets.androidplatform.net/assets/site/index.html";
+    static final String ORIGIN = "https://appassets.androidplatform.net";
+    static final String START_URL = ORIGIN + "/assets/site/index.html";
+
+    static String entryUrl(String entry) {
+        return new Uri.Builder().scheme("https").authority("appassets.androidplatform.net")
+            .path("/assets/site/" + entry).build().toString();
+    }
 
     private static final String PREFIX =
         "/assets/site/";

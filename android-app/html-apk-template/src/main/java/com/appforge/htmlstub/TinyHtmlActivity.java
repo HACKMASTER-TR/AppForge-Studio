@@ -267,7 +267,9 @@ public final class TinyHtmlActivity extends Activity {
             @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 if(request!=null && "http".equalsIgnoreCase(request.getUrl().getScheme()) && !isAllowedWebNavigation(request.getUrl().toString()))
                     return new android.webkit.WebResourceResponse("text/plain","UTF-8",403,"HTTP host blocked",java.util.Collections.emptyMap(),new java.io.ByteArrayInputStream(new byte[0]));
-                return new AppForgeLocalAssets(getAssets(), documents == null ? null : documents.bootstrap()).intercept(request);
+                // HTTPS local pages use the origin-bound message port installed at pageFinished.
+                // Do not inject an old navigation token before pageStarted resets it.
+                return new AppForgeLocalAssets(getAssets(), localHttpsAssets() || documents == null ? null : documents.bootstrap()).intercept(request);
             }
             @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
                 selection.cancel();
@@ -351,9 +353,10 @@ public final class TinyHtmlActivity extends Activity {
             web.setBackgroundColor(android.graphics.Color.parseColor(config.optString("backgroundColor", "#07101F")));
             getWindow().setStatusBarColor(android.graphics.Color.parseColor(config.optString("statusBarColor", "#07101F")));
             getWindow().setNavigationBarColor(android.graphics.Color.parseColor(config.optString("navigationBarColor", "#07101F")));
-            pickerOrigin = "LOCAL".equals(config.optString("mode")) ? "legacy-file" :
+            String localOrigin = localHttpsAssets() ? AppForgeLocalAssets.ORIGIN : "legacy-file";
+            pickerOrigin = "LOCAL".equals(config.optString("mode")) ? localOrigin :
                 AppForgeDocuments.httpsOrigin(config.optString("url"));
-            String origin = "LOCAL".equals(config.optString("mode")) ? "legacy-file"
+            String origin = "LOCAL".equals(config.optString("mode")) ? localOrigin
                 : config.optBoolean("nativeBridgeAllowRemote", false) ? AppForgeDocuments.httpsOrigin(config.optString("url")) : null;
             documents = new AppForgeDocuments(this, web, origin, config.optBoolean("downloads", false),
                 config.optBoolean("nativeBridge", false) && config.optBoolean("shareBridge", false));
@@ -409,7 +412,7 @@ public final class TinyHtmlActivity extends Activity {
                     android.widget.Toast.makeText(TinyHtmlActivity.this, "Ağ durumu izlenemiyor; bağlantı durumu bilinmiyor.", android.widget.Toast.LENGTH_LONG).show();
                 }
             });
-            if ("LOCAL".equals(config.optString("mode")))
+            if ("LOCAL".equals(config.optString("mode")) && !localHttpsAssets())
                 web.addJavascriptInterface(new LocalDocuments(), "AppForgeLocalDocuments");
             if (config.optBoolean("downloads", false)) web.setDownloadListener((url, agent, disposition, mime, length) -> {
                 try { if(!isAllowedWebNavigation(url))throw new IllegalArgumentException("HTTP host blocked"); documents.enqueueHttp(url, agent, disposition, mime); }
@@ -420,6 +423,11 @@ public final class TinyHtmlActivity extends Activity {
             dismissSplash();
             web.loadDataWithBaseURL(null, "<html><body>Unable to open this project.</body></html>", "text/html", "UTF-8", null);
         }
+    }
+
+    private boolean localHttpsAssets() {
+        return config != null && "LOCAL".equals(config.optString("mode"))
+            && config.optBoolean("localHttpsAssets", false);
     }
 
     private void loadProjectPage() {
@@ -437,8 +445,13 @@ public final class TinyHtmlActivity extends Activity {
                     !entry.toLowerCase(java.util.Locale.ROOT).endsWith(".html")) {
                     throw new IllegalArgumentException("Invalid HTML entry path");
                 }
-                String localPath = "/android_asset/site/" + entry;
-                web.loadUrl(new Uri.Builder().scheme("file").path(localPath).build().toString());
+                if (localHttpsAssets()) {
+                    // Same-origin fetch of packaged WASM without enabling file access.
+                    web.loadUrl(AppForgeLocalAssets.entryUrl(entry));
+                } else {
+                    String localPath = "/android_asset/site/" + entry;
+                    web.loadUrl(new Uri.Builder().scheme("file").path(localPath).build().toString());
+                }
             } else {
                 throw new IllegalArgumentException("Unknown source type");
             }

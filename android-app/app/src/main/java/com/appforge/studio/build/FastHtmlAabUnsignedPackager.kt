@@ -41,7 +41,8 @@ internal object FastHtmlAabUnsignedPackager {
         require(project == null || additions.containsKey("base/assets/site/$jsonEntry")) {
             "Missing HTML entry in AAB additions."
         }
-        val config = FastHtmlApkPackager.runtimeConfig(snapshot, jsonEntry)
+        val config = FastHtmlApkPackager.runtimeConfig(snapshot, jsonEntry,
+            FastHtmlApkPackager.hasWasmAssets(project?.second.orEmpty()))
         additions["base/assets/appforge-html-config.json"] = config
 
         val entries = stages.measure(BuildStageTimings.Stage.TEMPLATE) {
