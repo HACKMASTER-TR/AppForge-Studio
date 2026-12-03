@@ -22114,8 +22114,12 @@ private fun BuildStep(
                     "Rust derlemesi başarısız ($rustStage)." +
                         (rustReason?.let { "\n$it" } ?: "")
                 } else status
-                Text(summary, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Medium)
-                if (rustStage == null) {
+                val missingTools=preflight.filter{it.startsWith("MISSING=")}.map{it.removePrefix("MISSING=")}.distinct()
+                if(missingTools.isNotEmpty()) {
+                    Text("Çevrimdışı araçlar doğrulanamadı: "+missingTools.joinToString(", "),
+                        color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Medium)
+                } else Text(summary, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Medium)
+                if (rustStage == null && missingTools.isEmpty()) {
                     preflight.filterNot { it.startsWith("BUILD_BLOCKED=") || it.startsWith("R400_") ||
                         it.startsWith("ENGINE=") || it.startsWith("PREFLIGHT_FAILURE=") ||
                         it.startsWith("NORMAL_ENGINE_REQUIRED:") }.distinct().take(6).forEach {
