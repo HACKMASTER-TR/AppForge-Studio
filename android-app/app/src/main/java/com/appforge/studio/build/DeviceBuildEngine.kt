@@ -158,6 +158,11 @@ object DeviceBuildEngine {
 
     internal fun isExecuting(id:String):Boolean=jobs[id]?.executionFinished==false
 
+    /** Lightweight authoritative clock evidence; no logs or filesystem access. */
+    internal fun clockState(id:String):Pair<Boolean,String>? = jobs[id]?.let { state ->
+        synchronized(state) { (!state.executionFinished) to state.status }
+    }
+
     internal fun snapshot(id: String): DeviceBuildSnapshot? =
         jobs[id]?.let { state ->
             synchronized(state) {

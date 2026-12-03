@@ -19,6 +19,14 @@ private val BUILD_TERMINAL_STATES =
 internal fun isTerminalBuildStatus(status: String): Boolean =
     status.trim().lowercase(java.util.Locale.ROOT) in BUILD_TERMINAL_STATES
 
+/** The running local worker has priority over any detached UI flag. */
+internal fun buildClockActive(localBusy: Boolean, engineExecuting: Boolean?, engineStatus: String?): Boolean =
+    when {
+        engineExecuting == true -> true
+        engineStatus != null && isTerminalBuildStatus(engineStatus) -> false
+        else -> localBusy
+    }
+
 /*
  * High-frequency build runtime state is intentionally grouped here.
  *
@@ -137,6 +145,10 @@ internal class BuildRuntimeState {
         startedAtMs: Long?
     ) {
         val active = !isTerminalBuildStatus(snapshot.status)
+        // A delayed notification/re-entry snapshot must not resurrect the
+        // same already completed local job.
+        if (buildId.value == snapshot.buildId && isTerminalBuildStatus(status.value) && active) return
+        val previousElapsed = if (buildId.value == snapshot.buildId) buildElapsedMs.longValue else 0L
 
         status.value =
             snapshot.status
@@ -156,17 +168,8 @@ internal class BuildRuntimeState {
         buildStartedAtMs.value =
             restoredStartedAt
 
-        buildElapsedMs.longValue =
-            restoredStartedAt
-                ?.let {
-                    (
-                        System.currentTimeMillis() -
-                            it
-                    ).coerceAtLeast(
-                        0L
-                    )
-                }
-                ?: 0L
+        buildElapsedMs.longValue = maxOf(previousElapsed,
+            restoredStartedAt?.let { (System.currentTimeMillis() - it).coerceAtLeast(0L) } ?: 0L)
 
         buildTimerRunning.value =
             active

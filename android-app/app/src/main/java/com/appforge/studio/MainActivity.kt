@@ -2180,73 +2180,49 @@ private fun AppForgeApp() {
      * snapshotFlow observes the same Compose states from the coroutine
      * snapshot system without making them root composition reads.
      */
+    // R496: the clock observes the exact local engine identity, not its own
+    // mutable running flag. A detached UI poll must never freeze a live build.
     LaunchedEffect(Unit) {
-        snapshotFlow {
-            buildTimerRunning to
-                buildStartedAtMs
-        }
-            .collectLatest {
-                    (
-                        running,
-                        startedAt
-                    ) ->
-
-                if (
-                    !running ||
-                    startedAt ==
-                        null
-                ) {
-                    return@collectLatest
+        snapshotFlow { buildStartedAtMs to buildId }.collectLatest { (startedAt, observedId) ->
+            if (startedAt == null) return@collectLatest
+            val monotonicAnchor = android.os.SystemClock.elapsedRealtime()
+            val initialElapsed = maxOf(buildElapsedMs,
+                (System.currentTimeMillis() - startedAt).coerceAtLeast(0L))
+            while (true) {
+                val engineClock = observedId?.let {
+                    com.appforge.studio.build.DeviceBuildEngine.clockState(it)
                 }
-
-                while (true) {
-                    buildElapsedMs =
-                        (
-                            System.currentTimeMillis() -
-                                startedAt
-                            )
-                            .coerceAtLeast(
-                                0L
-                            )
-
-                    delay(
-                        BUILD_TIMER_UI_TICK_MS
-                    )
-                }
-            }
-    }
-
-
-    LaunchedEffect(Unit) {
-        snapshotFlow { status to buildTimerRunning }
-            .collectLatest { (statusValue, timerRunning) ->
-                if (!timerRunning) return@collectLatest
-                // R491: "Gradle tamamlandı" is an intermediate engine event.
-                // Percentages and localized descriptions cannot stop the timer.
-                if (isTerminalBuildStatus(statusValue)) {
-                    val startedAt =
-                        buildStartedAtMs
-
-                    if (
-                        startedAt !=
-                            null
-                    ) {
-                        buildElapsedMs =
-                            (
-                                System.currentTimeMillis() -
-                                    startedAt
-                                )
-                                .coerceAtLeast(
-                                    0L
-                                )
+                val running = buildClockActive(buildBusy, engineClock?.first, engineClock?.second)
+                val elapsed = initialElapsed +
+                    (android.os.SystemClock.elapsedRealtime() - monotonicAnchor).coerceAtLeast(0L)
+                if (running) {
+                    buildElapsedMs = maxOf(buildElapsedMs, elapsed)
+                    buildTimerRunning = true
+                } else {
+                    // Only reconcile the exact finished local job if its UI
+                    // poll detached. The normal owner still persists history.
+                    if (observedId != null && !buildBusy &&
+                        engineClock?.first == false &&
+                        engineClock.second.let(::isTerminalBuildStatus) &&
+                        !isTerminalBuildStatus(status)) {
+                        val result = withContext(Dispatchers.IO) {
+                            runCatching { BuildApiClient(context, serverUrl, apiKey).getBuild(observedId) }.getOrNull()
+                        }
+                        if (buildId == observedId && buildStartedAtMs == startedAt &&
+                            !buildBusy && result != null && isTerminalBuildStatus(result.status)) {
+                            buildRuntime.restoreFromEngine(result, buildProjectKey, startedAt)
+                        }
                     }
-
-                    buildTimerRunning =
-                        false
+                    if (buildId == observedId && buildStartedAtMs == startedAt) {
+                        if (buildTimerRunning) buildElapsedMs = maxOf(buildElapsedMs, elapsed)
+                        buildTimerRunning = false
+                    }
+                    break
                 }
+                delay(BUILD_TIMER_UI_TICK_MS)
             }
+        }
     }
-
 
     // Yalnız daha önce açıkça kaydedilmiş projeleri debounce ile güncelle.
     // Proje açılışı gerçek değişiklik sayılmaz. İlk farklı taslak Free planda
@@ -5026,15 +5002,19 @@ private fun AppForgeApp() {
                     }
                 }
             } finally {
-                // Also capture the elapsed time for preflight rejection and
-                // exceptions before a canonical engine result is available.
-                if (buildTimerRunning) {
+                // A UI coroutine can leave before its local engine. Keep the
+                // clock alive in that case; the identity observer owns recovery.
+                val engineStillExecuting = buildId?.let {
+                    com.appforge.studio.build.DeviceBuildEngine.isExecuting(it)
+                } == true
+                if (!engineStillExecuting && buildTimerRunning) {
                     buildStartedAtMs?.let { startedAt ->
-                        buildElapsedMs = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L)
+                        buildElapsedMs = maxOf(buildElapsedMs,
+                            (System.currentTimeMillis() - startedAt).coerceAtLeast(0L))
                     }
+                    buildTimerRunning = false
                 }
                 buildBusy = false
-                buildTimerRunning = false
             }
         }
     }

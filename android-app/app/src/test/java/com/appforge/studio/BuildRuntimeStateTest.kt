@@ -31,6 +31,37 @@ class BuildRuntimeStateTest {
         assertFalse(isTerminalBuildStatus("failed dependency probe recovered"))
     }
 
+    @Test fun detachedUiCannotStopRunningEngineClock() {
+        assertTrue(buildClockActive(false, true, "Derleniyor"))
+        assertTrue(buildClockActive(false, true, "success"))
+    }
+
+    @Test fun finishedCanonicalEngineStopsClock() {
+        assertFalse(buildClockActive(true, false, "success"))
+        assertFalse(buildClockActive(false, false, "failed"))
+        assertFalse(buildClockActive(true, false, "cancelled"))
+    }
+
+    @Test fun preparationWithoutEngineUsesLocalActivity() {
+        assertTrue(buildClockActive(true, null, null))
+        assertFalse(buildClockActive(false, null, null))
+    }
+
+    @Test fun staleActiveSnapshotCannotResurrectCompletedBuild() {
+        val state = BuildRuntimeState()
+        state.buildId.value = "same"
+        state.status.value = "success"
+        state.progress.intValue = 100
+        state.buildElapsedMs.longValue = 132000
+        val stale = com.appforge.studio.build.BuildStatusResult(
+            "same", 1021L, "running", 99, emptyList(), emptyList(), false, false, false)
+        state.restoreFromEngine(stale, "project", 1L)
+        assertEquals("success", state.status.value)
+        assertEquals(100, state.progress.intValue)
+        assertEquals(132000L, state.buildElapsedMs.longValue)
+        assertFalse(state.buildTimerRunning.value)
+    }
+
     @Test fun defaultsMatchExistingBuildRuntime() {
         val state = BuildRuntimeState()
         assertEquals("Hazır", state.status.value)
