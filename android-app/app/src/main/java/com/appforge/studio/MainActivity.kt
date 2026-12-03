@@ -22161,7 +22161,7 @@ private fun BuildStep(
                             Text(statusLabel, color = if (buildSucceeded) Accent else MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
                         }
                         if (effectiveBuildBusy || buildActive) {
-                            Text("%$displayProgress", color = Accent, fontWeight = FontWeight.Bold)
+                            Text("Derleniyor • %$displayProgress", color = Accent, fontWeight = FontWeight.Bold)
                         } else if (buildSucceeded) {
                             Text("%100", color = Accent, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
                         }
@@ -22169,6 +22169,7 @@ private fun BuildStep(
                     LinearProgressIndicator(
                         progress = { (displayProgress / 100f).coerceIn(0f, 1f) },
                         modifier = Modifier.fillMaxWidth(),
+                        trackColor = androidx.compose.ui.graphics.Color(0xFF272727),
                         color = when {
                             buildFailed -> androidx.compose.ui.graphics.Color(0xFFEF4444)
                             buildSucceeded -> androidx.compose.ui.graphics.Color(0xFF22C55E)
