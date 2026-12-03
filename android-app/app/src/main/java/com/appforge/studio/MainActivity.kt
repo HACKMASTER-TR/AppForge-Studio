@@ -4424,7 +4424,8 @@ private fun AppForgeApp() {
         }
 
         // Do not enter Gradle or allocate a build number until Rust's verified artifact exists.
-        if (com.appforge.studio.build.RustProjectPolicy.hasRust(verifiedBuildDraft)) {
+        val rustWorkflow = com.appforge.studio.build.RustProjectPolicy.hasRust(verifiedBuildDraft)
+        if (rustWorkflow) {
             val rustFailure = withContext(Dispatchers.IO) {
                 runCatching { com.appforge.studio.build.RustProjectPolicy.requirePackageable(verifiedBuildDraft) }.exceptionOrNull()
             }
@@ -4448,13 +4449,16 @@ private fun AppForgeApp() {
                 }
                 status = "Rust derleniyor"
                 verifiedBuildDraft = com.appforge.studio.build.ProjectDependencyPreparation.compileRustForBuild(
-                    context, verifiedBuildDraft, true
-                ) { stage -> status = stage }
+                    context, verifiedBuildDraft, true,
+                    onStatus = { stage -> status = stage },
+                    onProgress = { milestone -> progress = maxOf(progress, milestone) }
+                )
                 // Fail closed even after the internal Rust compile returned.
                 withContext(Dispatchers.IO) {
                     com.appforge.studio.build.RustProjectPolicy.requirePackageable(verifiedBuildDraft)
                 }
             }
+            progress = 44
         }
 
         val sourceEngineCorrected =
@@ -4605,7 +4609,7 @@ private fun AppForgeApp() {
         draft = effectiveBuildDraft.copy(allowDependencyDownloads = false)
 
             status = "Derleme kaynakları hazırlanıyor"
-            progress = 2
+            progress = if (rustWorkflow) com.appforge.studio.build.R480BuildProgress.RUST_HANDOFF else 1
             logs =
                 if (
                     sourceEngineCorrected
@@ -22151,12 +22155,16 @@ private fun BuildStep(
                 ) {
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("Derleme durumu", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        if (!buildActive && buildId == null && "BUILD_BLOCKED=YES" in preflight) {
+                        if (!effectiveBuildBusy && !buildActive && buildId == null && "BUILD_BLOCKED=YES" in preflight) {
                             Text("Engellendi", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
-                        } else if (!buildActive && (buildSucceeded || buildFailed || normalizedStatus in setOf("cancelled","canceled"))) {
+                        } else if (!effectiveBuildBusy && !buildActive && (buildSucceeded || buildFailed || normalizedStatus in setOf("cancelled","canceled"))) {
                             Text(statusLabel, color = if (buildSucceeded) Accent else MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
                         }
-                        if (buildActive) Text("%$displayProgress", color = Accent)
+                        if (effectiveBuildBusy || buildActive) {
+                            Text("%$displayProgress", color = Accent, fontWeight = FontWeight.Bold)
+                        } else if (buildSucceeded) {
+                            Text("%100", color = Accent, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
+                        }
                     }
                     LinearProgressIndicator(
                         progress = { (displayProgress / 100f).coerceIn(0f, 1f) },
