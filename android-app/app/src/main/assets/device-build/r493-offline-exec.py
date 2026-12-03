@@ -30,30 +30,58 @@ def stage(name, fn):
     except Exception as exc:
         raise RuntimeError(name + ': ' + str(exc)) from exc
 
-def close_inherited():
-    for fd in range(3):
-        if stat.S_ISSOCK(os.fstat(fd).st_mode):
-            raise RuntimeError('inherited socket on stdio')
-    try:
-        names = os.listdir('/proc/self/fd')
-    except OSError:
-        # Some Android/PRoot combinations restrict procfs. close_range is
-        # atomic and covers the complete descriptor table, not a guessed cap.
-        libc = ctypes.CDLL(None, use_errno=True)
-        libc.syscall.restype = ctypes.c_long
-        result = libc.syscall(ctypes.c_long(436), ctypes.c_uint(3),
-                              ctypes.c_uint(0xffffffff), ctypes.c_uint(0))
-        if result != 0:
-            raise OSError(ctypes.get_errno(), 'close_range unavailable; descriptor safety not proven')
+def check_stdio(fd):
+    # SO_TYPE checks the real descriptor without PRoot's stat path handling.
+    libc = ctypes.CDLL(None, use_errno=True)
+    libc.getsockopt.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                               ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint)]
+    libc.getsockopt.restype = ctypes.c_int
+    kind = ctypes.c_int()
+    length = ctypes.c_uint(ctypes.sizeof(kind))
+    rc = libc.getsockopt(fd, socket.SOL_SOCKET, socket.SO_TYPE,
+                         ctypes.byref(kind), ctypes.byref(length))
+    if rc == 0:
+        raise RuntimeError('inherited socket on stdio')
+    err = ctypes.get_errno()
+    if err == errno.ENOTSOCK or (err == errno.EBADF and fd == 0):
         return
-    for name in names:
+    # If the device restricts getsockopt, retain the original stat proof.
+    try:
+        mode = os.fstat(fd).st_mode
+    except OSError as exc:
+        raise RuntimeError('SO_TYPE errno %d; fstat: %s' % (err, exc)) from exc
+    if stat.S_ISSOCK(mode):
+        raise RuntimeError('inherited socket on stdio')
+
+def close_range_all():
+    libc = ctypes.CDLL(None, use_errno=True)
+    libc.syscall.restype = ctypes.c_long
+    result = libc.syscall(ctypes.c_long(436), ctypes.c_uint(3),
+                          ctypes.c_uint(0xffffffff), ctypes.c_uint(0))
+    if result != 0:
+        raise OSError(ctypes.get_errno(), 'close_range')
+
+def close_proc_fds():
+    for name in os.listdir('/proc/self/fd'):
         fd = int(name)
         if fd > 2:
             try:
                 os.close(fd)
             except OSError as e:
                 if e.errno != errno.EBADF:
-                    raise
+                    raise RuntimeError('close fd %d: %s' % (fd, e)) from e
+
+def close_inherited():
+    for fd in range(3):
+        stage('STDIO_%d' % fd, lambda fd=fd: check_stdio(fd))
+    # Prefer the kernel's whole-table operation, avoiding procfs emulation.
+    try:
+        close_range_all()
+    except OSError as first:
+        try:
+            close_proc_fds()
+        except Exception as second:
+            raise RuntimeError('CLOSE_RANGE: %s; PROC_FD: %s' % (first, second)) from second
 
 def install():
     arch, sock, pair, denied = ARCH[platform.machine()]
