@@ -39,6 +39,7 @@ object DeviceBuildEngine {
     private data class JobState(
         val id: String,
         val buildNo: Long,
+        val rustWorkflow: Boolean = false,
         val preflight: CopyOnWriteArrayList<String> = CopyOnWriteArrayList(),
         @Volatile var offline: Boolean = false,
         @Volatile var packedExpoClone: Boolean = false,
@@ -91,7 +92,8 @@ object DeviceBuildEngine {
         val id = "local-" + UUID.randomUUID().toString().replace("-", "").take(20)
         val buildNo =
             AppForgeBuildNumberStore.next(context.applicationContext)
-        val state = JobState(id = id, buildNo = buildNo)
+        val state = JobState(id = id, buildNo = buildNo,
+            rustWorkflow = preparationPermit == null && RustProjectPolicy.hasRust(effectiveDraft))
         state.preflight.add("✅ Build cihaz üzerinde çalışacak.")
         state.preflight.add("✅ Clean Device Build Runtime V3 • Terminal Linux ortamından izole.")
         jobs[id] = state
@@ -154,7 +156,7 @@ object DeviceBuildEngine {
                     id = state.id,
                     buildNo = state.buildNo,
                     status = state.status,
-                    progress = state.progress,
+                    progress = R480BuildProgress.engineProgress(state.progress,state.rustWorkflow,state.status=="success"),
                     logs = state.logs.toList(),
                     preflight = state.preflight.toList(),
                     apk = state.apk.takeIf { state.artifactsVisible() },
