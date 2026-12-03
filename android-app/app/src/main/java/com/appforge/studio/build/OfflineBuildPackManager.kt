@@ -160,6 +160,11 @@ internal object OfflineBuildPackManager {
             if(packed!=null)return OfflineBuildRequirementCheck(packed,draft.sourceBuildEngine,
                 if(packed)emptyList() else listOf("R87 depolama işlemi yarım veya doğrulanamadı; depolama ekranından kurtarın."),emptySet())
         }
+        // A Node APK uses Node and Android tools in their own verified roots.
+        if(com.appforge.studio.BuildConfig.DEBUG && R490NodeAndroidRoute.eligible(draft,plan)) {
+            if(R490NodeAndroidRoute.ready{IsolatedModuleInstallerV3.ready(context,it)})
+                return OfflineBuildRequirementCheck(true,draft.sourceBuildEngine,emptyList(),emptySet())
+        }
         // Debug acceptance: a signed, hash-verified module-owned root can
         // satisfy exactly one project's dependency closure. No legacy root change.
         if (com.appforge.studio.BuildConfig.DEBUG &&
