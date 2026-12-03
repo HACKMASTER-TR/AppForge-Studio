@@ -33,6 +33,19 @@ class IsolatedModuleInstallerV3Test {
             plan(OfflineModuleId.NODE_WEB,OfflineModuleId.ANDROID_CORE).copy(error="invalid")))
     }
 
+    @Test fun wasmPreparationUsesStandaloneRustOwner() {
+        for(engine in listOf("webview-static","node-web"))
+            assertEquals(OfflineModuleId.RUST,IsolatedModuleInstallerV3.rustPreparationOwner(engine))
+    }
+    @Test fun androidRustPreparationUsesNativeOwner() {
+        for(engine in listOf("android-gradle","android-ndk"))
+            assertEquals(OfflineModuleId.RUST_ANDROID_NDK,IsolatedModuleInstallerV3.rustPreparationOwner(engine))
+    }
+    @Test fun unrelatedRustPreparationCannotBorrowOwner() {
+        for(engine in listOf("expo","python-android","windows-native","universal-cross-platform"))
+            assertNull(IsolatedModuleInstallerV3.rustPreparationOwner(engine))
+    }
+
     @Test fun windowsNativeOnlyRequestsOwnLinuxAndCrossCompiler() {
         val request = ModuleIsolationV1.request(OfflineModuleId.WINDOWS_NATIVE)
         assertEquals(listOf(OfflineModuleId.LINUX_RUNTIME,OfflineModuleId.WINDOWS_NATIVE),

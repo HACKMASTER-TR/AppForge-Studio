@@ -188,7 +188,19 @@ internal object IsolatedModuleInstallerV3 {
         if (!com.appforge.studio.BuildConfig.DEBUG) return null
         if (plan.error != null) return null
         val target = targetForPlan(draft, plan) ?: return null
-        if (!ready(context, target)) return null
+        return rootForOwner(context,target)
+    }
+
+    /** Explicit preparation owner, independent of the final packaging engine. */
+    internal fun rustPreparationOwner(engine:String):OfflineModuleId? =
+        when(engine.trim().lowercase(java.util.Locale.ROOT)) {
+            "webview-static","node-web" -> OfflineModuleId.RUST
+            "android-gradle","android-ndk" -> OfflineModuleId.RUST_ANDROID_NDK
+            else -> null
+        }
+
+    internal fun rootForOwner(context:Context,target:OfflineModuleId):File? {
+        if (!com.appforge.studio.BuildConfig.DEBUG || !ready(context,target)) return null
         val a = arch() ?: return null
         val root=IsolatedModuleRuntimeV2.layout(context.applicationContext.noBackupFilesDir,
             target, a).linux.rootfsDirectory
