@@ -4323,12 +4323,10 @@ private fun AppForgeApp() {
         }
     }
 
-    var rustSourceConsent by remember {
-        mutableStateOf<kotlinx.coroutines.CompletableDeferred<Boolean>?>(null)
-    }
-
-    val startBuildWithDraft: (ProjectDraft) -> Unit =
-        buildStart@{ requestedDraft ->
+    // Explicit build-button actions authorize the selected project's local
+    // source execution once. Automatic conversion callbacks do not.
+    val startBuildWithDraft: (ProjectDraft, Boolean) -> Unit =
+        buildStart@{ requestedDraft, sourceExecutionConsent ->
         // Normal project builds never request downloads. Only module management owns preparation.
         val buildDraft = requestedDraft.copy(allowDependencyDownloads = false)
 
@@ -4389,19 +4387,12 @@ private fun AppForgeApp() {
                     preflight = listOf("BUILD_BLOCKED=YES")
                     return@prepare
                 }
-                val consent = kotlinx.coroutines.CompletableDeferred<Boolean>()
-                rustSourceConsent = consent
-                try {
-                    if (!consent.await()) {
-                        status = "Derleme iptal edildi."
-                        return@prepare
-                    }
-                } finally {
-                    rustSourceConsent = null
+                require(sourceExecutionConsent) {
+                    "Rust kaynak kodu yalnız kullanıcının derleme işlemiyle çalıştırılabilir."
                 }
                 status = "Rust derleniyor"
                 verifiedBuildDraft = com.appforge.studio.build.ProjectDependencyPreparation.compileRustForBuild(
-                    context, verifiedBuildDraft, true,
+                    context, verifiedBuildDraft, sourceExecutionConsent,
                     onStatus = { stage -> status = stage },
                     onProgress = { milestone -> progress = maxOf(progress, milestone) }
                 )
@@ -5050,16 +5041,6 @@ private fun AppForgeApp() {
         }
     }
 
-    rustSourceConsent?.let { pending ->
-        AlertDialog(
-            onDismissRequest = { pending.complete(false) },
-            title = { Text("Kaynak kodunu çalıştır") },
-            text = { Text("Rust derlemesi kaynak kodu ve build.rs çalıştırabilir. Yalnız güvendiğiniz projeyi derleyin. Ağlar kapalı olmalıdır.") },
-            confirmButton = { TextButton(onClick = { pending.complete(true) }) { Text("Derle") } },
-            dismissButton = { TextButton(onClick = { pending.complete(false) }) { Text("Vazgeç") } }
-        )
-    }
-
     LaunchedEffect(
         conversionApkUri
     ) {
@@ -5154,7 +5135,7 @@ private fun AppForgeApp() {
                 conversionDraft
 
             startBuildWithDraft(
-                conversionDraft
+                conversionDraft, false
             )
 
             /*
@@ -5276,7 +5257,7 @@ private fun AppForgeApp() {
                 conversionDraft
 
             startBuildWithDraft(
-                conversionDraft
+                conversionDraft, false
             )
 
             /*
@@ -5898,7 +5879,7 @@ private fun AppForgeApp() {
                              * değiştirilmiş ayarları sıfırlıyordu.
                              */
                             startBuildWithDraft(
-                                draft
+                                draft, true
                             )
                         }
                     )
@@ -7207,7 +7188,7 @@ private fun AppForgeApp() {
                                 onRetryBuild = {
                                     retryDraft ->
                                     startBuildWithDraft(
-                                        retryDraft
+                                        retryDraft, true
                                     )
                                 },
                                 reentryPending =
@@ -7446,7 +7427,7 @@ private fun AppForgeApp() {
                                                                 }
                                                             } else {
                                                                 startBuildWithDraft(
-                                                                    draft
+                                                                    draft, true
                                                                 )
                                                             }
                                                         },
