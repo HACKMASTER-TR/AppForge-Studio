@@ -157,8 +157,7 @@ internal object R87PersistentContent {
         true
     }.getOrDefault(false)
     private fun target(draft:ProjectDraft,plan:OfflineModulePlan):OfflineModuleId? {
-        val id=IsolatedModuleInstallerV3.targetForProject(draft)?:return null
-        return id.takeIf{plan.error==null && ModuleIsolationV1.request(it).dependencyOrder.toSet().containsAll(plan.modules)}
+        return IsolatedModuleInstallerV3.targetForPlan(draft,plan)
     }
     fun projectAdmission(app:Context,draft:ProjectDraft,plan:OfflineModulePlan):Boolean? {
         if(pending(app))return false
@@ -426,6 +425,13 @@ internal object R87PersistentContent {
     internal fun packedExpoForProject(app:Context,draft:ProjectDraft):Boolean {
         val id=target(draft,OfflineModules.forProject(draft))?:return false
         return id==OfflineModuleId.EXPO_REACT_NATIVE && draft.sourceBuildEngine.trim().equals("expo",true) && hasMarker(root(app,id))
+    }
+    /** The Node Android wrapper uses the same complete sealed owner, but
+     * executes its own Node/Web engine, not the Expo preparation workflow. */
+    internal fun packedNodeAndroidForProject(app:Context,draft:ProjectDraft):Boolean {
+        if(!draft.sourceBuildEngine.trim().equals("node-web",true))return false
+        val id=target(draft,OfflineModules.forProject(draft))?:return false
+        return id==OfflineModuleId.EXPO_REACT_NATIVE && hasMarker(root(app,id))
     }
     fun restoreForProject(app:Context,draft:ProjectDraft,canceled:()->Unit={},onRestoring:()->Unit={}) {
         restoreForPlan(app,draft,OfflineModules.forProject(draft),canceled,onRestoring)

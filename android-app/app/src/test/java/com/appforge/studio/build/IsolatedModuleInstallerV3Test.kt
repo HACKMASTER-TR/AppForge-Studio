@@ -8,6 +8,31 @@ import org.junit.Test
 
 /** Non-network unit tests: no user data, no Android device needed. */
 class IsolatedModuleInstallerV3Test {
+    private val nodeDraft = com.appforge.studio.model.ProjectDraft(sourceBuildEngine="node-web",sourceTechnology="node-web")
+    private fun plan(vararg ids:OfflineModuleId)=OfflineModulePlan(OfflineModules.resolve(ids.toSet()))
+
+    @Test fun nodeAndroidUsesOneOwnerWithBothVerifiedToolsets() {
+        val required=plan(OfflineModuleId.NODE_WEB,OfflineModuleId.ANDROID_CORE)
+        val owner=IsolatedModuleInstallerV3.targetForPlan(nodeDraft,required)
+        assertEquals(OfflineModuleId.EXPO_REACT_NATIVE,owner)
+        assertTrue(ModuleIsolationV1.request(requireNotNull(owner)).dependencyOrder.containsAll(required.modules))
+    }
+
+    @Test fun nodeOnlyKeepsItsOwnOwner() {
+        assertEquals(OfflineModuleId.NODE_WEB,
+            IsolatedModuleInstallerV3.targetForPlan(nodeDraft,plan(OfflineModuleId.NODE_WEB)))
+    }
+
+    @Test fun nodeAndroidWithUnrelatedRequirementIsNotAdmitted() {
+        assertNull(IsolatedModuleInstallerV3.targetForPlan(nodeDraft,
+            plan(OfflineModuleId.NODE_WEB,OfflineModuleId.ANDROID_CORE,OfflineModuleId.WINDOWS_NATIVE)))
+    }
+
+    @Test fun invalidPlanCannotSelectAnOwner() {
+        assertNull(IsolatedModuleInstallerV3.targetForPlan(nodeDraft,
+            plan(OfflineModuleId.NODE_WEB,OfflineModuleId.ANDROID_CORE).copy(error="invalid")))
+    }
+
     @Test fun windowsNativeOnlyRequestsOwnLinuxAndCrossCompiler() {
         val request = ModuleIsolationV1.request(OfflineModuleId.WINDOWS_NATIVE)
         assertEquals(listOf(OfflineModuleId.LINUX_RUNTIME,OfflineModuleId.WINDOWS_NATIVE),

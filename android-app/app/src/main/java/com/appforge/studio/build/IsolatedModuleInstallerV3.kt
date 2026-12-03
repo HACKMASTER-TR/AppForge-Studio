@@ -168,13 +168,26 @@ internal object IsolatedModuleInstallerV3 {
         }
     }
 
+    /** Node-to-Android requires both tools in one verified root. The Expo owner
+     * already has this exact dependency superset. Never mix files from roots,
+     * infer readiness from UI, or broaden unsupported mixed-output plans. */
+    internal fun targetForPlan(draft: ProjectDraft, plan: OfflineModulePlan): OfflineModuleId? {
+        if (plan.error != null) return null
+        val preferred = targetForProject(draft) ?: return null
+        val target = if (preferred == OfflineModuleId.NODE_WEB &&
+            plan.modules.toSet() == setOf(OfflineModuleId.LINUX_RUNTIME,
+                OfflineModuleId.NODE_WEB, OfflineModuleId.ANDROID_CORE))
+            OfflineModuleId.EXPO_REACT_NATIVE else preferred
+        return target.takeIf {
+            ModuleIsolationV1.request(it).dependencyOrder.toSet().containsAll(plan.modules)
+        }
+    }
+
     internal fun rootForProject(context: Context, draft: ProjectDraft,
                                 plan: OfflineModulePlan = OfflineModules.forProject(draft)): File? {
         if (!com.appforge.studio.BuildConfig.DEBUG) return null
         if (plan.error != null) return null
-        val target = targetForProject(draft) ?: return null
-        // Ensure this root actually contains every required tool for this build.
-        if (!ModuleIsolationV1.request(target).dependencyOrder.toSet().containsAll(plan.modules)) return null
+        val target = targetForPlan(draft, plan) ?: return null
         if (!ready(context, target)) return null
         val a = arch() ?: return null
         val root=IsolatedModuleRuntimeV2.layout(context.applicationContext.noBackupFilesDir,

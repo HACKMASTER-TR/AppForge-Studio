@@ -43,6 +43,7 @@ object DeviceBuildEngine {
         val preflight: CopyOnWriteArrayList<String> = CopyOnWriteArrayList(),
         @Volatile var offline: Boolean = false,
         @Volatile var packedExpoClone: Boolean = false,
+        @Volatile var packedNodeAndroidClone: Boolean = false,
         @Volatile var executionFinished:Boolean=false,
         @Volatile var transferFile:File?=null,
         @Volatile var apk: File? = null,
@@ -101,24 +102,29 @@ object DeviceBuildEngine {
         executor.execute {
             try {
                 val app=context.applicationContext
-                if(preparationRoot==null && com.appforge.studio.BuildConfig.DEBUG &&
-                    !FastHtmlApkPolicy.isCandidate(effectiveDraft) && effectiveSourceEngine(effectiveDraft)=="expo" &&
-                    R87PersistentContent.packedExpoForProject(app,effectiveDraft)){
+                val canUsePackedClone=preparationRoot==null && com.appforge.studio.BuildConfig.DEBUG &&
+                    !FastHtmlApkPolicy.isCandidate(effectiveDraft)
+                val expoClone=canUsePackedClone && effectiveSourceEngine(effectiveDraft)=="expo" &&
+                    R87PersistentContent.packedExpoForProject(app,effectiveDraft)
+                val nodeClone=canUsePackedClone && effectiveSourceEngine(effectiveDraft)=="node-web" &&
+                    R87PersistentContent.packedNodeAndroidForProject(app,effectiveDraft)
+                if(expoClone || nodeClone){
                     // The CAS/root locks cover clone creation, execution,
                     // cleanup and original postcheck. Success stays invisible
                     // until the entire verified scope returns.
-                    state.packedExpoClone=true
-                    advanceProgress(state,5,"Expo ortamı • dosya envanteri doğrulanıyor")
+                    state.packedExpoClone=expoClone
+                    state.packedNodeAndroidClone=nodeClone
+                    advanceProgress(state,5,"Derleme ortamı doğrulanıyor")
                     runBlocking {
                         R87PersistentContent.acceptanceCopy(app,OfflineModuleId.EXPO_REACT_NATIVE,
                             canceled={checkCancelled(state)},fast=true,timing={ detail ->
                                 state.logs.add(detail)
                                 when {
-                                    detail.startsWith("R339_SOURCE_RECORDS_MS=") -> advanceProgress(state,10,"Expo geçici ortamı kopyalanıyor")
-                                    detail.startsWith("R169_DISPOSABLE_COPY_MS=") -> advanceProgress(state,15,"Expo araç arşivleri açılıyor")
-                                    detail.startsWith("R329_MATERIALIZE_PROGRESS=") -> advanceProgress(state,15,"Expo araçları: "+detail.substringAfter('='))
-                                    detail.startsWith("R169_MATERIALIZE_MS=") -> advanceProgress(state,20,"Expo ortam bütünlüğü doğrulanıyor")
-                                    detail.startsWith("R169_CLONE_SEAL_MS=") -> advanceProgress(state,24,"Expo ortamı doğrulandı")
+                                    detail.startsWith("R339_SOURCE_RECORDS_MS=") -> advanceProgress(state,10,"Geçici ortam kopyalanıyor")
+                                    detail.startsWith("R169_DISPOSABLE_COPY_MS=") -> advanceProgress(state,15,"Araç arşivleri açılıyor")
+                                    detail.startsWith("R329_MATERIALIZE_PROGRESS=") -> advanceProgress(state,15,"Araçlar: "+detail.substringAfter('='))
+                                    detail.startsWith("R169_MATERIALIZE_MS=") -> advanceProgress(state,20,"Ortam bütünlüğü doğrulanıyor")
+                                    detail.startsWith("R169_CLONE_SEAL_MS=") -> advanceProgress(state,24,"Ortam doğrulandı")
                                     else -> Unit
                                 }
                             }){clone,_->
@@ -127,8 +133,8 @@ object DeviceBuildEngine {
                     }
                     checkCancelled(state)
                     if(state.status!="failed"){
-                        state.logs.add("R199_PACKED_EXPO_ORIGINAL_POSTCHECK=PASS")
-                        state.complete("Hazır • Expo geçici ortamı temizlendi, orijinal mühür doğrulandı.")
+                        state.logs.add(if(expoClone) "R199_PACKED_EXPO_ORIGINAL_POSTCHECK=PASS" else "R490_PACKED_NODE_ANDROID_ORIGINAL_POSTCHECK=PASS")
+                        state.complete("Hazır • Geçici ortam temizlendi, orijinal mühür doğrulandı.")
                     }
                 }else runBuild(app,effectiveDraft.copy(),projectZip,state,runtimeOverride=preparationRoot)
             }catch(t:Throwable){
@@ -549,6 +555,10 @@ object DeviceBuildEngine {
                 require(sourceEngine=="expo" && runtimeOverride!=null)
                 state.logs.add("R199_PACKED_EXPO_TOOLCHAIN=VERIFIED_CLONE")
                 advanceProgress(state,25,"Expo araçları doğrulandı")
+            } else if (state.packedNodeAndroidClone) {
+                require(sourceEngine=="node-web" && runtimeOverride!=null)
+                state.logs.add("R490_PACKED_NODE_ANDROID_TOOLCHAIN=VERIFIED_CLONE")
+                advanceProgress(state,25,"Derleme araçları doğrulandı")
             } else if (
                 fastWebToolchainReuse &&
                 staticWebToolchainReady(
@@ -737,7 +747,7 @@ object DeviceBuildEngine {
                 }
             }
 
-            if(!state.packedExpoClone)state.complete("✅ Hazır • Derleme tamamen cihaz üzerinde tamamlandı.")
+            if(!state.packedExpoClone && !state.packedNodeAndroidClone)state.complete("✅ Hazır • Derleme tamamen cihaz üzerinde tamamlandı.")
         } catch (t: Throwable) {
             state.fail("❌ ${t.message ?: t.javaClass.simpleName}")
             // Android visibility fails closed for every route, including later Windows failure.
