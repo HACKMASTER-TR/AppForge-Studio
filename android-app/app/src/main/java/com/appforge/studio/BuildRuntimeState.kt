@@ -14,6 +14,10 @@ private val BUILD_TERMINAL_STATES =
         "canceled"
     )
 
+/** R491: only the engine's canonical terminal state ends a build timer.
+ * Human-readable stage labels and percentages are never terminal evidence. */
+internal fun isTerminalBuildStatus(status: String): Boolean =
+    status.trim().lowercase(java.util.Locale.ROOT) in BUILD_TERMINAL_STATES
 
 /*
  * High-frequency build runtime state is intentionally grouped here.
@@ -132,14 +136,7 @@ internal class BuildRuntimeState {
         projectKey: String?,
         startedAtMs: Long?
     ) {
-        val normalized =
-            snapshot.status
-                .trim()
-                .lowercase()
-
-        val active =
-            normalized !in
-                BUILD_TERMINAL_STATES
+        val active = !isTerminalBuildStatus(snapshot.status)
 
         status.value =
             snapshot.status

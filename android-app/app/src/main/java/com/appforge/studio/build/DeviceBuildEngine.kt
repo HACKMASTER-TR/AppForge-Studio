@@ -129,6 +129,9 @@ object DeviceBuildEngine {
                                 }
                             }){clone,_->
                             runBuild(app,effectiveDraft.copy(),projectZip,state,runtimeOverride=clone)
+                            checkCancelled(state)
+                            if (state.status != "failed")
+                                advanceProgress(state,97,"Son doğrulama ve geçici ortam temizliği")
                         }
                     }
                     checkCancelled(state)

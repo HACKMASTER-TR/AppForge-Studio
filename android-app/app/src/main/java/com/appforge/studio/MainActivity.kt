@@ -2218,60 +2218,12 @@ private fun AppForgeApp() {
 
 
     LaunchedEffect(Unit) {
-        snapshotFlow {
-            Triple(
-                status,
-                progress,
-                buildTimerRunning
-            )
-        }
-            .collectLatest {
-                    (
-                        statusValue,
-                        progressValue,
-                        timerRunning
-                    ) ->
-
-                if (
-                    !timerRunning
-                ) {
-                    return@collectLatest
-                }
-
-                val normalizedStatus =
-                    statusValue
-                        .trim()
-                        .lowercase()
-
-                val terminal =
-                    progressValue >=
-                        100 ||
-                        normalizedStatus in
-                            setOf(
-                                "success",
-                                "succeeded",
-                                "completed",
-                                "done",
-                                "failed",
-                                "cancelled",
-                                "canceled"
-                            ) ||
-                        normalizedStatus
-                            .startsWith(
-                                "hata"
-                            ) ||
-                        normalizedStatus
-                            .contains(
-                                "tamamlandı"
-                            ) ||
-                        normalizedStatus
-                            .contains(
-                                "iptal"
-                            )
-
-                if (
-                    terminal
-                ) {
+        snapshotFlow { status to buildTimerRunning }
+            .collectLatest { (statusValue, timerRunning) ->
+                if (!timerRunning) return@collectLatest
+                // R491: "Gradle tamamlandı" is an intermediate engine event.
+                // Percentages and localized descriptions cannot stop the timer.
+                if (isTerminalBuildStatus(statusValue)) {
                     val startedAt =
                         buildStartedAtMs
 
@@ -5085,6 +5037,13 @@ private fun AppForgeApp() {
                     }
                 }
             } finally {
+                // Also capture the elapsed time for preflight rejection and
+                // exceptions before a canonical engine result is available.
+                if (buildTimerRunning) {
+                    buildStartedAtMs?.let { startedAt ->
+                        buildElapsedMs = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L)
+                    }
+                }
                 buildBusy = false
                 buildTimerRunning = false
             }

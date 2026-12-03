@@ -7,6 +7,30 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BuildRuntimeStateTest {
+    @Test fun gradleCompletionDoesNotStopBuildTimer() {
+        assertFalse(isTerminalBuildStatus("Gradle tamamlandı"))
+    }
+
+    @Test fun outputAndCleanupStagesRemainActive() {
+        listOf("Çıktılar doğrulanıyor", "Son doğrulama ve geçici ortam temizliği",
+            "Derleme kaynakları hazırlanıyor", "Hazır", "completed",
+            "İptal kontrolü tamamlandı").forEach {
+            assertFalse(it, isTerminalBuildStatus(it))
+        }
+    }
+
+    @Test fun canonicalTerminalResultsStopBuildTimer() {
+        listOf("success", "failed", "cancelled", "canceled").forEach {
+            assertTrue(it, isTerminalBuildStatus(it))
+        }
+    }
+
+    @Test fun terminalNormalizationIsExact() {
+        assertTrue(isTerminalBuildStatus(" SUCCESS "))
+        assertFalse(isTerminalBuildStatus("success pending verification"))
+        assertFalse(isTerminalBuildStatus("failed dependency probe recovered"))
+    }
+
     @Test fun defaultsMatchExistingBuildRuntime() {
         val state = BuildRuntimeState()
         assertEquals("Hazır", state.status.value)
