@@ -433,6 +433,10 @@ internal object R87PersistentContent {
     internal fun restoreForPlan(app:Context,draft:ProjectDraft,plan:OfflineModulePlan,canceled:()->Unit={},onRestoring:()->Unit={}) {
         require(!pending(app)){"R87_PACK_PENDING"}
         val id=target(draft,plan)?:return
+        restoreForOwner(app,id,canceled,onRestoring)
+    }
+    internal fun restoreForOwner(app:Context,id:OfflineModuleId,canceled:()->Unit={},onRestoring:()->Unit={}) {
+        require(!pending(app)){"R87_PACK_PENDING"}
         val root=root(app,id)
         if(!hasMarker(root))return
         val cas=central(app)
