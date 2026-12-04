@@ -1,35 +1,58 @@
 #!/bin/sh
-# Compiler launcher for one known Expo Fabric translation unit. No altered flags.
+# R520: all C++ translation units of the two Expo Core targets.
+# Only a confirmed frontend crash allows bounded replay; normal errors propagate.
 set -eu
-target=/workspace/source/node_modules/expo-modules-core/common/cpp/fabric/ExpoViewShadowNode.cpp
-matched=0
 compile=0
+source_file=
 for arg do
-    [ "$arg" != "$target" ] || matched=1
-    [ "$arg" != -c ] || compile=1
+    case "$arg" in
+        -c) compile=1;;
+        *.cpp|*.cxx|*.cc|*.C) source_file=${arg##*/};;
+    esac
 done
-if [ "$matched" != 1 ] || [ "$compile" != 1 ]; then exec "$@"; fi
+if [ "$compile" != 1 ] || [ -z "$source_file" ]; then exec "$@"; fi
+case "$source_file" in *[!A-Za-z0-9_.-]*) source_file=unknown;; esac
 umask 077
-capture=$(mktemp /tmp/r519-clang.XXXXXXXX)
+capture=$(mktemp /tmp/r520-clang.XXXXXXXX)
 trap 'rm -f -- "$capture"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-rc=0
-"$@" >"$capture" 2>&1 || rc=$?
-if [ "$rc" = 0 ]; then cat "$capture"; exit 0; fi
-cat "$capture" >&2
-if [ "$rc" != 139 ] && ! grep -Fq 'clang frontend command failed with exit code 139' "$capture"; then exit "$rc"; fi
 event() {
     printf '%s\n' "$1" >&2
     printf '%s\n' "$1" >> /workspace/r519-clang-events.log || true
 }
-event 'R519_CLANG_RETRY_START FILE=ExpoViewShadowNode.cpp REASON=139'
-rc=0
-"$@" >"$capture" 2>&1 || rc=$?
-cat "$capture" >&2
+crashed() {
+    [ "$rc" = 139 ] || grep -Fq 'clang frontend command failed with exit code 139' "$capture"
+}
+run() {
+    rc=0
+    "$@" >"$capture" 2>&1 || rc=$?
+    cat "$capture" >&2
+}
+run "$@"
+[ "$rc" != 0 ] || exit 0
+crashed || exit "$rc"
+event "R520_CLANG_RETRY_START FILE=$source_file MODE=IDENTICAL REASON=139"
+run "$@"
 if [ "$rc" = 0 ]; then
-    event 'R519_CLANG_RETRY_PASS FILE=ExpoViewShadowNode.cpp'
+    event "R520_CLANG_RETRY_PASS FILE=$source_file MODE=IDENTICAL"
+    exit 0
+fi
+if ! crashed; then
+    event "R520_CLANG_RETRY_FAILED FILE=$source_file EXIT=$rc MODE=IDENTICAL"
+    exit "$rc"
+fi
+# Keep the same verified compiler, target, headers, ABI and optimization flags.
+# A separate cc1 process is a candidate workaround, not a proven compiler fix.
+event "R520_CLANG_RETRY_START FILE=$source_file MODE=SEPARATE_CC1 REASON=139"
+run "$@" -fno-integrated-cc1
+if [ "$rc" = 0 ]; then
+    event "R520_CLANG_RETRY_PASS FILE=$source_file MODE=SEPARATE_CC1"
 else
-    event "R519_CLANG_RETRY_FAILED FILE=ExpoViewShadowNode.cpp EXIT=$rc"
+    if crashed; then
+        event "R520_CLANG_RETRY_FAILED FILE=$source_file EXIT=$rc REASON=139 MODE=SEPARATE_CC1"
+    else
+        event "R520_CLANG_RETRY_FAILED FILE=$source_file EXIT=$rc MODE=SEPARATE_CC1"
+    fi
 fi
 exit "$rc"
