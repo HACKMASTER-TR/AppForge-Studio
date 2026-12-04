@@ -7,13 +7,6 @@ ROOT="/opt/appforge-device"
 NODE_HOME="$ROOT/node-22.23.3"
 SOURCE="/workspace/source"
 APPFORGE_RUST_NEW_ARCH=false
-if [ "${APPFORGE_RUST_TURBO:-0}" = 1 ];then
- # R513: Cargo policy and ELF receipt were already verified by the Rust
- # compiler owner and DeviceBuildEngine. Recheck the copied project using
- # the Expo owner's existing Node runtime, without importing Python.
- "$NODE_HOME/bin/node" /workspace/runtime/r513-expo-turbo-check.cjs "$SOURCE"
- APPFORGE_RUST_NEW_ARCH=true
-fi
 export APPFORGE_RUST_NEW_ARCH
 CACHE="$ROOT/npm-cache-expo54-v1"
 NPM_CLI="$NODE_HOME/lib/node_modules/npm/bin/npm-cli.js"
@@ -69,6 +62,16 @@ echo "R380_NPM_INSTALL_FS=NATIVE_ROOTFS"
 tar -xf "$NPM_STAGE/source.tar" -C "$NPM_PROJECT"
 rm -f "$NPM_STAGE/source.tar"
 cd "$NPM_PROJECT"
+
+# R514: Node directory traversal on the PRoot workspace bind can fail
+# even when stat and the Android-side receipt validation succeeded.
+# Validate the unchanged native tar snapshot before any npm operation.
+if [ "${APPFORGE_RUST_TURBO:-0}" = 1 ];then
+ echo "R514_TURBO_CHECK_FS=NATIVE_ROOTFS"
+ "$NODE_HOME/bin/node" /workspace/runtime/r513-expo-turbo-check.cjs "$NPM_PROJECT"
+ APPFORGE_RUST_NEW_ARCH=true
+ export APPFORGE_RUST_NEW_ARCH
+fi
 
 if [ "${APPFORGE_DEVICE_OFFLINE:-0}" = "1" ]; then
   echo "APPFORGE_EXPO_NPM_MODE=OFFLINE"

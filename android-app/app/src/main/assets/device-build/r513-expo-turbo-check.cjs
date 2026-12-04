@@ -63,12 +63,15 @@ function check(root) {
   // ELF exports, SONAME and Cargo manifest/lock policy are independently
   // enforced by the existing Rust owner and Kotlin requireReactNativeJsi.
 }
+function nativeStagePath(root) {
+  return typeof root==='string' && !root.includes('\n') && !root.includes('\r') && /^\/opt\/appforge-device\/expo-npm-work\.[A-Za-z0-9]{8}\/project$/.test(root);
+}
 if (require.main===module) {
   try {
-    if(process.argv.length!==3 || process.argv[2]!=='/workspace/source') throw new Error('R513 invalid workspace');
+    if(process.argv.length!==3 || !nativeStagePath(process.argv[2])) throw new Error('R514 invalid native workspace');
     check(process.argv[2]);
     console.log('AUTHORED_JSI_BINDINGS_VALIDATED_NO_EXECUTION');
     console.log('R513_EXPO_TURBO_NODE_CHECK=PASS');
   } catch(e) { console.error('R513_EXPO_TURBO_NODE_CHECK=FAIL: '+e.message);process.exitCode=1; }
 }
-module.exports={check,sourceDigest};
+module.exports={check,sourceDigest,nativeStagePath};

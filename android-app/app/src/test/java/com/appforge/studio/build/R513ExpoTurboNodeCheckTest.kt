@@ -7,10 +7,12 @@ import org.junit.Test
 class R513ExpoTurboNodeCheckTest {
     private fun asset(name:String):String=listOf("src/main/assets/device-build","app/src/main/assets/device-build","android-app/app/src/main/assets/device-build").map{File(it,name)}.first{it.isFile}.readText()
     @Test fun turboPrecheckUsesInstalledNodeBeforeArchitectureEnable() {
-        val script=asset("build-expo.sh").substringBefore("export APPFORGE_RUST_NEW_ARCH")
+        val script=asset("build-expo.sh").substringBefore("NPM_INSTALL_LOG=")
         assertTrue(script.contains("r513-expo-turbo-check.cjs"))
         assertFalse(script.contains("python3.12"))
         assertTrue(script.indexOf("r513-expo-turbo-check.cjs")<script.indexOf("APPFORGE_RUST_NEW_ARCH=true"))
+        assertTrue(script.contains("r513-expo-turbo-check.cjs \"\$NPM_PROJECT\""))
+        assertTrue(script.indexOf("tar -xf")<script.indexOf("r513-expo-turbo-check.cjs"))
     }
     @Test fun copiedSourceAndArtifactStillVerified() {
         val s=asset("r513-expo-turbo-check.cjs")
