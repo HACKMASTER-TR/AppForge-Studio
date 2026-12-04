@@ -181,9 +181,18 @@ currentCoroutineContext().ensureActive();if(offlineVerification && connectivity!
             try {
                 OfflineBuildPackManager.recoverPending(context)
                 permit=BuildModuleUsage.preparationLease()
+                // R502: the Android Rust ABI is built in the verified Rust/NDK
+                // owner, not in Expo's Node/Gradle owner. Only the reviewed
+                // output crosses the existing receipt boundary.
+                val androidRustOwner = R502RustOwner.androidOwner(
+                    projects.map { it.second.sourceBuildEngine })
                 val isolatedAndroid = com.appforge.studio.BuildConfig.DEBUG &&
-                    draft.sourceBuildEngine in setOf("android-gradle","android-ndk") &&
+                    androidRustOwner &&
                     IsolatedModuleInstallerV3.ready(context,OfflineModuleId.RUST_ANDROID_NDK)
+                if (androidRustOwner && com.appforge.studio.BuildConfig.DEBUG &&
+                    IsolatedModuleInstallerV3.hasProtectedCandidate(context,OfflineModuleId.RUST_ANDROID_NDK) &&
+                    !isolatedAndroid)
+                    error("Rust Android NDK modülünün mevcut doğrulama kaydı geçersiz.")
                 val wasmOnly=projects.all { RustProjectPolicy.preparationTarget(it.second)=="wasm32-unknown-unknown" }
                 val isolatedWasm=com.appforge.studio.BuildConfig.DEBUG && wasmOnly &&
                     IsolatedModuleInstallerV3.ready(context,OfflineModuleId.RUST)
@@ -341,7 +350,8 @@ currentCoroutineContext().ensureActive();if(offlineVerification && connectivity!
                 val helperHashes=helpers.associateWith{RustProjectPolicy.digest(File(runtime,it))}
                 mark("RUST_OFFLINE_BUILD")
                 phase(ModulePhase.OFFLINE_TEST,"Onaylı Cargo --frozen --offline hedef derlemesi; indirme yapılmaz. Toplam iş miktarı bilinmiyor.")
-                val command=if(native)"/usr/bin/python3.12 -I -S /workspace/runtime/$targetHelper $projectArgument --prefix /workspace/$compilerName --source-execution-consent --vendor /workspace/vendor-$targetIndex"+(if(python)" --cache /workspace/crate-cache" else "")
+                val command=if(native)"/usr/bin/python3.12 -I -S /workspace/runtime/$targetHelper $projectArgument --prefix /workspace/$compilerName --source-execution-consent --vendor /workspace/vendor-$targetIndex"+(if(python)" --cache /workspace/crate-cache" else "")+
+                    R502RustOwner.sdkArgument(jsi, isolatedAndroid)
                     else "/usr/bin/python3.12 -I -S /workspace/runtime/rust-project.py $projectArgument --target wasm32-unknown-unknown --source-execution-consent --vendor /workspace/vendor-$targetIndex"
                 for(step in listOf(command+(if(native)" --export" else " --export-wasm"),command)) {
                     require(helperHashes.all{(name,sha)->RustProjectPolicy.digest(File(runtime,name))==sha}){"Rust hazırlık doğrulayıcısı değişti"}
