@@ -1933,7 +1933,7 @@ object DeviceBuildEngine {
     private fun buildReactNativeRustProject(context:Context,draft:ProjectDraft,workspace:File,rootfs:File,shell:LinuxShellEngine,state:JobState) {
         require(RustProjectPolicy.sourceRoot(draft)!=null){"Standalone React Native Rust kaynağı gerekli"}
         RustProjectPolicy.requireReactNativeJsi(draft)
-        val project=File(workspace,"source/android");RecoveryPathAnchor.check(project)
+        val project=RecoveryPathAnchor.checkedAndroidPath(File(workspace,"source/android"))
         require(File(project,"settings.gradle").isFile || File(project,"settings.gradle.kts").isFile){"Kaynak tarafından hazırlanmış Android Gradle projesi gerekli; Expo prebuild'e geçilmedi"}
         require(File(project,"app/build.gradle").isFile || File(project,"app/build.gradle.kts").isFile)
         runShellBlocking(shell,rootfs,workspace,state,"APPFORGE_DEVICE_OFFLINE=${if(state.offline)1 else 0} /bin/sh /workspace/runtime/prepare-rn-rust.sh","react-native-rust-bundle")
@@ -1979,7 +1979,11 @@ object DeviceBuildEngine {
             suffix = "expo-prebuild"
         )
         advanceProgress(state, 52, "Expo Android projesi hazır")
-        RustProjectPolicy.stageReactNativeJsi(draft,File(workspace,"source/android"))
+        if (RustProjectPolicy.sourceRoot(draft)!=null) {
+            state.logs.add("R503_JSI_STAGE=START")
+            RustProjectPolicy.stageReactNativeJsi(draft,File(workspace,"source/android"))
+            state.logs.add("R503_JSI_STAGE=PASS")
+        }
 
         val project =
             File(

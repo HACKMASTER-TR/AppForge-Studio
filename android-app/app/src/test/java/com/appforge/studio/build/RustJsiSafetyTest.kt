@@ -56,5 +56,33 @@ class RustJsiSafetyTest {
         assertFalse(base.listFiles()!!.any{it.name.startsWith(".jsi-elf-")})
     }
     @Test fun missingAuthoredRegistrationIsRejected()=fixture{_,draft,_->File(draft.importedFolder!!,"native/RustJsiPackage.java").delete();assertThrows(IllegalArgumentException::class.java){RustProjectPolicy.requireReactNativeJsi(draft)}}
+    @Test fun stagesExactRustLibraryIntoOrdinaryBuildPath()=fixture{base,draft,lib->
+        val project=File(base,"build").apply{mkdir()}
+        RustProjectPolicy.stageReactNativeJsi(draft,project)
+        val staged=File(project,"app/src/main/jniLibs/arm64-v8a/libappforge_jsi.so")
+        assertArrayEquals(lib.readBytes(),staged.readBytes())
+        RustProjectPolicy.stageReactNativeJsi(draft,project)
+        assertEquals(RustProjectPolicy.digest(lib),RustProjectPolicy.digest(staged))
+    }
+    @Test fun arbitraryProjectAliasRemainsBlocked()=fixture{base,draft,_->
+        val real=File(base,"actual").apply{mkdir()}
+        val alias=File(base,"fake-android-alias")
+        Files.createSymbolicLink(alias.toPath(),real.toPath())
+        try {
+            assertThrows(IllegalArgumentException::class.java){RustProjectPolicy.stageReactNativeJsi(draft,alias)}
+            assertFalse(File(real,"app").exists())
+        } finally { Files.deleteIfExists(alias.toPath()) }
+    }
+    @Test fun nestedJniDirectorySymlinkRemainsBlocked()=fixture{base,draft,_->
+        val project=File(base,"build").apply{mkdir()}
+        val dir=File(project,"app/src/main").apply{mkdirs()}
+        val foreign=File(base,"foreign").apply{mkdir()}
+        val link=File(dir,"jniLibs")
+        Files.createSymbolicLink(link.toPath(),foreign.toPath())
+        try {
+            assertThrows(IllegalArgumentException::class.java){RustProjectPolicy.stageReactNativeJsi(draft,project)}
+            assertTrue(foreign.listFiles()!!.isEmpty())
+        } finally { Files.deleteIfExists(link.toPath()) }
+    }
     @Test fun foreignStagedLibraryIsPreserved()=fixture{base,draft,_->val project=File(base,"build").apply{mkdir()};val file=File(project,"app/src/main/jniLibs/arm64-v8a/libappforge_jsi.so");file.parentFile.mkdirs();file.writeText("foreign");assertThrows(IllegalArgumentException::class.java){RustProjectPolicy.stageReactNativeJsi(draft,project)};assertEquals("foreign",file.readText())}
 }

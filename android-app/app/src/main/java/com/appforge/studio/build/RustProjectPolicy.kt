@@ -173,7 +173,12 @@ internal object RustProjectPolicy {
     fun stageReactNativeJsi(draft:ProjectDraft,project:File) {
         if(sourceRoot(draft)==null)return
         val source=requireReactNativeJsi(draft)
-        val dir=File(project,"app/src/main/jniLibs/arm64-v8a");RecoveryPathAnchor.check(dir);require(dir.isDirectory || dir.mkdirs())
+        // R503: normalize only Android's verified system-owned app-data alias,
+        // just as stageAndroidJni does. Never canonicalize arbitrary project links.
+        val safeProject=RecoveryPathAnchor.checkedAndroidPath(project)
+        val dir=File(safeProject,"app/src/main/jniLibs/arm64-v8a")
+        RecoveryPathAnchor.check(dir)
+        require(dir.isDirectory || dir.mkdirs())
         val target=File(dir,source.name);RecoveryPathAnchor.check(target)
         if(target.exists())require(target.isFile && digest(target)==digest(source)){"Yabancı JSI dosyası korunur"}
         else {require(dir.usableSpace>source.length()+1024*1024);source.inputStream().use{input->target.outputStream().use{input.copyTo(it)}}}
