@@ -8,7 +8,10 @@ NODE_HOME="$ROOT/node-22.23.3"
 SOURCE="/workspace/source"
 APPFORGE_RUST_NEW_ARCH=false
 if [ "${APPFORGE_RUST_TURBO:-0}" = 1 ];then
- /usr/bin/python3.12 -I -S /workspace/runtime/rust-react-native.py "$SOURCE" --check-project
+ # R513: Cargo policy and ELF receipt were already verified by the Rust
+ # compiler owner and DeviceBuildEngine. Recheck the copied project using
+ # the Expo owner's existing Node runtime, without importing Python.
+ "$NODE_HOME/bin/node" /workspace/runtime/r513-expo-turbo-check.cjs "$SOURCE"
  APPFORGE_RUST_NEW_ARCH=true
 fi
 export APPFORGE_RUST_NEW_ARCH
