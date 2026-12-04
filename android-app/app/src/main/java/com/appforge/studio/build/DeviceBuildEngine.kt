@@ -41,6 +41,7 @@ object DeviceBuildEngine {
         val buildNo: Long,
         val rustWorkflow: Boolean = false,
         val journal: R516BuildJournal? = null,
+        val expoDeadline: R521ExpoDeadline? = null,
         val preflight: CopyOnWriteArrayList<String> = CopyOnWriteArrayList(),
         @Volatile var offline: Boolean = false,
         @Volatile var packedExpoClone: Boolean = false,
@@ -100,7 +101,8 @@ object DeviceBuildEngine {
             }
         val state = JobState(id = id, buildNo = buildNo,
             rustWorkflow = preparationPermit == null && RustProjectPolicy.hasRust(effectiveDraft),
-            journal = if(preparationPermit==null) R516BuildJournal(context.applicationContext,id,buildNo) else null)
+            journal = if(preparationPermit==null) R516BuildJournal(context.applicationContext,id,buildNo) else null,
+            expoDeadline = if (preparationPermit == null && effectiveSourceEngine(effectiveDraft) == "expo") R521ExpoDeadline(System.nanoTime()) else null)
         state.journal?.stage("worker-queued")
         state.preflight.add("✅ Build cihaz üzerinde çalışacak.")
         state.preflight.add("✅ Clean Device Build Runtime V3 • Terminal Linux ortamından izole.")
@@ -111,6 +113,7 @@ object DeviceBuildEngine {
             val workerStarted=System.nanoTime()
             state.journal?.stage("worker-start")
             try {
+                checkCancelled(state)
                 val app=context.applicationContext
                 val canUsePackedClone=preparationRoot==null && com.appforge.studio.BuildConfig.DEBUG &&
                     !FastHtmlApkPolicy.isCandidate(effectiveDraft)
@@ -128,6 +131,7 @@ object DeviceBuildEngine {
                     state.packedExpoClone=expoClone
                     state.packedNodeAndroidClone=nodeClone
                     state.packedRustPythonClone=pythonClone
+                    if (expoClone) state.logs.add("R521_EXPO_BUDGET_MS=900000 ACTIVE_MS=720000 CLEANUP_RESERVE_MS=180000")
                     state.journal?.stage("verified-clone")
                     advanceProgress(state,5,"Derleme ortamı doğrulanıyor")
                     runBlocking {
@@ -144,13 +148,14 @@ object DeviceBuildEngine {
                                 }
                             }){clone,_->
                             runBuild(app,effectiveDraft.copy(),projectZip,state,runtimeOverride=clone)
-                            checkCancelled(state)
+                            if(state.status!="failed") checkCancelled(state)
                             if (state.status != "failed")
                                 advanceProgress(state,97,"Son doğrulama ve geçici ortam temizliği")
                         }
                     }
-                    checkCancelled(state)
                     if(state.status!="failed"){
+                        check(!state.cancelled.get()) { "Derleme iptal edildi." }
+                        state.expoDeadline?.requireRemaining(System.nanoTime(), false)
                         state.logs.add(when {
                             expoClone -> "R199_PACKED_EXPO_ORIGINAL_POSTCHECK=PASS"
                             pythonClone -> "R507_PACKED_PYTHON_ORIGINAL_POSTCHECK=PASS"
@@ -801,6 +806,7 @@ object DeviceBuildEngine {
                 }
             }
 
+            checkCancelled(state)
             if(!state.packedExpoClone && !state.packedNodeAndroidClone && !state.packedRustPythonClone)state.complete("✅ Hazır • Derleme tamamen cihaz üzerinde tamamlandı.")
         } catch (t: Throwable) {
             state.fail("❌ ${t.message ?: t.javaClass.simpleName}")
@@ -2630,7 +2636,7 @@ object DeviceBuildEngine {
         var aabCertificates: List<java.security.cert.Certificate>? = null
         val collected = AndroidArtifactPublication.collect(
             File(context.filesDir, "device-build/artifacts"), state.id, project, sources,
-            checkCancelled = { check(!state.cancelled.get()) { "Derleme iptal edildi." } },
+            checkCancelled = { checkCancelled(state) },
             verify = { kind, file ->
                 RustProjectPolicy.verifyAndroidJniPackage(draft,kind,file)
                 RustProjectPolicy.verifyPythonPackage(draft,kind,file)
@@ -2666,7 +2672,7 @@ object DeviceBuildEngine {
                             jar.getInputStream(entry).use { input ->
                                 val buffer = ByteArray(65536)
                                 while (true) {
-                                    check(!state.cancelled.get())
+                                    checkCancelled(state)
                                     val count = input.read(buffer)
                                     if (count < 0) break
                                     expanded += count
@@ -2687,7 +2693,7 @@ object DeviceBuildEngine {
                 }
             }
         )
-        check(!state.cancelled.get()) { "Derleme iptal edildi." }
+        checkCancelled(state)
         state.apk = collected["apk"]
         state.aab = collected["aab"]
         advanceProgress(state, 93, "Artefaktlar hazır")
@@ -2995,13 +3001,15 @@ object DeviceBuildEngine {
         state.transferFile=File(workspace,"module-download.json").also{it.delete()}
         val stageStarted=System.nanoTime()
         state.journal?.stage(suffix)
+        val budget = state.expoDeadline?.shellTimeout(timeoutMs,System.nanoTime(),state.packedExpoClone) ?: timeoutMs
+        if(state.expoDeadline != null) state.logs.add("R521_STAGE_BUDGET_MS=$suffix $budget")
         val result = shell.execute(
             sessionId = sessionId,
             rootfs = rootfs,
             workspace = workspace,
             command = "export PYTHONPATH=/workspace/runtime/python-telemetry:\${PYTHONPATH:-}; export PATH=/opt/appforge-device/telemetry-bin:\$PATH; export APPFORGE_DOWNLOAD_TELEMETRY=/workspace/module-download.json; " + command,
             confirmed = true,
-            timeoutMs = timeoutMs
+            timeoutMs = budget
         )
         state.shellSessionId = null
         val elapsed=(System.nanoTime()-stageStarted)/1_000_000L
@@ -3109,7 +3117,10 @@ object DeviceBuildEngine {
             state.logs.add(R340FailureReport.payload(result.output))
             state.logs.add("R340_DETAIL_END=$suffix")
         }
-        check(!result.timedOut) { "Cihaz build komutu zaman aşımına uğradı: $suffix (${elapsed/1000} sn, exit 124)." }
+        check(!result.timedOut) {
+            if (state.expoDeadline != null && budget < timeoutMs) "R521_EXPO_DEADLINE: 15 dakikalık derleme bütçesi doldu: $suffix (exit 124); güvenli temizlik uygulanır."
+            else "Cihaz build komutu zaman aşımına uğradı: $suffix (${elapsed/1000} sn, exit 124)."
+        }
         check(result.exitCode == 0) {
             val evidence = if (result.exitCode == 92 &&
                 outputLines.any { it.trim() == "R506_GRADLE_PASSED_OUTPUT_EXPORT_FAILED" }) {
@@ -3127,6 +3138,7 @@ object DeviceBuildEngine {
 
     private fun checkCancelled(state: JobState) {
         check(!state.cancelled.get()) { "Derleme iptal edildi." }
+        state.expoDeadline?.requireRemaining(System.nanoTime(),state.packedExpoClone)
     }
 
     private fun copyRuntimeAssets(context: Context, target: File) {
