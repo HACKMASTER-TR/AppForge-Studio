@@ -2,7 +2,7 @@
 """Explicit-consent, offline Cargo artifact builder for reviewed workspace copies.
 Output preparation is separate from app packaging; never downloads or injects JS.
 """
-import argparse,hashlib,json,os,pathlib,subprocess,tomllib,shutil
+import argparse,hashlib,json,os,pathlib,subprocess,tomllib,shutil,shlex,tempfile
 TARGETS={'wasm32-unknown-unknown':'wasm','aarch64-linux-android':'elf','x86_64-pc-windows-gnu':'pe'}
 def digest(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def input_files(root):
@@ -66,6 +66,38 @@ def validate(root):
             raise ValueError('Only checksum-locked crates.io or explicit pinned Git bundles supported')
     return manifest
 
+def native_compiler_launcher(prefix,directory):
+    """Host build scripts/proc macros do not receive Cargo target RUSTFLAGS.
+    Route every compiler invocation through the same verified private sysroot.
+    Keep this launcher outside project inputs and the sealed compiler prefix."""
+    rustc=prefix/'bin/rustc'
+    if prefix.resolve()!=prefix or rustc.is_symlink() or not rustc.is_file():
+        raise ValueError('R509 unverified compiler path')
+    launcher=directory/'rustc'
+    with launcher.open('x') as f:
+        f.write('#!/bin/sh\nexec '+shlex.quote(str(rustc))+' --sysroot '+shlex.quote(str(prefix))+' "$@"\n')
+    launcher.chmod(0o700)
+    return launcher
+
+def native_cargo_run(args,root,env,prefix):
+    # Native rootfs /tmp, not the /workspace bind mount used for project files.
+    # Temporary files disappear before the caller rechecks the original seal.
+    with tempfile.TemporaryDirectory(prefix='appforge-r509-rustc-',dir='/tmp') as directory:
+        work=pathlib.Path(directory)
+        launcher=native_compiler_launcher(prefix,work)
+        env=dict(env,RUSTC=str(launcher),RUSTC_WRAPPER='',RUSTC_WORKSPACE_WRAPPER='')
+        # No --target here: prove the actual Linux host std can compile using
+        # the exact same launcher Cargo will use for host and target crates.
+        probe=work/'host.rmeta'
+        check=subprocess.run([str(launcher),'--edition=2021','--crate-name','appforge_host_std_probe',
+            '--crate-type','lib','--emit=metadata','-o',str(probe),'-'],
+            input='pub fn probe() -> usize { std::mem::size_of::<usize>() }\n',
+            text=True,capture_output=True,env=env)
+        if check.returncode or not probe.is_file() or probe.stat().st_size==0:
+            raise ValueError('R509_HOST_STD_PROBE_FAILED: '+check.stderr[-1200:])
+        print('R509_HOST_STD_PROBE=PASS',flush=True)
+        return subprocess.run(args,cwd=root,env=env,text=True,stdout=subprocess.PIPE)
+
 def build(root,target,prefix,source_consent=False,linker=None,vendor=None):
     if not source_consent:raise ValueError('Explicit source execution consent required (Cargo build.rs/proc macros execute code)')
     validate(root)
@@ -76,14 +108,13 @@ def build(root,target,prefix,source_consent=False,linker=None,vendor=None):
     # Cargo's child compiler must be resolved to this pinned toolchain.
     env=dict(os.environ,PATH=str(prefix/'bin')+os.pathsep+os.environ.get('PATH',''),CARGO_NET_OFFLINE='true',CARGO_TARGET_DIR=str(root/'target'),RUSTC=str(prefix/'bin/rustc'))
     if target!='wasm32-unknown-unknown':
-        # Pass the same explicit sysroot used by the native std probe to Cargo.
-        # Encoded flags preserve paths with spaces and override inherited flag
-        # sources, while retaining the adapter's fixed 16KiB/linker arguments.
-        import shlex
+        # R509: target-only flags must not leak into host build scripts.
+        # The launcher supplies sysroot to BOTH host and target invocations;
+        # encoded flags retain only target-specific linker/page-size options.
         flags=shlex.split(env.pop('RUSTFLAGS',''))
         if any(flag=='--sysroot' or flag.startswith('--sysroot=') for flag in flags):
             raise ValueError('Unexpected inherited Rust sysroot flag')
-        env['CARGO_ENCODED_RUSTFLAGS']='\x1f'.join(['--sysroot',str(prefix)]+flags)
+        env['CARGO_ENCODED_RUSTFLAGS']='\x1f'.join(flags)
     if linker:env['CARGO_TARGET_'+target.upper().replace('-','_')+'_LINKER']=linker
     layout_scope={'__name__':'appforge_rust_layout','__file__':str(pathlib.Path(__file__).with_name('rust-layout.py'))}
     exec(compile(pathlib.Path(layout_scope['__file__']).read_bytes(),layout_scope['__file__'],'exec'),layout_scope)
@@ -97,7 +128,7 @@ def build(root,target,prefix,source_consent=False,linker=None,vendor=None):
     git_scope={'__name__':'trusted_git','__file__':str(pathlib.Path(__file__).with_name('rust-git.py'))}
     exec(compile(pathlib.Path(git_scope['__file__']).read_bytes(),git_scope['__file__'],'exec'),git_scope)
     args.extend(git_scope['config'](root,vendor))
-    p=subprocess.run(args,cwd=root,env=env,text=True,stdout=subprocess.PIPE)
+    p=native_cargo_run(args,root,env,prefix) if target!='wasm32-unknown-unknown' else subprocess.run(args,cwd=root,env=env,text=True,stdout=subprocess.PIPE)
     if p.returncode:
         # Cargo JSON diagnostics are on stdout; do not discard the actual failure
         # or dump source spans/rendered snippets into the operation journal.

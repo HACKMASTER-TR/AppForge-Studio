@@ -1342,8 +1342,8 @@ androidComponents {
         if (appforgeR31OriginalIdentity) {
             variant.outputs.forEach { output ->
                 if (appforgeR309BuildCountCandidate) {
-                    output.versionCode.set(664)
-                    output.versionName.set("5.0.162-r508-pyo3-module-seed-candidate")
+                    output.versionCode.set(665)
+                    output.versionName.set("5.0.163-r509-rust-host-sysroot-candidate")
                 } else if (appforgeR299AutomaticWizardCandidate) {
                     output.versionCode.set(628)
                     output.versionName.set("5.0.126-r290-r299-auto-wizard-candidate")
