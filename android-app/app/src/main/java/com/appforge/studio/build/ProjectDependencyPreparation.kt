@@ -397,7 +397,10 @@ currentCoroutineContext().ensureActive();if(offlineVerification && connectivity!
                     if(native)require(compilerSnapshot==RuntimeGenerationStore(File(workspace,compilerName)).snapshot()){"Özel Rust derleyicisi değişti"}
                     RustPreparationIntegrity.requireUnchangedRuntime(trustedRuntime,RuntimeGenerationStore(workRoot).snapshot())
                     val result=guardedTool(step)
-                    require(!result.timedOut && result.exitCode==0){"Rust derlemesi başarısız; cache/target eksik olabilir. "+com.appforge.studio.terminal.TerminalSecretMasker.redact(result.output.takeLast(2000))}
+                    require(!result.timedOut && result.exitCode==0){
+                        "Rust derlemesi başarısız (exit ${result.exitCode}).\n"+
+                            R511RustFailure.summarize(com.appforge.studio.terminal.TerminalSecretMasker.redact(result.output))
+                    }
                 }
                 control.checkpoint();currentCoroutineContext().ensureActive()
                 RustPreparationIntegrity.requireUnchangedRuntime(trustedRuntime,RuntimeGenerationStore(workRoot).snapshot())

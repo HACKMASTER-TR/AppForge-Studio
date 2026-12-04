@@ -8,6 +8,9 @@ internal object R492BuildEntry {
     }
 
     fun failureReason(status: String): String? {
+        val structured = status.lineSequence().firstOrNull { it.startsWith("R511_ROOT_CAUSE: ") }
+            ?.removePrefix("R511_ROOT_CAUSE: ")?.trim()
+        if (!structured.isNullOrBlank()) return structured.take(420)
         val specific = status.lineSequence().lastOrNull {
             val line = it.trimStart()
             line.startsWith("ValueError:") || line.startsWith("OFFLINE_RUST_TARGET_MISSING:")

@@ -122,6 +122,20 @@ def prepare_host_linker(work):
     driver.chmod(0o700)
     return driver
 
+def r511_error_excerpt(raw):
+    """Prefer specific errors over environment or long compiler argv dumps."""
+    lines=[line.strip() for line in (raw or '').splitlines() if line.strip()]
+    selected=[]
+    for line in lines:
+        if any(token in line for token in ('PATH=', 'LD_LIBRARY_PATH=', 'LC_ALL=', ' = note:  "', ' = note: some arguments')):
+            continue
+        low=line.lower()
+        if any(token in low for token in ('ld.lld: error:', 'clang: error:', 'error:', 'fatal:', 'undefined reference', 'cannot find', 'not found', 'permission denied', 'no such file', 'failed to', 'cannot open')):
+            if line[:360] not in selected:selected.append(line[:360])
+    if not selected:
+        selected=[line[:240] for line in lines if 'PATH=' not in line and 'LC_ALL=' not in line][:3]
+    return ' | '.join(selected[:6])[:1600] or 'No compiler diagnostic available'
+
 def verify_host_linker(launcher,work,env):
     # Prove both executable linkage/run and proc-macro dynamic loading
     # before invoking any project Cargo code.
@@ -137,11 +151,13 @@ def verify_host_linker(launcher,work,env):
          'fn main(){println!("{}",appforge_host_macro::answer!());}')]
     for args,source in commands:
         result=subprocess.run(args,input=source,text=True,capture_output=True,env=env)
-        if result.returncode:raise ValueError('R510_HOST_LINK_PROBE_FAILED: '+result.stderr[-2000:])
+        if result.returncode:
+            stage=exe.name if args==commands[0][0] else macro.name if args==commands[1][0] else consumer.name
+            raise ValueError('R510_HOST_LINK_PROBE_FAILED: '+stage+' | '+r511_error_excerpt(result.stderr))
     for binary,expected in ((exe,'HOST_EXEC_42'),(consumer,'42')):
         result=subprocess.run([str(binary)],text=True,capture_output=True,env=env)
         if result.returncode or result.stdout.strip()!=expected:
-            raise ValueError('R510_HOST_EXEC_PROBE_FAILED: '+result.stderr[-1200:])
+            raise ValueError('R510_HOST_EXEC_PROBE_FAILED: '+binary.name+' | '+r511_error_excerpt(result.stderr))
     print('R510_HOST_EXEC_AND_PROC_MACRO=PASS',flush=True)
 
 def native_cargo_run(args,root,env,prefix,host_link=False):
@@ -160,10 +176,10 @@ def native_cargo_run(args,root,env,prefix,host_link=False):
             input='pub fn probe() -> usize { std::mem::size_of::<usize>() }\n',
             text=True,capture_output=True,env=env)
         if check.returncode or not probe.is_file() or probe.stat().st_size==0:
-            raise ValueError('R509_HOST_STD_PROBE_FAILED: '+check.stderr[-1200:])
+            raise ValueError('R509_HOST_STD_PROBE_FAILED: '+r511_error_excerpt(check.stderr))
         print('R509_HOST_STD_PROBE=PASS',flush=True)
         if host_link:verify_host_linker(launcher,work,env)
-        return subprocess.run(args,cwd=root,env=env,text=True,stdout=subprocess.PIPE)
+        return subprocess.run(args,cwd=root,env=env,text=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
 
 def build(root,target,prefix,source_consent=False,linker=None,vendor=None,host_link=False):
     if not source_consent:raise ValueError('Explicit source execution consent required (Cargo build.rs/proc macros execute code)')
@@ -210,7 +226,9 @@ def build(root,target,prefix,source_consent=False,linker=None,vendor=None,host_l
             if event.get('reason')=='compiler-message' and event.get('message',{}).get('level')=='error':
                 message=event['message'];errors.append(str(message.get('message',''))[:500])
                 errors.extend(str(child.get('message',''))[:500] for child in message.get('children',[])[:3] if child.get('level') in ('note','help') and 'PATH=' not in str(child.get('message','')))
-        raise ValueError('Cargo offline build failed (exit '+str(p.returncode)+'): '+'; '.join(errors)[:2000])
+        detail=r511_error_excerpt(getattr(p,'stderr','') or '')
+        if detail!='No compiler diagnostic available':errors.insert(0,detail)
+        raise ValueError('Cargo offline build failed (exit '+str(p.returncode)+'): '+'; '.join(dict.fromkeys(errors))[:1800])
     artifacts=[]
     for line in p.stdout.splitlines():
         event=json.loads(line)
