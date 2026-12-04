@@ -19,6 +19,9 @@ internal object ProjectDependencyPreparation {
     val rustProjectFolder=MutableStateFlow<String?>(null)
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.IO)
     private var job:Job?=null
+    @Volatile private var operationOrigin=R499PreparationOrigin.EXPLICIT_MODULE_OPERATION
+    internal val moduleServiceActive:Boolean
+        get()=R499PreparationNotification.moduleServiceActive(operationOrigin,busy.value)
     private var control=DownloadControl()
     val stopPending=MutableStateFlow(false)
     private fun caches(context:Context,override:File?=null):List<File> {
@@ -28,9 +31,15 @@ internal object ProjectDependencyPreparation {
     private fun receipt(context:Context,plan:ProjectDependencyPlan)=File(context.noBackupFilesDir,"project-dependency-v4/${plan.fingerprint}.json")
     fun ready(context:Context,plan:ProjectDependencyPlan)=ProjectDependencyEvidence.ready(receipt(context,plan),plan,caches(context))
     @Synchronized fun start(context:Context,draft:ProjectDraft,sourceExecutionConsent:Boolean,offlineVerification:Boolean,rustOnly:Boolean=false) {
+        startInternal(context,draft,sourceExecutionConsent,offlineVerification,rustOnly,R499PreparationOrigin.EXPLICIT_MODULE_OPERATION)
+    }
+    @Synchronized private fun startInternal(context:Context,draft:ProjectDraft,sourceExecutionConsent:Boolean,offlineVerification:Boolean,rustOnly:Boolean,origin:R499PreparationOrigin) {
         check(!busy.value){"Başka proje hazırlığı devam ediyor; yeni işlem/ağ onayı alınmadı."}
         require(sourceExecutionConsent){"Proje build/lifecycle kodunu çalıştırma onayı gerekir."}
-        if(RustProjectPolicy.hasRust(draft) && (rustOnly || !RustProjectPolicy.canPrepareEngineDependencies(draft))){startRust(context,draft.copy(),offlineVerification);return}
+        R499PreparationNotification.requireAllowed(origin,offlineVerification,rustOnly)
+        operationOrigin=origin
+        if(RustProjectPolicy.hasRust(draft) && (rustOnly || !RustProjectPolicy.canPrepareEngineDependencies(draft))){startRust(context,draft.copy(),offlineVerification,origin);return}
+        check(origin==R499PreparationOrigin.EXPLICIT_MODULE_OPERATION){"Normal derleme modül hazırlama servisini başlatamaz."}
         rustProjectFolder.value=null
         DownloadNetwork.configure(context)
         DownloadNetwork.prepareJournal()
@@ -116,7 +125,7 @@ currentCoroutineContext().ensureActive();if(offlineVerification && connectivity!
             }
         }
     }
-    /** Shares this controller, FGS, cancellation and usage lease. No parallel installer.
+    /** Shares this controller, cancellation and usage lease, not the module FGS. No parallel installer.
      * Rust offline execution is gated by an inherited socket filter; Cargo flags alone are insufficient. */
     /** Normal build entry: strictly local, uses the same consent, isolated
      * staging, socket restriction and receipt verification as module preparation. */
@@ -124,7 +133,7 @@ currentCoroutineContext().ensureActive();if(offlineVerification && connectivity!
         val store=RustPreparedProjects(RecoveryPathAnchor.checkedAndroidPath(File(context.filesDir,"rust-prepared-v1")))
         withContext(Dispatchers.IO){store.restore(draft)}?.let{onProgress(44);return it}
         require(sourceExecutionConsent){"Rust kaynak çalıştırma onayı gerekir."}
-        start(context,draft.copy(allowDependencyDownloads=false),true,true,rustOnly=true)
+        startInternal(context,draft.copy(allowDependencyDownloads=false),true,true,rustOnly=true,origin=R499PreparationOrigin.NORMAL_BUILD)
         try {
             while(busy.value){
                 currentCoroutineContext().ensureActive()
@@ -142,14 +151,18 @@ currentCoroutineContext().ensureActive();if(offlineVerification && connectivity!
         }
     }
 
-    private fun startRust(context:Context,draft:ProjectDraft,offlineVerification:Boolean) {
+    private fun startRust(context:Context,draft:ProjectDraft,offlineVerification:Boolean,origin:R499PreparationOrigin) {
         val projects=RustProjectPolicy.preparationProjects(draft)
         require(projects.isNotEmpty()){"Universal seçili hedeflerinde Rust kaynağı bulunamadı"}
         DownloadNetwork.configure(context);DownloadNetwork.prepareJournal()
         rustProjectFolder.value=draft.importedFolder
         rustBuildProgress.value=R480BuildProgress.rustStage("RUST_PREFLIGHT")
         control=DownloadControl();stopPending.value=false;transfer.value=null;busy.value=true
-        try{ModuleDownloadService.start(context.applicationContext)}catch(e:RuntimeException){busy.value=false;status.value="Android Rust hazırlık hizmetini başlatmadı.";return}
+        // Normal build preparation is local work, not a module download FGS.
+        // Keep the same cancellation, runtime lease, offline and integrity gates.
+        if(R499PreparationNotification.moduleServiceActive(origin,true)) {
+            try{ModuleDownloadService.start(context.applicationContext)}catch(e:RuntimeException){busy.value=false;status.value="Android Rust hazırlık hizmetini başlatmadı.";return}
+        }
         val networkContext=DownloadNetwork.takeOperationConsent()
         job=scope.launch(networkContext) {
             val operation="rust-project-"+java.util.UUID.randomUUID().toString()
@@ -386,5 +399,5 @@ currentCoroutineContext().ensureActive();if(offlineVerification && connectivity!
     }
     @Synchronized fun cancel(){stopPending.value=true;control.requestCancel();status.value="Durdurma istendi; çalışan build komutu güvenli kontrol noktasında bitecek."}
     @Synchronized fun pause(){stopPending.value=true;control.requestPause();status.value="Kontrol noktasında duraklatma bekleniyor; bayt düzeyinde pause desteklenmez."}
-    @Synchronized fun serviceStopped(){job?.cancel()}
+    @Synchronized fun serviceStopped(){if(moduleServiceActive)job?.cancel()}
 }
