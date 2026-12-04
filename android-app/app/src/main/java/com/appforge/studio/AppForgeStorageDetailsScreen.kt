@@ -75,6 +75,11 @@ internal fun AppForgeStorageDetailsScreen(onBack:()->Unit) {
         }
         error?.let {Text(it,color=MaterialTheme.colorScheme.error)}
         OutlinedButton(onClick={refresh++}) {Text("Yeniden ölç")}
+        OutlinedButton(onClick={
+            val value=com.appforge.studio.build.R516BuildJournal.latestReport(context)
+            context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(
+                android.content.ClipData.newPlainText("Derleme aşama raporu",value))
+        },modifier=Modifier.fillMaxWidth()){Text("Son derleme aşama raporunu kopyala")}
         HorizontalDivider()
         R69StorageAnalysis()
         HorizontalDivider()

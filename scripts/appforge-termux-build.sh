@@ -220,7 +220,9 @@ else
   test -f "$OUT/VERIFIED_PASS"
   git diff --quiet HEAD -- . ":(exclude)$SNAP"
   (cd "$OUT"; sha256sum -c SHA256SUMS.txt)
-  DEST="/sdcard/Download/AppForgeStudio-v$VERSION.apk"
+  DISPLAY_VERSION="$VERSION"
+  if [[ "$NAME" =~ ^v([1-9][0-9]*)$ ]]; then DISPLAY_VERSION="${BASH_REMATCH[1]}"; fi
+  DEST="/sdcard/Download/AppForgeStudio-v$DISPLAY_VERSION.apk"
   if [ -e "$DEST" ]; then
     cmp "$OUT/AppForgeStudio-v$VERSION.apk" "$DEST" || { echo "DESTINATION_EXISTS_DIFFERENT=$DEST"; exit 1; }
   else

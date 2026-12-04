@@ -40,6 +40,7 @@ object DeviceBuildEngine {
         val id: String,
         val buildNo: Long,
         val rustWorkflow: Boolean = false,
+        val journal: R516BuildJournal? = null,
         val preflight: CopyOnWriteArrayList<String> = CopyOnWriteArrayList(),
         @Volatile var offline: Boolean = false,
         @Volatile var packedExpoClone: Boolean = false,
@@ -98,13 +99,17 @@ object DeviceBuildEngine {
                 AppForgeBuildNumberStore.next(context.applicationContext)
             }
         val state = JobState(id = id, buildNo = buildNo,
-            rustWorkflow = preparationPermit == null && RustProjectPolicy.hasRust(effectiveDraft))
+            rustWorkflow = preparationPermit == null && RustProjectPolicy.hasRust(effectiveDraft),
+            journal = if(preparationPermit==null) R516BuildJournal(context.applicationContext,id,buildNo) else null)
+        state.journal?.stage("worker-queued")
         state.preflight.add("✅ Build cihaz üzerinde çalışacak.")
         state.preflight.add("✅ Clean Device Build Runtime V3 • Terminal Linux ortamından izole.")
         jobs[id] = state
 
         executor.execute {
             var workerFailure:String?=null
+            val workerStarted=System.nanoTime()
+            state.journal?.stage("worker-start")
             try {
                 val app=context.applicationContext
                 val canUsePackedClone=preparationRoot==null && com.appforge.studio.BuildConfig.DEBUG &&
@@ -123,6 +128,7 @@ object DeviceBuildEngine {
                     state.packedExpoClone=expoClone
                     state.packedNodeAndroidClone=nodeClone
                     state.packedRustPythonClone=pythonClone
+                    state.journal?.stage("verified-clone")
                     advanceProgress(state,5,"Derleme ortamı doğrulanıyor")
                     runBlocking {
                         R87PersistentContent.acceptanceCopy(app,if(pythonClone) OfflineModuleId.PYTHON_ANDROID else OfflineModuleId.EXPO_REACT_NATIVE,
@@ -162,11 +168,23 @@ object DeviceBuildEngine {
                 File(context.filesDir,"device-build/artifacts/"+state.id+"-pending").deleteRecursively()
                 projectZip?.takeIf{it.name.startsWith("appforge-")}?.delete()
             }finally{
+                // Only Expo's verified clone path is covered by this first cleanup gate.
+                // All its published artifacts are outside cache/device-build.
+                if(state.packedExpoClone) {
+                    state.journal?.stage("workspace-cleanup")
+                    val started=System.nanoTime()
+                    val cleaned=runCatching {
+                        R516WorkspaceCleanup.clean(context.cacheDir,state.id,listOfNotNull(state.apk,state.aab,state.exe))
+                    }.getOrDefault(false)
+                    state.logs.add("R516_WORKSPACE_CLEANUP="+(if(cleaned)"PASS" else "PRESERVED")+" MS="+((System.nanoTime()-started)/1_000_000L))
+                    state.journal?.stageResult("workspace-cleanup",((System.nanoTime()-started)/1_000_000L),if(cleaned)0 else 1,false)
+                }
                 try { moduleLease.close() }
                 catch(t:Throwable) { workerFailure=workerFailure ?: ("Derleme ortamı kapatılamadı: "+(t.message?:t.javaClass.simpleName)) }
                 finally {
                     synchronized(state) {
                         state.finishWorker(workerFailure)
+                        state.journal?.finish(state.status,(System.nanoTime()-workerStarted)/1_000_000L)
                         state.executionFinished=true
                     }
                 }
@@ -2970,6 +2988,7 @@ object DeviceBuildEngine {
         state.shellSessionId = sessionId
         state.transferFile=File(workspace,"module-download.json").also{it.delete()}
         val stageStarted=System.nanoTime()
+        state.journal?.stage(suffix)
         val result = shell.execute(
             sessionId = sessionId,
             rootfs = rootfs,
@@ -2979,7 +2998,9 @@ object DeviceBuildEngine {
             timeoutMs = timeoutMs
         )
         state.shellSessionId = null
-        state.logs.add("R339_STAGE_MS="+suffix+" "+((System.nanoTime()-stageStarted)/1_000_000L))
+        val elapsed=(System.nanoTime()-stageStarted)/1_000_000L
+        state.logs.add("R339_STAGE_MS="+suffix+" "+elapsed)
+        state.journal?.stageResult(suffix,elapsed,result.exitCode,result.timedOut)
 
         val outputLines =
             result.output
@@ -3074,7 +3095,7 @@ object DeviceBuildEngine {
             state.logs.add(R340FailureReport.payload(result.output))
             state.logs.add("R340_DETAIL_END=$suffix")
         }
-        check(!result.timedOut) { "Cihaz build komutu zaman aşımına uğradı." }
+        check(!result.timedOut) { "Cihaz build komutu zaman aşımına uğradı: $suffix (${elapsed/1000} sn, exit 124)." }
         check(result.exitCode == 0) {
             val evidence = if (result.exitCode == 92 &&
                 outputLines.any { it.trim() == "R506_GRADLE_PASSED_OUTPUT_EXPORT_FAILED" }) {
