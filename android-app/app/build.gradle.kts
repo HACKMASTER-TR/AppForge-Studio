@@ -1342,8 +1342,8 @@ androidComponents {
         if (appforgeR31OriginalIdentity) {
             variant.outputs.forEach { output ->
                 if (appforgeR309BuildCountCandidate) {
-                    output.versionCode.set(661)
-                    output.versionName.set("5.0.159-r505-jsi-early-dsl-candidate")
+                    output.versionCode.set(662)
+                    output.versionName.set("5.0.160-r506-jsi-node-copyback-candidate")
                 } else if (appforgeR299AutomaticWizardCandidate) {
                     output.versionCode.set(628)
                     output.versionName.set("5.0.126-r290-r299-auto-wizard-candidate")

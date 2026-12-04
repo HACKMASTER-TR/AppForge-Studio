@@ -2376,7 +2376,7 @@ object DeviceBuildEngine {
                 }
 
                 append(
-                    "if [ \"\$APPFORGE_GRADLE_RC\" -ne 0 ]; then "
+                    "if [ \"\$APPFORGE_GRADLE_RC\" -ne 0 ] && [ \"\$APPFORGE_GRADLE_RC\" -ne 92 ]; then "
                 )
 
                 append(
@@ -3063,7 +3063,11 @@ object DeviceBuildEngine {
         }
         check(!result.timedOut) { "Cihaz build komutu zaman aşımına uğradı." }
         check(result.exitCode == 0) {
-            val evidence = R329BuildFailureEvidence.extract(outputLines)
+            val evidence = if (result.exitCode == 92 &&
+                outputLines.any { it.trim() == "R506_GRADLE_PASSED_OUTPUT_EXPORT_FAILED" }) {
+                listOf("Gradle başarılı; APK/AAB çıktı aktarımı başarısız.") +
+                    outputLines.filter { it.startsWith("R506_NATIVE_APP_OUTPUT_COPYBACK=FAIL:") }.takeLast(1)
+            } else R329BuildFailureEvidence.extract(outputLines)
             evidence.forEach { state.logs.add("DIAG ROOT_CAUSE: ${it.take(700)}") }
             evidence.joinToString("\n").take(4000).ifBlank {
                 "Cihaz build komutu başarısız: $suffix (exit ${result.exitCode})"
