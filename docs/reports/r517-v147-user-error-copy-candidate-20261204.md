@@ -1,0 +1,3 @@
+# R517 v147 / Android code 673 candidate
+
+Parent: 651a934de316fe010db9aaff13d1f3501cf479b5. Operator confirmed v146 local APK build PASS (1029/1029 tests), but physical Expo build failed; error output remains visible. Operator requests temporary ordinary-user access to error clipboard. R517 removes only the owner gate for failed build and blocked preflight copy actions. The existing bounded R340FailureReport credential redaction is retained; no automatic upload or copy, other owner checks unchanged. Successful/running builds do not expose the failed-build copy button. No physical acceptance or local compilation claim; main unchanged. Expo root cause awaits copied report.

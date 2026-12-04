@@ -21752,34 +21752,11 @@ private fun BuildStep(
                     .lastOrNull()
         }
 
-    /*
-     * ADMIN_BUILD_ERROR_COPY_V1
-     *
-     * OwnerAccessPolicy grants access only while the memory-only
-     * server-verified Google admin token is active.
-     *
-     * The UI visibility gate is convenience only. The click action
-     * revalidates OwnerAccessPolicy again before clipboard access.
-     */
-    // Recheck the authoritative, server-verified session on entry and while
-    // the failed result is visible. Never grant access from an email or local flag.
-    var errorCopyOwner by remember(buildId) {
-        mutableStateOf(OwnerAccessPolicy.isActiveOwner(context))
-    }
+    // R517: allow a user to copy their own failed build diagnostics, independent of owner session.
     val blockedPreflight = !effectiveBuildBusy && buildId == null && "BUILD_BLOCKED=YES" in preflight
-    LaunchedEffect(buildId, buildFailed, blockedPreflight) {
-        errorCopyOwner = OwnerAccessPolicy.isActiveOwner(context)
-        if (buildFailed || blockedPreflight) {
-            while (true) {
-                delay(1_000L)
-                errorCopyOwner = OwnerAccessPolicy.isActiveOwner(context)
-            }
-        }
-    }
-    val adminBuildErrorCopyVisible = buildFailed && errorCopyOwner &&
-        OwnerAccessPolicy.isActiveOwner(context)
+    val buildErrorCopyVisible = buildFailed && !effectiveBuildBusy
 
-    var adminBuildErrorCopyMessage by
+    var buildErrorCopyMessage by
         remember(
             buildId
         ) {
@@ -21788,9 +21765,9 @@ private fun BuildStep(
             )
         }
 
-    val adminBuildErrorCopyPayload =
+    val buildErrorCopyPayload =
         remember(
-            adminBuildErrorCopyVisible,
+            buildErrorCopyVisible,
             buildId,
             buildNo,
             draft.sourceBuildEngine,
@@ -21801,7 +21778,7 @@ private fun BuildStep(
             logs
         ) {
             if (
-                !adminBuildErrorCopyVisible
+                !buildErrorCopyVisible
             ) {
                 ""
             } else {
@@ -22063,16 +22040,15 @@ private fun BuildStep(
                             Text(it, color = TextSecondary, fontSize = 12.sp)
                     }
                 }
-                if (errorCopyOwner && OwnerAccessPolicy.isActiveOwner(context)) {
-                    OutlinedButton(onClick = {
-                        if (OwnerAccessPolicy.isActiveOwner(context)) {
-                            val payload = com.appforge.studio.build.R340FailureReport.payload(
-                                (listOf(status) + preflight + logs).distinct().joinToString("\n"))
-                            (context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)
-                                ?.setPrimaryClip(ClipData.newPlainText("AppForge build error", payload))
-                        } else errorCopyOwner = false
-                    }, modifier = Modifier.fillMaxWidth()) { Text("HATA KAYDINI KOPYALA") }
-                }
+                OutlinedButton(onClick = {
+                    val payload = com.appforge.studio.build.R340FailureReport.payload(
+                        (listOf(status) + preflight + logs).distinct().joinToString("\n"))
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    if (clipboard != null && payload.isNotBlank()) {
+                        clipboard.setPrimaryClip(ClipData.newPlainText("AppForge build error", payload))
+                        android.widget.Toast.makeText(context, "Hata kaydı panoya kopyalandı", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("HATA KAYDINI KOPYALA") }
             }
         }
 
@@ -22557,33 +22533,16 @@ private fun BuildStep(
 
                         }
 
-                        /*
-                             * ADMIN_BUILD_ERROR_COPY_BUTTON_V1
-                             *
-                             * Never render for ordinary users.
-                             * Revalidate the verified owner session again
-                             * immediately before touching the clipboard.
-                             */
+                        // R517: copy sanitized diagnostics only after a failed build.
                             if (
-                                adminBuildErrorCopyVisible
+                                buildErrorCopyVisible
                             ) {
                                 OutlinedButton(
                                     onClick = {
-                                        val stillVerifiedOwner =
-                                            OwnerAccessPolicy
-                                                .isActiveOwner(
-                                                    context
-                                                )
-
                                         when {
-                                            !stillVerifiedOwner -> {
-                                                errorCopyOwner = false
-                                                android.widget.Toast.makeText(context, "Yönetici oturumunun süresi doldu", android.widget.Toast.LENGTH_SHORT).show()
-                                            }
-
-                                            adminBuildErrorCopyPayload
+                                            buildErrorCopyPayload
                                                 .isBlank() -> {
-                                                adminBuildErrorCopyMessage =
+                                                buildErrorCopyMessage =
                                                     "Kopyalanabilecek hata ayrıntısı bulunamadı."
                                             }
 
@@ -22598,7 +22557,7 @@ private fun BuildStep(
                                                     clipboard ==
                                                         null
                                                 ) {
-                                                    adminBuildErrorCopyMessage =
+                                                    buildErrorCopyMessage =
                                                         "Pano servisine erişilemedi."
                                                 } else {
                                                     clipboard
@@ -22606,12 +22565,12 @@ private fun BuildStep(
                                                             ClipData
                                                                 .newPlainText(
                                                                     "AppForge build error",
-                                                                    adminBuildErrorCopyPayload
+                                                                    buildErrorCopyPayload
                                                                 )
                                                         )
 
                                                     android.widget.Toast.makeText(context, "Hata kaydı panoya kopyalandı", android.widget.Toast.LENGTH_SHORT).show()
-                                                    adminBuildErrorCopyMessage = ""
+                                                    buildErrorCopyMessage = ""
                                                 }
                                             }
                                         }
@@ -22625,11 +22584,11 @@ private fun BuildStep(
                                 }
 
                                 if (
-                                    adminBuildErrorCopyMessage
+                                    buildErrorCopyMessage
                                         .isNotBlank()
                                 ) {
                                     Text(
-                                        adminBuildErrorCopyMessage,
+                                        buildErrorCopyMessage,
                                         color =
                                             TextSecondary,
                                         fontSize =
