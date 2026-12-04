@@ -43,6 +43,24 @@ class RustPythonPackageTest {
     }
     @Test fun missingNestedModuleIsRejected()=fixture{base,draft,_->val inner=File(base,"app.imy");archive(inner,mapOf("other.so" to byteArrayOf(1)));val apk=File(base,"out.apk");archive(apk,mapOf("assets/chaquopy/app.imy" to inner.readBytes()));assertThrows(IllegalArgumentException::class.java){RustProjectPolicy.verifyPythonPackage(draft,"apk",apk)}}
     @Test fun nestedTraversalRejected()=fixture{base,draft,lib->val inner=File(base,"app.imy");archive(inner,mapOf("native.so" to lib.readBytes(),"../foreign" to byteArrayOf(1)));val apk=File(base,"out.apk");archive(apk,mapOf("assets/chaquopy/app.imy" to inner.readBytes()));assertThrows(IllegalArgumentException::class.java){RustProjectPolicy.verifyPythonPackage(draft,"apk",apk)}}
+    @Test fun preparedPythonUsesIndependentPythonOwner()=fixture{_,draft,_->
+        val plan=OfflineModules.forProject(draft)
+        assertNull(plan.error)
+        assertTrue(plan.modules.contains(OfflineModuleId.PYTHON_ANDROID))
+        assertFalse(plan.modules.contains(OfflineModuleId.RUST_ANDROID_NDK))
+        assertEquals(OfflineModuleId.PYTHON_ANDROID,IsolatedModuleInstallerV3.targetForPlan(draft,plan))
+    }
+    @Test fun linkedPythonStagingDirectoryRejected()=fixture{base,draft,_->
+        val project=File(base,"build").apply{mkdir()}
+        val parent=File(project,"app/src/main").apply{mkdirs()}
+        val foreign=File(base,"foreign").apply{mkdir()}
+        val link=File(parent,"python")
+        Files.createSymbolicLink(link.toPath(),foreign.toPath())
+        try {
+            assertThrows(IllegalArgumentException::class.java){RustProjectPolicy.stagePythonModule(draft,project)}
+            assertTrue(foreign.listFiles()!!.isEmpty())
+        } finally { Files.deleteIfExists(link.toPath()) }
+    }
     @Test fun foreignPythonModulePreserved()=fixture{base,draft,_->val project=File(base,"build").apply{mkdir()};val file=File(project,"app/src/main/python/native.so");file.parentFile.mkdirs();file.writeText("foreign");assertThrows(IllegalArgumentException::class.java){RustProjectPolicy.stagePythonModule(draft,project)};assertEquals("foreign",file.readText())}
     @Test fun unrelatedCAbiNotPyo3()=fixture{_,draft,lib->val b=lib.readBytes();"c_api_export\u0000".toByteArray().copyInto(b,353);lib.writeBytes(b);assertThrows(IllegalArgumentException::class.java){RustProjectPolicy.requirePackageable(draft)}}
     @Test fun foreignExportCannotHideFromSourceFingerprint()=fixture{_,draft,lib->File(lib.parentFile,"foreign.py").writeText("ignored input attack");assertThrows(IllegalArgumentException::class.java){RustProjectPolicy.requirePackageable(draft)}}

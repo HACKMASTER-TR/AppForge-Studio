@@ -222,6 +222,40 @@ currentCoroutineContext().ensureActive();if(offlineVerification && connectivity!
                 val runtime=File(workspace,"runtime").apply{mkdir()}
                 val helpers=listOf("rust-project.py","rust-layout.py","rust-git.py","rust-vendor.py","rust-android.py","rust-android-target-v1.json","rust-windows.py","rust-windows-target-v1.json","rust-python.py","rust-python-target-v1.json","rust-react-native.py","install-rust-module.py",R493RustNetworkGuard.ASSET)
                 for(name in helpers){context.assets.open("device-build/$name").use{input->File(runtime,name).outputStream().use{input.copyTo(it)}}}
+                // A Python link archive is data, not a tool borrowed from another owner.
+                // Read only the pinned ZIP from a verified Python owner before entering
+                // the Rust clone lock; no nested packed-owner lock or network fallback.
+                val pythonLinkInput=File(workspace,"python-link-input")
+                if (isolatedAndroid && offlineVerification && projects.any { it.second.sourceBuildEngine=="python-android" }) {
+                    mark("RUST_TARGET_CACHE")
+                    val pin=org.json.JSONObject(File(runtime,"rust-python-target-v1.json").readText()).getJSONObject("artifact")
+                    val name=pin.getString("file");val sha=pin.getString("sha256")
+                    require(name==R507PythonInputs.NAME && sha==R507PythonInputs.SHA)
+                    val legacy=RecoveryPathAnchor.checkedAndroidPath(File(context.noBackupFilesDir,"rust-crates-v1/$name"))
+                    val shared=R70SharedArchives.objectFile(R70SharedArchives.directory(context.noBackupFilesDir),sha)
+                    fun stageInput(input:File) {
+                        require(workspace.usableSpace>input.length()+64L*1024*1024)
+                        input.inputStream().use { src -> pythonLinkInput.outputStream().use { dst -> src.copyTo(dst) } }
+                        require(R455LocalArtifact.select(listOf(pythonLinkInput),sha,R507PythonInputs.MAX_BYTES)!=null)
+                    }
+                    val cached=R455LocalArtifact.select(listOf(legacy,shared),sha,R507PythonInputs.MAX_BYTES)
+                    if(cached!=null)stageInput(cached)
+                    else if (IsolatedModuleInstallerV3.ready(context,OfflineModuleId.PYTHON_ANDROID)) {
+                        fun copyFromPython(root:File) {
+                            val candidate=R507PythonInputs.find(root)
+                                ?:error("OFFLINE_PYTHON_TARGET_MISSING: $name")
+                            stageInput(candidate)
+                        }
+                        if (R87PersistentContent.packedAvailable(context,OfflineModuleId.PYTHON_ANDROID)) {
+                            R87PersistentContent.acceptanceCopy(context,OfflineModuleId.PYTHON_ANDROID,
+                                canceled={control.checkpoint()},fast=true){clone,_->copyFromPython(clone)}
+                        } else {
+                            copyFromPython(RecoveryPathAnchor.checkedAndroidPath(
+                                IsolatedModuleInstallerV3.rootForOwner(context,OfflineModuleId.PYTHON_ANDROID)
+                                    ?:error("Doğrulanmış Python çalışma ortamı yok")))
+                        }
+                    } else error("Doğrulanmış Python modülü veya pinli Python hedef arşivi yok.")
+                }
                 val guardHash=RustProjectPolicy.digest(File(runtime,R493RustNetworkGuard.ASSET))
                 val currentJob=currentCoroutineContext()[Job]!!
                 mark("RUST_RUNTIME_RESTORE")
@@ -330,9 +364,10 @@ currentCoroutineContext().ensureActive();if(offlineVerification && connectivity!
                     RecoveryPathAnchor.check(archive)
                     if(!offlineVerification)VerifiedModuleDownload.download(url,sha,archive,OfflineModuleId.RUST,operation,
                         canceled={!currentJob.isActive || control.request!=DownloadControl.Request.NONE},progress={transfer.value=it.copy(detail="Chaquopy Python3.12 ARM64 link runtime")},maxBytes=32L*1024*1024)
-                    require(archive.isFile && !java.nio.file.Files.isSymbolicLink(archive.toPath()) && archive.length()<=32L*1024*1024 && VerifiedModuleDownload.sha(archive)==sha){"Pinli Python hedefi eksik/bozuk; ayrı indirme onayı gerekir"}
-                    require(workspace.usableSpace>archive.length()+64L*1024*1024)
-                    archive.inputStream().use{input->File(stagedCache,name).outputStream().use{input.copyTo(it)}}
+                    val selected=R455LocalArtifact.select(listOf(pythonLinkInput,archive),sha,32L*1024*1024)
+                        ?:error("OFFLINE_PYTHON_TARGET_MISSING: $name")
+                    require(workspace.usableSpace>selected.length()+64L*1024*1024)
+                    selected.inputStream().use{input->File(stagedCache,name).outputStream().use{input.copyTo(it)}}
                 }
                 mark("RUST_VENDOR")
                 phase(ModulePhase.VERIFYING,"SHA-256 doğrulanan crate arşivleri Cargo vendor biçimine hazırlanıyor; kurulum Hazır değildir.")

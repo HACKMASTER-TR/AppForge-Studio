@@ -45,7 +45,9 @@ internal object OfflineModules {
         val outputs=runCatching{DeviceBuildCapabilities.requestedOutputs(d.buildOutput)}.getOrElse{return OfflineModulePlan(emptyList(),"Desteklenmeyen çıktı; kurulum gereksinimi değildir.")}
         if(FastHtmlApkPolicy.isCandidate(d))return OfflineModulePlan(listOf(OfflineModuleId.FAST_HTML))
         val wanted=linkedSetOf<OfflineModuleId>()
-        if(RustProjectPolicy.hasRust(d) && d.sourceBuildEngine in setOf("android-gradle","android-ndk","python-android"))wanted.add(OfflineModuleId.RUST_ANDROID_NDK)
+        // A verified PyO3 receipt crosses into the Python packager, just as
+        // Expo JSI does. Its compiler has already completed in the Rust owner.
+        if(RustProjectPolicy.hasRust(d) && d.sourceBuildEngine in setOf("android-gradle","android-ndk"))wanted.add(OfflineModuleId.RUST_ANDROID_NDK)
         val android=outputs.any{it==DeviceArtifactKind.APK||it==DeviceArtifactKind.AAB}
         val engine=d.sourceBuildEngine.trim().lowercase().ifBlank{"webview-static"}
         if(android && engine=="universal-cross-platform" && RustProjectPolicy.preparationProjects(d).any{it.second.sourceBuildEngine in setOf("android-gradle","android-ndk","python-android")})wanted.add(OfflineModuleId.RUST_ANDROID_NDK)

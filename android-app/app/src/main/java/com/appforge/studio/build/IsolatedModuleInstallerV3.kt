@@ -158,8 +158,7 @@ internal object IsolatedModuleInstallerV3 {
             "windows-native" -> OfflineModuleId.WINDOWS_NATIVE
             "expo", "react-native" -> OfflineModuleId.EXPO_REACT_NATIVE
             "android-ndk" -> OfflineModuleId.RUST_ANDROID_NDK
-            "python-android" -> if (RustProjectPolicy.hasRust(draft))
-                OfflineModuleId.RUST_ANDROID_NDK else OfflineModuleId.PYTHON_ANDROID
+            "python-android" -> OfflineModuleId.PYTHON_ANDROID
             "node-web" -> OfflineModuleId.NODE_WEB
             "android-gradle" -> if (RustProjectPolicy.hasRust(draft))
                 OfflineModuleId.RUST_ANDROID_NDK else OfflineModuleId.ANDROID_CORE

@@ -44,6 +44,7 @@ object DeviceBuildEngine {
         @Volatile var offline: Boolean = false,
         @Volatile var packedExpoClone: Boolean = false,
         @Volatile var packedNodeAndroidClone: Boolean = false,
+        @Volatile var packedRustPythonClone: Boolean = false,
         @Volatile var executionFinished:Boolean=false,
         @Volatile var transferFile:File?=null,
         @Volatile var apk: File? = null,
@@ -112,15 +113,19 @@ object DeviceBuildEngine {
                     R87PersistentContent.packedExpoForProject(app,effectiveDraft)
                 val nodeClone=canUsePackedClone && effectiveSourceEngine(effectiveDraft)=="node-web" &&
                     R87PersistentContent.packedNodeAndroidForProject(app,effectiveDraft)
-                if(expoClone || nodeClone){
+                val pythonClone=canUsePackedClone && effectiveSourceEngine(effectiveDraft)=="python-android" &&
+                    RustProjectPolicy.hasRust(effectiveDraft) &&
+                    R87PersistentContent.packedAvailable(app,OfflineModuleId.PYTHON_ANDROID)
+                if(expoClone || nodeClone || pythonClone){
                     // The CAS/root locks cover clone creation, execution,
                     // cleanup and original postcheck. Success stays invisible
                     // until the entire verified scope returns.
                     state.packedExpoClone=expoClone
                     state.packedNodeAndroidClone=nodeClone
+                    state.packedRustPythonClone=pythonClone
                     advanceProgress(state,5,"Derleme ortamı doğrulanıyor")
                     runBlocking {
-                        R87PersistentContent.acceptanceCopy(app,OfflineModuleId.EXPO_REACT_NATIVE,
+                        R87PersistentContent.acceptanceCopy(app,if(pythonClone) OfflineModuleId.PYTHON_ANDROID else OfflineModuleId.EXPO_REACT_NATIVE,
                             canceled={checkCancelled(state)},fast=true,timing={ detail ->
                                 state.logs.add(detail)
                                 when {
@@ -140,7 +145,11 @@ object DeviceBuildEngine {
                     }
                     checkCancelled(state)
                     if(state.status!="failed"){
-                        state.logs.add(if(expoClone) "R199_PACKED_EXPO_ORIGINAL_POSTCHECK=PASS" else "R490_PACKED_NODE_ANDROID_ORIGINAL_POSTCHECK=PASS")
+                        state.logs.add(when {
+                            expoClone -> "R199_PACKED_EXPO_ORIGINAL_POSTCHECK=PASS"
+                            pythonClone -> "R507_PACKED_PYTHON_ORIGINAL_POSTCHECK=PASS"
+                            else -> "R490_PACKED_NODE_ANDROID_ORIGINAL_POSTCHECK=PASS"
+                        })
                         state.complete("Hazır • Geçici ortam temizlendi, orijinal mühür doğrulandı.")
                     }
                 }else runBuild(app,effectiveDraft.copy(),projectZip,state,runtimeOverride=preparationRoot)
@@ -582,6 +591,10 @@ object DeviceBuildEngine {
                 require(sourceEngine=="node-web" && runtimeOverride!=null)
                 state.logs.add("R490_PACKED_NODE_ANDROID_TOOLCHAIN=VERIFIED_CLONE")
                 advanceProgress(state,25,"Derleme araçları doğrulandı")
+            } else if (state.packedRustPythonClone) {
+                require(sourceEngine=="python-android" && runtimeOverride!=null)
+                state.logs.add("R507_PACKED_PYTHON_TOOLCHAIN=VERIFIED_CLONE")
+                advanceProgress(state,25,"Python araçları doğrulandı")
             } else if (
                 fastWebToolchainReuse &&
                 staticWebToolchainReady(
@@ -770,7 +783,7 @@ object DeviceBuildEngine {
                 }
             }
 
-            if(!state.packedExpoClone && !state.packedNodeAndroidClone)state.complete("✅ Hazır • Derleme tamamen cihaz üzerinde tamamlandı.")
+            if(!state.packedExpoClone && !state.packedNodeAndroidClone && !state.packedRustPythonClone)state.complete("✅ Hazır • Derleme tamamen cihaz üzerinde tamamlandı.")
         } catch (t: Throwable) {
             state.fail("❌ ${t.message ?: t.javaClass.simpleName}")
             // Android visibility fails closed for every route, including later Windows failure.

@@ -2,7 +2,7 @@ package com.appforge.studio.build
 
 /** Rust compiler ownership is separate from the final Android consumer. */
 internal object R502RustOwner {
-    private val supported = setOf("android-gradle", "android-ndk", "expo", "react-native")
+    private val supported = setOf("android-gradle", "android-ndk", "expo", "react-native", "python-android")
 
     fun androidOwner(engines: List<String>): Boolean =
         engines.isNotEmpty() && engines.all { it in supported }

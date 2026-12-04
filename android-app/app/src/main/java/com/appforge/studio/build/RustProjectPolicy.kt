@@ -224,7 +224,7 @@ internal object RustProjectPolicy {
     fun stagePythonModule(draft:ProjectDraft,project:File) {
         if(sourceRoot(draft)==null)return
         val source=requirePythonModule(draft)
-        val directory=File(project,"app/src/main/python");RecoveryPathAnchor.check(directory)
+        val directory=File(RecoveryPathAnchor.checkedAndroidPath(project),"app/src/main/python");RecoveryPathAnchor.check(directory)
         require(directory.isDirectory || directory.mkdirs())
         val file=File(directory,source.name);RecoveryPathAnchor.check(file)
         if(file.exists())require(file.isFile && digest(file)==digest(source)){"Kullanıcı Python uzantısı korunur; üzerine yazılmadı"}
