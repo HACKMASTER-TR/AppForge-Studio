@@ -3494,10 +3494,17 @@ rm -rf "$APPFORGE_EXPO_BUNDLE_PROBE"
 #
 # APPFORGE_EXPO_NATIVE_MODULE_BUILD_DIR_V1
 #
-# Keep :app on /workspace so the existing AppForge artifact collector
-# can still find APK/AAB output. Native Expo module intermediates are
-# redirected to the rootfs-native filesystem because AGP/Prefab creates
-# executable helper files there during CMake configuration.
+# Keep ordinary :app on /workspace for the existing artifact collector.
+# R504: an explicit Rust JSI consumer also runs app-level CMake/Prefab,
+# so its app buildDir and CXX staging must use the executable native root.
+# The engine exports only APK/AAB output trees after Gradle success.
+R504_NATIVE_APP=false
+case "${APPFORGE_RUST_JSI:-0}" in
+  0) ;;
+  1) R504_NATIVE_APP=true ;;
+  *) echo R504_INVALID_JSI_FLAG >&2; exit 88 ;;
+esac
+echo "R504_EXPO_NATIVE_APP=$R504_NATIVE_APP"
 #
 EXPO_NATIVE_BUILD_PARENT="$ROOT/expo-native-gradle-work"
 EXPO_NATIVE_BUILD_ROOT="$EXPO_NATIVE_BUILD_PARENT/$$"
@@ -3957,7 +3964,7 @@ then
 
 // APPFORGE_EXPO_NATIVE_MODULE_BUILD_DIR_V1
 subprojects { subproject ->
-    if (subproject.path != ":app") {
+    if (subproject.path != ":app" || ${R504_NATIVE_APP}) {
         def appforgeSafeProjectPath =
             subproject.path.replace(":", "_")
 
@@ -4004,7 +4011,7 @@ then
 
 // APPFORGE_EXPO_NATIVE_CXX_STAGING_V2
 subprojects { subproject ->
-    if (subproject.path != ":app") {
+    if (subproject.path != ":app" || ${R504_NATIVE_APP}) {
         def appforgeCxxSafeProjectPath =
             subproject.path.replace(":", "_")
 

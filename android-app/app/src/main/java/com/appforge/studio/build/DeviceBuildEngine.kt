@@ -1973,6 +1973,7 @@ object DeviceBuildEngine {
             state = state,
             command =
                 "APPFORGE_DEVICE_OFFLINE=${if (state.offline) 1 else 0} " +
+                    "APPFORGE_RUST_JSI=${if(R504ExpoNativeApp.enabled(draft.sourceBuildEngine,RustProjectPolicy.sourceRoot(draft)!=null))1 else 0} " +
                     "APPFORGE_RUST_TURBO=${if(RustProjectPolicy.sourceRoot(draft)!=null && RustProjectPolicy.reactNativeBinding(requireNotNull(RustProjectPolicy.sourceRoot(draft))).turbo)1 else 0} " +
                     "APPFORGE_EXPO_PACKAGE_ID=${sh(draft.packageName)} " +
                     "/bin/sh /workspace/runtime/build-expo.sh",
@@ -2367,6 +2368,9 @@ object DeviceBuildEngine {
 
             if (nodeRequired) {
                 append("; APPFORGE_GRADLE_RC=\$?; ")
+                if (R504ExpoNativeApp.enabled(draft.sourceBuildEngine, RustProjectPolicy.sourceRoot(draft)!=null)) {
+                    append(R504ExpoNativeApp.copybackCommand)
+                }
 
                 append(
                     "if [ \"\$APPFORGE_GRADLE_RC\" -ne 0 ]; then "
