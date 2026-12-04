@@ -96,6 +96,33 @@ HOST_DEV_BYTES=1596264
 HOST_DEV_ARCHIVE=pathlib.Path('/opt/appforge-device/apt-snapshot-v1/arm64-20261018T000000Z/archives')/(HOST_DEV_SHA+'.deb')
 HOST_TOOLS=pathlib.Path('/opt/appforge-device/ndk-host-v7')
 
+def r512_relocate_libc_script(libs):
+    """Relocate only the nonshared archive in the pinned glibc dev script.
+    Keep guest libc.so.6 and its dynamic loader references unchanged."""
+    script=libs/'libc.so'
+    archive=libs/'libc_nonshared.a'
+    if libs.resolve()!=libs or any(p.is_symlink() or not p.is_file() or p.resolve()!=p
+            for p in (script,archive)):
+        raise ValueError('R512_HOST_LIBC_LINK_INPUT_MISSING_OR_UNSAFE')
+    if not 0<script.stat().st_size<=16384 or not 8<=archive.stat().st_size<=16*1024*1024:
+        raise ValueError('R512_HOST_LIBC_LINK_INPUT_SIZE')
+    with archive.open('rb') as f:
+        if f.read(8)!=b'!<arch>\n':raise ValueError('R512_HOST_LIBC_ARCHIVE_FORMAT')
+    raw=script.read_text(encoding='ascii')
+    old='/usr/lib/aarch64-linux-gnu/libc_nonshared.a'
+    # Exact standalone token, not a substring in another path or filename.
+    import re
+    pattern=r'(?<![^\s(])'+re.escape(old)+r'(?=[\s)])'
+    if not re.search(r'\bGROUP\s*\(',raw) or len(re.findall(pattern,raw))!=1 or raw.count(old)!=1:
+        raise ValueError('R512_HOST_LIBC_SCRIPT_UNEXPECTED')
+    if not re.fullmatch(r'/[A-Za-z0-9_./-]+',str(archive)):
+        raise ValueError('R512_HOST_LIBC_PATH_UNSAFE')
+    updated=re.sub(pattern,lambda _:str(archive),raw)
+    # This directory was freshly extracted into the temporary host workspace.
+    # Neither the original .deb nor guest /usr are written.
+    script.write_text(updated,encoding='ascii')
+    print('R512_HOST_LIBC_SCRIPT_RELOCATED=PASS',flush=True)
+
 def prepare_host_linker(work):
     archive=HOST_DEV_ARCHIVE
     if (archive.is_symlink() or archive.resolve()!=archive or not archive.is_file()
@@ -112,6 +139,7 @@ def prepare_host_linker(work):
             gcc/'crtbeginS.o',gcc/'crtendS.o',gcc/'libgcc.a',clang,
             pathlib.Path('/usr/lib/llvm-18/bin/ld.lld')):
         if not item.is_file():raise ValueError('R510_HOST_LINK_INPUT_MISSING: '+str(item))
+    r512_relocate_libc_script(libs)
     driver=work/'host-cc'
     flags=['--target=aarch64-unknown-linux-gnu','--gcc-install-dir='+str(gcc),
         '--ld-path=/usr/lib/llvm-18/bin/ld.lld','-B'+str(libs),'-L'+str(libs),
