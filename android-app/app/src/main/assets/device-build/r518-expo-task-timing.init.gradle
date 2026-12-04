@@ -1,0 +1,43 @@
+// R518: diagnostics only; no task, architecture, cache or network-policy changes.
+// Gradle 8.14 runs with configuration cache explicitly disabled.
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+def active = new ConcurrentHashMap<String,Long>()
+def origin = System.nanoTime()
+def elapsed = { long t -> TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - t) }
+def clean = { String s -> s.replaceAll(/[^A-Za-z0-9_.:\[\]-]/, "_").take(180) }
+def emit = { String text -> System.out.println(text); System.out.flush() }
+def key = { task -> clean(task.project.rootProject.name + task.path) }
+def scheduler = Executors.newSingleThreadScheduledExecutor({ Runnable r ->
+    def t = new Thread(r, "appforge-r518-timing")
+    t.daemon = true
+    t
+} as java.util.concurrent.ThreadFactory)
+emit("R518_TIMING_READY")
+gradle.taskGraph.beforeTask { task ->
+    def id = key(task)
+    active.put(id, System.nanoTime())
+    emit("R518_TASK_START=" + id + " AT_MS=" + elapsed(origin))
+}
+gradle.taskGraph.afterTask { task, taskState ->
+    def id = key(task)
+    def began = active.remove(id)
+    if (began != null) {
+        def outcome = taskState.failure != null ? "FAILED" : (taskState.skipped ? "SKIPPED" : "DONE")
+        emit("R518_TASK_END=" + id + " MS=" + elapsed(began) + " RESULT=" + outcome)
+    }
+}
+scheduler.scheduleAtFixedRate({
+    try {
+        def items = active.entrySet().toList().sort { a,b -> a.key <=> b.key }
+        def snapshot = items.take(12).collect { e -> e.key + ":" + elapsed(e.value) }.join(",")
+        emit("R518_HEARTBEAT AT_MS=" + elapsed(origin) + " ACTIVE=" + (snapshot ?: "NONE") + " COUNT=" + items.size())
+    } catch (Exception ignored) {
+        // A diagnostic must not stop a build.
+    }
+} as Runnable, 30L, 30L, TimeUnit.SECONDS)
+gradle.buildFinished {
+    scheduler.shutdownNow()
+}

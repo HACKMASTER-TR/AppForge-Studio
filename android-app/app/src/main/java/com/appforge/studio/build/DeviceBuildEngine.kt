@@ -2375,6 +2375,7 @@ object DeviceBuildEngine {
             }
 
             if (nodeRequired) {
+                append("--init-script /workspace/runtime/r518-expo-task-timing.init.gradle ")
                 if(state.packedExpoClone){
                     append("-Pandroid.aapt2FromMavenOverride=/opt/appforge-device/android-sdk/build-tools/36.0.0/aapt2 -Pandroid.builder.sdkDownload=false ")
                     append("--init-script \"\$APPFORGE_EXPO_NATIVE_ROOT/appforge-r189-build-tools.init.gradle\" ")
@@ -3091,6 +3092,14 @@ object DeviceBuildEngine {
             }
 
         if(result.exitCode!=0 || result.timedOut) {
+            if(suffix=="android-build") {
+                val timings=R518ExpoTaskTiming.recent(outputLines)
+                if(timings.isNotEmpty()) {
+                    state.logs.add("R518_TIMING_TAIL_BEGIN")
+                    state.logs.addAll(timings)
+                    state.logs.add("R518_TIMING_TAIL_END")
+                }
+            }
             state.logs.add("R340_DETAIL_BEGIN=$suffix EXIT=${result.exitCode} TIMEOUT=${result.timedOut}")
             state.logs.add(R340FailureReport.payload(result.output))
             state.logs.add("R340_DETAIL_END=$suffix")
