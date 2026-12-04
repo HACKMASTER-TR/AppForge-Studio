@@ -66,7 +66,7 @@ def validate(root):
             raise ValueError('Only checksum-locked crates.io or explicit pinned Git bundles supported')
     return manifest
 
-def native_compiler_launcher(prefix,directory):
+def native_compiler_launcher(prefix,directory,host_linker=None):
     """Host build scripts/proc macros do not receive Cargo target RUSTFLAGS.
     Route every compiler invocation through the same verified private sysroot.
     Keep this launcher outside project inputs and the sealed compiler prefix."""
@@ -75,16 +75,82 @@ def native_compiler_launcher(prefix,directory):
         raise ValueError('R509 unverified compiler path')
     launcher=directory/'rustc'
     with launcher.open('x') as f:
-        f.write('#!/bin/sh\nexec '+shlex.quote(str(rustc))+' --sysroot '+shlex.quote(str(prefix))+' "$@"\n')
+        command=shlex.quote(str(rustc))+' --sysroot '+shlex.quote(str(prefix))
+        f.write('#!/bin/sh\n')
+        if host_linker is not None:
+            # Host invocations omit --target or explicitly name Linux.
+            # Android/Windows retain their existing cross linker.
+            f.write('target=host\nexpect=0\nfor arg in "$@"; do\n'
+                ' if [ "$expect" = 1 ]; then target="$arg"; expect=0; continue; fi\n'
+                ' case "$arg" in --target) expect=1;; --target=*) target="$arg";; esac\n'
+                'done\ncase "$target" in host|aarch64-unknown-linux-gnu|--target=aarch64-unknown-linux-gnu)\n'
+                ' exec '+command+' -C '+shlex.quote('linker='+str(host_linker))+' "$@";;\nesac\n')
+        f.write('exec '+command+' "$@"\n')
     launcher.chmod(0o700)
     return launcher
 
-def native_cargo_run(args,root,env,prefix):
+# libc6-dev was intentionally excluded from the installed NDK host prefix.
+# Use the already pinned archive, without dpkg installation or replacing libc.
+HOST_DEV_SHA='9bf6acb8a3433ffe561182517640970d324425fabbbeb54a24d737ba1f3c816b'
+HOST_DEV_BYTES=1596264
+HOST_DEV_ARCHIVE=pathlib.Path('/opt/appforge-device/apt-snapshot-v1/arm64-20261018T000000Z/archives')/(HOST_DEV_SHA+'.deb')
+HOST_TOOLS=pathlib.Path('/opt/appforge-device/ndk-host-v7')
+
+def prepare_host_linker(work):
+    archive=HOST_DEV_ARCHIVE
+    if (archive.is_symlink() or archive.resolve()!=archive or not archive.is_file()
+            or archive.stat().st_size!=HOST_DEV_BYTES or digest(archive)!=HOST_DEV_SHA):
+        raise ValueError('R510_HOST_DEV_ARCHIVE_MISSING_OR_INVALID: '+str(archive))
+    # Do not change the installed glibc or APT database. The matching Ubuntu
+    # 2.39 development archive is extracted into this disposable workspace.
+    dev=work/'linux-dev';dev.mkdir()
+    subprocess.run(['/usr/bin/dpkg-deb','-x',str(archive),str(dev)],check=True)
+    libs=dev/'usr/lib/aarch64-linux-gnu'
+    gcc=HOST_TOOLS/'sysroot/usr/lib/gcc/aarch64-linux-gnu/13'
+    clang=HOST_TOOLS/'bin/clang'
+    for item in (libs/'Scrt1.o',libs/'crti.o',libs/'crtn.o',libs/'libc.so',
+            gcc/'crtbeginS.o',gcc/'crtendS.o',gcc/'libgcc.a',clang,
+            pathlib.Path('/usr/lib/llvm-18/bin/ld.lld')):
+        if not item.is_file():raise ValueError('R510_HOST_LINK_INPUT_MISSING: '+str(item))
+    driver=work/'host-cc'
+    flags=['--target=aarch64-unknown-linux-gnu','--gcc-install-dir='+str(gcc),
+        '--ld-path=/usr/lib/llvm-18/bin/ld.lld','-B'+str(libs),'-L'+str(libs),
+        '-L'+str(gcc),'-L/usr/lib/aarch64-linux-gnu',
+        '-Wl,-rpath-link,/usr/lib/aarch64-linux-gnu']
+    with driver.open('x') as f:
+        f.write('#!/bin/sh\nexec '+shlex.quote(str(clang))+' '+shlex.join(flags)+' "$@"\n')
+    driver.chmod(0o700)
+    return driver
+
+def verify_host_linker(launcher,work,env):
+    # Prove both executable linkage/run and proc-macro dynamic loading
+    # before invoking any project Cargo code.
+    exe=work/'host-exec'
+    macro=work/'libappforge_host_macro.so'
+    consumer=work/'macro-consumer'
+    commands=[
+        ([str(launcher),'--edition=2021','--crate-name','appforge_host_exec','-o',str(exe),'-'],
+         'fn main(){println!("HOST_EXEC_42");}'),
+        ([str(launcher),'--edition=2021','--crate-name','appforge_host_macro','--crate-type','proc-macro','-o',str(macro),'-'],
+         'extern crate proc_macro; use proc_macro::TokenStream; #[proc_macro] pub fn answer(_:TokenStream)->TokenStream{"42".parse().unwrap()}'),
+        ([str(launcher),'--edition=2021','--crate-name','appforge_host_consumer','--extern','appforge_host_macro='+str(macro),'-o',str(consumer),'-'],
+         'fn main(){println!("{}",appforge_host_macro::answer!());}')]
+    for args,source in commands:
+        result=subprocess.run(args,input=source,text=True,capture_output=True,env=env)
+        if result.returncode:raise ValueError('R510_HOST_LINK_PROBE_FAILED: '+result.stderr[-2000:])
+    for binary,expected in ((exe,'HOST_EXEC_42'),(consumer,'42')):
+        result=subprocess.run([str(binary)],text=True,capture_output=True,env=env)
+        if result.returncode or result.stdout.strip()!=expected:
+            raise ValueError('R510_HOST_EXEC_PROBE_FAILED: '+result.stderr[-1200:])
+    print('R510_HOST_EXEC_AND_PROC_MACRO=PASS',flush=True)
+
+def native_cargo_run(args,root,env,prefix,host_link=False):
     # Native rootfs /tmp, not the /workspace bind mount used for project files.
     # Temporary files disappear before the caller rechecks the original seal.
     with tempfile.TemporaryDirectory(prefix='appforge-r509-rustc-',dir='/tmp') as directory:
         work=pathlib.Path(directory)
-        launcher=native_compiler_launcher(prefix,work)
+        host_linker=prepare_host_linker(work) if host_link else None
+        launcher=native_compiler_launcher(prefix,work,host_linker)
         env=dict(env,RUSTC=str(launcher),RUSTC_WRAPPER='',RUSTC_WORKSPACE_WRAPPER='')
         # No --target here: prove the actual Linux host std can compile using
         # the exact same launcher Cargo will use for host and target crates.
@@ -96,9 +162,10 @@ def native_cargo_run(args,root,env,prefix):
         if check.returncode or not probe.is_file() or probe.stat().st_size==0:
             raise ValueError('R509_HOST_STD_PROBE_FAILED: '+check.stderr[-1200:])
         print('R509_HOST_STD_PROBE=PASS',flush=True)
+        if host_link:verify_host_linker(launcher,work,env)
         return subprocess.run(args,cwd=root,env=env,text=True,stdout=subprocess.PIPE)
 
-def build(root,target,prefix,source_consent=False,linker=None,vendor=None):
+def build(root,target,prefix,source_consent=False,linker=None,vendor=None,host_link=False):
     if not source_consent:raise ValueError('Explicit source execution consent required (Cargo build.rs/proc macros execute code)')
     validate(root)
     if target not in TARGETS:raise ValueError('Unsupported Rust target')
@@ -128,7 +195,11 @@ def build(root,target,prefix,source_consent=False,linker=None,vendor=None):
     git_scope={'__name__':'trusted_git','__file__':str(pathlib.Path(__file__).with_name('rust-git.py'))}
     exec(compile(pathlib.Path(git_scope['__file__']).read_bytes(),git_scope['__file__'],'exec'),git_scope)
     args.extend(git_scope['config'](root,vendor))
-    p=native_cargo_run(args,root,env,prefix) if target!='wasm32-unknown-unknown' else subprocess.run(args,cwd=root,env=env,text=True,stdout=subprocess.PIPE)
+    if host_link:
+        if target!='aarch64-linux-android':raise ValueError('R510 host linker only authorized for Android PyO3')
+        p=native_cargo_run(args,root,env,prefix,host_link=True)
+    else:
+        p=native_cargo_run(args,root,env,prefix) if target!='wasm32-unknown-unknown' else subprocess.run(args,cwd=root,env=env,text=True,stdout=subprocess.PIPE)
     if p.returncode:
         # Cargo JSON diagnostics are on stdout; do not discard the actual failure
         # or dump source spans/rendered snippets into the operation journal.

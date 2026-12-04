@@ -59,7 +59,7 @@ def prepare(root,prefix,linker,vendor,export,cache):
         with config_file.open('x') as f:f.write(data);f.flush();os.fsync(f.fileno())
     os.environ['PYO3_CONFIG_FILE']=str(config_file)
     os.environ['RUSTFLAGS']='-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384'
-    result=builder['build'](root,'aarch64-linux-android',prefix,True,linker,vendor)
+    result=builder['build'](root,'aarch64-linux-android',prefix,True,linker,vendor,host_link=True)
     python_library(root,cache)
     if config_file.is_symlink() or config_file.read_text()!=data:raise ValueError('PyO3 cross config changed during source execution')
     if len(result['artifacts'])!=1 or pathlib.Path(result['artifacts'][0]['path']).name!='lib'+name+'.so':raise ValueError('Exactly the declared PyO3 extension required')
