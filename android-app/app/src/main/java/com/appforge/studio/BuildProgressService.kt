@@ -1131,6 +1131,10 @@ class BuildProgressService : Service() {
                 )
         }
 
+        internal fun clearIfMatches(context:Context,buildId:String) {
+            if(activeSingleBuild(context)?.buildId==buildId) clear(context)
+        }
+
         fun clear(
             context: Context
         ) {

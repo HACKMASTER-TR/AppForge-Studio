@@ -148,6 +148,8 @@ internal class BuildRuntimeState {
         // A delayed notification/re-entry snapshot must not resurrect the
         // same already completed local job.
         if (buildId.value == snapshot.buildId && isTerminalBuildStatus(status.value) && active) return
+        // Never revive an old reference over an explicitly active different job.
+        if (buildBusy.value && buildId.value != null && buildId.value != snapshot.buildId) return
         val previousElapsed = if (buildId.value == snapshot.buildId) buildElapsedMs.longValue else 0L
 
         status.value =

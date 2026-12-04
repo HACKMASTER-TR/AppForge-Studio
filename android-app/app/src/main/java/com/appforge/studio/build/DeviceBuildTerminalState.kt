@@ -43,6 +43,15 @@ internal open class DeviceBuildTerminalState {
         true
     }
 
+    /** Internal completion is provisional until the worker's cleanup exits.
+     * Only the executor calls this before setting executionFinished. */
+    internal fun finishWorker(failure:String?) = synchronized(this) {
+        if (status!="cancelled" && (failure!=null || !terminal())) {
+            status=if(cancelled.get()) "cancelled" else "failed"
+            if(status=="failed") logs.add(failure ?: "Derleme motoru kesin sonuç üretmeden sonlandı.")
+        }
+    }
+
     fun artifactsVisible(): Boolean = synchronized(this) {
         status == "success" && !cancelled.get()
     }

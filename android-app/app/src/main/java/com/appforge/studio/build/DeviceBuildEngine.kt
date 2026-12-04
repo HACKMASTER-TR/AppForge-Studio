@@ -100,6 +100,7 @@ object DeviceBuildEngine {
         jobs[id] = state
 
         executor.execute {
+            var workerFailure:String?=null
             try {
                 val app=context.applicationContext
                 val canUsePackedClone=preparationRoot==null && com.appforge.studio.BuildConfig.DEBUG &&
@@ -141,13 +142,23 @@ object DeviceBuildEngine {
                     }
                 }else runBuild(app,effectiveDraft.copy(),projectZip,state,runtimeOverride=preparationRoot)
             }catch(t:Throwable){
-                state.fail("Expo/cihaz derleme kapsamı: "+(t.message?:t.javaClass.simpleName))
+                workerFailure="Cihaz derleme kapsamı: "+(t.message?:t.javaClass.simpleName)
+                state.fail(workerFailure!!)
                 state.apk?.delete();state.aab?.delete();state.exe?.delete()
                 state.apk=null;state.aab=null;state.exe=null
                 File(context.filesDir,"device-build/artifacts/"+state.id).listFiles()?.filter{it.extension in setOf("apk","aab","exe")}?.forEach{it.delete()}
                 File(context.filesDir,"device-build/artifacts/"+state.id+"-pending").deleteRecursively()
                 projectZip?.takeIf{it.name.startsWith("appforge-")}?.delete()
-            }finally{moduleLease.close();state.executionFinished=true}
+            }finally{
+                try { moduleLease.close() }
+                catch(t:Throwable) { workerFailure=workerFailure ?: ("Derleme ortamı kapatılamadı: "+(t.message?:t.javaClass.simpleName)) }
+                finally {
+                    synchronized(state) {
+                        state.finishWorker(workerFailure)
+                        state.executionFinished=true
+                    }
+                }
+            }
         }
 
         return DeviceBuildStart(id, buildNo)
@@ -160,22 +171,23 @@ object DeviceBuildEngine {
 
     /** Lightweight authoritative clock evidence; no logs or filesystem access. */
     internal fun clockState(id:String):Pair<Boolean,String>? = jobs[id]?.let { state ->
-        synchronized(state) { (!state.executionFinished) to state.status }
+        synchronized(state) { (!state.executionFinished) to R500BuildLifecycle.publicStatus(state.status,state.executionFinished) }
     }
 
     internal fun snapshot(id: String): DeviceBuildSnapshot? =
         jobs[id]?.let { state ->
             synchronized(state) {
+                val visibleStatus=R500BuildLifecycle.publicStatus(state.status,state.executionFinished)
                 DeviceBuildSnapshot(
                     id = state.id,
                     buildNo = state.buildNo,
-                    status = state.status,
-                    progress = R480BuildProgress.engineProgress(state.progress,state.rustWorkflow,state.status=="success"),
+                    status = visibleStatus,
+                    progress = R480BuildProgress.engineProgress(state.progress,state.rustWorkflow,visibleStatus=="success"),
                     logs = state.logs.toList(),
                     preflight = state.preflight.toList(),
-                    apk = state.apk.takeIf { state.artifactsVisible() },
-                    aab = state.aab.takeIf { state.artifactsVisible() },
-                    exe = state.exe.takeIf { state.artifactsVisible() }
+                    apk = state.apk.takeIf { state.executionFinished && state.artifactsVisible() },
+                    aab = state.aab.takeIf { state.executionFinished && state.artifactsVisible() },
+                    exe = state.exe.takeIf { state.executionFinished && state.artifactsVisible() }
                 )
             }
         }
@@ -190,7 +202,7 @@ object DeviceBuildEngine {
                 .trim()
                 .lowercase()
 
-        if (state.status != "success" || state.cancelled.get()) return null
+        if (!state.executionFinished || state.status != "success" || state.cancelled.get()) return null
 
         val file =
             when (

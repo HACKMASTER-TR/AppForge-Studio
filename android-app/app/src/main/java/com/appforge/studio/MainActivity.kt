@@ -1804,6 +1804,7 @@ private fun AppForgeApp() {
             step,
             buildBusy,
             buildId,
+            status,
             builderRuntimeProjectKey
         ) {
             if (
@@ -1818,11 +1819,10 @@ private fun AppForgeApp() {
                     ?.takeIf {
                         reference ->
 
-                        reference.projectKey
-                            .isNullOrBlank() ||
-                        reference.projectKey ==
-                            builderRuntimeProjectKey ||
-                        buildBusy
+                        com.appforge.studio.build.R500BuildLifecycle.allowReentry(
+                            buildId, status, buildBusy, reference.buildId
+                        ) && (reference.projectKey.isNullOrBlank() ||
+                            reference.projectKey == builderRuntimeProjectKey || buildBusy)
                     }
             } else {
                 null
@@ -1841,8 +1841,10 @@ private fun AppForgeApp() {
 
     val builderReentryUiGuard =
         builderActiveBuildReentryGuard ||
-        builderReentryPendingBuildId !=
-            null
+        (builderReentryPendingBuildId != null &&
+            com.appforge.studio.build.R500BuildLifecycle.allowReentry(
+                buildId, status, buildBusy, builderReentryPendingBuildId.orEmpty()
+            ))
 
     /*
      * ACTIVE_DEVICE_BUILD_RESTORE_V1
@@ -1979,11 +1981,9 @@ private fun AppForgeApp() {
             builderActiveBuildReference
                 ?: return@LaunchedEffect
 
-        if (
-            buildBusy &&
-            buildId ==
-                reference.buildId
-        ) {
+        if (!com.appforge.studio.build.R500BuildLifecycle.allowReentry(
+                buildId,status,buildBusy,reference.buildId) ||
+            (buildBusy && buildId == reference.buildId)) {
             return@LaunchedEffect
         }
 
@@ -2192,7 +2192,9 @@ private fun AppForgeApp() {
                 val engineClock = observedId?.let {
                     com.appforge.studio.build.DeviceBuildEngine.clockState(it)
                 }
-                val running = buildClockActive(buildBusy, engineClock?.first, engineClock?.second)
+                val running = buildClockActive(buildBusy, engineClock?.first, engineClock?.second) ||
+                    (observedId != null && engineClock?.first == false &&
+                        !isTerminalBuildStatus(status) && buildBusy)
                 val elapsed = initialElapsed +
                     (android.os.SystemClock.elapsedRealtime() - monotonicAnchor).coerceAtLeast(0L)
                 if (running) {
@@ -2210,10 +2212,21 @@ private fun AppForgeApp() {
                         }
                         if (buildId == observedId && buildStartedAtMs == startedAt &&
                             !buildBusy && result != null && isTerminalBuildStatus(result.status)) {
+                            BuildProgressService.clearIfMatches(context,observedId)
+                            builderReentryPendingBuildId = null
                             buildRuntime.restoreFromEngine(result, buildProjectKey, startedAt)
                         }
                     }
                     if (buildId == observedId && buildStartedAtMs == startedAt) {
+                        // If an exact terminal worker exists but its snapshot could not be read,
+                        // retry the handoff rather than presenting a frozen active job.
+                        if (observedId != null && engineClock?.first == false &&
+                            isTerminalBuildStatus(engineClock.second) && !isTerminalBuildStatus(status)) {
+                            buildElapsedMs = maxOf(buildElapsedMs,elapsed)
+                            buildTimerRunning = true
+                            delay(BUILD_TIMER_UI_TICK_MS)
+                            continue
+                        }
                         if (buildTimerRunning) buildElapsedMs = maxOf(buildElapsedMs, elapsed)
                         buildTimerRunning = false
                     }
@@ -21193,18 +21206,10 @@ private fun BuildStep(
             mutableStateOf("")
         }
 
-    val effectiveBuildBusy =
-        buildBusy ||
-            reentryPending
+    val terminalPresented = isTerminalBuildStatus(status)
+    val effectiveBuildBusy = buildBusy || (reentryPending && !terminalPresented)
 
-    val effectiveStatus =
-        if (
-            reentryPending
-        ) {
-            "running"
-        } else {
-            status
-        }
+    val effectiveStatus = com.appforge.studio.build.R500BuildLifecycle.presentationStatus(status,reentryPending)
 
     val normalizedStatus =
         effectiveStatus
