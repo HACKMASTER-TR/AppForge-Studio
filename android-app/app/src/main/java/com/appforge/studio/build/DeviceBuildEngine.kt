@@ -69,7 +69,8 @@ object DeviceBuildEngine {
         draft: ProjectDraft,
         projectZip: File?,
         preparationPermit:BuildModuleUsage.PreparationPermit?=null,
-        preparationRoot:File?=null
+        preparationRoot:File?=null,
+        reservedBuildNo:Long?=null
     ): DeviceBuildStart {
         val effectiveDraft = if(preparationPermit!=null && preparationRoot!=null) draft
             else draft.copy(allowDependencyDownloads=false)
@@ -92,7 +93,9 @@ object DeviceBuildEngine {
 
         val id = "local-" + UUID.randomUUID().toString().replace("-", "").take(20)
         val buildNo =
-            AppForgeBuildNumberStore.next(context.applicationContext)
+            R501BuildIdentity.engineNumber(reservedBuildNo) {
+                AppForgeBuildNumberStore.next(context.applicationContext)
+            }
         val state = JobState(id = id, buildNo = buildNo,
             rustWorkflow = preparationPermit == null && RustProjectPolicy.hasRust(effectiveDraft))
         state.preflight.add("✅ Build cihaz üzerinde çalışacak.")

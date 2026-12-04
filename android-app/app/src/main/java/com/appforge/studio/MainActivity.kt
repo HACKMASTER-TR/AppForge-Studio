@@ -4353,6 +4353,11 @@ private fun AppForgeApp() {
         step = 10
         scope.launch prepare@{
         try {
+        // R501: reserve the attempt identity before Rust/preflight work.
+        val reservedBuildNo = withContext(Dispatchers.IO) {
+            AppForgeBuildNumberStore.next(context.applicationContext)
+        }
+        buildNo = reservedBuildNo
         val originalBuildDraft = withContext(Dispatchers.IO) {
             com.appforge.studio.build.WizardAutomaticEngine.resolve(refreshLocalSourceBuildMetadata(buildDraft))
         }
@@ -4375,7 +4380,7 @@ private fun AppForgeApp() {
             } else routed
         }
 
-        // Do not enter Gradle or allocate a build number until Rust's verified artifact exists.
+        // Do not enter Gradle until Rust's verified artifact exists; attempt identity is already reserved.
         val rustWorkflow = com.appforge.studio.build.RustProjectPolicy.hasRust(verifiedBuildDraft)
         if (rustWorkflow) {
             val rustFailure = withContext(Dispatchers.IO) {
@@ -4496,8 +4501,7 @@ private fun AppForgeApp() {
             buildId =
                 null
 
-            buildNo =
-                null
+            // Keep the attempt number even when preflight blocks the build.
 
             apkUrl =
                 null
@@ -4576,7 +4580,7 @@ private fun AppForgeApp() {
                     "${libraryBuildDraft.importedFolder.orEmpty()}|" +
                     libraryBuildDraft.sourceUri.orEmpty()
             buildId = null
-            buildNo = null
+            // R501: keep the reserved number during the engine handoff.
             apkUrl = null
             aabUrl = null
             exeUrl = null
@@ -4676,7 +4680,8 @@ private fun AppForgeApp() {
                                 effectiveBuildDraft,
                                 zip,
                                 idempotencyKey =
-                                    buildIdempotencyKey
+                                    buildIdempotencyKey,
+                                reservedBuildNo = reservedBuildNo
                             )
                         }
                     }
@@ -4684,8 +4689,8 @@ private fun AppForgeApp() {
                 buildId =
                     created.buildId
 
-                buildNo =
-                    created.buildNo
+                check(created.buildNo == reservedBuildNo) { "Derleme numarası eşleşmedi." }
+                buildNo = reservedBuildNo
 
                 BuildProgressService.track(
                     context = context,
@@ -4813,8 +4818,7 @@ private fun AppForgeApp() {
                             s.progress
                         )
                     buildNo =
-                        s.buildNo
-                            ?: buildNo
+                        com.appforge.studio.build.R501BuildIdentity.stableNumber(buildNo, s.buildNo)
 
                     logs =
                         s.logs
@@ -22150,9 +22154,7 @@ private fun BuildStep(
                         )
                     }
 
-                    if (
-                        buildId != null
-                    ) {
+                    if (com.appforge.studio.build.R501BuildIdentity.showNumber(buildNo, buildId)) {
                         Text(
                             "Derleme No",
                             color =

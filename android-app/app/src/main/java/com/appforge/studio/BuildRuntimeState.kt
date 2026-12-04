@@ -191,11 +191,13 @@ internal class BuildRuntimeState {
                     it.isNotBlank()
                 }
 
+        val sameBuild = buildId.value == snapshot.buildId
+        buildNo.value = if (sameBuild)
+            com.appforge.studio.build.R501BuildIdentity.stableNumber(buildNo.value, snapshot.buildNo)
+        else snapshot.buildNo
+
         buildId.value =
             snapshot.buildId
-
-        buildNo.value =
-            snapshot.buildNo
 
         apkUrl.value =
             if (

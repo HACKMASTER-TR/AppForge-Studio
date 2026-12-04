@@ -104,9 +104,10 @@ class BuildApiClient(
         draft: ProjectDraft,
         projectZip: File?,
         @Suppress("UNUSED_PARAMETER") idempotencyKey: String? = null,
-        @Suppress("UNUSED_PARAMETER") cacheIdentityNonce: String? = null
+        @Suppress("UNUSED_PARAMETER") cacheIdentityNonce: String? = null,
+        reservedBuildNo: Long? = null
     ): BuildCreateResult {
-        val started = DeviceBuildEngine.start(context, draft, projectZip)
+        val started = DeviceBuildEngine.start(context, draft, projectZip, reservedBuildNo = reservedBuildNo)
         return BuildCreateResult(started.id, started.buildNo, "Hazırlanıyor")
     }
 
