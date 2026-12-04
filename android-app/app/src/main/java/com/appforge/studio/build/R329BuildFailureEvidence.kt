@@ -15,6 +15,12 @@ internal object R329BuildFailureEvidence {
                 v.contains("not available for offline mode")
         }.distinct()
         if (offlineMissing.isNotEmpty()) return offlineMissing.take(8)
+        val clangCrash = values.filter {
+            it.contains("clang frontend command failed with exit code 139", ignoreCase = true) ||
+                it.startsWith("R519_CLANG_RETRY_FAILED ")
+        }.distinct()
+        if (clangCrash.isNotEmpty() && values.none { it.startsWith("R519_CLANG_RETRY_PASS ") })
+            return clangCrash.take(3)
         val concrete = values.filter {
             val v = it.lowercase()
             v.startsWith("e:") || v.startsWith("error:") ||

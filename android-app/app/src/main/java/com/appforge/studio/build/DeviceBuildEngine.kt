@@ -2010,6 +2010,10 @@ object DeviceBuildEngine {
                     "/bin/sh /workspace/runtime/build-expo.sh",
             suffix = "expo-prebuild"
         )
+        if(state.packedExpoClone) {
+            runShellBlocking(shell,rootfs,workspace,state,
+                "/bin/sh /workspace/runtime/r519-expo-native-guard.sh","expo-native-guard",60_000L)
+        }
         advanceProgress(state, 52, "Expo Android projesi hazır")
         if (RustProjectPolicy.sourceRoot(draft)!=null) {
             state.logs.add("R503_JSI_STAGE=START")
@@ -2403,6 +2407,7 @@ object DeviceBuildEngine {
 
             if (nodeRequired) {
                 append("; APPFORGE_GRADLE_RC=\$?; ")
+                if(state.packedExpoClone) append("if [ -f /workspace/r519-clang-events.log ]; then cat /workspace/r519-clang-events.log; fi; ")
                 if (R504ExpoNativeApp.enabled(draft.sourceBuildEngine, RustProjectPolicy.sourceRoot(draft)!=null)) {
                     append(R504ExpoNativeApp.copybackCommand)
                 }
