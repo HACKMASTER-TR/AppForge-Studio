@@ -2348,6 +2348,9 @@ object DeviceBuildEngine {
                     append("-Pandroid.aapt2FromMavenOverride=/opt/appforge-device/android-sdk/build-tools/36.0.0/aapt2 -Pandroid.builder.sdkDownload=false ")
                     append("--init-script \"\$APPFORGE_EXPO_NATIVE_ROOT/appforge-r189-build-tools.init.gradle\" ")
                 }
+                if (R504ExpoNativeApp.enabled(draft.sourceBuildEngine, RustProjectPolicy.sourceRoot(draft)!=null)) {
+                    append(R504ExpoNativeApp.earlyInitArgument)
+                }
                 // APPFORGE_EXPO_AGP_RUNTIME_INIT_V1
                 append(
                     "--init-script " +

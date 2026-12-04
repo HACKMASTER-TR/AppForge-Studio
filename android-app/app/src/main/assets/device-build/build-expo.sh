@@ -3526,6 +3526,15 @@ rm -rf "$EXPO_NATIVE_BUILD_ROOT"
 mkdir -p "$EXPO_NATIVE_BUILD_ROOT"
 chmod 0755 "$EXPO_NATIVE_BUILD_ROOT"
 
+# R505: Expo can evaluate :app before the root script's appended blocks.
+# Register only the explicit Rust app via an init script, before project evaluation.
+if [ "$R504_NATIVE_APP" = true ]; then
+  cp /workspace/runtime/r505-expo-app-early.init.gradle \
+    "$EXPO_NATIVE_BUILD_ROOT/appforge-r505-app-early.init.gradle"
+  test -s "$EXPO_NATIVE_BUILD_ROOT/appforge-r505-app-early.init.gradle"
+  echo "R505_APP_EARLY_INIT=READY"
+fi
+
 #
 # APPFORGE_EXPO_PREFAB_EXECUTION_PROOF_V1
 #
@@ -3964,7 +3973,7 @@ then
 
 // APPFORGE_EXPO_NATIVE_MODULE_BUILD_DIR_V1
 subprojects { subproject ->
-    if (subproject.path != ":app" || ${R504_NATIVE_APP}) {
+    if (subproject.path != ":app") {
         def appforgeSafeProjectPath =
             subproject.path.replace(":", "_")
 
@@ -4011,7 +4020,7 @@ then
 
 // APPFORGE_EXPO_NATIVE_CXX_STAGING_V2
 subprojects { subproject ->
-    if (subproject.path != ":app" || ${R504_NATIVE_APP}) {
+    if (subproject.path != ":app") {
         def appforgeCxxSafeProjectPath =
             subproject.path.replace(":", "_")
 

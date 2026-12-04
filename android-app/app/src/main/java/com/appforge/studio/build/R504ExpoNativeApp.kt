@@ -4,6 +4,9 @@ package com.appforge.studio.build
 internal object R504ExpoNativeApp {
     fun enabled(engine: String, hasRust: Boolean): Boolean = engine == "expo" && hasRust
 
+    // Registered before project evaluation, unlike the root script's late callbacks.
+    const val earlyInitArgument = "--init-script \"\$APPFORGE_EXPO_NATIVE_ROOT/appforge-r505-app-early.init.gradle\" "
+
     // Preserve Gradle failure and fail closed on any unsuccessful artifact export.
     const val copybackCommand = "if [ \"\$APPFORGE_GRADLE_RC\" -eq 0 ]; then " +
         "/usr/bin/python3.12 -I -S /workspace/runtime/r504-expo-output.py " +

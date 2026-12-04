@@ -1,0 +1,35 @@
+// R505: explicit Expo Rust :app only. Gradle init script runs before any
+// root project script can eagerly evaluate the application project.
+def nativeRootText = System.getenv("APPFORGE_EXPO_NATIVE_ROOT")
+if (nativeRootText == null || !(nativeRootText ==~ /\/opt\/appforge-device\/expo-native-gradle-work\/[0-9]+/)) {
+    throw new GradleException("R505 invalid native root")
+}
+def nativeRoot = new File(nativeRootText)
+if (!nativeRoot.isDirectory() || nativeRoot.canonicalPath != nativeRoot.absolutePath) {
+    throw new GradleException("R505 unverified native root")
+}
+def expectedProject = new File("/workspace/source/android").canonicalFile
+gradle.beforeProject { p ->
+    if (p.path != ":app" || p.rootProject.projectDir.canonicalFile != expectedProject) {
+        return
+    }
+    def appBuild = new File(nativeRoot, "_app")
+    def cxxRoot = new File(nativeRoot, "cxx/_app")
+    for (File dir : [appBuild, cxxRoot]) {
+        if (dir.canonicalPath != dir.absolutePath || (!dir.isDirectory() && !dir.mkdirs())) {
+            throw new GradleException("R505 invalid app native directory")
+        }
+    }
+    p.layout.buildDirectory.set(appBuild)
+    println("R505_APP_BUILD_DIR=" + appBuild.absolutePath)
+    p.pluginManager.withPlugin("com.android.application") {
+        def components = p.extensions.getByName("androidComponents")
+        components.finalizeDsl { dsl ->
+            if (p.layout.buildDirectory.get().asFile.canonicalFile != appBuild.canonicalFile) {
+                throw new GradleException("R505 app build directory changed")
+            }
+            dsl.externalNativeBuild.cmake.buildStagingDirectory = cxxRoot
+            println("R505_APP_CXX_FINALIZE_DSL=PASS PATH=" + cxxRoot.absolutePath)
+        }
+    }
+}
