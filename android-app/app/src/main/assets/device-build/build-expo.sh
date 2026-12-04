@@ -90,17 +90,13 @@ else
 fi
 
 NPM_INSTALL_LOG="$NPM_STAGE/npm-install.log"
-NPM_RC=0
-"$NODE_HOME/bin/node" "$NPM_CLI" "$NPM_ACTION" "$@" > "$NPM_INSTALL_LOG" 2>&1 || NPM_RC=$?
-cat "$NPM_INSTALL_LOG"
-if [ "$NPM_RC" -ne 0 ]; then
-  echo "R380_NPM_INSTALL=FAIL EXIT=$NPM_RC"
-  exit "$NPM_RC"
+# R515: freeze the pre-install input (including any generated offline lock).
+# Recreate only the disposable stage on a transient extraction ENOENT.
+if [ "${APPFORGE_DEVICE_OFFLINE:-0}" = 1 ]; then
+  tar -cf "$NPM_STAGE/retry-source.tar" -C "$NPM_PROJECT" .
 fi
-if grep -Eq 'TAR_ENTRY_ERROR|TAR_BAD_ARCHIVE|TAR_ABORT' "$NPM_INSTALL_LOG"; then
-  echo "R380_NPM_INSTALL=FAIL ARCHIVE_EXTRACTION_WARNING"
-  exit 48
-fi
+. /workspace/runtime/r515-npm-retry.sh
+r515_npm_install "$@"
 
 # Load the actual production export implementation rather than checking
 # package.json alone. A missing FileNotifier or another transitive module

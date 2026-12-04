@@ -1342,8 +1342,8 @@ androidComponents {
         if (appforgeR31OriginalIdentity) {
             variant.outputs.forEach { output ->
                 if (appforgeR309BuildCountCandidate) {
-                    output.versionCode.set(670)
-                    output.versionName.set("5.0.168-r514-expo-turbo-native-check-candidate")
+                    output.versionCode.set(671)
+                    output.versionName.set("5.0.169-r515-expo-npm-retry-candidate")
                 } else if (appforgeR299AutomaticWizardCandidate) {
                     output.versionCode.set(628)
                     output.versionName.set("5.0.126-r290-r299-auto-wizard-candidate")
