@@ -333,7 +333,11 @@ currentCoroutineContext().ensureActive();if(offlineVerification && connectivity!
                     }
                     if(!offlineVerification)VerifiedModuleDownload.download(url,sha,archive,OfflineModuleId.RUST,operation,
                         canceled={!currentJob.isActive || control.request!=DownloadControl.Request.NONE},progress={transfer.value=it.copy(detail="Cargo $name $version • "+it.detail)},maxBytes=(if(gitBundle)256L else 64L)*1024*1024)
-                    require(archive.isFile && !java.nio.file.Files.isSymbolicLink(archive.toPath()) && archive.length()<=(if(gitBundle)256L else 64L)*1024*1024 && VerifiedModuleDownload.sha(archive)==sha){"Cargo cache eksik/bozuk: $name $version. Önce kilitli bağımlılıkları ayrı onayla indirin."}
+                    require(archive.isFile && !java.nio.file.Files.isSymbolicLink(archive.toPath()) && archive.length()<=(if(gitBundle)256L else 64L)*1024*1024 && VerifiedModuleDownload.sha(archive)==sha){
+                        if (!gitBundle && R508Pyo3Seed.contains(name,version,sha))
+                            "Cargo cache eksik/bozuk: $name $version. Ayarlar > Modüler Çevrimdışı Derleme V3 > Rust Android NDK + CMake modülünü güncelleyin."
+                        else "Cargo cache eksik/bozuk: $name $version. Bu kilitli bağımlılık çevrimdışı modül kapsamında bulunmuyor."
+                    }
                     require(workspace.usableSpace>archive.length()+64L*1024*1024){"Rust cache kopyası için alan yetersiz."}
                     archive.inputStream().use{input->File(stagedCache,"$sha.$extension").outputStream().use{input.copyTo(it)}}
                 }

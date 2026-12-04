@@ -237,6 +237,17 @@ internal object IsolatedModuleInstallerV3 {
                     require(R460RustAndroidTarget.available(app)){"OFFLINE_RUST_TARGET_MISSING"}
                 }
             }
+            // R508: existing verified roots remain untouched; only missing
+            // locked PyO3 archives are acquired during this explicit module operation.
+            if(target==OfflineModuleId.RUST_ANDROID_NDK && !R508Pyo3Seed.ready(app)) {
+                BuildModuleUsage.mutationLease().use {
+                    DownloadNetwork.configure(app)
+                    val job=currentCoroutineContext()
+                    R508Pyo3Seed.acquire(app,operation,
+                        canceled={ !job.isActive || control.request!=DownloadControl.Request.NONE },
+                        checkpoint={job.ensureActive();control.checkpoint()},progress=onProgress)
+                }
+            }
             phase(target, ModulePhase.READY, "Bağımsız modülün SHA-256 kanıtları tekrar doğrulandı.")
             return@withLock
         }
@@ -315,6 +326,12 @@ internal object IsolatedModuleInstallerV3 {
                     canceled = { !job.isActive || control.request != DownloadControl.Request.NONE },
                     progress = { onProgress(it.copy(acquisitionPending=true)) })
             }
+        }
+        if(target==OfflineModuleId.RUST_ANDROID_NDK) {
+            val job=currentCoroutineContext()
+            R508Pyo3Seed.acquire(app,operation,
+                canceled={ !job.isActive || control.request!=DownloadControl.Request.NONE },
+                checkpoint={job.ensureActive();control.checkpoint()},progress=onProgress)
         }
         control.checkpoint()
         if (!IsolatedModuleRuntimeV2.baselineVerified(layout, manifest)) {
@@ -517,7 +534,7 @@ internal object IsolatedModuleInstallerV3 {
                 })
             }
             if(target==OfflineModuleId.RUST_ANDROID_NDK)
-                require(R460RustAndroidTarget.available(app)){"OFFLINE_RUST_TARGET_MISSING"}
+                require(R460RustAndroidTarget.available(app) && R508Pyo3Seed.ready(app)){"OFFLINE_RUST_TARGET_OR_PYO3_SEED_MISSING"}
             require(ready(app, target)) {
                 "ISOLATED_FINAL_RECEIPT_INVALID: installation retained, not marked READY"
             }

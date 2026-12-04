@@ -178,7 +178,8 @@ internal object ModuleInstallOperations {
                         publish(event)
                     }
                 check(IsolatedModuleInstallerV3.ready(context.applicationContext,selected) &&
-                    (selected!=OfflineModuleId.RUST_ANDROID_NDK || R460RustAndroidTarget.available(context.applicationContext))) {
+                    (selected!=OfflineModuleId.RUST_ANDROID_NDK || (R460RustAndroidTarget.available(context.applicationContext) &&
+                        R508Pyo3Seed.ready(context.applicationContext)))) {
                     "İzole kurulum tüm fiziksel kontrolleri geçmeden hazır olamaz."
                 }
                 publish(ModuleProgress(selected,operation,ModulePhase.READY,
@@ -349,7 +350,7 @@ internal object ModuleInstallOperations {
                     statuses[module.id]=true
             }
             if(statuses[OfflineModuleId.RUST_ANDROID_NDK]==true &&
-                !R460RustAndroidTarget.available(context)) statuses[OfflineModuleId.RUST_ANDROID_NDK]=false
+                (!R460RustAndroidTarget.available(context) || !R508Pyo3Seed.ready(context))) statuses[OfflineModuleId.RUST_ANDROID_NDK]=false
             val files=OfflineModules.all.filter {
                 OfflineBuildPackManager.hasExistingFiles(context,it.id)
             }.map { it.id }.toSet()
@@ -403,7 +404,7 @@ internal object ModuleInstallOperations {
         val result=withContext(Dispatchers.IO) {
             runCatching {
                 if(id==OfflineModuleId.RUST_ANDROID_NDK && IsolatedModuleInstallerV3.ready(context,id) &&
-                    !R460RustAndroidTarget.available(context))
+                    (!R460RustAndroidTarget.available(context) || !R508Pyo3Seed.ready(context)))
                     return@runCatching Pair<String?,List<OfflineModuleId>>(null,listOf(id))
                 val blocked=OfflineBuildPackManager.aptMigrationBlockedReason(context,id)
                 require(!IsolatedModuleInstallerV3.hasProtectedCandidate(context,id)) {
@@ -655,7 +656,7 @@ internal object ModuleInstallOperations {
             Text(if(modules==null)"Kurulum planı hazırlanıyor…" else
                 "Seçilen modül: "+OfflineModules.spec(id).title)
             if(id==OfflineModuleId.RUST_ANDROID_NDK && isolatedReady)
-                Text("Mevcut ortam korunur; yalnız eksik sabit hedef arşivi tamamlanır.")
+                Text("Mevcut ortam korunur; yalnız eksik sabit Rust hedefi ve kilitli PyO3 crate arşivleri tamamlanır. Modül yeniden kurulmaz.")
             if(needsSdk){
                 Text("Bu işlemde Android SDK kurulumu veya güncellemesi gerekirse lisans onayı kullanılır.")
                 TextButton(onClick={android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("https://developer.android.com/studio/terms")).also{context.startActivity(it)}}){Text("Android SDK lisansını incele")}
