@@ -75,6 +75,7 @@ object DeviceBuildEngine {
         preparationRoot:File?=null,
         reservedBuildNo:Long?=null
     ): DeviceBuildStart {
+        val r522SubmittedNs = System.nanoTime()
         val effectiveDraft = if(preparationPermit!=null && preparationRoot!=null) draft
             else draft.copy(allowDependencyDownloads=false)
 
@@ -189,6 +190,7 @@ object DeviceBuildEngine {
                 finally {
                     synchronized(state) {
                         state.finishWorker(workerFailure)
+                        state.logs.add("R522_JOB_TOTAL_MS="+((System.nanoTime()-r522SubmittedNs)/1_000_000L)+" STATUS="+state.status+" OFFLINE="+state.offline+" PREPARATION="+(preparationPermit!=null))
                         state.journal?.finish(state.status,(System.nanoTime()-workerStarted)/1_000_000L)
                         state.executionFinished=true
                     }

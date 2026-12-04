@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 1,
+  "baseRevision": "1f50719dc737426a15aa3224c0c8bdf3f7fb2181",
+  "baseline": "docs/reports/r269-v625-physical-full-matrix-20261201.md",
+  "baselineScope": "Historical prepared fixture matrix; not cold offline acceptance; null = no comparable measurement.",
+  "targets": "Proposed representative-fixture targets, not measured or enforced; Linux runtime target is overhead only.",
+  "requiredEvidence": [
+    "cold offline after one module installation",
+    "warm identical input",
+    "single source change",
+    "dependency/toolchain/ABI invalidation",
+    "APK/AAB/EXE validation as applicable",
+    "physical runtime execution",
+    "zero network after module installation",
+    "original module seal and rollback",
+    "no successful count on failure",
+    "disk and cache quota measurement"
+  ],
+  "modules": [
+    {
+      "id": "FAST_HTML",
+      "baselineMs": null,
+      "firstTargetSeconds": 10,
+      "repeatTargetSeconds": 5,
+      "strategy": "Preserve existing eligible template path; verify APK/AAB separately; avoid Gradle only where existing feature/signing contract permits.",
+      "status": "RESEARCH_AND_BASELINE_ONLY"
+    },
+    {
+      "id": "LINUX_RUNTIME",
+      "baselineMs": null,
+      "firstTargetSeconds": 30,
+      "repeatTargetSeconds": 15,
+      "strategy": "Measure launch/materialization/verification; immutable tool store and isolated writable overlays only after recovery and seal tests; timings are runtime overhead, not APK builds.",
+      "status": "RESEARCH_AND_BASELINE_ONLY"
+    },
+    {
+      "id": "ANDROID_CORE",
+      "baselineMs": 210950,
+      "firstTargetSeconds": 180,
+      "repeatTargetSeconds": 60,
+      "strategy": "Stable project-private Gradle outputs; cache task outputs with exact input keys; configuration cache only after compatible listener migration.",
+      "status": "RESEARCH_AND_BASELINE_ONLY"
+    },
+    {
+      "id": "NODE_WEB",
+      "baselineMs": 129536,
+      "firstTargetSeconds": 120,
+      "repeatTargetSeconds": 45,
+      "strategy": "Lockfile-keyed offline npm closure; project-scoped node_modules and output cache; profile Vite; invalidate on all inputs and native addon ABI.",
+      "status": "RESEARCH_AND_BASELINE_ONLY"
+    },
+    {
+      "id": "PYTHON_ANDROID",
+      "baselineMs": 415554,
+      "firstTargetSeconds": 240,
+      "repeatTargetSeconds": 90,
+      "strategy": "Version/ABI locked Chaquopy Android wheels, no-index local dependency closure; incremental Gradle tasks; configuration-cache not assumed for 17.0.",
+      "status": "RESEARCH_AND_BASELINE_ONLY"
+    },
+    {
+      "id": "EXPO_REACT_NATIVE",
+      "baselineMs": 3091721,
+      "firstTargetSeconds": 300,
+      "repeatTargetSeconds": 120,
+      "strategy": "Highest priority: exact SDK54/RN0.81.5 native Core/Fabric prebuilt candidate, headers/Prefab/ABI verified; compile custom JSI/Rust/native code; bounded native subprocess and capture evidence.",
+      "status": "RESEARCH_AND_BASELINE_ONLY"
+    },
+    {
+      "id": "RUST",
+      "baselineMs": 280672,
+      "firstTargetSeconds": 180,
+      "repeatTargetSeconds": 60,
+      "strategy": "Persistent target per project/profile/target/compiler; compare incremental Cargo vs local sccache; no arbitrary cached build script trust.",
+      "status": "RESEARCH_AND_BASELINE_ONLY"
+    },
+    {
+      "id": "RUST_ANDROID_NDK",
+      "baselineMs": 667277,
+      "firstTargetSeconds": 300,
+      "repeatTargetSeconds": 120,
+      "strategy": "Exact NDK/sysroot/ABI/API/compiler/STL; Cargo target and CMake/Ninja incremental or ccache; native ARM64 compiler compatibility probe.",
+      "status": "RESEARCH_AND_BASELINE_ONLY"
+    },
+    {
+      "id": "WINDOWS_PORTABLE",
+      "baselineMs": null,
+      "firstTargetSeconds": 60,
+      "repeatTargetSeconds": 30,
+      "strategy": "Reuse verified immutable generic host; rebuild payload and verify app identity, integrity, relaunch and persistent user data.",
+      "status": "RESEARCH_AND_BASELINE_ONLY"
+    },
+    {
+      "id": "WINDOWS_NATIVE",
+      "baselineMs": 461652,
+      "firstTargetSeconds": 240,
+      "repeatTargetSeconds": 90,
+      "strategy": "Last phase: pinned MinGW cross toolchain; project-local Ninja and compiler cache; PE inspection and physical Windows execution.",
+      "status": "RESEARCH_AND_BASELINE_ONLY"
+    }
+  ]
+}
