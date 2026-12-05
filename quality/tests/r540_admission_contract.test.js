@@ -35,3 +35,18 @@ test('R540 selection compares generation identity, not a mutable proof hash',()=
  assert.match(s,/old.previous\?\.stage!=candidate.stage/);
  assert.match(s,/state.current\?\.stage!=state.previous\?\.stage/);
 });
+
+test('R540 signed APT union preflight precedes new stage, staged install cannot fetch APT',()=>{
+ const s=read('R540MigrationStage.kt');
+ assert.ok(s.indexOf('R540ArchivePrefetch.prepareSignedApt(app,control,onProgress)')<s.indexOf('val candidate=resume ?: create(app)'));
+ const p=read('R540ArchivePrefetch.kt');
+ const prep=p.slice(p.indexOf('internal suspend fun prepareSignedApt'),p.indexOf('internal fun requireSignedApt'));
+ assert.ok(prep.indexOf('V9SelectiveR2ModuleCache.status(app,plan)')<prep.indexOf('V9SelectiveR2ModuleCache.fetchSelectedWithConsent'));
+ assert.match(prep,/missing.isEmpty\(\)/);
+ const gate=p.slice(p.indexOf('internal fun requireSignedApt'),p.indexOf('internal suspend fun prepareAdditionalPins'));
+ assert.match(gate,/signedPlan/);
+ assert.match(gate,/missing.isEmpty\(\)/);
+ assert.doesNotMatch(gate,/fetchSelectedWithConsent/);
+ const i=read('IsolatedModuleInstallerV3.kt');
+ assert.match(i,/if\(migrationStage!=null\) \{\s*R540ArchivePrefetch.requireSignedApt\(app,bundle,selectedApt,architecture.distroArchitecture\)\s*\} else V9SelectiveR2ModuleCache.fetchSelectedWithConsent/);
+});

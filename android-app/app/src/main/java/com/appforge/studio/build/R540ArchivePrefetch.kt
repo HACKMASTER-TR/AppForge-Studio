@@ -109,6 +109,43 @@ internal object R540ArchivePrefetch {
         }
     }
 
+    // The signed legacy APT catalogue covers these five base module families;
+    // Rust shares Python and Rust Android shares Expo via the existing resolver.
+    private val aptFamilies=setOf(OfflineModuleId.ANDROID_CORE,OfflineModuleId.NODE_WEB,
+        OfflineModuleId.PYTHON_ANDROID,OfflineModuleId.EXPO_REACT_NATIVE,OfflineModuleId.WINDOWS_NATIVE)
+
+    internal suspend fun prepareSignedApt(app:Context,control:DownloadControl,progress:(ModuleProgress)->Unit) {
+        val job=currentCoroutineContext()
+        val operation=java.util.UUID.randomUUID().toString()
+        val release=V9R2ReleaseStore.load(app)
+        val arch=requireNotNull(com.appforge.studio.terminal.LinuxArchitecture.fromAndroidAbis(Build.SUPPORTED_ABIS.toList()))
+        val plan=V9SelectiveR2ModuleCache.signedPlan(app,release.manifest,release.signature,
+            release.sequence,aptFamilies,arch.distroArchitecture)
+        job.ensureActive();control.checkpoint()
+        // Inspect first: refuse corrupt existing objects rather than quarantine or replace them.
+        val before=V9SelectiveR2ModuleCache.status(app,plan)
+        if(before.missing.isNotEmpty()) {
+            DownloadNetwork.configure(app)
+            DownloadNetwork.prepareJournal()
+            V9SelectiveR2ModuleCache.fetchSelectedWithConsent(app,release.manifest,release.signature,
+                release.sequence,aptFamilies,arch.distroArchitecture,true,
+                canceled={ !job.isActive || control.request!=DownloadControl.Request.NONE },
+                onProgress={i,total,done,bytes->
+                    progress(ModuleProgress(OfflineModuleId.LINUX_RUNTIME,operation,ModulePhase.DOWNLOADING,
+                        bytesDownloaded=done,bytesTotal=bytes,detail="R540 APT $i/$total",acquisitionPending=true))
+                })
+        }
+        job.ensureActive();control.checkpoint()
+        require(V9SelectiveR2ModuleCache.status(app,plan).missing.isEmpty()){"R540_SIGNED_APT_REQUIRED"}
+    }
+
+    internal fun requireSignedApt(app:Context,release:V9R2ReleaseStore.Bundle,
+        selected:Set<OfflineModuleId>,architecture:String) {
+        val plan=V9SelectiveR2ModuleCache.signedPlan(app,release.manifest,release.signature,
+            release.sequence,selected,architecture)
+        require(V9SelectiveR2ModuleCache.status(app,plan).missing.isEmpty()){"R540_SIGNED_APT_REQUIRED"}
+    }
+
     /** Acquire remaining reviewed static pins before creating any candidate root.
      * The ten delta pins are local-only; damaged retained objects are never replaced. */
     internal suspend fun prepareAdditionalPins(app:Context,control:DownloadControl,

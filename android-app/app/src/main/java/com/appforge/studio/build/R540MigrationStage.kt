@@ -125,6 +125,7 @@ internal class R540MigrationStage private constructor(private val home:File) {
                     require(existing.isEmpty()){"R540_EXISTING_STAGE_REQUIRES_EXPLICIT_RESUME"}
                     null
                 }
+                R540ArchivePrefetch.prepareSignedApt(app,control,onProgress)
                 R540ArchivePrefetch.prepareAdditionalPins(app,control,onProgress)
                 job.ensureActive();control.checkpoint()
                 val candidate=resume ?: create(app)

@@ -294,7 +294,9 @@ internal object IsolatedModuleInstallerV3 {
                 detail="Yalnız seçilen modülün imzalı Ubuntu paketleri ve bağımlılıkları doğrulanıyor.",
                 acquisitionPending=true))
             val job = currentCoroutineContext()
-            V9SelectiveR2ModuleCache.fetchSelectedWithConsent(app, bundle.manifest,
+            if(migrationStage!=null) {
+                R540ArchivePrefetch.requireSignedApt(app,bundle,selectedApt,architecture.distroArchitecture)
+            } else V9SelectiveR2ModuleCache.fetchSelectedWithConsent(app, bundle.manifest,
                 bundle.signature, bundle.sequence, selectedApt,
                 architecture.distroArchitecture, true,
                 canceled = { !job.isActive || control.request != DownloadControl.Request.NONE },
