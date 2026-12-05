@@ -174,11 +174,13 @@ object DeviceBuildEngine {
                         if (!state.cancelled.get() && (state.apk!=null || state.aab!=null)) {
                             listOf("R527_TASK_CACHE" to state.r527TaskCache,"R528_NATIVE_CACHE" to state.r528NativeCache).forEach { (label,session) ->
                                 if(session!=null) {
+                                    val publishStarted=System.nanoTime()
                                     val cacheResult=runCatching { R527TaskCache.publish(session) {
                                         check(!state.cancelled.get())
                                         state.expoDeadline?.requireRemaining(System.nanoTime(),false)
                                     } }.getOrDefault("PRESERVED")
                                     state.logs.add(label+"_PUBLISH="+cacheResult)
+                                    state.logs.add("R535_CACHE_PUBLISH_MS "+label+"="+((System.nanoTime()-publishStarted)/1_000_000L))
                                 }
                             }
                         }
@@ -212,7 +214,7 @@ object DeviceBuildEngine {
                     synchronized(state) {
                         state.finishWorker(workerFailure)
                         state.logs.add("R522_JOB_TOTAL_MS="+((System.nanoTime()-r522SubmittedNs)/1_000_000L)+" STATUS="+state.status+" OFFLINE="+state.offline+" PREPARATION="+(preparationPermit!=null))
-                        state.journal?.finish(state.status,(System.nanoTime()-workerStarted)/1_000_000L)
+                        state.journal?.finish(state.status,(System.nanoTime()-workerStarted)/1_000_000L,R535PerformanceReport.evidence(state.logs.toList()))
                         state.executionFinished=true
                     }
                 }
@@ -3099,6 +3101,7 @@ object DeviceBuildEngine {
 
         val nativeEvents = if (suffix == "android-build" && state.packedExpoClone)
             R523ExpoNativeEvents.read(File(workspace,"r519-clang-events.log")) else emptyList()
+        if(suffix=="android-build" && state.packedExpoClone) state.logs.add("R535_NATIVE_EVENTS="+if(nativeEvents.isEmpty())"MISSING" else "PRESENT")
         if (nativeEvents.isNotEmpty()) {
             state.logs.add("R523_NATIVE_EVENTS_BEGIN")
             state.logs.addAll(nativeEvents)
@@ -3123,6 +3126,7 @@ object DeviceBuildEngine {
          * diagnostics out of the normal 120-line UI tail. Preserve the
          * earliest useful compiler errors before adding the regular tail.
          */
+        if(suffix=="android-build") state.logs.addAll(R535PerformanceReport.gradleEvidence(outputLines))
         val compilerDiagnostics =
             if (
                 result.exitCode !=

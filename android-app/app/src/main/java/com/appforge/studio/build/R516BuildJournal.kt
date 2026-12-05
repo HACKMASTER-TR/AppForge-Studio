@@ -35,8 +35,9 @@ internal class R516BuildJournal(context:Context,private val id:String,private va
         stages.put(JSONObject().put("stage",lastStage).put("ms",ms).put("exit",exit).put("timeout",timeout))
         write()
     }
-    @Synchronized fun finish(status:String,ms:Long) {
+    @Synchronized fun finish(status:String,ms:Long,performance:List<String> = emptyList()) {
         data.put("status",status.takeIf{it in setOf("success","failed","cancelled")}?:"unknown").put("totalMs",ms)
+        data.put("performance",JSONArray(R535PerformanceReport.evidence(performance)))
         write()
     }
     companion object {
@@ -54,6 +55,8 @@ internal class R516BuildJournal(context:Context,private val id:String,private va
                     RecoveryPathAnchor.check(f)
                     val j=JSONObject(AtomicFile(f).readFully().toString(Charsets.UTF_8))
                     appendLine("BUILD_NO="+j.getLong("buildNo")+" STATUS="+visibleStatus(j.getString("status"),j.getString("epoch")==epoch)+" LAST_STAGE="+j.optString("stage")+" TOTAL_MS="+j.optLong("totalMs",-1))
+                    val performance=j.optJSONArray("performance")
+                    if(performance!=null) R535PerformanceReport.evidence((0 until performance.length()).map{performance.optString(it)}).forEach{appendLine(it)}
                     val stages=j.getJSONArray("stages")
                     for(i in 0 until stages.length()) {
                         val item=stages.getJSONObject(i)
