@@ -50,3 +50,22 @@ test('R540 signed APT union preflight precedes new stage, staged install cannot 
  const i=read('IsolatedModuleInstallerV3.kt');
  assert.match(i,/if\(migrationStage!=null\) \{\s*R540ArchivePrefetch.requireSignedApt\(app,bundle,selectedApt,architecture.distroArchitecture\)\s*\} else V9SelectiveR2ModuleCache.fetchSelectedWithConsent/);
 });
+
+test('R540 rootfs and frozen PyO3 preflight precedes candidate creation and refuses installer fallback',()=>{
+ const s=read('R540MigrationStage.kt');
+ assert.ok(s.indexOf('R540ArchivePrefetch.prepareRootfsAndPyo3(app,control,onProgress)')<s.indexOf('val candidate=resume ?: create(app)'));
+ const p=read('R540ArchivePrefetch.kt');
+ assert.match(p,/prepareVerifiedCache\(manifest/);
+ assert.match(p,/preserveInvalid=true/);
+ const r=read('IsolatedModuleRuntimeV2.kt');
+ assert.match(r,/installer.installFromVerifiedCache\(manifest,isolated,source,onProgress\)/);
+ const i=read('IsolatedModuleInstallerV3.kt');
+ assert.match(i,/if\(migrationStage!=null\) \{\s*require\(R508Pyo3Seed.ready\(app\)\)/);
+ const terminal=readFileSync(new URL('../../android-app/app/src/main/java/com/appforge/studio/terminal/VerifiedLinuxRootfsInstaller.kt',import.meta.url),'utf8');
+ assert.match(terminal,/if\(localArchive!=null\) \{/);
+ assert.match(terminal,/\} else downloadVerifiedSource\(/);
+ const preflight=terminal.slice(terminal.indexOf('internal fun prepareVerifiedCache'),terminal.indexOf('private suspend fun downloadVerifiedSource'));
+ assert.match(preflight,/R249RootfsCache.canonical/);
+ assert.doesNotMatch(preflight,/\.compact\(|\.delete\(/);
+ assert.match(read('R508Pyo3Seed.kt'),/R540_EXISTING_PYO3_INVALID/);
+});

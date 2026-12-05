@@ -127,6 +127,7 @@ internal class R540MigrationStage private constructor(private val home:File) {
                 }
                 R540ArchivePrefetch.prepareSignedApt(app,control,onProgress)
                 R540ArchivePrefetch.prepareAdditionalPins(app,control,onProgress)
+                R540ArchivePrefetch.prepareRootfsAndPyo3(app,control,onProgress)
                 job.ensureActive();control.checkpoint()
                 val candidate=resume ?: create(app)
                 for(id in order) {

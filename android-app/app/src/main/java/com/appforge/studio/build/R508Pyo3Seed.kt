@@ -41,11 +41,19 @@ internal object R508Pyo3Seed {
     }
     fun ready(context:Context):Boolean=runCatching { missing(cache(context)).isEmpty() }.getOrDefault(false)
     internal fun acquire(context:Context,operation:String,canceled:()->Boolean,
-        checkpoint:()->Unit,progress:(ModuleProgress)->Unit) {
+        checkpoint:()->Unit,progress:(ModuleProgress)->Unit,preserveInvalid:Boolean=false) {
         val root=cache(context)
         RecoveryPathAnchor.check(root)
         require(root.isDirectory || root.mkdirs())
         val remaining=missing(root)
+        if(preserveInvalid)for(pin in remaining) {
+            checkpoint()
+            val target=File(root,pin.filename)
+            RecoveryPathAnchor.check(target)
+            require(!java.nio.file.Files.exists(target.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS)){
+                "R540_EXISTING_PYO3_INVALID"
+            }
+        }
         for ((index,pin) in remaining.withIndex()) {
             checkpoint()
             VerifiedModuleDownload.download(pin.url,pin.sha,File(root,pin.filename),

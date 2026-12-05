@@ -155,7 +155,11 @@ internal object IsolatedModuleRuntimeV2 {
         require(!candidate.startsWith(legacy) && !legacy.startsWith(candidate)) {
             "Refusing to modify legacy runtime"
         }
-        VerifiedLinuxRootfsInstaller(app).install(manifest, isolated, onProgress)
+        val installer=VerifiedLinuxRootfsInstaller(app)
+        if(migrationStage!=null) {
+            val source=R249RootfsCache.canonical(app.noBackupFilesDir,manifest.archiveSha256)
+            installer.installFromVerifiedCache(manifest,isolated,source,onProgress)
+        } else installer.install(manifest, isolated, onProgress)
         val root = isolated.rootfsDirectory
         check(planned.dpkgStatus.isFile && !Files.isSymbolicLink(planned.dpkgStatus.toPath())) {
             "Vendor dpkg baseline missing"

@@ -109,6 +109,25 @@ internal object R540ArchivePrefetch {
         }
     }
 
+    /** Fixed rootfs and frozen PyO3 inputs are acquired only before candidate creation. */
+    internal suspend fun prepareRootfsAndPyo3(app:Context,control:DownloadControl,
+        progress:(ModuleProgress)->Unit) {
+        val job=currentCoroutineContext()
+        DownloadNetwork.configure(app)
+        DownloadNetwork.prepareJournal()
+        val arch=requireNotNull(com.appforge.studio.terminal.LinuxArchitecture.fromAndroidAbis(Build.SUPPORTED_ABIS.toList()))
+        val manifest=requireNotNull(com.appforge.studio.terminal.LinuxRuntimeManifestRegistry.find(
+            com.appforge.studio.terminal.LinuxDistribution.UBUNTU,arch))
+        job.ensureActive();control.checkpoint()
+        com.appforge.studio.terminal.VerifiedLinuxRootfsInstaller(app).prepareVerifiedCache(manifest,
+            canceled={ !job.isActive || control.request!=DownloadControl.Request.NONE },
+            progress={progress(it.copy(acquisitionPending=true))})
+        R508Pyo3Seed.acquire(app,java.util.UUID.randomUUID().toString(),
+            canceled={ !job.isActive || control.request!=DownloadControl.Request.NONE },
+            checkpoint={job.ensureActive();control.checkpoint()},progress=progress,preserveInvalid=true)
+        require(R508Pyo3Seed.ready(app)){"R540_PYO3_REQUIRED"}
+    }
+
     // The signed legacy APT catalogue covers these five base module families;
     // Rust shares Python and Rust Android shares Expo via the existing resolver.
     private val aptFamilies=setOf(OfflineModuleId.ANDROID_CORE,OfflineModuleId.NODE_WEB,

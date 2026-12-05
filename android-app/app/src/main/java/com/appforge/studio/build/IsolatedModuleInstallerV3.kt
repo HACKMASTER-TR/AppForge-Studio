@@ -353,7 +353,9 @@ internal object IsolatedModuleInstallerV3 {
         }
         if(target==OfflineModuleId.RUST_ANDROID_NDK) {
             val job=currentCoroutineContext()
-            R508Pyo3Seed.acquire(app,operation,
+            if(migrationStage!=null) {
+                require(R508Pyo3Seed.ready(app)){"R540_PYO3_REQUIRED"}
+            } else R508Pyo3Seed.acquire(app,operation,
                 canceled={ !job.isActive || control.request!=DownloadControl.Request.NONE },
                 checkpoint={job.ensureActive();control.checkpoint()},progress=onProgress)
         }

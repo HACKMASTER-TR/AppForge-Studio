@@ -53,6 +53,17 @@ internal class VerifiedLinuxRootfsInstaller(
         manifest: LinuxRootfsManifest,
         layout: LinuxRuntimeLayout,
         onProgress: (LinuxInstallProgress) -> Unit = {}
+    ) = installInternal(manifest,layout,null,onProgress)
+
+    /** Candidate install uses only the supplied, already verified canonical archive. */
+    internal suspend fun installFromVerifiedCache(
+        manifest:LinuxRootfsManifest,layout:LinuxRuntimeLayout,source:File,
+        onProgress:(LinuxInstallProgress)->Unit={}
+    ) = installInternal(manifest,layout,source,onProgress)
+
+    private suspend fun installInternal(
+        manifest:LinuxRootfsManifest,layout:LinuxRuntimeLayout,localArchive:File?,
+        onProgress:(LinuxInstallProgress)->Unit
     ) =
         withContext(Dispatchers.IO) {
             require(
@@ -103,7 +114,12 @@ internal class VerifiedLinuxRootfsInstaller(
 
             try {
                 val installJob=coroutineContext[kotlinx.coroutines.Job]
-                downloadVerifiedSource(
+                if(localArchive!=null) {
+                    val expected=com.appforge.studio.build.R249RootfsCache.canonical(appContext.noBackupFilesDir,manifest.archiveSha256)
+                    require(localArchive.absoluteFile==expected.absoluteFile)
+                    com.appforge.studio.build.R540ArchivePrefetch.requirePinned(localArchive,manifest.archiveSha256,maxBytes=manifest.maxArchiveBytes)
+                    localArchive.inputStream().use{input->archive.outputStream().use{input.copyTo(it)}}
+                } else downloadVerifiedSource(
                     manifest = manifest,
                     target = archive,
                     cache = com.appforge.studio.build.R249RootfsCache.compact(
@@ -183,6 +199,24 @@ internal class VerifiedLinuxRootfsInstaller(
             }
             }
         }
+
+    /** Only explicit R540 preparation may acquire this immutable rootfs input.
+     * Unlike legacy cache compaction, this never removes or moves retained archives. */
+    internal fun prepareVerifiedCache(manifest:LinuxRootfsManifest,
+        canceled:()->Boolean,progress:(com.appforge.studio.build.ModuleProgress)->Unit):File {
+        val source=validateSourceUri(manifest.sourceUri)
+        val cache=com.appforge.studio.build.R249RootfsCache.canonical(appContext.noBackupFilesDir,manifest.archiveSha256)
+        if(!Files.exists(cache.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            com.appforge.studio.build.VerifiedModuleDownload.download(
+                source.toString(),manifest.archiveSha256,cache,
+                com.appforge.studio.build.OfflineModuleId.LINUX_RUNTIME,"r540-rootfs-${UUID.randomUUID()}",
+                canceled=canceled,
+                open={com.appforge.studio.build.DownloadNetwork.open(it).let{c->(c as HttpsURLConnection).apply{instanceFollowRedirects=false}}},
+                progress=progress,maxBytes=manifest.maxArchiveBytes)
+        }
+        com.appforge.studio.build.R540ArchivePrefetch.requirePinned(cache,manifest.archiveSha256,maxBytes=manifest.maxArchiveBytes)
+        return cache
+    }
 
     private suspend fun downloadVerifiedSource(
         manifest:LinuxRootfsManifest,target:File,cache:File,onProgress:(LinuxInstallProgress)->Unit
