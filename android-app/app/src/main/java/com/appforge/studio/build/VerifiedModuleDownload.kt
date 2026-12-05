@@ -9,10 +9,7 @@ import java.security.MessageDigest
 
 /** Pinned HTTPS downloads: partial files never count as a verified artifact. */
 internal object VerifiedModuleDownload {
-    fun sha(file:File):String=MessageDigest.getInstance("SHA-256").run {
-        file.inputStream().use{input->val b=ByteArray(65536);while(true){val n=input.read(b);if(n<0)break;update(b,0,n)}}
-        digest().joinToString(""){"%02x".format(it)}
-    }
+    fun sha(file:File):String=R525Digest.FileHasher().sha(file)
     private class TransientHttp(val status:Int,val retryAfterMs:Long?):java.io.IOException("HTTP $status")
     fun download(url:String,expected:String,target:File,module:OfflineModuleId,operation:String,
         canceled:()->Boolean={false}, clock:()->Long={System.nanoTime()/1_000_000},

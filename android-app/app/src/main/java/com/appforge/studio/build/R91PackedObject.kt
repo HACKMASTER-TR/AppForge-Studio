@@ -41,7 +41,7 @@ internal object R91PackedObject {
                 digest.update(buf,0,n);out?.write(buf,0,n)
             }
         }
-        require(total==size && digest.digest().joinToString(""){"%02x".format(it.toInt() and 255)}==sha){"R91_OBJECT_SHA"}
+        require(total==size && R525Digest.hex(digest.digest())==sha){"R91_OBJECT_SHA"}
     }
     fun valid(f:File,size:Long,sha:String,hash:Boolean=true,session:R129ZipSource.Session?=null,canceled:()->Unit={}):Boolean=runCatching {
         if(size==0L) return@runCatching regular(f) && f.length()==0L && (!hash || VerifiedModuleDownload.sha(f)==sha)

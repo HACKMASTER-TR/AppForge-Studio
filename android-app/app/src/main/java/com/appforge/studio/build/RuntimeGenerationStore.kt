@@ -784,7 +784,7 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
         return freed
     }
     internal data class Entry(val kind:String,val size:Long,val digest:String,val executable:Boolean,val permissions:String)
-    internal fun treeDigest(map:Map<String,Entry>):String = MessageDigest.getInstance("SHA-256").digest(map.toSortedMap().entries.joinToString("\n"){"${it.key}\t${it.value}"}.toByteArray()).joinToString(""){"%02x".format(it)}
+    internal fun treeDigest(map:Map<String,Entry>):String = R525Digest.linesSha(map.toSortedMap().entries.asSequence().map{"${it.key}\t${it.value}"})
     internal fun inspectRelative(relative:String):Entry? {
         require(relative.isNotEmpty() && !File(relative).isAbsolute && relative.split('/').none{it==".."||it=="."||it.isEmpty()})
         val file=File(active,relative);require(file.parentFile.canonicalFile.toPath().startsWith(active.canonicalFile.toPath()))
@@ -805,12 +805,13 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
     private fun inventory(root:File,canceled:()->Unit):Map<String,Entry> {
         require(root.isDirectory && !Files.isSymbolicLink(root.toPath()))
         val result=sortedMapOf<String,Entry>()
+        val hasher=R525Digest.FileHasher()
         Files.walkFileTree(root.toPath(),object:SimpleFileVisitor<Path>() {
             override fun preVisitDirectory(dir:Path,attrs:BasicFileAttributes):FileVisitResult {canceled();require(result.size<250000);result[root.toPath().relativize(dir).toString()]=Entry("directory",0,"",Files.isExecutable(dir),Files.getPosixFilePermissions(dir,LinkOption.NOFOLLOW_LINKS).map{it.name}.sorted().joinToString(","));return FileVisitResult.CONTINUE}
             override fun visitFile(file:Path,attrs:BasicFileAttributes):FileVisitResult {
                 canceled();require(result.size<250000)
                 val link=Files.isSymbolicLink(file);require(link||attrs.isRegularFile){"Desteklenmeyen özel dosya; aktif ortam korunur."}
-                result[root.toPath().relativize(file).toString()]=Entry(if(link)"link" else "file",if(link)0 else attrs.size(),if(link)Files.readSymbolicLink(file).toString() else VerifiedModuleDownload.sha(file.toFile()),if(link)false else Files.isExecutable(file),if(link)"" else Files.getPosixFilePermissions(file,LinkOption.NOFOLLOW_LINKS).map{it.name}.sorted().joinToString(","))
+                result[root.toPath().relativize(file).toString()]=Entry(if(link)"link" else "file",if(link)0 else attrs.size(),if(link)Files.readSymbolicLink(file).toString() else hasher.sha(file.toFile(),canceled),if(link)false else Files.isExecutable(file),if(link)"" else Files.getPosixFilePermissions(file,LinkOption.NOFOLLOW_LINKS).map{it.name}.sorted().joinToString(","))
                 return FileVisitResult.CONTINUE
             }
         });return result

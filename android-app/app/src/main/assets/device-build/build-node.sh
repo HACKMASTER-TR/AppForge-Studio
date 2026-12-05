@@ -41,6 +41,7 @@ npm_install() {
         --include=optional \
         --ignore-scripts \
         --no-audit \
+        --no-progress \
         --no-fund
     else
       npm ci \
@@ -48,6 +49,7 @@ npm_install() {
         --include=optional \
         --ignore-scripts \
         --no-audit \
+        --no-progress \
         --no-fund
     fi
 
@@ -60,6 +62,7 @@ npm_install() {
         --include=optional \
         --ignore-scripts \
         --no-audit \
+        --no-progress \
         --no-fund
     else
       npm install \
@@ -67,12 +70,14 @@ npm_install() {
         --include=optional \
         --ignore-scripts \
         --no-audit \
+        --no-progress \
         --no-fund
     fi
 
   fi
 }
 
+npm_started=$(date +%s)
 if npm_install >"$LOG" 2>&1
 then
 
@@ -124,6 +129,8 @@ else
 
 fi
 
+echo "R525_NODE_NPM_WALL_SEC=$(( $(date +%s) - npm_started ))"
+
 verify_native_optionals() {
 
   if [ -f node_modules/esbuild/package.json ]; then
@@ -158,12 +165,15 @@ verify_native_optionals
 
 echo "APPFORGE_NODE_NATIVE_OPTIONALS=PASS"
 
+web_started=$(date +%s)
 if grep -Eq '"vite"[[:space:]]*:' package.json
 then
   npm run build -- --base=./
 else
   npm run build
 fi
+
+echo "R525_NODE_BUILD_WALL_SEC=$(( $(date +%s) - web_started ))"
 
 OUT=""
 

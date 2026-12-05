@@ -2090,7 +2090,8 @@ object DeviceBuildEngine {
         val pythonDest = File(project, "app/src/main/python").apply { mkdirs() }
         val ignored = setOf(".git", ".gradle", ".venv", "venv", "__pycache__", "node_modules", "build", "dist")
 
-        source.walkTopDown().maxDepth(12).filter {
+        val sourceScanStarted=System.nanoTime()
+        source.walkTopDown().onEnter { dir -> checkCancelled(state); dir == source || dir.name !in ignored }.maxDepth(12).filter {
             it.isFile && it.extension.lowercase() in setOf("py", "json", "txt", "csv", "yaml", "yml", "toml", "ini", "cfg") &&
                 it.relativeTo(source).path.split(File.separatorChar).none { part -> part in ignored }
         }.forEach { file ->
@@ -2100,6 +2101,7 @@ object DeviceBuildEngine {
             file.copyTo(target, overwrite = true)
         }
 
+        state.logs.add("R525_PYTHON_SOURCE_STAGE_MS="+((System.nanoTime()-sourceScanStarted)/1_000_000L))
         val entry = listOf(File(pythonDest, "main.py"), File(pythonDest, "app.py")).firstOrNull { it.isFile }
             ?: pythonDest.walkTopDown().firstOrNull {
                 it.isFile && (it.name.equals("main.py", true) || it.name.equals("app.py", true))

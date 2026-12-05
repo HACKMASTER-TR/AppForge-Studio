@@ -27,14 +27,10 @@ internal object R339GradleSeed {
             (parts[0] in setOf("files-2.1","metadata-2.107","resources-2.1")) &&
             !parts.last().endsWith(".lock") && parts.last()!="gc.properties"
     }
-    private fun digest(file:File,canceled:()->Unit):String {
-        val md=MessageDigest.getInstance("SHA-256")
-        file.inputStream().use{input->val b=ByteArray(128*1024);while(true){canceled();val n=input.read(b);if(n<0)break;md.update(b,0,n)}}
-        return md.digest().joinToString(""){"%02x".format(it.toInt() and 255)}
-    }
+    private fun digest(file:File,canceled:()->Unit):String = R525Digest.FileHasher().sha(file,canceled)
     private fun regular(file:File):Boolean=Files.isRegularFile(file.toPath(),nofollow)
-    private fun transfer(input:java.io.InputStream,out:java.io.OutputStream,limit:Long,canceled:()->Unit):Long {
-        var total=0L;val b=ByteArray(128*1024)
+    private fun transfer(input:java.io.InputStream,out:java.io.OutputStream,limit:Long,b:ByteArray,canceled:()->Unit):Long {
+        var total=0L
         while(true){canceled();val n=input.read(b);if(n<0)break;total+=n;require(total<=limit){"R339_SEED_LIMIT"};out.write(b,0,n)}
         return total
     }
@@ -53,13 +49,14 @@ internal object R339GradleSeed {
                 require(entries.size in 1..MAX_FILES && entries.any{it.name.startsWith(PREFIX+FOOJAY)})
                 require(entries.map{it.name}.distinct().size==entries.size)
                 var used=0L
+                val buffer=ByteArray(128*1024)
                 for(entry in entries){
                     canceled();require(!entry.isDirectory && entry.name.startsWith(PREFIX) && allowed(entry.name.removePrefix(PREFIX)))
                     require(entry.size in 0..(LIMIT-used) && target.usableSpace>entry.size+64L*1024*1024)
                     val output=File(target,entry.name);RecoveryPathAnchor.check(output)
                     require(output.parentFile!!.isDirectory || output.parentFile!!.mkdirs())
                     require(!Files.exists(output.toPath(),nofollow))
-                    FileOutputStream(output).use{out->zip.getInputStream(entry).use{input->require(transfer(input,out,entry.size,canceled)==entry.size)}}
+                    FileOutputStream(output).use{out->zip.getInputStream(entry).use{input->require(transfer(input,out,entry.size,buffer,canceled)==entry.size)}}
                     used+=entry.size
                 }
             }
@@ -79,6 +76,7 @@ internal object R339GradleSeed {
             FileOutputStream(archive).use{raw->
                 ZipOutputStream(raw).use{zip->
                     zip.setLevel(1)
+                    val buffer=ByteArray(128*1024)
                     Files.walk(modules.toPath()).use{paths->paths.iterator().forEachRemaining{path->
                         canceled();require(!Files.isSymbolicLink(path)){"R339_SEED_SYMLINK"}
                         if(Files.isRegularFile(path,nofollow)){
@@ -87,7 +85,7 @@ internal object R339GradleSeed {
                                 val size=Files.size(path)
                                 require(++count<=MAX_FILES && size in 0..(LIMIT-total) && stage.usableSpace>size+64L*1024*1024){"R339_SEED_LIMIT"}
                                 zip.putNextEntry(ZipEntry(PREFIX+rel))
-                                Files.newInputStream(path).use{input->require(transfer(input,zip,size,canceled)==size)}
+                                Files.newInputStream(path).use{input->require(transfer(input,zip,size,buffer,canceled)==size)}
                                 zip.closeEntry();total+=size
                                 if(rel.startsWith(FOOJAY))foojay=true
                             }
