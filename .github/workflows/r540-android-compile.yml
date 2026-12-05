@@ -1,0 +1,53 @@
+name: R540 compile and regression (no APK)
+on:
+  push:
+    branches: [candidate/r539-unified-stable-engines]
+    paths:
+      - '.github/workflows/r540-android-compile.yml'
+      - 'android-app/app/src/**'
+      - 'quality/tests/r540*'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: r540-android-compile
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.repository == 'HACKMASTER-TR/AppForge-Studio' && github.ref == 'refs/heads/candidate/r539-unified-stable-engines'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Candidate source contracts
+        run: node --test quality/tests/r540_migration_stage_contract.test.js quality/tests/r540_candidate_evidence_contract.test.js
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+      - name: Pinned SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+          "$SDKMANAGER" --channel=3 'platforms;android-37.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
+          if [ ! -e "$ANDROID_HOME/platforms/android-37" ]; then ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"; fi
+      - name: Kotlin and JVM regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/generate-second-brain-snapshot.py
+          python3 scripts/generate-second-brain-snapshot.py --check
+          gradle -p android-app :app:testDebugUnitTest :html-apk-template:testDebugUnitTest --no-daemon --max-workers=2 --no-configuration-cache --console=plain
+      - name: Wiki advisory checks
+        run: |
+          node scripts/wiki-audit.mjs
+          python3 scripts/wiki-secret-scan.py

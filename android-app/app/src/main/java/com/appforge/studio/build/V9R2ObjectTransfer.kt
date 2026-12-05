@@ -38,8 +38,10 @@ internal object V9R2ObjectTransfer {
                  open: (URL) -> HttpURLConnection = { DownloadNetwork.open(it) },
                  available: (File) -> Long = { it.usableSpace },
                  onNetwork: (Long, Long) -> Unit = { _, _ -> },
-                 progress: (Long, Long) -> Unit = { _, _ -> }): File {
-        require(bytes in 1..MAX_BYTES)
+                 progress: (Long, Long) -> Unit = { _, _ -> },
+                 maxObjectBytes:Long=MAX_BYTES): File {
+        require(maxObjectBytes in MAX_BYTES..(256L*1024*1024))
+        require(bytes in 1..maxObjectBytes)
         val url = URL(V9SignedR2CandidateDownload.urlForSha(sha256))
         RecoveryPathAnchor.check(target)
         val parent = requireNotNull(target.parentFile)
@@ -50,7 +52,7 @@ internal object V9R2ObjectTransfer {
         onNetwork(0,0)
         val partial = File(target.path + ".part")
         for (file in listOf(target, partial)) require(!Files.isSymbolicLink(file.toPath()))
-        if (VerifiedArtifactCache.reuse(target,sha256,bytes,MAX_BYTES)) {
+        if (VerifiedArtifactCache.reuse(target,sha256,bytes,maxObjectBytes)) {
             progress(bytes,bytes)
             return target
         }

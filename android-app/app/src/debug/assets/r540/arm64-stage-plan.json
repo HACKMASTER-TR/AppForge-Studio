@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "scope": "R540 active ARM64 changed archive subset",
+  "bucket": "appforge-packages-staging",
+  "productionEligible": false,
+  "installerManifest": false,
+  "objects": [
+    {
+      "file": "OpenJDK17U-jdk_aarch64_linux_hotspot_17.0.21.1_2.tar.gz",
+      "sha256": "1d808f4b558e9de63d8ba3ead21ffc8b9de204894eff3c19d52c1480aa17cc58",
+      "bytes": 192348076,
+      "upstream": "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_aarch64_linux_hotspot_17.0.21.1_2.tar.gz",
+      "key": "objects/sha256/1d/1d808f4b558e9de63d8ba3ead21ffc8b9de204894eff3c19d52c1480aa17cc58"
+    },
+    {
+      "file": "node-v26.14.0-linux-arm64.tar.xz",
+      "sha256": "99064162db575e6a4cf77a6c34ea278b41d535808078766ec6ebd833915e872b",
+      "bytes": 33346980,
+      "upstream": "https://nodejs.org/dist/v26.14.0/node-v26.14.0-linux-arm64.tar.xz",
+      "key": "objects/sha256/99/99064162db575e6a4cf77a6c34ea278b41d535808078766ec6ebd833915e872b"
+    },
+    {
+      "file": "npm-12.2.3.tgz",
+      "sha256": "fa0711dd513fa1386bbad3962a292cb813461cb57dedf07d6eb7efe76dffe897",
+      "bytes": 3072353,
+      "upstream": "https://registry.npmjs.org/npm/-/npm-12.2.3.tgz",
+      "key": "objects/sha256/fa/fa0711dd513fa1386bbad3962a292cb813461cb57dedf07d6eb7efe76dffe897"
+    },
+    {
+      "file": "rustc-1.100.1-aarch64-unknown-linux-gnu.tar.xz",
+      "sha256": "1c195c642704e29d908f784e4df6b3fd90bc792f8ac8a1b222b1dfa36c8f9e40",
+      "bytes": 69853288,
+      "upstream": "https://static.rust-lang.org/dist/2026-11-27/rustc-1.100.1-aarch64-unknown-linux-gnu.tar.xz",
+      "key": "objects/sha256/1c/1c195c642704e29d908f784e4df6b3fd90bc792f8ac8a1b222b1dfa36c8f9e40"
+    },
+    {
+      "file": "cargo-1.100.1-aarch64-unknown-linux-gnu.tar.xz",
+      "sha256": "c1996df187de68a3b637a211424ad17988c78eed483199067333081f38989ee9",
+      "bytes": 10570804,
+      "upstream": "https://static.rust-lang.org/dist/2026-11-27/cargo-1.100.1-aarch64-unknown-linux-gnu.tar.xz",
+      "key": "objects/sha256/c1/c1996df187de68a3b637a211424ad17988c78eed483199067333081f38989ee9"
+    },
+    {
+      "file": "rust-std-1.100.1-aarch64-unknown-linux-gnu.tar.xz",
+      "sha256": "0d3133492cb063e54073458f05dc59d7ec05a944f6942f47854b6aef74b6ec26",
+      "bytes": 31528640,
+      "upstream": "https://static.rust-lang.org/dist/2026-11-27/rust-std-1.100.1-aarch64-unknown-linux-gnu.tar.xz",
+      "key": "objects/sha256/0d/0d3133492cb063e54073458f05dc59d7ec05a944f6942f47854b6aef74b6ec26"
+    },
+    {
+      "file": "rust-std-1.100.1-wasm32-unknown-unknown.tar.xz",
+      "sha256": "8021de8ffd8f11cd1f745fc9ea3cb3f48f6f4de453684aea7fd6e6d75c37a1f1",
+      "bytes": 23004348,
+      "upstream": "https://static.rust-lang.org/dist/2026-11-27/rust-std-1.100.1-wasm32-unknown-unknown.tar.xz",
+      "key": "objects/sha256/80/8021de8ffd8f11cd1f745fc9ea3cb3f48f6f4de453684aea7fd6e6d75c37a1f1"
+    },
+    {
+      "file": "rust-std-1.100.1-aarch64-linux-android.tar.xz",
+      "sha256": "d9daf1a486f35c2fa586ec6404c523bdbb45fc5de4bb491a7e5f8c0f6b798e64",
+      "bytes": 30172736,
+      "upstream": "https://static.rust-lang.org/dist/2026-11-27/rust-std-1.100.1-aarch64-linux-android.tar.xz",
+      "key": "objects/sha256/d9/d9daf1a486f35c2fa586ec6404c523bdbb45fc5de4bb491a7e5f8c0f6b798e64"
+    },
+    {
+      "file": "cmake-4.5.1-linux-aarch64.tar.gz",
+      "sha256": "3bec208f11ed96c173032eeaf97937c54dd246acefee22acd7794a6b4e70d536",
+      "bytes": 53729621,
+      "upstream": "https://github.com/Kitware/CMake/releases/download/v4.5.1/cmake-4.5.1-linux-aarch64.tar.gz",
+      "key": "objects/sha256/3b/3bec208f11ed96c173032eeaf97937c54dd246acefee22acd7794a6b4e70d536"
+    },
+    {
+      "file": "ninja-linux-aarch64.zip",
+      "sha256": "fd2cacc8050a7f12a16a2e48f9e06fca5c14fc4c2bee2babb67b58be17a607fc",
+      "bytes": 126256,
+      "upstream": "https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-linux-aarch64.zip",
+      "key": "objects/sha256/fd/fd2cacc8050a7f12a16a2e48f9e06fca5c14fc4c2bee2babb67b58be17a607fc"
+    }
+  ]
+}

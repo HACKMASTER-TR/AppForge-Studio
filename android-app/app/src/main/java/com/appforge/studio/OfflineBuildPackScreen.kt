@@ -31,6 +31,9 @@ internal object ModuleInstallOperations {
     val updates=kotlinx.coroutines.flow.MutableStateFlow<Map<OfflineModuleId,ModuleProgress>>(emptyMap())
     val busy=kotlinx.coroutines.flow.MutableStateFlow(false)
     val stopPending=kotlinx.coroutines.flow.MutableStateFlow(false)
+    val r540Prefetch=kotlinx.coroutines.flow.MutableStateFlow(false)
+    val r540Bytes=kotlinx.coroutines.flow.MutableStateFlow(0L)
+    val r540Result=kotlinx.coroutines.flow.MutableStateFlow("")
     private var job:Job?=null
     private val elapsedTracker=ModuleElapsedTracker()
     private var journal:ModuleOperationJournal?=null
@@ -209,6 +212,36 @@ internal object ModuleInstallOperations {
         }
     }
 
+    /** Only the verified R540 archive subset, never a READY module event. */
+    @Synchronized fun startR540Prefetch(context:android.content.Context) {
+        if(busy.value || !BuildConfig.DEBUG)return
+        try {restore(context)}catch(e:Exception){journalError.value="R540: indirme günlüğü doğrulanamadı.";DownloadNetwork.restorePreference();return}
+        installTarget.value=null;completedInstall.value=null;diagnosticOperation.value=null
+        startedAt.value=android.os.SystemClock.elapsedRealtime()
+        busy.value=true;r540Prefetch.value=true;r540Bytes.value=0;r540Result.value=""
+        pauseRequested=false;downloadControl=DownloadControl();stopPending.value=false
+        try {ModuleDownloadService.start(context.applicationContext)}catch(e:RuntimeException){
+            busy.value=false;r540Prefetch.value=false
+            r540Result.value="Android indirme hizmetini başlatamadı."
+            DownloadNetwork.restorePreference();return
+        }
+        val networkContext=DownloadNetwork.takeOperationConsent()
+        job=scope.launch(networkContext) {
+            try {
+                val count=R540ArchivePrefetch.fetch(context.applicationContext,true,downloadControl){done,_->r540Bytes.value=done}
+                r540Result.value="R540_ARCHIVES_VERIFIED="+count+"/10; ACTIVATION=NO"
+            } catch(e:CancellationException) {
+                r540Result.value="İşlem durduruldu; doğrulanmış arşivler korundu."
+            } catch(e:Exception) {
+                r540Result.value="R540 arşiv işlemi başarısız: "+e.javaClass.simpleName+
+                    (e.message?.takeIf{it.matches(Regex("R540_[A-Z0-9_]+"))}?.let{" • "+it} ?: "")
+            } finally {
+                r540Prefetch.value=false;busy.value=false;stopPending.value=false
+                DownloadNetwork.restorePreference()
+            }
+        }
+    }
+
     @Synchronized fun lifecycle(context:android.content.Context,id:OfflineModuleId,action:String) {
         require(action in setOf("remove","rollback"));if(busy.value)return
         try{restore(context)}catch(e:Exception){journalError.value="İndirme kaydı reddedildi; yaşam döngüsü işlemi başlamadı: ${e.message}";return}
@@ -252,6 +285,10 @@ internal object ModuleInstallOperations {
     val events by ModuleInstallOperations.updates.collectAsState()
     val busy by ModuleInstallOperations.busy.collectAsState()
     val stopPending by ModuleInstallOperations.stopPending.collectAsState()
+    val r540Prefetch by ModuleInstallOperations.r540Prefetch.collectAsState()
+    val r540Bytes by ModuleInstallOperations.r540Bytes.collectAsState()
+    val r540Result by ModuleInstallOperations.r540Result.collectAsState()
+    var r540Confirm by remember{mutableStateOf(false)}
     val preparing by ProjectDependencyPreparation.busy.collectAsState()
     var networkPolicy by remember{mutableStateOf(DownloadNetwork.policy)}
     var confirmAnyNetwork by remember{mutableStateOf(false)}
@@ -710,6 +747,14 @@ internal object ModuleInstallOperations {
         title={Text("Windows Portable Host")},
         text={WindowsModuleSmokeCard()},
         confirmButton={TextButton(onClick={windowsTestDialog=false}){Text("Kapat")}})
+    if(r540Confirm)AlertDialog(onDismissRequest={r540Confirm=false},
+        title={Text("R540 aday paketleri")},
+        text={Text("En fazla 447,75 MB sabitlenmiş ARM64 arşivi doğrulanacak ve eksikler R2 üzerinden indirilecek. Mobil veri kullanılabilir. Mevcut modüller değişmez; bu işlem modül güncellemesi veya etkinleştirme değildir.")},
+        confirmButton={TextButton(enabled=!busy && !preparing,onClick={
+            r540Confirm=false
+            DownloadNetwork.allowMobileOnce()
+            ModuleInstallOperations.startR540Prefetch(context)
+        }){Text("Onayla")}},dismissButton={TextButton(onClick={r540Confirm=false}){Text("Vazgeç")}})
     val problem=journalError.ifBlank{detail}
     if(problem.isNotBlank()) AlertDialog(onDismissRequest={detail=""},title={Text("Kurulum bildirimi")},
         text={Text(problem)},confirmButton={TextButton(onClick={detail="";ModuleInstallOperations.journalError.value=""}){Text("Kapat")}})
@@ -717,6 +762,18 @@ internal object ModuleInstallOperations {
         LazyColumn(modifier=Modifier.fillMaxSize().padding(padding),
             contentPadding=PaddingValues(horizontal=16.dp,vertical=12.dp),
             verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            if(BuildConfig.DEBUG && !firstRun && project==null && android.os.Build.SUPPORTED_ABIS.contains("arm64-v8a"))item(key="r540-archive-delta") {
+                Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                    if(r540Prefetch) {
+                        LinearProgressIndicator(progress={(r540Bytes/447753102f).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth())
+                        OutlinedButton(enabled=!stopPending,onClick={ModuleInstallOperations.cancel()},modifier=Modifier.fillMaxWidth()){Text("Durdur")}
+                    } else {
+                        Button(enabled=recovered && inspectionComplete && !busy && !preparing && !prefetchBusy && !recoveryBusy && chosen==null,
+                            onClick={r540Confirm=true},modifier=Modifier.fillMaxWidth()){Text("R540 aday paketlerini hazırla")}
+                    }
+                    if(r540Result.isNotBlank())Text(r540Result,style=MaterialTheme.typography.bodySmall)
+                }
+            }
             items(OfflineModules.all,key={it.id.name}) { module ->
                 val id=module.id
                 val running=busy && installTarget==id
