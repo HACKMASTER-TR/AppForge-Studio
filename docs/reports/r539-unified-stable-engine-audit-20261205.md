@@ -90,3 +90,9 @@ Two CommonJS fixture suites are now loaded correctly under the quality suite's
 ESM configuration. Their 14 assertions pass. The broader run with the host JDK
 had 45 failures, including a snapshot check observed while the source was being
 edited. Snapshot verification was rerun after the edits.
+
+## v159 / 685 second physical evidence (user reported, 2026-12-05)
+
+- Build artifact evidence remains 3/10: FAST_HTML, NODE_WEB and WINDOWS_PORTABLE, with all three SHA-256 values matching v158. Target execution remains NOT_RUN. The sum of ten reported per-fixture durations is 657,234 ms (10m 57.234s); not a measured whole-session wall clock. Original user projects were untouched.
+- EXPO_REACT_NATIVE, RUST, WINDOWS_NATIVE reconstructed their packed seals but failed on pinned tools; Android Core, Python and Rust NDK failed on the active-clone path with unspecified reasons. Standalone Linux was incorrectly resolved to an isolated namespace instead of the shared runtime.
+- Follow-up v160 fixes the shared runtime path, retains the complete seal admission, reports stable seal rejection codes, rejects definitely absent fixed pinned tools before a large clone, and checks pinned Node/npm/Rust versions in strict evidence. No tool acquisition, migration, reseal, production R2 update or runtime acceptance is claimed by this change. An old receipt or package mismatch still requires a separately reviewed staged migration through the module center.

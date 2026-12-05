@@ -24,7 +24,7 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
     }
     private fun checkAnchor(allowArchiveCompaction:Boolean=false,allowTmpRecovery:Boolean=false){
         require(!R87PersistentContent.hasMarker(active)){"R87_HYDRATE_REQUIRED"}
-        require(active.absoluteFile==active.canonicalFile && active.parentFile.canonicalFile==parent && active.isDirectory && !Files.isSymbolicLink(parent.toPath()))
+        require(active.absoluteFile==active.canonicalFile && active.parentFile.canonicalFile==parent && active.isDirectory && !Files.isSymbolicLink(parent.toPath())){"R539_ACTIVE_ROOT_INVALID"}
         if(!allowArchiveCompaction)requireNoArchiveCompaction()
         if(!allowTmpRecovery)requireNoTmpRecovery()
     }
@@ -49,9 +49,9 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
         atomicWrite(activeSeal,JSONObject().put("schema",1).put("active",active.name).put("digest",digest).toString().toByteArray(Charsets.UTF_8),availableBytes)
     }
     private fun verifyActiveSeal(canceled:()->Unit={}) {
-        require(activeSeal.isFile && !Files.isSymbolicLink(activeSeal.toPath()) && activeSeal.length()<8192){"Eski ortamda generation mühürü yok; geri alma güvenle kanıtlanamıyor."}
-        val j=JSONObject(activeSeal.readText());require(j.getInt("schema")==1 && j.getString("active")==active.name)
-        require(treeDigest(inventory(active,canceled))==j.getString("digest")){"Aktif ortam son geçişten sonra değişmiş; kullanıcı dosyaları korunarak geri alma engellendi."}
+        require(activeSeal.isFile && !Files.isSymbolicLink(activeSeal.toPath()) && activeSeal.length()<8192){"R539_GENERATION_SEAL_MISSING_OR_INVALID"}
+        val j=JSONObject(activeSeal.readText());require(j.getInt("schema")==1 && j.getString("active")==active.name){"R539_GENERATION_SEAL_IDENTITY_MISMATCH"}
+        require(treeDigest(inventory(active,canceled))==j.getString("digest")){"R539_GENERATION_SEAL_MISMATCH"}
     }
     /** Read-only evidence; no recovery, resealing or cleanup is invoked. Caller excludes mutations. */
     internal fun reviewArchiveSeal(canceled:()->Unit={}) {

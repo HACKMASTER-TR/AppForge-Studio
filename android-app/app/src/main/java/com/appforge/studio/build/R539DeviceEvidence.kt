@@ -54,7 +54,7 @@ internal object R539DeviceEvidence {
                         throw e
                     } catch (e: Exception) {
                         checkOffline()
-                        val reason = e.message?.takeIf { it.matches(Regex("R[0-9]+_[A-Z0-9_]+(?::[.a-z0-9-]+)?|PENDING_GENERATION")) }
+                        val reason = e.message?.substringBefore(": ")?.takeIf { it.matches(Regex("R[0-9]+_[A-Z0-9_]+(?::[.a-z0-9-]+)?|R78D_PENDING|R74_PENDING|PENDING_GENERATION")) }
                             ?: "UNSPECIFIED"
                         results.appendLine("${id.name} PROJECT=FAIL TYPE=${e.javaClass.simpleName} REASON=$reason")
                     } finally {

@@ -420,18 +420,59 @@ internal object R87PersistentContent {
             else withRestoredCopy(root(app,id),cas,plan(j,id),scratch,canceled,action)
         }
     }
+    private fun evidenceRoot(app:Context,id:OfflineModuleId):File =
+        if(id==OfflineModuleId.LINUX_RUNTIME)
+            requireNotNull(OfflineBuildPackManager.runtimeRootfs(app)){"R539_SHARED_LINUX_ROOT_MISSING"}
+        else root(app,id)
+
+    private fun evidenceTools(id:OfflineModuleId):List<Pair<String,String>> = when(id) {
+        OfflineModuleId.NODE_WEB,OfflineModuleId.EXPO_REACT_NATIVE -> listOf(
+            "NODE" to "opt/appforge-device/node-26.14.0/bin/node",
+            "NPM" to "opt/appforge-device/node-26.14.0/lib/node_modules/npm/bin/npm-cli.js")
+        OfflineModuleId.RUST,OfflineModuleId.RUST_ANDROID_NDK -> listOf(
+            "RUSTC" to "opt/appforge-device/rust-1.100.1/bin/rustc",
+            "CARGO" to "opt/appforge-device/rust-1.100.1/bin/cargo")
+        OfflineModuleId.WINDOWS_NATIVE -> listOf(
+            "CMAKE" to "opt/appforge-device/windows-native-v1/cmake-4.5.1-ninja-1.13.2/bin/cmake",
+            "NINJA" to "opt/appforge-device/windows-native-v1/cmake-4.5.1-ninja-1.13.2/bin/ninja")
+        else -> emptyList()
+    }
+
+    // Read-only rejection of definitely absent tools before expensive copying.
+    // Presence is not executable, version, seal or artifact verification.
+    private fun requireEvidenceTools(active:File,id:OfflineModuleId,packed:Plan?,timing:(String)->Unit) {
+        for((name,relative) in evidenceTools(id)) {
+            val present=Files.exists(File(active,relative).toPath(),nofollow)
+            val recorded=packed?.entries?.containsKey(relative)==true
+            timing("R539_TOOL_PRESENCE="+id.name+" "+name+" "+(if(present)"ON_DISK" else if(recorded)"PACKED_ENTRY" else "MISSING"))
+            require(present || recorded){"R539_REQUIRED_TOOL_MISSING_"+name}
+        }
+    }
+
     /** R539 tests can also check installed, sealed modules that were never packed. */
     internal suspend fun <T> projectEvidenceCopy(app:Context,id:OfflineModuleId,canceled:()->Unit,
         timing:(String)->Unit={},action:suspend(File,File)->T):T {
-        val active=root(app,id)
-        if(hasMarker(active)) {
-            timing("R539_COPY_ORIGIN=PACKED")
-            return acceptanceCopy(app,id,canceled,fast=true,timing=timing,action=action)
-        }
+        val active=evidenceRoot(app,id)
+        RecoveryPathAnchor.check(active)
+        require(active.isDirectory){"R539_ACTIVE_ROOT_MISSING"}
         val scratch=RecoveryPathAnchor.androidPlatformPath(app.cacheDir)
+        if(hasMarker(active)) {
+            require(id!=OfflineModuleId.LINUX_RUNTIME){"R539_SHARED_LINUX_PACKED_UNSUPPORTED"}
+            timing("R539_COPY_ORIGIN=PACKED")
+            val cas=central(app)
+            return RuntimeMutationLock.acquire(cas).use {
+                val j=read(catalog(cas));require(j.getString("state")=="READY"){"R88_CATALOG_NOT_READY"}
+                val p=plan(j,id)
+                require(markerState(active,p)=="PACKED" && seal(active)==p.seal){"R87_ORIGINAL_SEAL_CHANGED"}
+                requireEvidenceTools(active,id,p,timing)
+                withDisposableCopy(active,cas,p,scratch,canceled,timing,action)
+            }
+        }
+        timing("R539_COPY_ORIGIN=SEALED_ACTIVE")
+        if(id==OfflineModuleId.LINUX_RUNTIME)require(DeviceBuildRuntimeV3.isReady(app)){"R539_SHARED_LINUX_NOT_READY"}
+        requireEvidenceTools(active,id,null,timing)
         val workspace=Files.createTempDirectory(scratch.toPath(),"r539-project-").toFile()
         try {
-            timing("R539_COPY_ORIGIN=SEALED_ACTIVE")
             return RuntimeGenerationStore(active).withDiagnosticClone(scratch,canceled){clone->
                 action(clone,workspace)
             }

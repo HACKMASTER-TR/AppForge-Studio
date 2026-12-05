@@ -203,7 +203,7 @@ internal object R88ProjectMatrix {
                 log.appendLine(id.name+(if(nativeOnly)" NATIVE=PASS" else " PROJECT=PASS")+(if(strictOffline)" ORIGINAL_SEAL=PASS " else " PACKED_ORIGINAL=PASS ")+row)
             } catch(e:CancellationException){throw e}
               catch(e:Exception){
-                val safe=e.message?.takeIf{it.matches(Regex("R88_[A-Z0-9_-]+|R87_[A-Z0-9_]+(?::[.a-z0-9-]+)?|R539_[A-Z0-9_]+|R78B_[A-Z0-9_]+|PENDING_GENERATION"))}?:"UNSPECIFIED"
+                val safe=e.message?.substringBefore(": ")?.takeIf{it.matches(Regex("R88_[A-Z0-9_-]+|R87_[A-Z0-9_]+(?::[.a-z0-9-]+)?|R539_[A-Z0-9_]+|R78B_[A-Z0-9_]+|R78D_PENDING|R74_PENDING|PENDING_GENERATION"))}?:"UNSPECIFIED"
                 log.appendLine(id.name+(if(nativeOnly)" NATIVE=FAIL" else " PROJECT=FAIL")+" TYPE="+e.javaClass.simpleName+" REASON="+safe)
             }
             log.appendLine("R99_FIXTURE_ELAPSED_MS="+id.name+" "+((System.nanoTime()-started)/1_000_000L))

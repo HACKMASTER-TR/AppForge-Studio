@@ -27,6 +27,18 @@ case "$MODULE" in
    fi
    ;;
  NODE_WEB)
+   if [ "${APPFORGE_R539_BUNDLE:-0}" = 1 ]; then
+     echo R88_STAGE=NODE_PINNED_VERSION
+     node="$ROOT/node-26.14.0/bin/node"
+     npm_cli="$ROOT/node-26.14.0/lib/node_modules/npm/bin/npm-cli.js"
+     test -x "$node" && test -f "$npm_cli" || exit 42
+     test "$("$node" --version)" = v26.14.0 || exit 42
+     test "$("$node" "$npm_cli" --version)" = 12.2.3 || exit 42
+     test "$(command -v node)" = "$node" || exit 42
+     test "$(command -v npm)" = "$ROOT/node-26.14.0/bin/npm" || exit 42
+     echo R539_PINNED_NODE=PASS
+     echo R539_PINNED_NPM=PASS
+   fi
    mkdir /workspace/source
    cd /workspace/source
    printf '%s\n' '{"name":"r88-node","version":"1.0.0","private":true,"scripts":{"build":"node build.cjs"}}' > package.json
@@ -50,6 +62,11 @@ case "$MODULE" in
      echo 'APPFORGE_R539_RUST_TOOLCHAIN_MISSING' >&2
      exit 42
    }
+   if [ "${APPFORGE_R539_BUNDLE:-0}" = 1 ]; then
+     "$RUSTC" --version | grep -Eq '^rustc 1[.]100[.]1( |$)' || exit 42
+     "$cargo" --version | grep -Eq '^cargo 1[.]100[.]1( |$)' || exit 42
+     echo R539_PINNED_RUST=PASS
+   fi
    "$cargo" generate-lockfile --offline
    "$cargo" build --frozen --offline --release --target wasm32-unknown-unknown
    cp target/wasm32-unknown-unknown/release/r88_probe.wasm /workspace/r88-output.wasm
@@ -94,7 +111,14 @@ case "$MODULE" in
      echo 'APPFORGE_R539_EXPO_NODE_MISSING' >&2
      exit 42
    }
-   "$ROOT/node-26.14.0/bin/node" --version
+   if [ "${APPFORGE_R539_BUNDLE:-0}" = 1 ]; then
+     test "$("$ROOT/node-26.14.0/bin/node" --version)" = v26.14.0 || exit 42
+     test "$("$ROOT/node-26.14.0/bin/node" "$ROOT/node-26.14.0/lib/node_modules/npm/bin/npm-cli.js" --version)" = 12.2.3 || exit 42
+     echo R539_PINNED_NODE=PASS
+     echo R539_PINNED_NPM=PASS
+   else
+     "$ROOT/node-26.14.0/bin/node" --version
+   fi
    /bin/sh /workspace/runtime/r199-expo-tools.sh
    if [ "${APPFORGE_R159_NATIVE_ONLY:-0}" = 1 ]; then
      test -s /workspace/r159-native.so
