@@ -41,3 +41,7 @@ A debug-only ARM64 module-center action can prefetch the exact ten archive pins 
 ## Compile gate correction
 
 Actions run 47565263943 (job 145815464405) passed the source contracts and pinned SDK setup but failed :app:compileDebugKotlin on two default progress lambdas: R540ArchivePrefetch.fetch (Long, Long) and R540MigrationStage.verifyOffline (Int, Int). Both now accept the required two arguments explicitly; no test was disabled. Full revalidation is pending. Existing v160 build manifest remains unchanged.
+
+## R540 candidate admission and explicit resume
+
+Before creating or resuming a candidate, require the existing signed APT release and rehash all ten APK-pinned ARM64 delta archives in local CAS. During candidate installation, those ten pins must resolve to verified local bytes; do not silently fetch them again from upstream. Other legacy pinned dependencies still use existing installer policy; this is not a complete offline dependency closure. A preserved candidate stage requires explicit ID selection; automatic creation of a second stage is refused. A current/previous selected generation is protected against reinstallation. Existing per-module candidate receipt and generation verification remains mandatory; interrupted untrusted roots are preserved, not forcibly repaired. No UI activation, release manifest, APK version change or main/production write is added.

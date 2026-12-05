@@ -47,6 +47,27 @@ internal object R540ArchivePrefetch {
         return result
     }
 
+    /** No download, creation, repair or trust fallback. Called under the mutation lease
+     * before a fresh candidate is created or a preserved one is resumed. */
+    internal fun requireVerified(context:Context,canceled:()->Unit={}) {
+        val app=context.applicationContext
+        val rows=plan(app)
+        val cache=File(RecoveryPathAnchor.checkedAndroidPath(app.noBackupFilesDir),R70SharedArchives.DIRECTORY)
+        RecoveryPathAnchor.check(cache)
+        for(row in rows) {
+            canceled()
+            val file=R70SharedArchives.objectFile(cache,row.sha)
+            require(VerifiedArtifactCache.matches(file,row.sha,row.bytes,MAX)){"R540_VERIFIED_ARCHIVE_REQUIRED"}
+        }
+    }
+
+    /** For staged installation only, refuse an upstream fallback for a delta pin. */
+    internal fun requireIfDelta(app:Context,sha:String,source:File):Boolean {
+        val row=plan(app).singleOrNull{it.sha==sha} ?: return false
+        require(VerifiedArtifactCache.matches(source,row.sha,row.bytes,MAX)){"R540_VERIFIED_ARCHIVE_REQUIRED"}
+        return true
+    }
+
     suspend fun fetch(context:Context,userApproved:Boolean,control:DownloadControl,
         progress:(Long,Long)->Unit={_,_->}):Int {
         check(userApproved){"R540_EXPLICIT_CONSENT_REQUIRED"}

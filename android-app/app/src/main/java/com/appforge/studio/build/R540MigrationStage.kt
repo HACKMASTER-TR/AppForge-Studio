@@ -71,6 +71,18 @@ internal class R540MigrationStage private constructor(private val home:File) {
             return R540MigrationStage(File(parent,id)).also{it.checkedHome(context)}
         }
 
+        /** Enumerate only direct, strictly named private stage directories.
+         * Unknown entries never authorize a new installation or cleanup. */
+        internal fun existingStageIds(context:Context):List<String> {
+            val parent=File(RecoveryPathAnchor.checkedAndroidPath(context.applicationContext.noBackupFilesDir),"r540-migration-v1")
+            RecoveryPathAnchor.check(parent)
+            if(!Files.exists(parent.toPath(),LinkOption.NOFOLLOW_LINKS))return emptyList()
+            require(Files.isDirectory(parent.toPath(),LinkOption.NOFOLLOW_LINKS))
+            return requireNotNull(parent.listFiles()).filter{it.name.startsWith("stage-")}.map{
+                reopen(context,it.name).checkedHome(context).name
+            }.sorted()
+        }
+
         private fun create(context:Context):R540MigrationStage {
             val appHome=RecoveryPathAnchor.checkedAndroidPath(context.applicationContext.noBackupFilesDir)
             val parent=File(appHome,"r540-migration-v1")
@@ -90,7 +102,7 @@ internal class R540MigrationStage private constructor(private val home:File) {
          * active module receives a new root or receipt from this operation.
          */
         suspend fun prepareAll(context:Context,userApproved:Boolean,sdkConsent:Boolean,
-            control:DownloadControl=DownloadControl(),onProgress:(ModuleProgress)->Unit={}):R540MigrationStage {
+            control:DownloadControl=DownloadControl(),resumeStageId:String?=null,onProgress:(ModuleProgress)->Unit={}):R540MigrationStage {
             check(BuildConfig.DEBUG && userApproved && sdkConsent){"R540_EXPLICIT_CONSENT_REQUIRED"}
             require(order.size==10 && order.toSet()==OfflineModules.all.map{it.id}.toSet())
             val app=context.applicationContext
@@ -100,7 +112,19 @@ internal class R540MigrationStage private constructor(private val home:File) {
                 // Verify the original signed APT release before creating a candidate.
                 // This is not evidence of a new R540 distribution being published.
                 V9R2ReleaseStore.load(app)
-                val candidate=create(app)
+                R540ArchivePrefetch.requireVerified(app){job.ensureActive();control.checkpoint()}
+                val existing=existingStageIds(app)
+                val candidate=if(resumeStageId!=null) {
+                    require(resumeStageId in existing){"R540_STAGE_RESUME_NOT_FOUND"}
+                    reopen(app,resumeStageId)
+                } else {
+                    require(existing.isEmpty()){"R540_EXISTING_STAGE_REQUIRES_EXPLICIT_RESUME"}
+                    create(app)
+                }
+                // The selected candidate cannot be the current/previous generation.
+                val selection=R540SelectionStore(candidate.checkedHome(app).parentFile!!).read()
+                val candidateId=candidate.checkedHome(app).name
+                require(selection.current?.stage!=candidateId && selection.previous?.stage!=candidateId){"R540_SELECTED_STAGE_PROTECTED"}
                 for(id in order) {
                     job.ensureActive();control.checkpoint()
                     if(id==OfflineModuleId.FAST_HTML || id==OfflineModuleId.WINDOWS_PORTABLE) {
