@@ -30,7 +30,7 @@ jobs:
       - name: Targeted certificate recovery shell regression
         run: |
           sh -n android-app/app/src/main/assets/device-build/apt-snapshot-lock.sh
-          sh quality/tests/r540_ca_recovery_test.sh
+          bash quality/tests/r540_ca_recovery_test.sh
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

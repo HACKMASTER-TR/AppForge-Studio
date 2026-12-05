@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 set -eu
 # Mock only the guest commands: no real package manager or host filesystem changes.
 . android-app/app/src/main/assets/device-build/apt-snapshot-lock.sh
