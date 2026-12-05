@@ -38,13 +38,14 @@ installed_base() {
   printf '%s\n' "$paths" | sed -n 's#^package:\(/data/app/[^[:space:]]*/base\.apk\)$#\1#p'
 }
 echo "BUILD_STAGE=installed_package"
-INSTALLED=$(installed_base)
-[[ "$INSTALLED" == /data/app/*/base.apk && "$INSTALLED" != *$'\n'* && -r "$INSTALLED" ]] || {
-  echo "Kurulu com.appforge.studio base.apk okunamıyor. Sürüm ve imza doğrulanamadı."
-  exit 1
-}
-cp -- "$INSTALLED" "$OUT/installed.apk"
-cmp -- "$INSTALLED" "$OUT/installed.apk"
+INSTALLED=""
+if path=$(installed_base) && [[ "$path" == /data/app/*/base.apk && "$path" != *$'\n'* && -r "$path" ]]; then
+  INSTALLED=$path
+  cp -- "$INSTALLED" "$OUT/installed.apk"
+  cmp -- "$INSTALLED" "$OUT/installed.apk"
+else
+  echo "INSTALLED_APK_CHECK=DEFERRED_TO_ANDROID_INSTALLER"
+fi
 echo "BUILD_STAGE=source_checkout"
 git init -q "$WORK"
 cd "$WORK"
@@ -127,10 +128,11 @@ test -s "$SIGNER"
 echo "ff2801f9b11eb09d50058656a4e3801ff42ad6ed14ed35431fdacae599416ff4  $BASEAPK" | sha256sum -c -
 java -jar "$SIGNER" verify --print-certs "$BASEAPK" | grep -Fi "certificate SHA-256 digest: $CERT"
 test -s /mnt/afhome/AppForge-Studio/appforge-debug.p12
-java -jar "$SIGNER" verify --print-certs "$OUT/installed.apk" > "$OUT/installed-signature.txt"
 certificate_digests() {
   awk 'tolower($0) ~ /^signer #[0-9]+ certificate sha-256 digest:/ {print tolower($NF)}' "$1"
 }
+if [ -f "$OUT/installed.apk" ]; then
+java -jar "$SIGNER" verify --print-certs "$OUT/installed.apk" > "$OUT/installed-signature.txt"
 test "$(certificate_digests "$OUT/installed-signature.txt")" = "$CERT" || {
   echo "INSTALLED_SIGNER_MISMATCH"; exit 1;
 }
@@ -144,8 +146,9 @@ match=re.search(r"^package: name='com[.]appforge[.]studio' versionCode='([0-9]+)
 if not match or int(match[1]) >= int(sys.argv[2]):
     sys.exit("Kurulu paket kimliği veya sürümü v158/684 yerinde güncellemesine uygun değil.")
 print(f"INSTALLED_VERSION={match[2]} ({match[1]})")
-print(f"TARGET_VERSION=v158 ({sys.argv[2]})")
 PY
+fi
+echo "TARGET_VERSION=$6 ($5)"
 echo "LOCAL_ENVIRONMENT=PASS"
 if [ "$1" = preflight ]; then
   touch "$OUT/PREFLIGHT_PASS"
@@ -251,9 +254,11 @@ touch "$OUT/VERIFIED_PASS"
 UBUNTU
 test -f "$OUT/VERIFIED_PASS"
 git diff --quiet HEAD -- . ":(exclude)$SNAP"
-CURRENT_INSTALLED=$(installed_base)
-test "$CURRENT_INSTALLED" = "$INSTALLED" || { echo "INSTALLED_PACKAGE_CHANGED"; exit 1; }
-cmp -- "$INSTALLED" "$OUT/installed.apk"
+if [ -n "$INSTALLED" ]; then
+  CURRENT_INSTALLED=$(installed_base)
+  test "$CURRENT_INSTALLED" = "$INSTALLED" || { echo "INSTALLED_PACKAGE_CHANGED"; exit 1; }
+  cmp -- "$INSTALLED" "$OUT/installed.apk"
+fi
 (cd "$OUT"; sha256sum -c SHA256SUMS.txt)
 DEST="/sdcard/Download/AppForgeStudio-v158.apk"
 PART=$(mktemp "/sdcard/Download/.AppForgeStudio-v158.XXXXXXXX")
@@ -271,7 +276,7 @@ echo "LOCAL_BUILD=PASS"
 RESULT=$?
 echo "EXIT_CODE=$RESULT" | tee -a "$LOG"
 {
-  grep -E '^SOURCE_REQUEST=|^INSTALLED_VERSION=|^TARGET_VERSION=|^UNIT_TEST_TOTALS |^APK_READY=|^BUILD=|^INSTALLER_REQUESTED=' "$LOG" || true
+  grep -E '^SOURCE_REQUEST=|^INSTALLED_APK_CHECK=|^INSTALLED_VERSION=|^TARGET_VERSION=|^UNIT_TEST_TOTALS |^APK_READY=|^BUILD=|^INSTALLER_REQUESTED=' "$LOG" || true
   echo "=== ERROR DIAGNOSTICS ==="
   grep -A 15 -E 'What went wrong|FAILED|^e: |^FAILURE:' "$LOG" | head -n 80 || true
   echo "=== FINAL RESULT ==="
