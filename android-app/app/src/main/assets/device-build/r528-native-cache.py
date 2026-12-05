@@ -62,7 +62,8 @@ def parse(args):
     if len(srcs) != 1:
         return None
     source=Path(srcs[0]).resolve()
-    if not source.is_relative_to(Path("/workspace/source/node_modules/expo-modules-core/android").resolve()):
+    core=Path("/workspace/source/node_modules/expo-modules-core")
+    if not any(source.is_relative_to((core / part).resolve()) for part in ("android","common/cpp")):
         return None
     output=Path(args[args.index("-o")+1])
     dep=Path(args[args.index("-MF")+1])
@@ -101,6 +102,7 @@ def main(args):
     except (OSError,ValueError,IndexError):
         parsed=None
     if parsed is None or not CACHE.is_dir() or CACHE.is_symlink():
+        event("BYPASS")
         return run(args)
     source,output,dep=parsed
     try:
