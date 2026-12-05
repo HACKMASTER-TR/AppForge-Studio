@@ -3080,6 +3080,12 @@ object DeviceBuildEngine {
             state.logs.add("R523_NATIVE_EVENTS_BEGIN")
             state.logs.addAll(nativeEvents)
             state.logs.add("R523_NATIVE_EVENTS_END")
+            if(state.r528NativeCache!=null) {
+                val hits=nativeEvents.count{it=="R528_NATIVE_OBJECT=HIT"}
+                val misses=nativeEvents.count{it=="R528_NATIVE_OBJECT=MISS"}
+                val stored=nativeEvents.count{it=="R528_NATIVE_OBJECT=STORED"}
+                state.logs.add("R528_NATIVE_CACHE_OBSERVED HIT=$hits MISS=$misses STORED=$stored")
+            }
         }
         val outputLines =
             result.output

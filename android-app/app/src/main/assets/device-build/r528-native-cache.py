@@ -23,6 +23,8 @@ BLOCKED = ("@", "-save-temps", "-fmodules", "-fmodule", "-fprofile", "-fplugin",
            "-Xclang", "-include-pch", "-ftime-trace", "-fcoverage", "-MJ", "-Wa,",
            "-Wp,", "-Xpreprocessor", "-Xassembler", "-fpass-plugin", "-gsplit-dwarf",
            "-flto", "-fdebug-compilation-dir", "-fdiagnostics-serialization-file",
+           "-fmacro-prefix-map", "-fdebug-prefix-map", "-ffile-prefix-map", "-fembed-bitcode",
+           "-foptimization-record", "-fsave-optimization-record", "-fthinlto", "--config", "-resource-dir=",
            "--serialize-diagnostics", "-fstack-usage", "-frecord-command-line")
 
 def event(value):
@@ -46,7 +48,7 @@ def parse(args):
         return None
     if any(x.startswith(BLOCKED) for x in args[1:]):
         return None
-    if args.count("-o") != 1 or args.count("-MF") != 1:
+    if args.count("-o") != 1 or args.count("-MF") != 1 or not os.path.isabs(args[0]):
         return None
     if ("-MD" in args) == ("-MMD" in args):
         return None
@@ -120,6 +122,9 @@ def main(args):
                                   sorted((k,v) for k,v in os.environ.items() if k not in ("_","SHLVL"))],
                                  ensure_ascii=True,separators=(",",":")).encode())
             hash_file(h,pp,MAX_PP)
+            pre_digest=hashlib.sha256()
+            hash_file(pre_digest,pp,MAX_PP)
+            expected_pre=pre_digest.digest()
             # Dependency list is produced for the current invocation even on hits.
             # Reject inline assembler file inputs and explicit volatile compiler state.
             with pp.open("rb") as f:
@@ -144,6 +149,27 @@ def main(args):
         return run(args)
     rc=run(args)
     if rc!=0 or not elf(output) or not regular(dep):
+        return rc
+    # Ensure the real compilation did not straddle a change to preprocessor inputs
+    # (including expanded time macros). A mismatch disables publication.
+    try:
+        with tempfile.TemporaryDirectory(prefix="r528-recheck-") as tmp:
+            pp=Path(tmp)/"source.ii"
+            deps=Path(tmp)/"source.d"
+            preprocess[preprocess.index("-o")+1]=str(pp)
+            preprocess[preprocess.index("-MF")+1]=str(deps)
+            result=subprocess.run(["timeout","--kill-after=2s","20s"]+preprocess,
+                                  stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            if result.returncode or not regular(pp):
+                event("BYPASS_CHANGED_INPUT")
+                return rc
+            after=hashlib.sha256()
+            hash_file(after,pp,MAX_PP)
+            if after.digest()!=expected_pre:
+                event("BYPASS_CHANGED_INPUT")
+                return rc
+    except (OSError,ValueError,IndexError):
+        event("BYPASS_CHANGED_INPUT")
         return rc
     # Lock only short cache publication, never compiler execution.
     try:

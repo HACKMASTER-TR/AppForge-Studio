@@ -117,11 +117,14 @@ internal object R527TaskCache {
             FileOutputStream(temp).use { raw ->
                 DataOutputStream(BufferedOutputStream(raw)).use { out ->
                     out.writeUTF(MAGIC);out.writeUTF(session.scope);out.writeInt(selected.size)
+                    var written=0L
                     for(f in selected) {
                         canceled()
                         RecoveryPathAnchor.check(f)
                         require(Files.isRegularFile(f.toPath(),nofollow))
                         val n=f.length()
+                        require(n in 1..(LIMIT-written))
+                        written+=n
                         val digest=hasher.sha(f,canceled)
                         out.writeUTF(f.name);out.writeUTF(digest);out.writeLong(n)
                         Files.newInputStream(f.toPath(),nofollow).use { input ->

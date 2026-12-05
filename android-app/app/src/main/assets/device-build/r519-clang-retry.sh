@@ -27,17 +27,18 @@ crashed() {
 run() {
     mode=$1
     shift
-    event "R523_CXX_BEGIN FILE=$source_file MODE=$mode PID=$"
+    event "R523_CXX_BEGIN FILE=$source_file MODE=$mode PID=$$"
     rc=0
     if [ "$mode" = NORMAL ] && [ "${APPFORGE_R528_NATIVE_CACHE:-0}" = 1 ] && [ -x /usr/bin/python3.12 ]; then
         /usr/bin/python3.12 -I -S /workspace/runtime/r528-native-cache.py "$@" >"$capture" 2>&1 || rc=$?
     else
         timeout --kill-after=5s 90s "$@" >"$capture" 2>&1 || rc=$?
     fi
-    event "R523_CXX_END FILE=$source_file MODE=$mode PID=$ EXIT=$rc"
+    event "R523_CXX_END FILE=$source_file MODE=$mode PID=$$ EXIT=$rc"
     cat "$capture" >&2
+    grep -E '^R528_NATIVE_OBJECT=(HIT|MISS|STORED|PRESERVED|BYPASS|BYPASS_PREPROCESS|BYPASS_EXTERNAL_INPUT|BYPASS_CHANGED_INPUT)$' "$capture" >> /workspace/r519-clang-events.log || true
     if [ "$rc" = 124 ]; then
-        event "R523_CXX_TIMEOUT FILE=$source_file MODE=$mode PID=$ LIMIT_SEC=90"
+        event "R523_CXX_TIMEOUT FILE=$source_file MODE=$mode PID=$$ LIMIT_SEC=90"
     fi
 }
 run NORMAL "$@"
