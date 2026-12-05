@@ -69,7 +69,9 @@ def main():
     if not cache.is_file():
         raise ValueError("CMakeCache missing")
     # Normalize only actual known root paths, retain every argument in its original order.
-    ndk = clang.parents[4]
+    ndk = clang.parents[5]
+    if ndk.name != "27.1.12297006" or ndk.parent.name != "ndk":
+        raise ValueError("unexpected NDK toolchain path")
     sdk = ndk.parents[1]
     roots = sorted([(work,"$PROJECT"),(ndk,"$NDK"),(sdk,"$SDK"),
                     (pathlib.Path.home()/".gradle","$GRADLE_HOME")],key=lambda r:-len(str(r[0])))
