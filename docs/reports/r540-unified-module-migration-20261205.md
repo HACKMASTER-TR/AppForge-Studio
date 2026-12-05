@@ -1,0 +1,19 @@
+# R540 unified module migration — staging foundation
+
+Baseline: 93a2a6799dd10616446a78095ca608c4eca4af57, installed v160/686.
+
+## Physical inputs (user reported 2026-12-05)
+- Strict v160 evidence: 2/10 build artifacts; old Node output did not prove new Node. Target execution not run.
+- R78B: Android Core, Python Android and Rust Android NDK generation digest mismatch. The packed four returned errors from a direct-tree diagnostic; no corruption inference. Timestamp hints: 2,518 + 2,553 + 4,086 = 9,157; not a list of changed bytes.
+- Cloudflare staging lookup: the 25 manifest object keys were not listed in the staging bucket. This does not prove absent at every other key. The existing 25-object manifest is reference-only, not an installer manifest.
+
+## Implemented, not activated
+- Explicit debug-only R540 staging capability creates a fresh private candidate namespace. The existing installer accepts the capability for layout, receipt checks and baseline creation; legacy calls retain their defaults. Candidate receipt verification cannot borrow active R87 packed evidence.
+- Unified staging order includes all ten IDs; Windows is last. Eight Linux-root owners use new independent roots; Fast HTML and Windows Portable only verify existing versions. Candidate root generation seal is checked. Original roots, CAS and snapshots are not moved or resealed. Failed candidates are retained.
+- No module-center UI invocation, no publish pointer, no promotion, no APK version manifest change. This is intentionally not a ready-to-install migration. Existing signed APT release is still the input, and latest-compatible full toolchain closure remains open.
+
+## Gates still required
+1. Immutable staged archive acquisition, hashes, complete signed installer manifest and dependency closure. Verify exact host ABI, stable versions and licenses; reference-only artifacts cannot authorize installations.
+2. Physical candidate staging and complete real offline matrix inside candidate roots; standalone Linux dispatch and portable host version must be validated. Target platform execution; measured disk use; keep original roots and CAS intact.
+3. One user-approved module-center operation and journaled atomic selection of a complete verified generation. Recovery/rollback across process death, no partial activation, no normal-build network or tool installation. Only then one APK candidate version update.
+4. Build/regression and Second Brain checks. No main or production R2 change.

@@ -119,6 +119,7 @@ internal object IsolatedModuleRuntimeV2 {
         context: Context,
         target: OfflineModuleId,
         userApproved: Boolean,
+        migrationStage:R540MigrationStage?=null,
         onProgress: (LinuxInstallProgress) -> Unit = {}
     ): Layout = stagingMutex.withLock {
         check(com.appforge.studio.BuildConfig.DEBUG) {
@@ -131,7 +132,7 @@ internal object IsolatedModuleRuntimeV2 {
         require(com.appforge.studio.terminal.ProrootPinnedRuntime.supportedAbi in Build.SUPPORTED_ABIS)
         val manifest = LinuxRuntimeManifestRegistry.find(LinuxDistribution.UBUNTU, architecture)
             ?: error("Pinned Ubuntu manifest missing")
-        val planned = layout(app.noBackupFilesDir, target, architecture)
+        val planned = layout(migrationStage?.checkedHome(app) ?: app.noBackupFilesDir, target, architecture)
         val isolated = planned.linux
         check(PackagedLinuxEngine(app).inspect().status == PackagedLinuxEngineStatus.READY) {
             "Signed PRoot engine is not ready"

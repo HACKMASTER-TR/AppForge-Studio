@@ -60,16 +60,16 @@ internal object IsolatedModuleInstallerV3 {
         LinuxArchitecture.fromAndroidAbis(Build.SUPPORTED_ABIS.toList())
 
     /** Read-only: a module is never READY merely because rootfs or cached debs exist. */
-    fun ready(context: Context, target: OfflineModuleId, allowArchiveCompaction:Boolean=false,allowTmpRecovery:Boolean=false): Boolean = runCatching {
+    fun ready(context: Context, target: OfflineModuleId, allowArchiveCompaction:Boolean=false,allowTmpRecovery:Boolean=false, migrationStage:R540MigrationStage?=null): Boolean = runCatching {
         if (target in setOf(OfflineModuleId.FAST_HTML, OfflineModuleId.WINDOWS_PORTABLE))
             return@runCatching false
         val architecture = arch() ?: return@runCatching false
-        val home = context.applicationContext.noBackupFilesDir
+        val home = migrationStage?.checkedHome(context) ?: context.applicationContext.noBackupFilesDir
         val base = File(home, "isolated-modules-v1/${target.name.lowercase()}")
         if (!base.isDirectory || Files.isSymbolicLink(base.toPath())) return@runCatching false
         val layout = IsolatedModuleRuntimeV2.layout(home, target, architecture)
         val root = layout.linux.rootfsDirectory
-        if(R87PersistentContent.hasMarker(root))require(R87PersistentContent.packedAvailable(context,target)){"R87_PENDING_OR_INVALID"}
+        if(R87PersistentContent.hasMarker(root))require(migrationStage==null && R87PersistentContent.packedAvailable(context,target)){"R87_PENDING_OR_INVALID"}
         if(!allowTmpRecovery)require(!Files.exists(File(layout.linux.runtimeDirectory,".r78d-tmp-recovery.json").toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS)){"R78D_PENDING"}
         if(!allowArchiveCompaction)require(!Files.exists(File(layout.linux.runtimeDirectory,".r74-archive-compaction.json").toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS)){"R74_PENDING"}
         val manifest = LinuxRuntimeManifestRegistry.find(LinuxDistribution.UBUNTU, architecture)
@@ -108,7 +108,7 @@ internal object IsolatedModuleInstallerV3 {
                 // exact reviewed receipt SHA and the original sealed CAS may
                 // attest readiness; normal dispatch restores before execution.
                 require(!Files.exists(candidate.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS))
-                require(R87PersistentContent.hasMarker(root) &&
+                require(migrationStage==null && R87PersistentContent.hasMarker(root) &&
                     R87PersistentContent.packedEvidenceMatches(context,target,relative,expectedSha))
             }
         }
@@ -119,13 +119,13 @@ internal object IsolatedModuleInstallerV3 {
      *  installation; an interrupted/untrusted candidate NEVER triggers another
      *  network acquisition, stage clone, or implicit wipe.
      */
-    fun hasProtectedCandidate(context: Context, target: OfflineModuleId): Boolean = runCatching {
+    fun hasProtectedCandidate(context: Context, target: OfflineModuleId, migrationStage:R540MigrationStage?=null): Boolean = runCatching {
         if (target in setOf(OfflineModuleId.FAST_HTML, OfflineModuleId.WINDOWS_PORTABLE,
-                OfflineModuleId.LINUX_RUNTIME) || ready(context,target)) return@runCatching false
+                OfflineModuleId.LINUX_RUNTIME) || ready(context,target,migrationStage=migrationStage)) return@runCatching false
         val architecture = arch() ?: return@runCatching true
         val manifest = LinuxRuntimeManifestRegistry.find(LinuxDistribution.UBUNTU,architecture)
             ?: return@runCatching true
-        val home = context.applicationContext.noBackupFilesDir
+        val home = migrationStage?.checkedHome(context) ?: context.applicationContext.noBackupFilesDir
         val base = File(home, "isolated-modules-v1/${target.name.lowercase()}")
         if (Files.isSymbolicLink(base.toPath())) return@runCatching true
         if (!base.exists()) return@runCatching false
@@ -150,7 +150,7 @@ internal object IsolatedModuleInstallerV3 {
         }
         unsafeLinks || journalExists || interrupted || generation ||
             (present && !IsolatedModuleRuntimeV2.baselineVerified(layout,manifest)) ||
-            (File(root,RECEIPT).exists() && !ready(context,target))
+            (File(root,RECEIPT).exists() && !ready(context,target,migrationStage=migrationStage))
     }.getOrDefault(true)
 
     /** Exactly one single-target project may route to an isolated build runtime. */
@@ -208,6 +208,7 @@ internal object IsolatedModuleInstallerV3 {
     /** The latest signed release is required for ANY externally acquired APT object. */
     suspend fun installSelected(context: Context, target: OfflineModuleId,
         sdkConsent: Boolean, control: DownloadControl = DownloadControl(),
+        migrationStage:R540MigrationStage?=null,
         onProgress: (ModuleProgress) -> Unit = {}) = installMutex.withLock {
         check(com.appforge.studio.BuildConfig.DEBUG) {
             "Physical acceptance of per-module isolation requires a debug APK"
@@ -223,7 +224,14 @@ internal object IsolatedModuleInstallerV3 {
             onProgress(ModuleProgress(id, operation, p, detail = message))
         }
         control.checkpoint()
-        if (ready(app, target)) {
+        if (ready(app, target,migrationStage=migrationStage)) {
+            if(migrationStage!=null) {
+                // A completed candidate must still carry its full generation seal.
+                val candidate=IsolatedModuleRuntimeV2.layout(migrationStage.checkedHome(app),target,requireNotNull(arch())).linux.rootfsDirectory
+                RuntimeGenerationStore(candidate).reviewArchiveSeal { control.checkpoint() }
+                phase(target,ModulePhase.READY,"Aday ortam yeniden doğrulandı; etkinleştirilmedi.")
+                return@withLock
+            }
             // Legacy installations may have accepted a C-only NDK probe.
             // Update only the missing immutable Rust target, never the installed root.
             if(target==OfflineModuleId.RUST_ANDROID_NDK && !R460RustAndroidTarget.available(app)) {
@@ -255,7 +263,7 @@ internal object IsolatedModuleInstallerV3 {
         }
         // Before ANY R2 prefetch, network access or generation copy, refuse
         // an unverified root or interrupted stage. A valid baseline may resume.
-        check(!hasProtectedCandidate(app,target)) {
+        check(!hasProtectedCandidate(app,target,migrationStage)) {
             "ISOLATED_CANDIDATE_REPAIR_REQUIRED:${target.name}: " +
                 "Korunan yarım kurulum var; indirme ve kopyalama engellendi."
         }
@@ -297,7 +305,7 @@ internal object IsolatedModuleInstallerV3 {
                 })
         }
         control.checkpoint()
-        val layout = IsolatedModuleRuntimeV2.layout(app.noBackupFilesDir, target, architecture)
+        val layout = IsolatedModuleRuntimeV2.layout(migrationStage?.checkedHome(app) ?: app.noBackupFilesDir, target, architecture)
         // R68: also acquire pinned SDK, JDK, Gradle and NDK distribution files
         // before extracting the base or creating a mutable tool generation.
         // Dynamic Maven/npm/SDK metadata resolution remains online-capable.
@@ -340,7 +348,7 @@ internal object IsolatedModuleInstallerV3 {
             // Existing/partial or modified roots are never reset or force-overwritten.
             onProgress(ModuleProgress(target,operation,ModulePhase.CONNECTING,
                 detail="İmzalı Ubuntu arşivi hazırlanıyor.",acquisitionPending=true))
-            IsolatedModuleRuntimeV2.stageFreshBaseline(app, target, true) { progress ->
+            IsolatedModuleRuntimeV2.stageFreshBaseline(app, target, true,migrationStage=migrationStage) { progress ->
                 // Do not interrupt the baseline's atomic activation/seal window.
                 if(progress.stage==com.appforge.studio.terminal.LinuxInstallStage.DOWNLOADING)
                     control.checkpoint()
@@ -537,11 +545,12 @@ internal object IsolatedModuleInstallerV3 {
             }
             if(target==OfflineModuleId.RUST_ANDROID_NDK)
                 require(R460RustAndroidTarget.available(app) && R508Pyo3Seed.ready(app)){"OFFLINE_RUST_TARGET_OR_PYO3_SEED_MISSING"}
-            require(ready(app, target)) {
+            require(ready(app, target,migrationStage=migrationStage)) {
                 "ISOLATED_FINAL_RECEIPT_INVALID: installation retained, not marked READY"
             }
+            if(migrationStage!=null) RuntimeGenerationStore(root).reviewArchiveSeal { control.checkpoint() }
             phase(target, ModulePhase.READY,
-                "Bağımsız rootfs • APT/dpkg ve gerçek fonksiyon testleri PASS.")
+                if(migrationStage!=null) "Aday rootfs doğrulandı; etkinleştirilmedi." else "Bağımsız rootfs • APT/dpkg ve gerçek fonksiyon testleri PASS.")
         } finally {
             // Only this operation's disposable workspace; no runtime/cache deletion.
             if (workspace.isDirectory && workspace.parentFile.canonicalFile ==
