@@ -30,9 +30,23 @@ function run(a,pre=false){
  if(r.error)return 1;
  return r.status===null?(128+(os.constants.signals[r.signal]||1)):r.status;
 }
+// Avoid host-specific copy_file_range/sendfile/chmod paths on the guest bind mount.
+function ioEvent(stage,e){
+ const codes=['EACCES','EPERM','EXDEV','ENOSYS','EOPNOTSUPP','ENOTSUP','EINVAL','ENOENT','EEXIST','ENOSPC','EROFS','EIO','EMFILE','ENFILE','EBUSY'];
+ console.log('R537_CACHE_IO='+stage+':'+(codes.includes(e?.code)?e.code:'OTHER'));
+}
 function atomicCopy(src,dst){
+ if(!regular(src))throw Error('not regular');
+ const bytes=fs.readFileSync(src);
+ if(bytes.length<1||bytes.length>MAX_OBJ)throw Error('size');
  const tmp=path.join(path.dirname(dst),'.r536-'+crypto.randomBytes(12).toString('hex'));
- try{fs.copyFileSync(src,tmp,fs.constants.COPYFILE_EXCL);fs.renameSync(tmp,dst)}finally{try{fs.unlinkSync(tmp)}catch{}}
+ let fd,created=false;
+ try{
+  fd=fs.openSync(tmp,'wx',0o600);created=true;
+  fs.writeFileSync(fd,bytes);fs.closeSync(fd);fd=undefined;
+  if(!fs.readFileSync(tmp).equals(bytes))throw Error('copy verify');
+  fs.renameSync(tmp,dst);created=false;
+ }finally{if(fd!==undefined)try{fs.closeSync(fd)}catch{};if(created)try{fs.unlinkSync(tmp)}catch{}}
 }
 function digest(p){if(!regular(p)||fs.statSync(p).size<1||fs.statSync(p).size>MAX_PP)throw Error('size');return crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex')}
 function preprocess(a,tmp){
@@ -57,7 +71,7 @@ function main(a){
   entry=path.join(CACHE,key);
   if(elf(entry)){
    try{atomicCopy(entry,p.output);atomicCopy(pre.deps,p.dep);event('HIT');return 0}
-   catch{for(const f of [p.output,p.dep])try{fs.unlinkSync(f)}catch{}}
+   catch(e){ioEvent('RESTORE',e);for(const f of [p.output,p.dep])try{fs.unlinkSync(f)}catch{}}
   }
   event('MISS');
  }catch{event('BYPASS');return run(a)}
@@ -69,14 +83,14 @@ function main(a){
   const after=preprocess(a,tmp);if(!after||after.hash!==expected){event('BYPASS_CHANGED_INPUT');return rc}
   // Atomic exclusive mkdir serializes short publication, never compiler execution.
   const lock=path.join(CACHE,'.r536-lock');
-  try{fs.mkdirSync(lock)}catch{event('PRESERVED');return rc}
+  try{fs.mkdirSync(lock)}catch(e){ioEvent('LOCK',e);event('PRESERVED');return rc}
   try{
    let used=0;for(const name of fs.readdirSync(CACHE)){const f=path.join(CACHE,name);if(/^[a-f0-9]{64}$/.test(name)&&regular(f))used+=fs.statSync(f).size}
    if(!fs.existsSync(entry)&&used+fs.statSync(p.output).size<=LIMIT){atomicCopy(p.output,entry);event('STORED')}
   }finally{fs.rmdirSync(lock)}
- }catch{event('PRESERVED')}
+ }catch(e){ioEvent('PUBLISH',e);event('PRESERVED')}
  finally{if(tmp)try{fs.rmSync(tmp,{recursive:true,force:true})}catch{}}
  return rc;
 }
 if(require.main===module)process.exitCode=main(process.argv.slice(2));
-module.exports={parse,elf,main};
+module.exports={parse,elf,main,atomicCopy};
