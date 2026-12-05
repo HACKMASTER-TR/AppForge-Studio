@@ -69,3 +69,18 @@ test('R540 rootfs and frozen PyO3 preflight precedes candidate creation and refu
  assert.doesNotMatch(preflight,/\.compact\(|\.delete\(/);
  assert.match(read('R508Pyo3Seed.kt'),/R540_EXISTING_PYO3_INVALID/);
 });
+
+test('R540 module-center diagnostic preserves explicit stage choice and isolates active journal',()=>{
+ const s=readFileSync(new URL('../../android-app/app/src/main/java/com/appforge/studio/OfflineBuildPackScreen.kt',import.meta.url),'utf8');
+ const prep=s.slice(s.indexOf('fun startR540Prefetch('),s.indexOf('fun startR540Offline('));
+ assert.match(prep,/R540_STAGE_CHOICE_CHANGED/);
+ assert.match(prep,/R540ArchivePrefetch.fetch\(app,true,downloadControl\)/);
+ assert.match(prep,/R540MigrationStage.prepareAll\(app,true,sdkConsent,downloadControl,resumeStageId\)/);
+ assert.doesNotMatch(prep,/\bpublish\(|completedInstall.value=selected/);
+ const offline=s.slice(s.indexOf('fun startR540Offline('),s.indexOf('fun lifecycle('));
+ assert.match(offline,/stage.verifyOffline\(app\)/);
+ assert.match(offline,/R540_BUILD_MATRIX=PASS/);
+ assert.doesNotMatch(offline,/\bpublish\(|R540SelectionStore|\.select\(/);
+ assert.match(s,/RadioButton\(selected=r540Selected==id/);
+ assert.match(s,/if\(r540Prefetch.value\)activeProgress.value=stopping else publish\(stopping\)/);
+});

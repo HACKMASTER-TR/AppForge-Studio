@@ -33,7 +33,9 @@ internal object ModuleInstallOperations {
     val stopPending=kotlinx.coroutines.flow.MutableStateFlow(false)
     val r540Prefetch=kotlinx.coroutines.flow.MutableStateFlow(false)
     val r540Bytes=kotlinx.coroutines.flow.MutableStateFlow(0L)
+    val r540OfflineProgress=kotlinx.coroutines.flow.MutableStateFlow<Int?>(null)
     val r540Result=kotlinx.coroutines.flow.MutableStateFlow("")
+    val r540Evidence=kotlinx.coroutines.flow.MutableStateFlow("")
     private var job:Job?=null
     private val elapsedTracker=ModuleElapsedTracker()
     private var journal:ModuleOperationJournal?=null
@@ -212,13 +214,16 @@ internal object ModuleInstallOperations {
         }
     }
 
-    /** Only the verified R540 archive subset, never a READY module event. */
-    @Synchronized fun startR540Prefetch(context:android.content.Context) {
-        if(busy.value || !BuildConfig.DEBUG)return
+    /** Explicit diagnostic only. Candidate events never enter active module receipts/journal. */
+    @Synchronized fun startR540Prefetch(context:android.content.Context,resumeStageId:String?,sdkConsent:Boolean) {
+        if(busy.value || !BuildConfig.DEBUG || !sdkConsent || !android.os.Build.SUPPORTED_ABIS.contains("arm64-v8a")) {
+            DownloadNetwork.restorePreference();return
+        }
         try {restore(context)}catch(e:Exception){journalError.value="R540: indirme günlüğü doğrulanamadı.";DownloadNetwork.restorePreference();return}
         installTarget.value=null;completedInstall.value=null;diagnosticOperation.value=null
         startedAt.value=android.os.SystemClock.elapsedRealtime()
         busy.value=true;r540Prefetch.value=true;r540Bytes.value=0;r540Result.value=""
+        r540OfflineProgress.value=null;r540Evidence.value="";activeProgress.value=null
         pauseRequested=false;downloadControl=DownloadControl();stopPending.value=false
         try {ModuleDownloadService.start(context.applicationContext)}catch(e:RuntimeException){
             busy.value=false;r540Prefetch.value=false
@@ -228,16 +233,54 @@ internal object ModuleInstallOperations {
         val networkContext=DownloadNetwork.takeOperationConsent()
         job=scope.launch(networkContext) {
             try {
-                val count=R540ArchivePrefetch.fetch(context.applicationContext,true,downloadControl){done,_->r540Bytes.value=done}
-                r540Result.value="R540_ARCHIVES_VERIFIED="+count+"/10; ACTIVATION=NO"
+                val app=context.applicationContext
+                // Recheck the explicit choice before any archive acquisition.
+                val existing=R540MigrationStage.existingStageIds(app)
+                require(if(resumeStageId==null)existing.isEmpty() else resumeStageId in existing){"R540_STAGE_CHOICE_CHANGED"}
+                val count=R540ArchivePrefetch.fetch(app,true,downloadControl){done,_->r540Bytes.value=done}
+                require(count==10)
+                val stage=R540MigrationStage.prepareAll(app,true,sdkConsent,downloadControl,resumeStageId){event->
+                    // Never publish candidate READY to the active module journal.
+                    activeProgress.value=if(event.phase==ModulePhase.READY)event.copy(phase=ModulePhase.VERIFYING) else event
+                }
+                r540Result.value="Aday hazır: "+stage.checkedHome(app).name+" • Ağları kapatıp çevrimdışı kabulü başlatın. Etkinleştirme yok."
             } catch(e:CancellationException) {
                 r540Result.value="İşlem durduruldu; doğrulanmış arşivler korundu."
             } catch(e:Exception) {
-                r540Result.value="R540 arşiv işlemi başarısız: "+e.javaClass.simpleName+
-                    (e.message?.takeIf{it.matches(Regex("R540_[A-Z0-9_]+"))}?.let{" • "+it} ?: "")
+                r540Result.value="R540 hazırlığı başarısız: "+e.javaClass.simpleName+
+                    (e.message?.takeIf{it.matches(Regex("[A-Z0-9_]+(?::[A-Za-z0-9_.-]+)?"))}?.let{" • "+it} ?: "")
             } finally {
-                r540Prefetch.value=false;busy.value=false;stopPending.value=false
+                activeProgress.value=null;r540Prefetch.value=false;busy.value=false;stopPending.value=false
                 DownloadNetwork.restorePreference()
+            }
+        }
+    }
+
+    @Synchronized fun startR540Offline(context:android.content.Context,stageId:String) {
+        if(busy.value || !BuildConfig.DEBUG || !android.os.Build.SUPPORTED_ABIS.contains("arm64-v8a"))return
+        val app=context.applicationContext
+        installTarget.value=null;completedInstall.value=null;diagnosticOperation.value=null
+        activeProgress.value=null;busy.value=true;r540Prefetch.value=true;r540OfflineProgress.value=0
+        r540Result.value="";r540Evidence.value="";pauseRequested=false;downloadControl=DownloadControl();stopPending.value=false
+        job=scope.launch {
+            try {
+                val stage=R540MigrationStage.reopen(app,stageId)
+                val report=stage.verifyOffline(app){done,_->
+                    downloadControl.checkpoint()
+                    r540OfflineProgress.value=done
+                }
+                r540Evidence.value=report
+                val passed=report.lineSequence().count{it.matches(Regex("[A-Z_]+ PROJECT=PASS .+"))}
+                val matrix=report.lineSequence().any{it=="R540_BUILD_MATRIX=PASS"}
+                r540Result.value="Çevrimdışı çıktı matrisi: "+passed+"/10 • "+(if(matrix)"PASS" else "FAIL")+
+                    " • Hedef cihazda çıktı çalıştırma yapılmadı; etkinleştirme yok."
+            } catch(e:CancellationException) {
+                r540Result.value="Çevrimdışı kabul durduruldu; aday korundu."
+            } catch(e:Exception) {
+                r540Result.value="Çevrimdışı kabul başarısız: "+e.javaClass.simpleName+
+                    (e.message?.takeIf{it.matches(Regex("[A-Z0-9_]+(?::[A-Za-z0-9_.-]+)?"))}?.let{" • "+it} ?: "")
+            } finally {
+                activeProgress.value=null;r540Prefetch.value=false;r540OfflineProgress.value=null;busy.value=false;stopPending.value=false
             }
         }
     }
@@ -271,8 +314,9 @@ internal object ModuleInstallOperations {
     private fun showStopPending(){
         stopPending.value=true
         val event=activeProgress.value?:return
-        publish(event.copy(speedBytesPerSecond=null,averageSpeedBytesPerSecond=null,estimatedRemainingMs=null,
-            detail="Durdurma istendi; çalışan paket işlemi güvenli kontrol noktasına ulaşınca duracak. "+event.detail))
+        val stopping=event.copy(speedBytesPerSecond=null,averageSpeedBytesPerSecond=null,estimatedRemainingMs=null,
+            detail="Durdurma istendi; çalışan paket işlemi güvenli kontrol noktasına ulaşınca duracak. "+event.detail)
+        if(r540Prefetch.value)activeProgress.value=stopping else publish(stopping)
     }
     @Synchronized fun pause(){pauseRequested=true;downloadControl.requestPause();showStopPending()}
 }
@@ -286,9 +330,14 @@ internal object ModuleInstallOperations {
     val busy by ModuleInstallOperations.busy.collectAsState()
     val stopPending by ModuleInstallOperations.stopPending.collectAsState()
     val r540Prefetch by ModuleInstallOperations.r540Prefetch.collectAsState()
-    val r540Bytes by ModuleInstallOperations.r540Bytes.collectAsState()
+    val r540OfflineProgress by ModuleInstallOperations.r540OfflineProgress.collectAsState()
     val r540Result by ModuleInstallOperations.r540Result.collectAsState()
+    val r540Evidence by ModuleInstallOperations.r540Evidence.collectAsState()
     var r540Confirm by remember{mutableStateOf(false)}
+    var r540Stages by remember{mutableStateOf<List<String>>(emptyList())}
+    var r540Selected by remember{mutableStateOf<String?>(null)}
+    var r540SdkConsent by remember{mutableStateOf(false)}
+    var r540Inspecting by remember{mutableStateOf(false)}
     val preparing by ProjectDependencyPreparation.busy.collectAsState()
     var networkPolicy by remember{mutableStateOf(DownloadNetwork.policy)}
     var confirmAnyNetwork by remember{mutableStateOf(false)}
@@ -748,13 +797,28 @@ internal object ModuleInstallOperations {
         text={WindowsModuleSmokeCard()},
         confirmButton={TextButton(onClick={windowsTestDialog=false}){Text("Kapat")}})
     if(r540Confirm)AlertDialog(onDismissRequest={r540Confirm=false},
-        title={Text("R540 aday paketleri")},
-        text={Text("En fazla 447,75 MB sabitlenmiş ARM64 arşivi doğrulanacak ve eksikler R2 üzerinden indirilecek. Mobil veri kullanılabilir. Mevcut modüller değişmez; bu işlem modül güncellemesi veya etkinleştirme değildir.")},
-        confirmButton={TextButton(enabled=!busy && !preparing,onClick={
+        title={Text("R540 birleşik aday")},
+        text={Column {
+            Text("Yalnız tanılama: eksik imzalı/sabit paketler ve kilitli proje bağımlılıkları hazırlanır. Mobil veri kullanılabilir; mevcut motorlar etkin kalır.")
+            for(id in r540Stages)Row(verticalAlignment=Alignment.CenterVertically) {
+                RadioButton(selected=r540Selected==id,onClick={r540Selected=id})
+                Text(id,style=MaterialTheme.typography.bodySmall)
+            }
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Checkbox(r540SdkConsent,{r540SdkConsent=it});Text("Android SDK lisansını kabul ediyorum")
+            }
+            if(r540Selected!=null)TextButton(enabled=!busy && !preparing,onClick={
+                val id=requireNotNull(r540Selected)
+                r540Confirm=false
+                ModuleInstallOperations.startR540Offline(context,id)
+            }){Text("Ağlar kapalı — çevrimdışı kabul")}
+        }},
+        confirmButton={TextButton(enabled=!busy && !preparing && r540SdkConsent && (r540Stages.isEmpty() || r540Selected!=null),onClick={
             r540Confirm=false
             DownloadNetwork.allowMobileOnce()
-            ModuleInstallOperations.startR540Prefetch(context)
-        }){Text("Onayla")}},dismissButton={TextButton(onClick={r540Confirm=false}){Text("Vazgeç")}})
+            ModuleInstallOperations.startR540Prefetch(context,r540Selected,r540SdkConsent)
+        }){Text(if(r540Stages.isEmpty())"Hazırla" else "Seçilen adayı sürdür")}},
+        dismissButton={TextButton(onClick={r540Confirm=false}){Text("Vazgeç")}})
     val problem=journalError.ifBlank{detail}
     if(problem.isNotBlank()) AlertDialog(onDismissRequest={detail=""},title={Text("Kurulum bildirimi")},
         text={Text(problem)},confirmButton={TextButton(onClick={detail="";ModuleInstallOperations.journalError.value=""}){Text("Kapat")}})
@@ -765,13 +829,28 @@ internal object ModuleInstallOperations {
             if(BuildConfig.DEBUG && !firstRun && project==null && android.os.Build.SUPPORTED_ABIS.contains("arm64-v8a"))item(key="r540-archive-delta") {
                 Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
                     if(r540Prefetch) {
-                        LinearProgressIndicator(progress={(r540Bytes/447753102f).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth())
+                        val done=r540OfflineProgress
+                        if(done==null)LinearProgressIndicator(modifier=Modifier.fillMaxWidth())
+                        else LinearProgressIndicator(progress={(done/10f).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth())
                         OutlinedButton(enabled=!stopPending,onClick={ModuleInstallOperations.cancel()},modifier=Modifier.fillMaxWidth()){Text("Durdur")}
                     } else {
-                        Button(enabled=recovered && inspectionComplete && !busy && !preparing && !prefetchBusy && !recoveryBusy && chosen==null,
-                            onClick={r540Confirm=true},modifier=Modifier.fillMaxWidth()){Text("R540 aday paketlerini hazırla")}
+                        Button(enabled=recovered && inspectionComplete && !busy && !preparing && !prefetchBusy && !recoveryBusy && chosen==null && !r540Inspecting,
+                            onClick={
+                                r540Inspecting=true
+                                scope.launch {
+                                    try {
+                                        r540Stages=withContext(Dispatchers.IO){R540MigrationStage.existingStageIds(context)}
+                                        r540Selected=null;r540SdkConsent=false;r540Confirm=true
+                                    } catch(e:Exception){detail="R540 aday listesi doğrulanamadı."}
+                                    finally {r540Inspecting=false}
+                                }
+                            },modifier=Modifier.fillMaxWidth()){Text("R540 birleşik aday kabulü")}
                     }
                     if(r540Result.isNotBlank())Text(r540Result,style=MaterialTheme.typography.bodySmall)
+                    if(r540Evidence.isNotBlank() && !r540Prefetch)OutlinedButton(onClick={
+                        val clipboard=context.getSystemService(android.content.ClipboardManager::class.java)
+                        clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("R540 evidence",r540Evidence))
+                    },modifier=Modifier.fillMaxWidth()){Text("Kabul raporunu kopyala")}
                 }
             }
             items(OfflineModules.all,key={it.id.name}) { module ->
