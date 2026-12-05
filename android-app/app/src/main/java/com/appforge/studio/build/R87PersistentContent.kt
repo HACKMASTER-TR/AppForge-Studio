@@ -433,6 +433,12 @@ internal object R87PersistentContent {
         val id=target(draft,OfflineModules.forProject(draft))?:return false
         return id==OfflineModuleId.EXPO_REACT_NATIVE && hasMarker(root(app,id))
     }
+    internal fun packedAndroidOwnerForProject(app:Context,draft:ProjectDraft):OfflineModuleId? {
+        val id=target(draft,OfflineModules.forProject(draft))?:return null
+        val outputs=DeviceBuildCapabilities.requestedOutputs(draft.buildOutput).toSet()
+        if(!R531PackedOwner.eligible(draft.sourceBuildEngine.trim().lowercase(),id,outputs))return null
+        return id.takeIf{hasMarker(root(app,it)) && packedAvailable(app,it) && IsolatedModuleInstallerV3.ready(app,it)}
+    }
     fun restoreForProject(app:Context,draft:ProjectDraft,canceled:()->Unit={},onRestoring:()->Unit={}) {
         restoreForPlan(app,draft,OfflineModules.forProject(draft),canceled,onRestoring)
     }

@@ -17,7 +17,7 @@ internal object R527TaskCache {
     private val key = Regex("[a-f0-9]{32,64}")
     private val sha = Regex("[a-f0-9]{64}")
     private val nofollow = LinkOption.NOFOLLOW_LINKS
-    val engines = setOf("expo","node-web","python-android")
+    val engines = setOf("expo","node-web","python-android","android-gradle","android-ndk")
 
     data class Session(val slot: File, val scope: String, val directory: File)
     private fun transfer(input: InputStream, output: OutputStream, length: Long,

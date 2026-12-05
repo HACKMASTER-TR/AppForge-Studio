@@ -47,6 +47,7 @@ object DeviceBuildEngine {
         @Volatile var packedExpoClone: Boolean = false,
         @Volatile var packedNodeAndroidClone: Boolean = false,
         @Volatile var packedRustPythonClone: Boolean = false,
+        @Volatile var r531PackedOwner: OfflineModuleId? = null,
         @Volatile var r527TaskCache: R527TaskCache.Session? = null,
         @Volatile var r528NativeCache: R527TaskCache.Session? = null,
         @Volatile var r528SourceSeal: String? = null,
@@ -128,18 +129,21 @@ object DeviceBuildEngine {
                 val pythonClone=canUsePackedClone && effectiveSourceEngine(effectiveDraft)=="python-android" &&
                     RustProjectPolicy.hasRust(effectiveDraft) &&
                     R87PersistentContent.packedAvailable(app,OfflineModuleId.PYTHON_ANDROID)
-                if(expoClone || nodeClone || pythonClone){
+                val additionalOwner=if(canUsePackedClone && !expoClone && !nodeClone && !pythonClone)
+                    R87PersistentContent.packedAndroidOwnerForProject(app,effectiveDraft) else null
+                if(expoClone || nodeClone || pythonClone || additionalOwner!=null){
                     // The CAS/root locks cover clone creation, execution,
                     // cleanup and original postcheck. Success stays invisible
                     // until the entire verified scope returns.
                     state.packedExpoClone=expoClone
                     state.packedNodeAndroidClone=nodeClone
                     state.packedRustPythonClone=pythonClone
+                    state.r531PackedOwner=additionalOwner
                     if (expoClone) state.logs.add("R521_EXPO_BUDGET_MS=900000 ACTIVE_MS=720000 CLEANUP_RESERVE_MS=180000")
                     state.journal?.stage("verified-clone")
                     advanceProgress(state,5,"Derleme ortamı doğrulanıyor")
                     runBlocking {
-                        R87PersistentContent.acceptanceCopy(app,if(pythonClone) OfflineModuleId.PYTHON_ANDROID else OfflineModuleId.EXPO_REACT_NATIVE,
+                        R87PersistentContent.acceptanceCopy(app,additionalOwner ?: if(pythonClone) OfflineModuleId.PYTHON_ANDROID else OfflineModuleId.EXPO_REACT_NATIVE,
                             canceled={checkCancelled(state)},fast=true,timing={ detail ->
                                 state.logs.add(detail)
                                 when {
@@ -163,6 +167,7 @@ object DeviceBuildEngine {
                         state.logs.add(when {
                             expoClone -> "R199_PACKED_EXPO_ORIGINAL_POSTCHECK=PASS"
                             pythonClone -> "R507_PACKED_PYTHON_ORIGINAL_POSTCHECK=PASS"
+                            additionalOwner!=null -> "R531_PACKED_OWNER_POSTCHECK=PASS OWNER="+additionalOwner.name
                             else -> "R490_PACKED_NODE_ANDROID_ORIGINAL_POSTCHECK=PASS"
                         })
                         // Optional cache publication comes only after original integrity postcheck.
@@ -192,7 +197,7 @@ object DeviceBuildEngine {
             }finally{
                 // Only Expo's verified clone path is covered by this first cleanup gate.
                 // All its published artifacts are outside cache/device-build.
-                if(state.packedExpoClone || state.r527TaskCache!=null || state.r528NativeCache!=null) {
+                if(state.packedExpoClone || state.r531PackedOwner!=null || state.r527TaskCache!=null || state.r528NativeCache!=null) {
                     state.journal?.stage("workspace-cleanup")
                     val started=System.nanoTime()
                     val cleaned=runCatching {
@@ -555,7 +560,7 @@ object DeviceBuildEngine {
                 val target = File(workspace, "source")
                 val sourceCopyStarted=System.nanoTime()
                 if (state.offline && draft.signingMode==SigningMode.DEBUG &&
-                    (state.packedExpoClone || state.packedNodeAndroidClone || state.packedRustPythonClone) &&
+                    (state.packedExpoClone || state.packedNodeAndroidClone || state.packedRustPythonClone || state.r531PackedOwner!=null) &&
                     draft.iconUri.isNullOrBlank() && draft.firebaseConfigUri.isNullOrBlank()) {
                     state.r528SourceSeal=R530SourceCopy.copyAndSeal(sourceDir,target){checkCancelled(state)}
                 }
@@ -645,6 +650,12 @@ object DeviceBuildEngine {
                 require(sourceEngine=="python-android" && runtimeOverride!=null)
                 state.logs.add("R507_PACKED_PYTHON_TOOLCHAIN=VERIFIED_CLONE")
                 advanceProgress(state,25,"Python araçları doğrulandı")
+            } else if (state.r531PackedOwner!=null) {
+                require(runtimeOverride!=null && R531PackedOwner.eligible(sourceEngine,state.r531PackedOwner,requestedOutputs.toSet()))
+                // Keep the normal offline installer/probe contract for new owners,
+                // but any writes are confined to the verified disposable clone.
+                state.logs.add("R531_PACKED_OWNER_TOOLCHAIN=VERIFIED_CLONE OWNER="+state.r531PackedOwner!!.name)
+                runShellBlocking(shell,rootfs,workspace,state,toolchainCommand,"toolchain")
             } else if (
                 fastWebToolchainReuse &&
                 staticWebToolchainReady(
@@ -834,7 +845,7 @@ object DeviceBuildEngine {
             }
 
             checkCancelled(state)
-            if(!state.packedExpoClone && !state.packedNodeAndroidClone && !state.packedRustPythonClone)state.complete("✅ Hazır • Derleme tamamen cihaz üzerinde tamamlandı.")
+            if(!state.packedExpoClone && !state.packedNodeAndroidClone && !state.packedRustPythonClone && state.r531PackedOwner==null)state.complete("✅ Hazır • Derleme tamamen cihaz üzerinde tamamlandı.")
         } catch (t: Throwable) {
             state.fail("❌ ${t.message ?: t.javaClass.simpleName}")
             // Android visibility fails closed for every route, including later Windows failure.
@@ -2286,7 +2297,7 @@ object DeviceBuildEngine {
             }
 
         val r527Cache = if (state.offline && draft.signingMode==SigningMode.DEBUG &&
-            (state.packedExpoClone || state.packedNodeAndroidClone || state.packedRustPythonClone) &&
+            (state.packedExpoClone || state.packedNodeAndroidClone || state.packedRustPythonClone || state.r531PackedOwner!=null) &&
             draft.sourceBuildEngine in R527TaskCache.engines && draft.importedFolder!=null &&
             state.r527TaskCache==null && state.r528SourceSeal!=null) {
             runCatching {

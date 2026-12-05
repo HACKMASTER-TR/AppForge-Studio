@@ -258,9 +258,12 @@ def build(root,target,prefix,source_consent=False,linker=None,vendor=None,host_l
         if detail!='No compiler diagnostic available':errors.insert(0,detail)
         raise ValueError('Cargo offline build failed (exit '+str(p.returncode)+'): '+'; '.join(dict.fromkeys(errors))[:1800])
     artifacts=[]
+    fresh_count=0;compiled_count=0
     for line in p.stdout.splitlines():
         event=json.loads(line)
         if event.get('reason')!='compiler-artifact':continue
+        if event.get('fresh') is True:fresh_count+=1
+        elif event.get('fresh') is False:compiled_count+=1
         # Cross builds also emit host proc-macro shared libraries. Only artifacts
         # of the reviewed root manifest can be application outputs.
         if pathlib.Path(event.get('manifest_path','')).absolute()!=selected['directory']/'Cargo.toml':continue
@@ -276,6 +279,7 @@ def build(root,target,prefix,source_consent=False,linker=None,vendor=None,host_l
                 if data[:2]!=b'MZ' or data[off:off+4]!=b'PE\0\0' or data[off+4:off+6]!=b'\x64\x86':raise ValueError('Expected Windows x64 PE')
             artifacts.append(dict(path=str(f.relative_to(root)),sha256=digest(f),bytes=f.stat().st_size,target=target))
     if not artifacts or before!=digest(root/'Cargo.lock') or before_inputs!=source_digest(root):raise ValueError('No supported artifact or Cargo.lock changed')
+    print('R531_CARGO_TASKS FRESH='+str(fresh_count)+' COMPILED='+str(compiled_count),file=sys.stderr)
     return dict(state='ARTIFACT_BUILT_NOT_APP_ACCEPTED',artifacts=artifacts,lockSha256=before)
 if __name__=='__main__':
     ap=argparse.ArgumentParser();ap.add_argument('project');ap.add_argument('--target',choices=TARGETS,required=True);ap.add_argument('--prefix',default='/opt/appforge-device/rust-1.85.1');ap.add_argument('--vendor');ap.add_argument('--export-wasm',action='store_true');ap.add_argument('--linker');ap.add_argument('--source-execution-consent',action='store_true');a=ap.parse_args()

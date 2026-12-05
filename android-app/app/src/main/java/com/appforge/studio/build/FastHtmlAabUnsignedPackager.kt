@@ -109,8 +109,7 @@ internal object FastHtmlAabUnsignedPackager {
         }
     }
 
-    private fun digest(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256")
-        .digest(bytes).joinToString("") { "%02x".format(it.toInt() and 255) }
+    private fun digest(bytes: ByteArray): String = R525Digest.hex(MessageDigest.getInstance("SHA-256").digest(bytes))
 
     internal fun requireSource(draft: ProjectDraft) {
         require(draft.buildOutput.trim().lowercase() in setOf("aab", "both", "apk+aab", "android", "")) {
