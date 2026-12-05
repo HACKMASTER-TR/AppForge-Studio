@@ -37,9 +37,21 @@ print(r["source"],r["versionCode"],r["versionName"],r["sha256"],p,sep="\t")
 PY
 }
 load_receipt() {
-  local line
-  if ! line=$(read_receipt); then report "VERIFIED_APK=NOT_AVAILABLE_OR_CHANGED"; return 1; fi
-  IFS=$'\t' read -r SOURCE VERSION NAME HASH APK <<<"$line"
+  local line state
+  if [[ ! -e "$STATE/latest.json" && ! -L "$STATE/latest.json" ]]; then
+    state=NO_RECEIPT
+  elif ! line=$(read_receipt 2>/dev/null); then
+    state=INVALID_RECEIPT_OR_APK
+  else
+    IFS=$'\t' read -r SOURCE VERSION NAME HASH APK <<<"$line"
+    return 0
+  fi
+  if [[ "${1:-required}" == probe ]]; then
+    printf 'APK_CACHE=MISS REASON=%s\n' "$state"
+  else
+    report "$(printf 'VERIFIED_APK=NOT_AVAILABLE_OR_CHANGED\nREASON=%s\nOnce build modunu calistir.' "$state")"
+  fi
+  return 1
 }
 verify_installed() {
   local path digest
@@ -98,11 +110,12 @@ PY
 )
     IFS=$'\t' read -r CANDIDATE PROFILE CODE NAME SOURCE_NAME STUDIO HTML DEX <<<"$line"
     printf 'MANIFEST_COMMIT=%s\nSOURCE_COMMIT=%s\n' "$MANIFEST_COMMIT" "$CANDIDATE"
-    if [[ "$MODE" == build ]] && load_receipt && [[ "$SOURCE" == "$CANDIDATE" && "$VERSION" == "$CODE" && "$NAME" == "$(printf '%s' "$line" | cut -f4)" ]]; then
+    if [[ "$MODE" == build ]] && load_receipt probe && [[ "$SOURCE" == "$CANDIDATE" && "$VERSION" == "$CODE" && "$NAME" == "$(printf '%s' "$line" | cut -f4)" ]]; then
       echo "BUILD_REUSED=VERIFIED_APK"
       request_install
     else
       IFS=$'\t' read -r CANDIDATE PROFILE CODE NAME SOURCE_NAME STUDIO HTML DEX <<<"$line"
+      printf 'BUILD_ACTION=%s TARGET=%s/%s\n' "$MODE" "$NAME" "$CODE"
       bash "$DIR/appforge-build-core.sh" "$MODE" "$CANDIDATE" "$PROFILE" "$CODE" "$NAME" "$SOURCE_NAME" "$STUDIO" "$HTML" "$DEX"
       if [[ "$MODE" == build ]]; then request_install; fi
     fi
