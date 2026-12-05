@@ -6,7 +6,11 @@
 - R537 host reference: `node --test tests/r537-native-cache-copy.test.cjs` passed 1/1 on x86_64. This exercises the cache copier.
 - R537 records AF1061 and an Expo native compiler crash at the AccessibilityAction parse site with Ubuntu Clang 18.1.3. See [R537 report](r537-af1061-compiler-blocker-20261205.md).
 - R538D: user-reported physical evidence is LIBUNWIND=PASS, CLANG21_COMPILE=PASS, NDK_LINK=PASS, ELF64 AArch64 DYN, EXIT_CODE=0. This is the scope of the compiler/link probe. Raw logs and full Expo/RN acceptance are pending.
-- R539 physical tests: pending. The selected Cloud machine is x86_64 and has no attached Android device available to this task.
+- R539 physical evidence, user-reported from v158/684 built at `751029dbc04c1e121f6b05e94a0cf351cb10d319`: 1,070 JVM tests passed, zero skipped; the unified APK signer and APK Signature Scheme v2 passed.
+- The on-device offline build matrix produced and hashed artifacts for FAST_HTML (APK), NODE_WEB (HTML), and WINDOWS_PORTABLE (EXE). This is 3/10 build and artifact checks. Physical artifact execution was not run.
+- ANDROID_CORE, PYTHON_ANDROID, and RUST_ANDROID_NDK failed record validation before tool execution. The old R539 path required an R87 packed record; the report did not identify which record was missing or invalid. LINUX_RUNTIME used the ANDROID_CORE clone path and failed before producing an artifact.
+- EXPO_REACT_NATIVE passed the Ninja namespace and CMake ABI checks before the Node executable failed to launch. RUST could not launch Cargo for the WASM fixture. WINDOWS_NATIVE lacked the pinned executable CMake/Ninja pair. These observations establish tool availability failures in the tested roots; they do not identify the installed package generations or verify candidate R2 assets.
+- The follow-up source routes unpacked, sealed owners through the existing disposable verified clone, uses the Linux module's own root, reports invalid record names and checks pinned Expo Node and Rust host tools explicitly. The device must rerun the matrix before any additional physical PASS can be claimed.
 
 ## Dependencies visible in source
 

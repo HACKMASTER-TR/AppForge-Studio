@@ -112,8 +112,7 @@ internal object R88ProjectMatrix {
             val started=System.nanoTime()
             try {
                 val fast=targets.size==1 && id==OfflineModuleId.EXPO_REACT_NATIVE
-                log.appendLine("R169_COPY_MODE="+(if(fast)"DISPOSABLE_BATCH" else "DURABLE_RESTORE"))
-                val row=R87PersistentContent.acceptanceCopy(app,id,canceled,fast=fast,timing={log.appendLine(it)}){clone,workspace->
+                val build:suspend (File,File)->String={clone,workspace->
                     log.appendLine("RESTORE="+id.name+" FULL_ORIGINAL_SEAL=PASS")
                     log.appendLine("R159_RESTORE_ELAPSED_MS="+((System.nanoTime()-started)/1_000_000L))
                     prepare(app,workspace,id,strictOffline)
@@ -194,11 +193,17 @@ internal object R88ProjectMatrix {
                     } else ""
                     "ARTIFACT="+file.name+" BYTES="+file.length()+" SHA256="+VerifiedModuleDownload.sha(file) + bundle
                 }
+                val row=if(strictOffline) {
+                    R87PersistentContent.projectEvidenceCopy(app,id,canceled,timing={log.appendLine(it)},action=build)
+                } else {
+                    log.appendLine("R169_COPY_MODE="+(if(fast)"DISPOSABLE_BATCH" else "DURABLE_RESTORE"))
+                    R87PersistentContent.acceptanceCopy(app,id,canceled,fast=fast,timing={log.appendLine(it)},action=build)
+                }
                 passed++
-                log.appendLine(id.name+(if(nativeOnly)" NATIVE=PASS" else " PROJECT=PASS")+" PACKED_ORIGINAL=PASS "+row)
+                log.appendLine(id.name+(if(nativeOnly)" NATIVE=PASS" else " PROJECT=PASS")+(if(strictOffline)" ORIGINAL_SEAL=PASS " else " PACKED_ORIGINAL=PASS ")+row)
             } catch(e:CancellationException){throw e}
               catch(e:Exception){
-                val safe=e.message?.takeIf{it.matches(Regex("R88_[A-Z0-9_-]+|R87_[A-Z0-9_]+"))}?:"UNSPECIFIED"
+                val safe=e.message?.takeIf{it.matches(Regex("R88_[A-Z0-9_-]+|R87_[A-Z0-9_]+(?::[.a-z0-9-]+)?|R539_[A-Z0-9_]+|R78B_[A-Z0-9_]+|PENDING_GENERATION"))}?:"UNSPECIFIED"
                 log.appendLine(id.name+(if(nativeOnly)" NATIVE=FAIL" else " PROJECT=FAIL")+" TYPE="+e.javaClass.simpleName+" REASON="+safe)
             }
             log.appendLine("R99_FIXTURE_ELAPSED_MS="+id.name+" "+((System.nanoTime()-started)/1_000_000L))

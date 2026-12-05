@@ -33,7 +33,7 @@ internal object R87PersistentContent {
     private fun exists(file:File)=Files.exists(file.toPath(),nofollow)
     private fun read(file:File,max:Long=MAX_PLAN):JSONObject {
         RecoveryPathAnchor.check(file)
-        require(Files.isRegularFile(file.toPath(),nofollow) && file.length() in 1..max){"R87_INVALID_RECORD"}
+        require(Files.isRegularFile(file.toPath(),nofollow) && file.length() in 1..max){"R87_INVALID_RECORD:"+file.name}
         return JSONObject(file.readText())
     }
     private fun write(file:File,j:JSONObject) {
@@ -418,6 +418,25 @@ internal object R87PersistentContent {
             val j=read(catalog(cas));require(j.getString("state")=="READY"){"R88_CATALOG_NOT_READY"}
             if(fast)withDisposableCopy(root(app,id),cas,plan(j,id),scratch,canceled,timing,action)
             else withRestoredCopy(root(app,id),cas,plan(j,id),scratch,canceled,action)
+        }
+    }
+    /** R539 tests can also check installed, sealed modules that were never packed. */
+    internal suspend fun <T> projectEvidenceCopy(app:Context,id:OfflineModuleId,canceled:()->Unit,
+        timing:(String)->Unit={},action:suspend(File,File)->T):T {
+        val active=root(app,id)
+        if(hasMarker(active)) {
+            timing("R539_COPY_ORIGIN=PACKED")
+            return acceptanceCopy(app,id,canceled,fast=true,timing=timing,action=action)
+        }
+        val scratch=RecoveryPathAnchor.androidPlatformPath(app.cacheDir)
+        val workspace=Files.createTempDirectory(scratch.toPath(),"r539-project-").toFile()
+        try {
+            timing("R539_COPY_ORIGIN=SEALED_ACTIVE")
+            return RuntimeGenerationStore(active).withDiagnosticClone(scratch,canceled){clone->
+                action(clone,workspace)
+            }
+        } finally {
+            check(workspace.deleteRecursively()){"R539_WORKSPACE_CLEANUP_FAILED"}
         }
     }
     /** Route only a packed, single-target Expo project to an independent

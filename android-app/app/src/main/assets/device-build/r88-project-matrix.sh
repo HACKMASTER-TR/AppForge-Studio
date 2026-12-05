@@ -45,8 +45,13 @@ case "$MODULE" in
    export HOME=/tmp/r88-home CARGO_HOME=/tmp/r88-cargo CARGO_NET_OFFLINE=true RUSTC="$ROOT/rust-1.100.1/bin/rustc"
    export PATH="$ROOT/rust-1.100.1/bin:$PATH"
    echo R88_STAGE=CARGO_WASM
-   cargo generate-lockfile --offline
-   cargo build --frozen --offline --release --target wasm32-unknown-unknown
+   cargo="$ROOT/rust-1.100.1/bin/cargo"
+   test -x "$cargo" && test -x "$RUSTC" || {
+     echo 'APPFORGE_R539_RUST_TOOLCHAIN_MISSING' >&2
+     exit 42
+   }
+   "$cargo" generate-lockfile --offline
+   "$cargo" build --frozen --offline --release --target wasm32-unknown-unknown
    cp target/wasm32-unknown-unknown/release/r88_probe.wasm /workspace/r88-output.wasm
    ;;
  RUST_ANDROID_NDK)
@@ -84,6 +89,12 @@ case "$MODULE" in
    cp /workspace/windows-native-out/r88.exe /workspace/r88-output.exe
    ;;
  EXPO_REACT_NATIVE)
+   echo R88_STAGE=EXPO_NODE_PREFLIGHT
+   test -x "$ROOT/node-26.14.0/bin/node" || {
+     echo 'APPFORGE_R539_EXPO_NODE_MISSING' >&2
+     exit 42
+   }
+   "$ROOT/node-26.14.0/bin/node" --version
    /bin/sh /workspace/runtime/r199-expo-tools.sh
    if [ "${APPFORGE_R159_NATIVE_ONLY:-0}" = 1 ]; then
      test -s /workspace/r159-native.so

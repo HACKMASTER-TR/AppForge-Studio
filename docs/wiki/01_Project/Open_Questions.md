@@ -22,11 +22,12 @@ source_files:
 
 ## Active engineering gates
 
+- User-reported v158/684 R539 offline build evidence reached 3/10. Capture the installed module generations and compare their pinned tool paths and hashes with the candidate module catalog. See the [physical results and remaining blockers](../../reports/r539-unified-stable-engine-audit-20261205.md).
 - R539 evidence runs fixed fixtures inside AppForge's debug Storage screen.
   Termux imports the clipboard report and distinguishes reported builds from
   an incomplete run. Android app and Windows EXE execution require separate
-  physical evidence. The Linux shell fixture uses an isolated Android Core
-  clone, so standalone Linux Runtime acceptance remains open.
+  physical evidence. The follow-up routes the Linux shell fixture through a
+  verified clone of the standalone Linux module. Device acceptance is pending.
 
 
 - R539: obtain the raw log for the user-reported R538D compiler/link probe,

@@ -54,7 +54,9 @@ internal object R539DeviceEvidence {
                         throw e
                     } catch (e: Exception) {
                         checkOffline()
-                        results.appendLine("${id.name} PROJECT=FAIL TYPE=${e.javaClass.simpleName}")
+                        val reason = e.message?.takeIf { it.matches(Regex("R[0-9]+_[A-Z0-9_]+(?::[.a-z0-9-]+)?|PENDING_GENERATION")) }
+                            ?: "UNSPECIFIED"
+                        results.appendLine("${id.name} PROJECT=FAIL TYPE=${e.javaClass.simpleName} REASON=$reason")
                     } finally {
                         workspace.deleteRecursively()
                     }
@@ -84,7 +86,7 @@ internal object R539DeviceEvidence {
 
                 fixture(OfflineModuleId.LINUX_RUNTIME) { work ->
                     val artifact = File(work, "linux-runtime.txt")
-                    R87PersistentContent.acceptanceCopy(app, OfflineModuleId.ANDROID_CORE, ::checkOffline) { clone, workspace ->
+                    R87PersistentContent.projectEvidenceCopy(app, OfflineModuleId.LINUX_RUNTIME, ::checkOffline, timing = { results.appendLine(it) }) { clone, workspace ->
                         val result = LinuxShellEngine(app).execute(
                             "r539-linux-${UUID.randomUUID()}", clone, workspace,
                             """printf '%s\n' 'printf "APPFORGE_R539_LINUX_%s\\n" "$((6*7))"' > /workspace/fixture.sh &&
@@ -92,7 +94,7 @@ internal object R539DeviceEvidence {
                                /bin/sh /workspace/fixture.sh > /workspace/r539-linux.txt""".trimIndent(),
                             confirmed = true, timeoutMs = 60_000
                         )
-                        require(result.exitCode == 0 && !result.timedOut)
+                        require(result.exitCode == 0 && !result.timedOut) { "R539_LINUX_SHELL_EXIT_${result.exitCode}" }
                         val candidate = File(workspace, "r539-linux.txt")
                         require(candidate.isFile && candidate.length() in 1..64)
                         require(candidate.readText() == "APPFORGE_R539_LINUX_42\n")
