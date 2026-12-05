@@ -47,6 +47,12 @@ internal object R129ZipSource {
         private var tarBytes=0L
         var tarOpens=0;private set
         private var closed=false
+        // This session is synchronous and never shared across guest execution.
+        private var reusableDecodeBuffer:ByteArray?=null
+        internal fun decodeBuffer():ByteArray {
+            check(!closed)
+            return reusableDecodeBuffer ?: ByteArray(128*1024).also{reusableDecodeBuffer=it}
+        }
         var opens=0;private set
         fun archive(file:File):ZipFile {
             check(!closed)
@@ -71,6 +77,7 @@ internal object R129ZipSource {
         override fun close() {
             if(closed)return
             closed=true
+            reusableDecodeBuffer=null
             var failure:IOException?=null
             for(zip in archives.values)try{zip.close()}catch(e:IOException){if(failure==null)failure=e else failure?.addSuppressed(e)}
             archives.clear()

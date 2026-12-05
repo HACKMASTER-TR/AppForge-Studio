@@ -1,0 +1,9 @@
+# R528–R529 phone-first candidate reference evidence
+Base 74cafa81355d3fec03fec9bc5ed89e21bd9aa77c. Exact Git blob 41e317cc23c767aaa42d3af383a4aa8132627be3 (r528-native-cache.py) reproduced in isolated Linux x86_64 container, verified with git hash-object. Python 3.13.5 syntax compile PASS. Clang 17.0.0 produced actual AArch64 Android API24 relocatable test object with -O2 -g -MD -MT/-MF. Minimal C++ fixture under isolated /workspace matching approved Expo Core path:
+- Cold: MISS, STORED.
+- Same invocation after removing .o/.d: HIT; SHA256 of object and generated dependency file exactly match cold reference.
+- Header VALUE changed 42 to 43: MISS, STORED; prior output digest differs.
+- Syntax-error input: nonzero exit, no STORED.
+Temporary /workspace created exclusively for this test and removed at exit. This is not the Expo SDK54 package, Clang18 phone bridge, PRoot, JNI/TurboModule runtime or physical performance acceptance. No inference of real device HIT or target duration. Actual cold preprocessing overhead and volatile arguments may reduce gains. No APK built, no module install, no external network; git access from container fails DNS resolution.
+R529 further reuses one 128KiB decode buffer per already synchronous locked archive session; no byte, digest, file permission, full reconstructed seal or postcheck skipped. Android unit test expected 1056 (one added); not yet run. All eligible engines may benefit when they use shared packed storage. Windows-specific logic unchanged.
+Remaining R525–R534: integrate/test phone cache with real Expo fixture, changed-source safe reuse, standalone engine cache coverage, actual Cargo/NDK incremental compile, complete module physical matrix and performance targets. Raw AAR production remains optional separate reference path, not replaced with a false PASS. No Main or R2 update. No intermediate APK request.

@@ -31,7 +31,7 @@ internal object R91PackedObject {
         val input=decodedInput(f,size,session,canceled)
         var total=0L
         input.use {
-            val buf=ByteArray(128*1024)
+            val buf=session?.decodeBuffer() ?: ByteArray(128*1024)
             while(true) {
                 canceled()
                 val n=it.read(buf)
