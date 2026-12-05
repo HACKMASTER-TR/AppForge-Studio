@@ -553,14 +553,18 @@ object DeviceBuildEngine {
                 val sourceDir = draft.importedFolder?.let(::File)?.takeIf { it.isDirectory }
                     ?: error("Yerel proje klasörü bulunamadı.")
                 val target = File(workspace, "source")
-                check(sourceDir.copyRecursively(target, overwrite = true)) {
-                    "Proje çalışma alanına kopyalanamadı."
-                }
+                val sourceCopyStarted=System.nanoTime()
                 if (state.offline && draft.signingMode==SigningMode.DEBUG &&
                     (state.packedExpoClone || state.packedNodeAndroidClone || state.packedRustPythonClone) &&
                     draft.iconUri.isNullOrBlank() && draft.firebaseConfigUri.isNullOrBlank()) {
-                    state.r528SourceSeal=runCatching { R528SourceSeal.digest(RecoveryPathAnchor.checkedAndroidPath(target)){checkCancelled(state)} }.getOrNull()
+                    state.r528SourceSeal=R530SourceCopy.copyAndSeal(sourceDir,target){checkCancelled(state)}
                 }
+                if(state.r528SourceSeal==null) {
+                    check(sourceDir.copyRecursively(target, overwrite = true)) {
+                        "Proje çalışma alanına kopyalanamadı."
+                    }
+                }
+                state.logs.add("R530_SOURCE_COPY_MS="+((System.nanoTime()-sourceCopyStarted)/1_000_000L)+" SEALED="+(state.r528SourceSeal!=null))
                 state.logs.add("📁 Proje cihaz çalışma alanına hazırlandı.")
             }
 
@@ -2292,7 +2296,7 @@ object DeviceBuildEngine {
                 require(seal.isFile && seal.length() in 1..(4L*1024*1024))
                 val fingerprint=requireNotNull(state.r528SourceSeal)
                 val scope=R525Digest.linesSha(sequenceOf(
-                    "r528-v2", com.appforge.studio.BuildConfig.VERSION_CODE.toString(),
+                    "r530-v3", context.packageManager.getPackageInfo(context.packageName,0).versionCode.toString(),
                     source.path, fingerprint, VerifiedModuleDownload.sha(seal),
                     gradleVersion,variant,relativeProject,
                     draft.copy(storePassword="",keyPassword="",buildApiKey="",keystoreUri=null,keyAlias="").toString()

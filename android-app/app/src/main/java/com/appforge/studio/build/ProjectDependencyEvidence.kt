@@ -127,10 +127,11 @@ internal object ProjectDependencyEvidence {
     fun record(file:File,plan:ProjectDependencyPlan,cacheRoots:List<File>,offline:Boolean) {
         require(plan.blockers.isEmpty())
         val entries=JSONObject();var count=0;var bytes=0L
+        val hasher=R525Digest.FileHasher()
         for((index,root) in cacheRoots.withIndex())if(root.isDirectory)root.walkTopDown().onEnter{!Files.isSymbolicLink(it.toPath())}.forEach{f->
             if(f.isFile && !Files.isSymbolicLink(f.toPath()) && !f.name.endsWith(".lock") && !f.name.endsWith(".tmp")) {
                 require(f.canonicalFile.toPath().startsWith(root.canonicalFile.toPath()));count++;bytes+=f.length();require(count<=50000 && bytes<=16L*1024*1024*1024){"Cache doğrulama sınırı aşıldı."}
-                entries.put("$index/"+f.relativeTo(root).invariantSeparatorsPath,VerifiedModuleDownload.sha(f))
+                entries.put("$index/"+f.relativeTo(root).invariantSeparatorsPath,hasher.sha(f))
             }
         }
         val json=JSONObject().put("schema",1).put("source",plan.fingerprint).put("engine",plan.engine).put("offline",offline).put("cache",entries)
@@ -146,10 +147,11 @@ internal object ProjectDependencyEvidence {
         val current=mutableSetOf<String>()
         for((index,root) in cacheRoots.withIndex())if(root.isDirectory)root.walkTopDown().onEnter{!Files.isSymbolicLink(it.toPath())}.forEach{f->if(f.isFile && !Files.isSymbolicLink(f.toPath()) && !f.name.endsWith(".lock") && !f.name.endsWith(".tmp"))current.add("$index/"+f.relativeTo(root).invariantSeparatorsPath)}
         require(current==entries.keys().asSequence().toSet())
+        val hasher=R525Digest.FileHasher()
         entries.keys().asSequence().all{key->
             val index=key.substringBefore('/').toInt();val relative=key.substringAfter('/');require(index in cacheRoots.indices && !File(relative).isAbsolute && relative.split('/').none{it==".."})
             val root=cacheRoots[index];val f=File(root,relative)
-            f.isFile && !Files.isSymbolicLink(f.toPath()) && f.canonicalFile.toPath().startsWith(root.canonicalFile.toPath()) && VerifiedModuleDownload.sha(f)==entries.getString(key)
+            f.isFile && !Files.isSymbolicLink(f.toPath()) && f.canonicalFile.toPath().startsWith(root.canonicalFile.toPath()) && hasher.sha(f)==entries.getString(key)
         }
     }.getOrDefault(false)
 }

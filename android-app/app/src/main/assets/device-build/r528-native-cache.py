@@ -18,7 +18,8 @@ CACHE = Path("/workspace/r528-native-cache")
 LIMIT = 64 * 1024 * 1024
 MAX_OBJECT = 8 * 1024 * 1024
 MAX_PP = 96 * 1024 * 1024
-TIMEOUT = ["timeout", "--kill-after=5s", "90s"]
+# Foreground inner watchdogs remain in the launcher's outer process group.
+TIMEOUT = ["timeout", "--foreground", "--kill-after=5s", "90s"]
 BLOCKED = ("@", "-save-temps", "-fmodules", "-fmodule", "-fprofile", "-fplugin",
            "-Xclang", "-include-pch", "-ftime-trace", "-fcoverage", "-MJ", "-Wa,",
            "-Wp,", "-Xpreprocessor", "-Xassembler", "-fpass-plugin", "-gsplit-dwarf",
@@ -112,7 +113,7 @@ def main(args):
             preprocess[preprocess.index("-MF")+1]=str(deps)
             # Include real headers, system headers, target macros and actual compiler argv.
             # On any preprocessing error, compile normally. Exact paths intentionally remain.
-            result=subprocess.run(["timeout","--kill-after=2s","20s"]+preprocess,
+            result=subprocess.run(["timeout","--foreground","--kill-after=2s","20s"]+preprocess,
                                   stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
             if result.returncode or not regular(pp) or not regular(deps) or deps.stat().st_size>2*1024*1024:
                 event("BYPASS_PREPROCESS")
@@ -158,7 +159,7 @@ def main(args):
             deps=Path(tmp)/"source.d"
             preprocess[preprocess.index("-o")+1]=str(pp)
             preprocess[preprocess.index("-MF")+1]=str(deps)
-            result=subprocess.run(["timeout","--kill-after=2s","20s"]+preprocess,
+            result=subprocess.run(["timeout","--foreground","--kill-after=2s","20s"]+preprocess,
                                   stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
             if result.returncode or not regular(pp):
                 event("BYPASS_CHANGED_INPUT")
