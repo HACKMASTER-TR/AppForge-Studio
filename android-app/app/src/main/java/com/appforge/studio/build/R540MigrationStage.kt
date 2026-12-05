@@ -56,7 +56,7 @@ internal class R540MigrationStage private constructor(private val home:File) {
         } finally {Files.deleteIfExists(temp.toPath())}
     }
 
-    internal suspend fun verifyOffline(context:Context,progress:(Int,Int)->Unit={}):String =
+    internal suspend fun verifyOffline(context:Context,progress:(Int,Int)->Unit={_,_->}):String =
         R539DeviceEvidence.runCandidate(context,this,progress)
 
     companion object {

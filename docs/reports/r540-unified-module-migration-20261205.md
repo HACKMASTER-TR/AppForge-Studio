@@ -37,3 +37,7 @@ Local isolated Kotlin/JVM smoke: 12/12 passed against the new class with filesys
 ## Module-center archive prefetch integration (source candidate)
 
 A debug-only ARM64 module-center action can prefetch the exact ten archive pins from the verified staging content-address endpoint, after explicit mobile-data consent. The APK-embedded delta is cross-checked against active installer pins. The existing signed APT release policy and normal build flow are unchanged. No READY event, stage activation or root mutation is emitted. Existing verified CAS archives are reused in place, corrupt existing objects are preserved, and partial R2 transfers remain resumable. The R2 range transport retains its default 128 MiB bound; R540 explicitly permits up to 256 MiB for the pinned JDK. The full signed installer manifest, candidate preparation UI and routing/rollback integration remain gated. A compile-only candidate workflow runs source contracts and JVM regression without signing, APK assembly, deployment or production promotion. Results pending.
+
+## Compile gate correction
+
+Actions run 47565263943 (job 145815464405) passed the source contracts and pinned SDK setup but failed :app:compileDebugKotlin on two default progress lambdas: R540ArchivePrefetch.fetch (Long, Long) and R540MigrationStage.verifyOffline (Int, Int). Both now accept the required two arguments explicitly; no test was disabled. Full revalidation is pending. Existing v160 build manifest remains unchanged.

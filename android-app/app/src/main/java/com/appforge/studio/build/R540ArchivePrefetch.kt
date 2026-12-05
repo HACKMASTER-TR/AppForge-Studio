@@ -48,7 +48,7 @@ internal object R540ArchivePrefetch {
     }
 
     suspend fun fetch(context:Context,userApproved:Boolean,control:DownloadControl,
-        progress:(Long,Long)->Unit={}):Int {
+        progress:(Long,Long)->Unit={_,_->}):Int {
         check(userApproved){"R540_EXPLICIT_CONSENT_REQUIRED"}
         val app=context.applicationContext
         val job=currentCoroutineContext()
