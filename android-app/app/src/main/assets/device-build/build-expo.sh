@@ -55,12 +55,18 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 mkdir -p "$NPM_PROJECT"
 echo "R380_NPM_INSTALL_FS=NATIVE_ROOTFS"
-(
-  cd "$SOURCE"
-  tar --exclude='./node_modules' --exclude='./.git' -cf "$NPM_STAGE/source.tar" .
-)
-tar -xf "$NPM_STAGE/source.tar" -C "$NPM_PROJECT"
-rm -f "$NPM_STAGE/source.tar"
+if [ -x /bin/bash ]; then
+  /bin/sh /workspace/runtime/r534a-stream-source.sh "$SOURCE" "$NPM_PROJECT" --exclude='./node_modules' --exclude='./.git'
+  echo "R534A_EXPO_SOURCE_STREAM=PASS"
+else
+  (
+    cd "$SOURCE"
+    tar --exclude='./node_modules' --exclude='./.git' -cf "$NPM_STAGE/source.tar" .
+  )
+  tar -xf "$NPM_STAGE/source.tar" -C "$NPM_PROJECT"
+  rm -f "$NPM_STAGE/source.tar"
+  echo "R534A_EXPO_SOURCE_STREAM=FALLBACK"
+fi
 cd "$NPM_PROJECT"
 
 # R514: Node directory traversal on the PRoot workspace bind can fail
@@ -463,6 +469,7 @@ mkdir -p "$PREBUILD"
 
 cleanup_prebuild() {
   rm -rf "$PREBUILD"
+  rm -f "$PREBUILD_ROOT/$$.source.tar"
 }
 
 trap cleanup_prebuild EXIT INT TERM
@@ -470,20 +477,18 @@ trap cleanup_prebuild EXIT INT TERM
 echo "APPFORGE_EXPO_PREBUILD_SOURCE=$SOURCE"
 echo "APPFORGE_EXPO_PREBUILD_STAGE=$PREBUILD"
 
-(
-  cd "$SOURCE"
-
-  tar \
-    --exclude='./node_modules' \
-    --exclude='./android' \
-    --exclude='./ios' \
-    --exclude='./.git' \
-    -cf - \
-    .
-) | (
-  cd "$PREBUILD"
-  tar -xf -
-)
+if [ -x /bin/bash ]; then
+  /bin/sh /workspace/runtime/r534a-stream-source.sh "$SOURCE" "$PREBUILD" --exclude='./node_modules' --exclude='./android' --exclude='./ios' --exclude='./.git'
+  echo "R534A_EXPO_PREBUILD_STREAM=PASS"
+else
+  # Both commands checked individually if Bash pipefail is unavailable.
+  (
+    cd "$SOURCE"
+    tar --exclude='./node_modules' --exclude='./android' --exclude='./ios' --exclude='./.git' -cf "$PREBUILD_ROOT/$$.source.tar" .
+  )
+  tar -xf "$PREBUILD_ROOT/$$.source.tar" -C "$PREBUILD"
+  rm -f "$PREBUILD_ROOT/$$.source.tar"
+fi
 
 ln -s \
   "$SOURCE/node_modules" \

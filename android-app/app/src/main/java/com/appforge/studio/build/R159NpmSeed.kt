@@ -29,7 +29,7 @@ internal object R159NpmSeed {
         directory(File(platformPath(workspace),"r159-npm-seed"))
     internal fun key(integrity:String):String {
         require(integrity.matches(Regex("sha512-[A-Za-z0-9+/]{86}==")))
-        return Base64.getDecoder().decode(integrity.removePrefix("sha512-")).joinToString(""){"%02x".format(it.toInt() and 255)}+".tgz"
+        return R525Digest.hex(Base64.getDecoder().decode(integrity.removePrefix("sha512-")))+".tgz"
     }
     internal fun valid(file:File,name:String,canceled:()->Unit={}):Boolean {
         RecoveryPathAnchor.check(file)
@@ -41,7 +41,7 @@ internal object R159NpmSeed {
             while(true){canceled();val n=input.read(buf);if(n<0)break;count+=n;if(count>PACKAGE_LIMIT)return false;md.update(buf,0,n)}
             if(count!=file.length())return false
         }
-        return md.digest().joinToString(""){"%02x".format(it.toInt() and 255)}+".tgz"==name
+        return R525Digest.hex(md.digest())+".tgz"==name
     }
     fun prepare(app:Context,workspace:File,canceled:()->Unit={}):Seed {
         val lock=JSONObject(app.assets.open("device-build/r88-expo-package-lock.json").bufferedReader().use{it.readText()})
