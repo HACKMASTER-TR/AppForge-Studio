@@ -42,6 +42,7 @@ internal object R539DeviceEvidence {
         try {
             checkOffline()
             return BuildModuleUsage.mutationLease().use {
+                migrationStage?.requireUnselected(app)
                 val results = StringBuilder(if(migrationStage==null) "APPFORGE_R539_OFFLINE_EVIDENCE_V1\n" else "APPFORGE_R540_CANDIDATE_EVIDENCE_V1\n")
                 if(migrationStage!=null)results.appendLine("R540_STAGE="+migrationStage.checkedHome(app).name)
                 var completed = 0

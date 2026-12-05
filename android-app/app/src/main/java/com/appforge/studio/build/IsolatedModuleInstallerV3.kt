@@ -452,7 +452,7 @@ internal object IsolatedModuleInstallerV3 {
                             "/usr/bin/python3.12 -I -S" else "/bin/sh"
                         OfflineBuildPackManager.executeIsolatedForAcceptance(app, staged,
                             workspace, id, operation, prefix + exec + " /workspace/runtime/$command",
-                            { onProgress(observed(it)) }, control)
+                            { onProgress(observed(it)) }, control,migrationStage=migrationStage,owner=target)
                     }
                     // Expo is not accepted on a native linker probe alone. Build the
                     // pinned application fixture and require the offline APK result.
@@ -466,7 +466,7 @@ internal object IsolatedModuleInstallerV3 {
                         OfflineBuildPackManager.executeIsolatedForAcceptance(app,staged,
                             workspace,id,operation,
                             "APPFORGE_R91_NETWORK=${if(allowWarmup) 1 else 0} /bin/sh /workspace/runtime/r88-project-matrix.sh EXPO_REACT_NATIVE",
-                            { onProgress(observed(it)) },control)
+                            { onProgress(observed(it)) },control,migrationStage=migrationStage,owner=target)
                         require(R88ProjectMatrix.validOutput(RecoveryPathAnchor.checkedAndroidPath(File(workspace,"r88-output.apk")),id)){
                             "OFFLINE_EXPO_APK_ACCEPTANCE_INVALID"
                         }
@@ -477,7 +477,7 @@ internal object IsolatedModuleInstallerV3 {
                         OfflineBuildPackManager.executeIsolatedForAcceptance(app,staged,
                             workspace,id,operation,
                             "APPFORGE_R91_NETWORK=0 /bin/sh /workspace/runtime/r88-project-matrix.sh ${id.name}",
-                            { onProgress(observed(it)) },control)
+                            { onProgress(observed(it)) },control,migrationStage=migrationStage,owner=target)
                         require(R88ProjectMatrix.validOutput(RecoveryPathAnchor.checkedAndroidPath(File(workspace,R88ProjectMatrix.outputName(id))),id)){
                             "OFFLINE_PROJECT_ACCEPTANCE_INVALID:${id.name}"
                         }
@@ -493,7 +493,7 @@ internal object IsolatedModuleInstallerV3 {
                         OfflineBuildPackManager.executeIsolatedForAcceptance(app,staged,
                             workspace,id,operation,
                             "APPFORGE_DEVICE_OFFLINE=1 /bin/sh /workspace/runtime/prepare-offline-pack.sh $mode",
-                            { onProgress(observed(it)) },control)
+                            { onProgress(observed(it)) },control,migrationStage=migrationStage,owner=target)
                     }
                     OfflineBuildPackManager.executeIsolatedForAcceptance(app, staged,
                         workspace, id, operation,
@@ -501,7 +501,7 @@ internal object IsolatedModuleInstallerV3 {
                             "/bin/sh /workspace/runtime/expo-functional-test-r64.sh && "
                         else "/bin/sh /workspace/runtime/module-functional-test.sh ${id.name} && ") +
                             "/bin/sh /workspace/runtime/isolated-physical-acceptance.sh ${id.name}",
-                        { onProgress(observed(it)) }, control)
+                        { onProgress(observed(it)) }, control,migrationStage=migrationStage,owner=target)
                     if (id in setOf(OfflineModuleId.ANDROID_CORE, OfflineModuleId.PYTHON_ANDROID,
                             OfflineModuleId.RUST, OfflineModuleId.WINDOWS_NATIVE)) {
                         check(AptModuleLocks.inspect(staged, id).transactions > 0) {

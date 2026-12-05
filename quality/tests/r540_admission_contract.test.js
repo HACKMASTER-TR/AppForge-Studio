@@ -84,3 +84,27 @@ test('R540 module-center diagnostic preserves explicit stage choice and isolates
  assert.match(s,/RadioButton\(selected=r540Selected==id/);
  assert.match(s,/if\(r540Prefetch.value\)activeProgress.value=stopping else publish\(stopping\)/);
 });
+
+test('R540 installer only admits an explicit candidate working clone bound to its owner journal',()=>{
+ const m=read('OfflineBuildPackManager.kt');
+ const entry=m.slice(m.indexOf('internal suspend fun executeIsolatedForAcceptance'),m.indexOf('private suspend fun execute('));
+ assert.match(entry,/migrationStage.requireInstallationRoot\(context,owner,module,rootfs\)/);
+ assert.match(entry,/else require\(rootfs.canonicalFile.toPath\(\).startsWith/);
+ const s=read('R540MigrationStage.kt');
+ const gate=s.slice(s.indexOf('internal fun requireInstallationRoot'),s.indexOf('internal fun requireUnselected'));
+ assert.match(gate,/module in ModuleIsolationV1.request\(owner\).dependencyOrder/);
+ assert.match(gate,/rootfs.absoluteFile.parentFile==parent/);
+ assert.match(gate,/rootfs.absoluteFile==rootfs.canonicalFile/);
+ assert.match(gate,/record.getString\("stage"\)==rootfs.name/);
+ assert.match(gate,/record.getString\("state"\)=="COPYING"/);
+ assert.match(gate,/record.getString\("module"\)=="ISOLATED:"\+owner.name/);
+ const i=read('IsolatedModuleInstallerV3.kt');
+ assert.equal(i.split('control,migrationStage=migrationStage,owner=target)').length-1,5);
+});
+test('R540 offline diagnostic cannot overwrite evidence for selected or rollback generations',()=>{
+ const s=read('R540MigrationStage.kt');
+ const gate=s.slice(s.indexOf('internal fun requireUnselected'),s.indexOf('internal fun rootForEvidence'));
+ assert.match(gate,/state.current\?\.stage!=stage.name && state.previous\?\.stage!=stage.name/);
+ assert.match(s,/internal fun recordEvidence\(context:Context,report:String\) \{\s*requireUnselected\(context\)/);
+ assert.match(read('R539DeviceEvidence.kt'),/mutationLease\(\).use \{\s*migrationStage\?\.requireUnselected\(app\)/);
+});

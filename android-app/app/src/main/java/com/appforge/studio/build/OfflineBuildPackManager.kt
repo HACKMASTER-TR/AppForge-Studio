@@ -797,10 +797,13 @@ internal object OfflineBuildPackManager {
     internal suspend fun executeIsolatedForAcceptance(
         context:Context, rootfs:File, workspace:File, module:OfflineModuleId,
         operation:String, command:String, progress:(ModuleProgress)->Unit,
-        control:DownloadControl
+        control:DownloadControl,
+        migrationStage:R540MigrationStage?=null,owner:OfflineModuleId=module
     ) {
         require(com.appforge.studio.BuildConfig.DEBUG)
-        require(rootfs.canonicalFile.toPath().startsWith(
+        if(migrationStage!=null) {
+            migrationStage.requireInstallationRoot(context,owner,module,rootfs)
+        } else require(rootfs.canonicalFile.toPath().startsWith(
             File(context.noBackupFilesDir,"isolated-modules-v1").canonicalFile.toPath()))
         execute(LinuxShellEngine(context),rootfs,workspace,"isolated-${module.name.lowercase()}",
             command,module,operation,progress,control,r2Authorized=true,

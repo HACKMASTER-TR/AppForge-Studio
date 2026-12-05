@@ -30,6 +30,38 @@ internal class R540MigrationStage private constructor(private val home:File) {
         return home
     }
 
+    /** Allow only the journal-owned working clone of this exact candidate owner.
+     * The dependency's own identity does not authorize running in another root. */
+    internal fun requireInstallationRoot(context:Context,owner:OfflineModuleId,
+        module:OfflineModuleId,rootfs:File) {
+        val home=checkedHome(context)
+        require(owner in order && owner !in setOf(OfflineModuleId.FAST_HTML,OfflineModuleId.WINDOWS_PORTABLE))
+        require(module in ModuleIsolationV1.request(owner).dependencyOrder)
+        val arch=requireNotNull(LinuxArchitecture.fromAndroidAbis(Build.SUPPORTED_ABIS.toList()))
+        val active=IsolatedModuleRuntimeV2.layout(home,owner,arch).linux.rootfsDirectory
+        val parent=requireNotNull(active.absoluteFile.parentFile)
+        RecoveryPathAnchor.check(rootfs)
+        require(rootfs.absoluteFile==rootfs.canonicalFile &&
+            rootfs.absoluteFile.parentFile==parent &&
+            rootfs.name.matches(Regex("\\.v3-stage-[0-9a-f-]{36}")) &&
+            Files.isDirectory(rootfs.toPath(),LinkOption.NOFOLLOW_LINKS)){"R540_INSTALL_ROOT_NOT_OWNED"}
+        val journal=File(parent,".module-generation.json")
+        RecoveryPathAnchor.check(journal)
+        require(Files.isRegularFile(journal.toPath(),LinkOption.NOFOLLOW_LINKS) &&
+            journal.length() in 1..65536)
+        val record=org.json.JSONObject(journal.readText())
+        require(record.getInt("schema")==2 && record.getString("state")=="COPYING" &&
+            record.getString("active")==active.name && record.getString("stage")==rootfs.name &&
+            record.getString("module")=="ISOLATED:"+owner.name){"R540_INSTALL_JOURNAL_MISMATCH"}
+    }
+
+    /** Accepted or rollback generations cannot be changed by diagnostic preparation/evidence. */
+    internal fun requireUnselected(context:Context) {
+        val stage=checkedHome(context)
+        val state=R540SelectionStore(requireNotNull(stage.parentFile)).read()
+        require(state.current?.stage!=stage.name && state.previous?.stage!=stage.name){"R540_SELECTED_STAGE_PROTECTED"}
+    }
+
     internal fun rootForEvidence(context:Context,id:OfflineModuleId):File {
         require(id in order && id !in setOf(OfflineModuleId.FAST_HTML,OfflineModuleId.WINDOWS_PORTABLE))
         val arch=requireNotNull(LinuxArchitecture.fromAndroidAbis(Build.SUPPORTED_ABIS.toList()))
@@ -43,6 +75,7 @@ internal class R540MigrationStage private constructor(private val home:File) {
     // A build report is an observation, not an activation permit. Publish only
     // complete bytes with one atomic rename; never modify the active selection.
     internal fun recordEvidence(context:Context,report:String) {
+        requireUnselected(context)
         val parent=checkedHome(context)
         val target=File(parent,"offline-build-evidence.txt")
         val bytes=report.toByteArray(Charsets.UTF_8)
