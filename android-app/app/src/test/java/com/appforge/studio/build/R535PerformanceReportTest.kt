@@ -5,7 +5,7 @@ import org.junit.Test
 
 class R535PerformanceReportTest {
     @Test fun acceptsOnlyExactBoundedMetrics() {
-        val valid=listOf("R527_TASK_CACHE_RESTORE=MISS","R535_CACHE_PUBLISH_MS R528_NATIVE_CACHE=43",
+        val valid=listOf("R527_TASK_CACHE_RESTORE=MISS","R528_NATIVE_CACHE_RESTORE=SCOPE_MISS","R527_TASK_CACHE_RESTORE=INVALID","R535_CACHE_PUBLISH_MS R528_NATIVE_CACHE=43",
             "R528_NATIVE_CACHE_OBSERVED HIT=0 MISS=2 STORED=2","R522_JOB_TOTAL_MS=534000 STATUS=success OFFLINE=true PREPARATION=false")
         assertEquals(valid,R535PerformanceReport.evidence(valid+listOf("password=secret","R527_TASK_CACHE_RESTORE=MISS /private/path","arbitrary user output")))
         assertEquals(512,R535PerformanceReport.evidence(List(600){valid[0]}).size)
