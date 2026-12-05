@@ -21,3 +21,9 @@ Baseline: 93a2a6799dd10616446a78095ca608c4eca4af57, installed v160/686.
 ## ARM64 staging delta
 
 The ten active changed ARM64 archive pins total 447753102 bytes. Reference-only JDK27, Gradle9.9.3, SDK37.2, LLVM source and x86_64-hosted NDK r30 are not part of this upload. The candidate-only job rehashes each existing remote object or downloads and verifies exact pinned upstream bytes before upload and GET readback. No release manifest, signing authority, Worker route, production bucket or active module pointer is modified. A successful job establishes byte availability only, not installer admission or a complete dependency closure. A failed job stops; prior verified objects remain reusable.
+
+## Verified R2 delta and candidate acceptance isolation
+
+GitHub Actions run 47563541666, job 145810054455, source a119f6a03b03a9157bc3b2ddf76af33f0f224a80, completed successfully. Ten ARM64 archives (447,753,102 bytes) were individually read back and SHA-256 verified; R540_REMOTE_VERIFIED=10/10. No installer manifest was published. The existing signed APT manifest remains the previous fixed release.
+
+Candidate evidence now accepts an explicit stage capability, checks candidate receipts and full generation seals, and runs the existing strict artifact matrix on disposable candidate clones. Candidate Expo does not use legacy shared npm/Gradle seeds or partial Gradle hydration. Rust Android requires its pinned target in the candidate clone. The report is persisted atomically within the candidate namespace and explicitly denies activation. Fast HTML/Portable still use the existing host/template. No full physical runtime execution, complete stable closure, active-selection pointer or module-center UI is implemented by this commit.

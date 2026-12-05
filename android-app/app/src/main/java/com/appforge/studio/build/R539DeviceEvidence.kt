@@ -17,7 +17,12 @@ import kotlinx.coroutines.ensureActive
 
 /** User-initiated fixed projects. No external intents, imports, or arbitrary commands. */
 internal object R539DeviceEvidence {
-    suspend fun run(context: Context, progress: (Int, Int) -> Unit): String {
+    suspend fun run(context: Context, progress: (Int, Int) -> Unit): String = runInternal(context,null,progress)
+
+    internal suspend fun runCandidate(context:Context,stage:R540MigrationStage,progress:(Int,Int)->Unit):String =
+        runInternal(context,stage,progress)
+
+    private suspend fun runInternal(context:Context,migrationStage:R540MigrationStage?,progress:(Int,Int)->Unit):String {
         check(BuildConfig.DEBUG)
         val app = context.applicationContext
         val networks = requireNotNull(app.getSystemService(ConnectivityManager::class.java))
@@ -37,7 +42,8 @@ internal object R539DeviceEvidence {
         try {
             checkOffline()
             return BuildModuleUsage.mutationLease().use {
-                val results = StringBuilder("APPFORGE_R539_OFFLINE_EVIDENCE_V1\n")
+                val results = StringBuilder(if(migrationStage==null) "APPFORGE_R539_OFFLINE_EVIDENCE_V1\n" else "APPFORGE_R540_CANDIDATE_EVIDENCE_V1\n")
+                if(migrationStage!=null)results.appendLine("R540_STAGE="+migrationStage.checkedHome(app).name)
                 var completed = 0
                 suspend fun fixture(id: OfflineModuleId, build: suspend (File) -> File) {
                     checkOffline()
@@ -86,7 +92,7 @@ internal object R539DeviceEvidence {
 
                 fixture(OfflineModuleId.LINUX_RUNTIME) { work ->
                     val artifact = File(work, "linux-runtime.txt")
-                    R87PersistentContent.projectEvidenceCopy(app, OfflineModuleId.LINUX_RUNTIME, ::checkOffline, timing = { results.appendLine(it) }) { clone, workspace ->
+                    R87PersistentContent.projectEvidenceCopy(app, OfflineModuleId.LINUX_RUNTIME, ::checkOffline, timing = { results.appendLine(it) },migrationStage=migrationStage) { clone, workspace ->
                         val result = LinuxShellEngine(app).execute(
                             "r539-linux-${UUID.randomUUID()}", clone, workspace,
                             """printf '%s\n' 'printf "APPFORGE_R539_LINUX_%s\\n" "$((6*7))"' > /workspace/fixture.sh &&
@@ -119,12 +125,20 @@ internal object R539DeviceEvidence {
                     output
                 }
 
-                results.append(R88ProjectMatrix.run(app, canceled = ::checkOffline, strictOffline = true) { count, _ ->
+                results.append(R88ProjectMatrix.run(app, canceled = ::checkOffline, strictOffline = true,migrationStage=migrationStage) { count, _ ->
                     progress(completed + count, 10)
                 })
                 checkOffline()
                 results.appendLine("PHYSICAL_ARTIFACT_EXECUTION=NOT_RUN")
-                results.appendLine("APPFORGE_R539_OFFLINE_EVIDENCE_END")
+                if(migrationStage!=null) {
+                    val passed=results.lineSequence().filter{it.matches(Regex("[A-Z_]+ PROJECT=PASS .+"))}
+                        .map{it.substringBefore(' ')}.toList()
+                    val expected=R540MigrationStage.order.map{it.name}.toSet()
+                    results.appendLine("R540_BUILD_MATRIX="+(if(passed.size==10 && passed.toSet()==expected)"PASS" else "FAIL"))
+                    results.appendLine("R540_ACTIVATION=NOT_AUTHORIZED")
+                    results.appendLine("APPFORGE_R540_CANDIDATE_EVIDENCE_END")
+                    migrationStage.recordEvidence(app,results.toString())
+                } else results.appendLine("APPFORGE_R539_OFFLINE_EVIDENCE_END")
                 results.toString()
             }
         } finally {

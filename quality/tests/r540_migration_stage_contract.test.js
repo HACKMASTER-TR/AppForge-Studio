@@ -10,7 +10,8 @@ test('R540 candidate namespace is private and has no promotion or removal operat
   assert.match(s,/BuildConfig.DEBUG && userApproved && sdkConsent/);
   assert.match(s,/BuildModuleUsage.mutationLease\(\)/);
   assert.match(s,/migrationStage=candidate/);
-  assert.doesNotMatch(s,/deleteRecursively\(|Files.move\(|fun (publish|activate|promote)\(/);
+  assert.doesNotMatch(s,/deleteRecursively\(|fun (publish|activate|promote)\(/);
+  assert.ok(s.includes('Files.move(temp.toPath(),target.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)'));
 });
 test('old module callers default to active paths and candidate receipts cannot borrow packed evidence',()=>{
   const s=read('IsolatedModuleInstallerV3.kt');

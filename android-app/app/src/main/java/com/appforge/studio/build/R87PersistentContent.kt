@@ -451,12 +451,13 @@ internal object R87PersistentContent {
 
     /** R539 tests can also check installed, sealed modules that were never packed. */
     internal suspend fun <T> projectEvidenceCopy(app:Context,id:OfflineModuleId,canceled:()->Unit,
-        timing:(String)->Unit={},action:suspend(File,File)->T):T {
-        val active=evidenceRoot(app,id)
+        timing:(String)->Unit={},migrationStage:R540MigrationStage?=null,action:suspend(File,File)->T):T {
+        val active=migrationStage?.rootForEvidence(app,id) ?: evidenceRoot(app,id)
         RecoveryPathAnchor.check(active)
         require(active.isDirectory){"R539_ACTIVE_ROOT_MISSING"}
         val scratch=RecoveryPathAnchor.androidPlatformPath(app.cacheDir)
         if(hasMarker(active)) {
+            require(migrationStage==null){"R540_CANDIDATE_PACKED_UNSUPPORTED"}
             require(id!=OfflineModuleId.LINUX_RUNTIME){"R539_SHARED_LINUX_PACKED_UNSUPPORTED"}
             timing("R539_COPY_ORIGIN=PACKED")
             val cas=central(app)
@@ -468,8 +469,8 @@ internal object R87PersistentContent {
                 withDisposableCopy(active,cas,p,scratch,canceled,timing,action)
             }
         }
-        timing("R539_COPY_ORIGIN=SEALED_ACTIVE")
-        if(id==OfflineModuleId.LINUX_RUNTIME)require(DeviceBuildRuntimeV3.isReady(app)){"R539_SHARED_LINUX_NOT_READY"}
+        timing(if(migrationStage==null)"R539_COPY_ORIGIN=SEALED_ACTIVE" else "R540_COPY_ORIGIN=SEALED_CANDIDATE")
+        if(migrationStage==null && id==OfflineModuleId.LINUX_RUNTIME)require(DeviceBuildRuntimeV3.isReady(app)){"R539_SHARED_LINUX_NOT_READY"}
         requireEvidenceTools(active,id,null,timing)
         val workspace=Files.createTempDirectory(scratch.toPath(),"r539-project-").toFile()
         try {

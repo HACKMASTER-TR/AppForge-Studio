@@ -1,6 +1,10 @@
 package com.appforge.studio.build
 
 import android.content.Context
+import android.os.Build
+import com.appforge.studio.terminal.LinuxArchitecture
+import java.nio.file.StandardCopyOption
+import java.io.FileOutputStream
 import com.appforge.studio.BuildConfig
 import java.io.File
 import java.nio.file.Files
@@ -26,11 +30,46 @@ internal class R540MigrationStage private constructor(private val home:File) {
         return home
     }
 
+    internal fun rootForEvidence(context:Context,id:OfflineModuleId):File {
+        require(id in order && id !in setOf(OfflineModuleId.FAST_HTML,OfflineModuleId.WINDOWS_PORTABLE))
+        val arch=requireNotNull(LinuxArchitecture.fromAndroidAbis(Build.SUPPORTED_ABIS.toList()))
+        require(IsolatedModuleInstallerV3.ready(context,id,migrationStage=this)){"R540_CANDIDATE_RECEIPT_INVALID"}
+        val root=IsolatedModuleRuntimeV2.layout(checkedHome(context),id,arch).linux.rootfsDirectory
+        RecoveryPathAnchor.check(root)
+        require(!R87PersistentContent.hasMarker(root)){"R540_CANDIDATE_PACKED_UNSUPPORTED"}
+        return root
+    }
+
+    // A build report is an observation, not an activation permit. Publish only
+    // complete bytes with one atomic rename; never modify the active selection.
+    internal fun recordEvidence(context:Context,report:String) {
+        val parent=checkedHome(context)
+        val target=File(parent,"offline-build-evidence.txt")
+        val bytes=report.toByteArray(Charsets.UTF_8)
+        require(bytes.size in 1..(2*1024*1024))
+        RecoveryPathAnchor.check(target)
+        val temp=Files.createTempFile(parent.toPath(),".evidence-",".part").toFile()
+        try {
+            FileOutputStream(temp).use{it.write(bytes);it.fd.sync()}
+            Files.move(temp.toPath(),target.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)
+            RuntimeFileClone.sync(parent,true)
+        } finally {Files.deleteIfExists(temp.toPath())}
+    }
+
+    internal suspend fun verifyOffline(context:Context,progress:(Int,Int)->Unit={}):String =
+        R539DeviceEvidence.runCandidate(context,this,progress)
+
     companion object {
         internal val order=listOf(OfflineModuleId.FAST_HTML,OfflineModuleId.LINUX_RUNTIME,
             OfflineModuleId.ANDROID_CORE,OfflineModuleId.NODE_WEB,OfflineModuleId.PYTHON_ANDROID,
             OfflineModuleId.EXPO_REACT_NATIVE,OfflineModuleId.RUST,OfflineModuleId.RUST_ANDROID_NDK,
             OfflineModuleId.WINDOWS_PORTABLE,OfflineModuleId.WINDOWS_NATIVE)
+
+        internal fun reopen(context:Context,id:String):R540MigrationStage {
+            require(id.matches(Regex("stage-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))){"R540_STAGE_ID_INVALID"}
+            val parent=File(RecoveryPathAnchor.checkedAndroidPath(context.applicationContext.noBackupFilesDir),"r540-migration-v1")
+            return R540MigrationStage(File(parent,id)).also{it.checkedHome(context)}
+        }
 
         private fun create(context:Context):R540MigrationStage {
             val appHome=RecoveryPathAnchor.checkedAndroidPath(context.applicationContext.noBackupFilesDir)
