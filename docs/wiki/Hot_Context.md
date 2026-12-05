@@ -50,6 +50,12 @@ canonical implementation SHA; later checkouts do not inherit acceptance.
   checkpoint. Play Production remains a separate protected gate; partial
   evidence does not establish Production acceptance.
 
+## R540 candidate checkpoint — 2026-12-05
+
+- Installed v160 strict artifact evidence is 2/10; missing pinned tools and three mismatched active generation seals are known blockers. R78B timestamp hints are not a historical file manifest.
+- R540 uses separate candidate roots. Ten changed ARM64 archives (447,753,102 bytes) were verified on R2 staging in Actions run 47563541666; this is not an installer manifest or complete dependency closure.
+- Candidate offline artifact matrix and atomic selection metadata foundations exist but are not wired into ordinary dispatch or the module center. No activation, physical runtime acceptance, main or production promotion is authorized by this checkpoint. See `docs/reports/r540-unified-module-migration-20261205.md`.
+
 ## Historical checkpoint — 2026-10-03
 
 October 3 release-integration evidence is historical, not current-checkout PASS:
