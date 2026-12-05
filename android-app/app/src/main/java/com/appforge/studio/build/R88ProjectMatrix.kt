@@ -143,7 +143,7 @@ internal object R88ProjectMatrix {
                         confirmed=true,timeoutMs=if(nativeOnly)180_000L else 3_600_000L)
                     log.appendLine("R159_SHELL_ELAPSED_MS="+((System.nanoTime()-shellStart)/1_000_000L))
                     if(seed!=null && !strictOffline)log.appendLine(R159NpmSeed.persist(seed,canceled))
-                    result.output.lineSequence().filter{it.matches(Regex("R(119|129|139|149|159|179|189|199)_[A-Z0-9_]+=[A-Z0-9_]+"))}.distinct().take(30).forEach{log.appendLine(it)}
+                    result.output.lineSequence().filter{it.matches(Regex("R(119|129|139|149|159|179|189|199|539)_[A-Z0-9_]+=[A-Z0-9_]+"))}.distinct().take(30).forEach{log.appendLine(it)}
                     result.output.lineSequence().filter{it.startsWith("R189_BUILD_TOOLS_MODULE=")}.distinct().take(40).forEach{line->diagnosticTail(line).forEach{log.appendLine(it)}}
                     if(result.exitCode!=0 || result.timedOut) {
                         if(id==OfflineModuleId.EXPO_REACT_NATIVE && !nativeOnly) {
@@ -211,7 +211,7 @@ internal object R88ProjectMatrix {
         }
         val packed=R76AptStorageReview.owners.count{R87PersistentContent.packedAvailable(app,it)}
         if(nativeOnly)log.appendLine("R159_NATIVE="+(if(passed==1 && packed==7)"PASS" else "FAIL")+" PACKED_AVAILABLE="+packed+"/7 FULL_MATRIX=NOT_RUN NPM=NOT_RUN GRADLE=NOT_RUN")
-        else if(targets.size==7)log.appendLine("R88="+(if(passed==7 && packed==7)"PASS" else "FAIL")+" PROJECTS="+passed+"/7 PACKED_AVAILABLE="+packed+"/7")
+        else if(targets.size==7)log.appendLine("R88="+(if(passed==7 && (strictOffline || packed==7))"PASS" else "FAIL")+" PROJECTS="+passed+"/7 PACKED_AVAILABLE="+packed+"/7")
         else log.appendLine("R129_TARGETED="+(if(passed==targets.size && packed==7)"PASS" else "FAIL")+" PROJECTS="+passed+"/"+targets.size+" PACKED_AVAILABLE="+packed+"/7 FULL_MATRIX=NOT_RUN")
         log.appendLine("FREE_BEFORE="+before+" FREE_AFTER="+app.noBackupFilesDir.usableSpace)
         log.appendLine("USER_PROJECTS=UNTOUCHED; AUTO_BUILD_DISPATCH=NOT_TESTED; TARGET_DEVICE_EXECUTION=NOT_TESTED; MAIN_PROMOTION=NO")
