@@ -29,7 +29,11 @@ run() {
     shift
     event "R523_CXX_BEGIN FILE=$source_file MODE=$mode PID=$"
     rc=0
-    timeout --kill-after=5s 90s "$@" >"$capture" 2>&1 || rc=$?
+    if [ "$mode" = NORMAL ] && [ "${APPFORGE_R528_NATIVE_CACHE:-0}" = 1 ] && [ -x /usr/bin/python3.12 ]; then
+        /usr/bin/python3.12 -I -S /workspace/runtime/r528-native-cache.py "$@" >"$capture" 2>&1 || rc=$?
+    else
+        timeout --kill-after=5s 90s "$@" >"$capture" 2>&1 || rc=$?
+    fi
     event "R523_CXX_END FILE=$source_file MODE=$mode PID=$ EXIT=$rc"
     cat "$capture" >&2
     if [ "$rc" = 124 ]; then

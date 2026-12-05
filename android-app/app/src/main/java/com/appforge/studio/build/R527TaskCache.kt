@@ -103,10 +103,17 @@ internal object R527TaskCache {
         require(parent.isDirectory || parent.mkdirs())
         RecoveryPathAnchor.check(parent)
         require(parent.usableSpace>total+32L*1024*1024)
-        val temp=Files.createTempFile(parent.toPath(),".r527-",".part").toFile()
+        return RuntimeMutationLock.acquire(parent).use {
+        val temp=File(parent,"."+session.slot.name+".part")
+        RecoveryPathAnchor.check(temp)
+        if(Files.exists(temp.toPath(),nofollow)) {
+            require(Files.isRegularFile(temp.toPath(),nofollow))
+            Files.delete(temp.toPath())
+        }
         try {
             val hasher=R525Digest.FileHasher()
             val buffer=ByteArray(128*1024)
+            require(temp.createNewFile())
             FileOutputStream(temp).use { raw ->
                 DataOutputStream(BufferedOutputStream(raw)).use { out ->
                     out.writeUTF(MAGIC);out.writeUTF(session.scope);out.writeInt(selected.size)
@@ -127,8 +134,9 @@ internal object R527TaskCache {
             require(temp.length() in 1..(LIMIT+128*1024))
             canceled()
             Files.move(temp.toPath(),session.slot.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)
-            return "STORED FILES="+selected.size+" BYTES="+total
+            "STORED FILES="+selected.size+" BYTES="+total
         } finally { Files.deleteIfExists(temp.toPath()) }
+        }
     }
 
     internal fun prepare(privateRoot: File, workspace: File, engine: String,
@@ -147,6 +155,18 @@ internal object R527TaskCache {
             Files.write(toPath(), INIT.toByteArray(Charsets.UTF_8), java.nio.file.StandardOpenOption.CREATE_NEW)
         }
         return session to status
+    }
+
+    internal fun prepareNative(privateRoot: File, workspace: File, scope: String,
+                               canceled: () -> Unit = {}): Pair<Session,String> {
+        require(sha.matches(scope))
+        val root=RecoveryPathAnchor.checkedAndroidPath(privateRoot)
+        val safeWorkspace=RecoveryPathAnchor.checkedAndroidPath(workspace)
+        val directory=File(safeWorkspace,"r528-native-cache")
+        RecoveryPathAnchor.check(directory)
+        require(directory.mkdir())
+        val session=Session(File(root,"r527-task-cache-v1/expo-native.bin"),scope,directory)
+        return session to restore(session,canceled)
     }
 
     internal val INIT = """

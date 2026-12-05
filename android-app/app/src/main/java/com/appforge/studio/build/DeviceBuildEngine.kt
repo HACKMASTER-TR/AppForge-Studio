@@ -48,6 +48,8 @@ object DeviceBuildEngine {
         @Volatile var packedNodeAndroidClone: Boolean = false,
         @Volatile var packedRustPythonClone: Boolean = false,
         @Volatile var r527TaskCache: R527TaskCache.Session? = null,
+        @Volatile var r528NativeCache: R527TaskCache.Session? = null,
+        @Volatile var r528SourceSeal: String? = null,
         @Volatile var executionFinished:Boolean=false,
         @Volatile var transferFile:File?=null,
         @Volatile var apk: File? = null,
@@ -164,12 +166,16 @@ object DeviceBuildEngine {
                             else -> "R490_PACKED_NODE_ANDROID_ORIGINAL_POSTCHECK=PASS"
                         })
                         // Optional cache publication comes only after original integrity postcheck.
-                        if (!state.cancelled.get()) state.r527TaskCache?.let { session ->
-                            val cacheResult=runCatching { R527TaskCache.publish(session) {
-                                check(!state.cancelled.get())
-                                state.expoDeadline?.requireRemaining(System.nanoTime(),false)
-                            } }.getOrDefault("PRESERVED")
-                            state.logs.add("R527_TASK_CACHE_PUBLISH=$cacheResult")
+                        if (!state.cancelled.get() && (state.apk!=null || state.aab!=null)) {
+                            listOf("R527_TASK_CACHE" to state.r527TaskCache,"R528_NATIVE_CACHE" to state.r528NativeCache).forEach { (label,session) ->
+                                if(session!=null) {
+                                    val cacheResult=runCatching { R527TaskCache.publish(session) {
+                                        check(!state.cancelled.get())
+                                        state.expoDeadline?.requireRemaining(System.nanoTime(),false)
+                                    } }.getOrDefault("PRESERVED")
+                                    state.logs.add(label+"_PUBLISH="+cacheResult)
+                                }
+                            }
                         }
                         state.expoDeadline?.requireRemaining(System.nanoTime(), false)
                         state.complete("Hazır • Geçici ortam temizlendi, orijinal mühür doğrulandı.")
@@ -186,7 +192,7 @@ object DeviceBuildEngine {
             }finally{
                 // Only Expo's verified clone path is covered by this first cleanup gate.
                 // All its published artifacts are outside cache/device-build.
-                if(state.packedExpoClone) {
+                if(state.packedExpoClone || state.r527TaskCache!=null || state.r528NativeCache!=null) {
                     state.journal?.stage("workspace-cleanup")
                     val started=System.nanoTime()
                     val cleaned=runCatching {
@@ -549,6 +555,11 @@ object DeviceBuildEngine {
                 val target = File(workspace, "source")
                 check(sourceDir.copyRecursively(target, overwrite = true)) {
                     "Proje çalışma alanına kopyalanamadı."
+                }
+                if (state.offline && draft.signingMode==SigningMode.DEBUG &&
+                    (state.packedExpoClone || state.packedNodeAndroidClone || state.packedRustPythonClone) &&
+                    draft.iconUri.isNullOrBlank() && draft.firebaseConfigUri.isNullOrBlank()) {
+                    state.r528SourceSeal=runCatching { R528SourceSeal.digest(RecoveryPathAnchor.checkedAndroidPath(target)){checkCancelled(state)} }.getOrNull()
                 }
                 state.logs.add("📁 Proje cihaz çalışma alanına hazırlandı.")
             }
@@ -2273,15 +2284,15 @@ object DeviceBuildEngine {
         val r527Cache = if (state.offline && draft.signingMode==SigningMode.DEBUG &&
             (state.packedExpoClone || state.packedNodeAndroidClone || state.packedRustPythonClone) &&
             draft.sourceBuildEngine in R527TaskCache.engines && draft.importedFolder!=null &&
-            state.r527TaskCache==null) {
+            state.r527TaskCache==null && state.r528SourceSeal!=null) {
             runCatching {
                 val source=RecoveryPathAnchor.checkedAndroidPath(File(requireNotNull(draft.importedFolder)))
                 val seal=File(requireNotNull(rootfs.parentFile),".v3-active-generation.json")
                 RecoveryPathAnchor.check(seal)
                 require(seal.isFile && seal.length() in 1..(4L*1024*1024))
-                val fingerprint=ProjectDependencyEvidence.analyze(draft).fingerprint
+                val fingerprint=requireNotNull(state.r528SourceSeal)
                 val scope=R525Digest.linesSha(sequenceOf(
-                    "r527-v1", com.appforge.studio.BuildConfig.VERSION_CODE.toString(),
+                    "r528-v2", com.appforge.studio.BuildConfig.VERSION_CODE.toString(),
                     source.path, fingerprint, VerifiedModuleDownload.sha(seal),
                     gradleVersion,variant,relativeProject,
                     draft.copy(storePassword="",keyPassword="",buildApiKey="",keystoreUri=null,keyAlias="").toString()
@@ -2290,6 +2301,13 @@ object DeviceBuildEngine {
                     draft.sourceBuildEngine,scope){checkCancelled(state)}
                 state.r527TaskCache=session
                 state.logs.add("R527_TASK_CACHE_RESTORE=$result")
+                if(state.packedExpoClone && nodeRequired) {
+                    runCatching {
+                        val (native,nativeResult)=R527TaskCache.prepareNative(context.noBackupFilesDir,safeWorkspace,scope){checkCancelled(state)}
+                        state.r528NativeCache=native
+                        state.logs.add("R528_NATIVE_CACHE_RESTORE=$nativeResult")
+                    }.onFailure { state.logs.add("R528_NATIVE_CACHE_RESTORE=UNAVAILABLE") }
+                }
                 true
             }.getOrElse { state.logs.add("R527_TASK_CACHE_RESTORE=UNAVAILABLE"); false }
         } else false
@@ -2306,6 +2324,7 @@ object DeviceBuildEngine {
             } else {
                 append("export PATH=/opt/appforge-device/jdk-17/bin:\$PATH; ")
             }
+            if (state.r528NativeCache!=null) append("export APPFORGE_R528_NATIVE_CACHE=1; ")
             append("export ANDROID_SDK_ROOT=${sh(androidSdkRoot)}; ")
             append("export ANDROID_HOME=${sh(androidSdkRoot)}; ")
             append("export GRADLE_USER_HOME=/root/.gradle-appforge; export APPFORGE_DOWNLOAD_TELEMETRY=/workspace/module-download.json; ")
