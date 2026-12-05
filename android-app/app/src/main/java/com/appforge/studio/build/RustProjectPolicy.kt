@@ -92,11 +92,12 @@ internal object RustProjectPolicy {
             }
         }
         val hash=MessageDigest.getInstance("SHA-256")
+        val hasher=R525Digest.FileHasher()
         files.sortedBy{it.relativeTo(root).invariantSeparatorsPath}.forEach {
             require(it.isFile && !Files.isSymbolicLink(it.toPath()) && it.canonicalFile.toPath().startsWith(root.canonicalFile.toPath()))
-            hash.update(it.relativeTo(root).invariantSeparatorsPath.toByteArray(Charsets.UTF_8));hash.update(0.toByte());hash.update(digest(it).toByteArray(Charsets.US_ASCII));hash.update(10.toByte())
+            hash.update(it.relativeTo(root).invariantSeparatorsPath.toByteArray(Charsets.UTF_8));hash.update(0.toByte());hash.update(hasher.sha(it).toByteArray(Charsets.US_ASCII));hash.update(10.toByte())
         }
-        return hash.digest().joinToString(""){"%02x".format(it)}
+        return R525Digest.hex(hash.digest())
     }
     fun requirePackageable(draft:ProjectDraft) {
         if(draft.sourceBuildEngine=="universal-cross-platform") {

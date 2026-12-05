@@ -47,6 +47,7 @@ object DeviceBuildEngine {
         @Volatile var packedExpoClone: Boolean = false,
         @Volatile var packedNodeAndroidClone: Boolean = false,
         @Volatile var packedRustPythonClone: Boolean = false,
+        @Volatile var r527TaskCache: R527TaskCache.Session? = null,
         @Volatile var executionFinished:Boolean=false,
         @Volatile var transferFile:File?=null,
         @Volatile var apk: File? = null,
@@ -162,6 +163,15 @@ object DeviceBuildEngine {
                             pythonClone -> "R507_PACKED_PYTHON_ORIGINAL_POSTCHECK=PASS"
                             else -> "R490_PACKED_NODE_ANDROID_ORIGINAL_POSTCHECK=PASS"
                         })
+                        // Optional cache publication comes only after original integrity postcheck.
+                        if (!state.cancelled.get()) state.r527TaskCache?.let { session ->
+                            val cacheResult=runCatching { R527TaskCache.publish(session) {
+                                check(!state.cancelled.get())
+                                state.expoDeadline?.requireRemaining(System.nanoTime(),false)
+                            } }.getOrDefault("PRESERVED")
+                            state.logs.add("R527_TASK_CACHE_PUBLISH=$cacheResult")
+                        }
+                        state.expoDeadline?.requireRemaining(System.nanoTime(), false)
                         state.complete("Hazır • Geçici ortam temizlendi, orijinal mühür doğrulandı.")
                     }
                 }else runBuild(app,effectiveDraft.copy(),projectZip,state,runtimeOverride=preparationRoot)
@@ -2260,6 +2270,30 @@ object DeviceBuildEngine {
                 "/opt/appforge-device/android-sdk"
             }
 
+        val r527Cache = if (state.offline && draft.signingMode==SigningMode.DEBUG &&
+            (state.packedExpoClone || state.packedNodeAndroidClone || state.packedRustPythonClone) &&
+            draft.sourceBuildEngine in R527TaskCache.engines && draft.importedFolder!=null &&
+            state.r527TaskCache==null) {
+            runCatching {
+                val source=RecoveryPathAnchor.checkedAndroidPath(File(requireNotNull(draft.importedFolder)))
+                val seal=File(requireNotNull(rootfs.parentFile),".v3-active-generation.json")
+                RecoveryPathAnchor.check(seal)
+                require(seal.isFile && seal.length() in 1..(4L*1024*1024))
+                val fingerprint=ProjectDependencyEvidence.analyze(draft).fingerprint
+                val scope=R525Digest.linesSha(sequenceOf(
+                    "r527-v1", com.appforge.studio.BuildConfig.VERSION_CODE.toString(),
+                    source.path, fingerprint, VerifiedModuleDownload.sha(seal),
+                    gradleVersion,variant,relativeProject,
+                    draft.copy(storePassword="",keyPassword="",buildApiKey="",keystoreUri=null,keyAlias="").toString()
+                ))
+                val (session,result)=R527TaskCache.prepare(context.noBackupFilesDir,safeWorkspace,
+                    draft.sourceBuildEngine,scope){checkCancelled(state)}
+                state.r527TaskCache=session
+                state.logs.add("R527_TASK_CACHE_RESTORE=$result")
+                true
+            }.getOrElse { state.logs.add("R527_TASK_CACHE_RESTORE=UNAVAILABLE"); false }
+        } else false
+        checkCancelled(state)
         advanceProgress(state, 65, "Native derleme çalışıyor")
 
         val command = buildString {
@@ -2384,9 +2418,10 @@ object DeviceBuildEngine {
             // replay. Keep task/build caches; explicitly retain resource events.
             append("--no-configuration-cache ")
 
-            if (useBuildCache) {
+            if (useBuildCache || r527Cache) {
                 append("--build-cache ")
             }
+            if (r527Cache) append("--init-script /workspace/r527-cache.init.gradle ")
 
             if (nodeRequired) {
                 append("--init-script /workspace/runtime/r518-expo-task-timing.init.gradle ")

@@ -18,7 +18,8 @@ internal object ProjectDependencyEvidence {
         require(root.isDirectory){"Proje kaynak klasörü bulunamadı."}
         val files=sourceFiles(root)
         val manifests=files.filter{it.name in setOf("package.json","package-lock.json","build.gradle","build.gradle.kts","settings.gradle","settings.gradle.kts","gradle.lockfile","verification-metadata.xml","requirements.txt","requirements.lock","pyproject.toml","pom.xml")}.sortedBy{it.relativeTo(root).path}
-        val sourceHash=digest(files.sortedBy{it.relativeTo(root).path}.joinToString("\n"){it.relativeTo(root).path+":"+VerifiedModuleDownload.sha(it)})
+        val hasher=R525Digest.FileHasher()
+        val sourceHash=R525Digest.linesSha(files.sortedBy{it.relativeTo(root).path}.asSequence().map{it.relativeTo(root).path+":"+hasher.sha(it)})
         val settings=listOf(d.sourceBuildEngine,d.sourceTechnology,d.buildOutput,d.packageName,d.minSdk,d.targetSdk,d.normalHtmlEngine,FeatureSupportMatrix.selections(d).toSortedMap()).joinToString("|")
         val fingerprint=digest("source-probe-v6|"+sourceHash+settings)
         val blockers=mutableListOf<String>();val dependencies=mutableListOf<String>()
