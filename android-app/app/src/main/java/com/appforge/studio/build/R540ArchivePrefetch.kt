@@ -77,18 +77,22 @@ internal object R540ArchivePrefetch {
     }
 
     suspend fun fetch(context:Context,userApproved:Boolean,control:DownloadControl,
-        progress:(Long,Long)->Unit={_,_->}):Int {
+        onStep:(String)->Unit={},progress:(Long,Long)->Unit={_,_->}):Int {
         check(userApproved){"R540_EXPLICIT_CONSENT_REQUIRED"}
         val app=context.applicationContext
         val job=currentCoroutineContext()
+        onStep("DELTA_PLAN")
         val rows=plan(app)
+        onStep("DELTA_LEASE")
         return BuildModuleUsage.mutationLease().use {
+            onStep("DELTA_CACHE")
             DownloadNetwork.configure(app)
             DownloadNetwork.prepareJournal()
             VerifiedArtifactCache.configure(app.noBackupFilesDir,OfflineBuildPackManager.runtimeRootfs(app)?.parentFile)
             val cache=R70SharedArchives.directory(app.noBackupFilesDir)
             var done=0L
-            for(row in rows) {
+            for((index,row) in rows.withIndex()) {
+                onStep("DELTA_OBJECT_"+(index+1))
                 job.ensureActive();control.checkpoint()
                 val selected=R70SharedArchives.objectFile(cache,row.sha)
                 // A retained CAS source must be verified in place, not replaced.

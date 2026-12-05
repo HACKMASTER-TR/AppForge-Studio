@@ -79,3 +79,7 @@ Run 47572057459 passed the source, SDK, Kotlin/JVM, Second Brain and wiki checks
 ## v161 physical diagnostic candidate admission
 
 Run 47574117827 job 145843438252 on 7a3264b25ea1cc08e53f1daeef090d17d84d0d32 completed successfully: app 1068 tests and HTML template 6 tests, zero failures, errors or skips. Second Brain snapshot check passed (1256 evidence files, 60 wiki pages). The permanent build-manager manifest now selects that exact reviewed source, original-identity profile v161/687 and the observed test counts. The required DEX class identifies the R540 generation-bound evidence feature. This authorizes local build/signature verification only; no APK installation, physical matrix, stable closure or activation is claimed. No main/production change.
+
+## Physical v161 preparation failure and diagnostic visibility
+
+User-built v161/687 APK SHA-256 12f1dd257d24b5d2b41ae9f4acc436d63d26142aa7886f1059d28b91df6aca50. Module-center screen confirms the new R540 entry and a preparation failure reported only as IllegalStateException. The previous UI filtered non-code messages, so the physical root cause is not established. v162/688 adds bounded stage, module/phase, cause and app stack-frame diagnostics with local copy on failure, without disabling integrity checks, deleting existing roots or altering active readiness. Exact physical error remains pending. The build manager remains pinned to the verified v161 source until new CI is complete.

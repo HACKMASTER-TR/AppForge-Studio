@@ -36,6 +36,20 @@ internal object ModuleInstallOperations {
     val r540OfflineProgress=kotlinx.coroutines.flow.MutableStateFlow<Int?>(null)
     val r540Result=kotlinx.coroutines.flow.MutableStateFlow("")
     val r540Evidence=kotlinx.coroutines.flow.MutableStateFlow("")
+    private fun r540Failure(context:android.content.Context,stage:String,event:ModuleProgress?,error:Exception) {
+        val report=R540FailureDiagnostic.report(stage,event?.moduleId?.name,event?.phase?.name,error)
+        r540Evidence.value=report
+        r540Result.value="R540 başarısız • "+stage+" • "+error.javaClass.simpleName
+        // Explicit debug module-center operation only. Never put candidate errors in active journal.
+        android.util.Log.e("AppForgeR540",report)
+        // Copy the local, bounded diagnostic when the administrator initiated the operation.
+        kotlinx.coroutines.CoroutineScope(Dispatchers.Main).launch {
+            runCatching {
+                context.getSystemService(android.content.ClipboardManager::class.java)
+                    ?.setPrimaryClip(android.content.ClipData.newPlainText("R540 hata raporu",report))
+            }
+        }
+    }
     private var job:Job?=null
     private val elapsedTracker=ModuleElapsedTracker()
     private var journal:ModuleOperationJournal?=null
@@ -232,23 +246,25 @@ internal object ModuleInstallOperations {
         }
         val networkContext=DownloadNetwork.takeOperationConsent()
         job=scope.launch(networkContext) {
+            var stage="STAGE_CHOICE"
             try {
                 val app=context.applicationContext
                 // Recheck the explicit choice before any archive acquisition.
                 val existing=R540MigrationStage.existingStageIds(app)
                 require(if(resumeStageId==null)existing.isEmpty() else resumeStageId in existing){"R540_STAGE_CHOICE_CHANGED"}
-                val count=R540ArchivePrefetch.fetch(app,true,downloadControl){done,_->r540Bytes.value=done}
+                stage="R2_DELTA"
+                val count=R540ArchivePrefetch.fetch(app,true,downloadControl,onStep={stage=it}){done,_->r540Bytes.value=done}
                 require(count==10)
-                val stage=R540MigrationStage.prepareAll(app,true,sdkConsent,downloadControl,resumeStageId){event->
+                stage="UNIFIED_PREPARATION"
+                val candidate=R540MigrationStage.prepareAll(app,true,sdkConsent,downloadControl,resumeStageId,onStep={stage=it}){event->
                     // Never publish candidate READY to the active module journal.
                     activeProgress.value=if(event.phase==ModulePhase.READY)event.copy(phase=ModulePhase.VERIFYING) else event
                 }
-                r540Result.value="Aday hazır: "+stage.checkedHome(app).name+" • Ağları kapatıp çevrimdışı kabulü başlatın. Etkinleştirme yok."
+                r540Result.value="Aday hazır: "+candidate.checkedHome(app).name+" • Ağları kapatıp çevrimdışı kabulü başlatın. Etkinleştirme yok."
             } catch(e:CancellationException) {
                 r540Result.value="İşlem durduruldu; doğrulanmış arşivler korundu."
             } catch(e:Exception) {
-                r540Result.value="R540 hazırlığı başarısız: "+e.javaClass.simpleName+
-                    (e.message?.takeIf{it.matches(Regex("[A-Z0-9_]+(?::[A-Za-z0-9_.-]+)?"))}?.let{" • "+it} ?: "")
+                r540Failure(context,stage,activeProgress.value,e)
             } finally {
                 activeProgress.value=null;r540Prefetch.value=false;busy.value=false;stopPending.value=false
                 DownloadNetwork.restorePreference()
@@ -277,8 +293,7 @@ internal object ModuleInstallOperations {
             } catch(e:CancellationException) {
                 r540Result.value="Çevrimdışı kabul durduruldu; aday korundu."
             } catch(e:Exception) {
-                r540Result.value="Çevrimdışı kabul başarısız: "+e.javaClass.simpleName+
-                    (e.message?.takeIf{it.matches(Regex("[A-Z0-9_]+(?::[A-Za-z0-9_.-]+)?"))}?.let{" • "+it} ?: "")
+                r540Failure(context,"OFFLINE_MATRIX",activeProgress.value,e)
             } finally {
                 activeProgress.value=null;r540Prefetch.value=false;r540OfflineProgress.value=null;busy.value=false;stopPending.value=false
             }
@@ -850,7 +865,7 @@ internal object ModuleInstallOperations {
                     if(r540Evidence.isNotBlank() && !r540Prefetch)OutlinedButton(onClick={
                         val clipboard=context.getSystemService(android.content.ClipboardManager::class.java)
                         clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("R540 evidence",r540Evidence))
-                    },modifier=Modifier.fillMaxWidth()){Text("Kabul raporunu kopyala")}
+                    },modifier=Modifier.fillMaxWidth()){Text("R540 raporunu kopyala")}
                 }
             }
             items(OfflineModules.all,key={it.id.name}) { module ->

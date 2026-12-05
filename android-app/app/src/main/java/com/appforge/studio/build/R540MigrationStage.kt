@@ -182,17 +182,22 @@ internal class R540MigrationStage private constructor(private val home:File) {
          * active module receives a new root or receipt from this operation.
          */
         suspend fun prepareAll(context:Context,userApproved:Boolean,sdkConsent:Boolean,
-            control:DownloadControl=DownloadControl(),resumeStageId:String?=null,onProgress:(ModuleProgress)->Unit={}):R540MigrationStage {
+            control:DownloadControl=DownloadControl(),resumeStageId:String?=null,
+            onStep:(String)->Unit={},onProgress:(ModuleProgress)->Unit={}):R540MigrationStage {
             check(BuildConfig.DEBUG && userApproved && sdkConsent){"R540_EXPLICIT_CONSENT_REQUIRED"}
             require(order.size==10 && order.toSet()==OfflineModules.all.map{it.id}.toSet())
             val app=context.applicationContext
             val job=currentCoroutineContext()
+            onStep("MUTATION_LEASE")
             return BuildModuleUsage.mutationLease().use {
                 job.ensureActive();control.checkpoint()
                 // Verify the original signed APT release before creating a candidate.
                 // This is not evidence of a new R540 distribution being published.
+                onStep("SIGNED_RELEASE")
                 V9R2ReleaseStore.load(app)
+                onStep("DELTA_REVERIFY")
                 R540ArchivePrefetch.requireVerified(app){job.ensureActive();control.checkpoint()}
+                onStep("STAGE_RESUME")
                 val existing=existingStageIds(app)
                 val resume=if(resumeStageId!=null) {
                     require(resumeStageId in existing){"R540_STAGE_RESUME_NOT_FOUND"}
@@ -205,12 +210,17 @@ internal class R540MigrationStage private constructor(private val home:File) {
                     require(existing.isEmpty()){"R540_EXISTING_STAGE_REQUIRES_EXPLICIT_RESUME"}
                     null
                 }
+                onStep("SIGNED_APT")
                 R540ArchivePrefetch.prepareSignedApt(app,control,onProgress)
+                onStep("STATIC_TOOL_PINS")
                 R540ArchivePrefetch.prepareAdditionalPins(app,control,onProgress)
+                onStep("ROOTFS_PYO3")
                 R540ArchivePrefetch.prepareRootfsAndPyo3(app,control,onProgress)
                 job.ensureActive();control.checkpoint()
+                onStep("STAGE_CREATE")
                 val candidate=resume ?: create(app)
                 for(id in order) {
+                    onStep("INSTALL_"+id.name)
                     job.ensureActive();control.checkpoint()
                     if(id==OfflineModuleId.FAST_HTML || id==OfflineModuleId.WINDOWS_PORTABLE) {
                         // Existing bundled/host versions only; no claim of latest-version acceptance.

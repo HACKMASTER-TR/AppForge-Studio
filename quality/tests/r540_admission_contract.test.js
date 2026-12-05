@@ -74,8 +74,8 @@ test('R540 module-center diagnostic preserves explicit stage choice and isolates
  const s=readFileSync(new URL('../../android-app/app/src/main/java/com/appforge/studio/OfflineBuildPackScreen.kt',import.meta.url),'utf8');
  const prep=s.slice(s.indexOf('fun startR540Prefetch('),s.indexOf('fun startR540Offline('));
  assert.match(prep,/R540_STAGE_CHOICE_CHANGED/);
- assert.match(prep,/R540ArchivePrefetch.fetch\(app,true,downloadControl\)/);
- assert.match(prep,/R540MigrationStage.prepareAll\(app,true,sdkConsent,downloadControl,resumeStageId\)/);
+ assert.match(prep,/R540ArchivePrefetch.fetch\(app,true,downloadControl,onStep=/);
+ assert.match(prep,/R540MigrationStage.prepareAll\(app,true,sdkConsent,downloadControl,resumeStageId,onStep=/);
  assert.doesNotMatch(prep,/\bpublish\(|completedInstall.value=selected/);
  const offline=s.slice(s.indexOf('fun startR540Offline('),s.indexOf('fun lifecycle('));
  assert.match(offline,/stage.verifyOffline\(app\)/);
@@ -107,4 +107,14 @@ test('R540 offline diagnostic cannot overwrite evidence for selected or rollback
  assert.match(gate,/state.current\?\.stage!=stage.name && state.previous\?\.stage!=stage.name/);
  assert.match(s,/internal fun recordEvidence\(context:Context,report:String\) \{\s*requireUnselected\(context\)/);
  assert.match(read('R539DeviceEvidence.kt'),/mutationLease\(\).use \{\s*migrationStage\?\.requireUnselected\(app\)/);
+});
+
+test('R540 diagnostic failure keeps stage and bounded cause without active READY journal',()=>{
+ const s=readFileSync(new URL('../../android-app/app/src/main/java/com/appforge/studio/OfflineBuildPackScreen.kt',import.meta.url),'utf8');
+ assert.match(s,/r540Failure\(context,stage,activeProgress.value,e\)/);
+ assert.match(s,/R540FailureDiagnostic.report\(stage,event\?\.moduleId\?\.name,event\?\.phase\?\.name,error\)/);
+ assert.match(s,/setPrimaryClip\(android.content.ClipData.newPlainText\("R540 hata raporu",report\)\)/);
+ const m=read('R540MigrationStage.kt');
+ for(const phase of ['SIGNED_RELEASE','DELTA_REVERIFY','SIGNED_APT','STATIC_TOOL_PINS','ROOTFS_PYO3','STAGE_CREATE'])assert.ok(m.includes('onStep("'+phase+'")'));
+ assert.match(m,/onStep\("INSTALL_"\+id.name\)/);
 });
