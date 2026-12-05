@@ -43,6 +43,7 @@ internal object R539DeviceEvidence {
             checkOffline()
             return BuildModuleUsage.mutationLease().use {
                 migrationStage?.requireUnselected(app)
+                val inputs=migrationStage?.evidenceInputs(app,::checkOffline)
                 val results = StringBuilder(if(migrationStage==null) "APPFORGE_R539_OFFLINE_EVIDENCE_V1\n" else "APPFORGE_R540_CANDIDATE_EVIDENCE_V1\n")
                 if(migrationStage!=null)results.appendLine("R540_STAGE="+migrationStage.checkedHome(app).name)
                 var completed = 0
@@ -136,6 +137,10 @@ internal object R539DeviceEvidence {
                         .map{it.substringBefore(' ')}.toList()
                     val expected=R540MigrationStage.order.map{it.name}.toSet()
                     results.appendLine("R540_BUILD_MATRIX="+(if(passed.size==10 && passed.toSet()==expected)"PASS" else "FAIL"))
+                    val after=migrationStage.evidenceInputs(app,::checkOffline)
+                    require(inputs==after){"R540_EVIDENCE_INPUTS_CHANGED"}
+                    R540BuildEvidenceBinding.lines(after).forEach{results.appendLine(it)}
+                    results.appendLine("R540_STABLE_CLOSURE=NOT_VERIFIED")
                     results.appendLine("R540_ACTIVATION=NOT_AUTHORIZED")
                     results.appendLine("APPFORGE_R540_CANDIDATE_EVIDENCE_END")
                     migrationStage.recordEvidence(app,results.toString())

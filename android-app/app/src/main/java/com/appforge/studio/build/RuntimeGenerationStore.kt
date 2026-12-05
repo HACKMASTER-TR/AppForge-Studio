@@ -48,20 +48,27 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
         require(digest.matches(Regex("[a-f0-9]{64}")))
         atomicWrite(activeSeal,JSONObject().put("schema",1).put("active",active.name).put("digest",digest).toString().toByteArray(Charsets.UTF_8),availableBytes)
     }
-    private fun verifyActiveSeal(canceled:()->Unit={}) {
+    private fun verifyActiveSeal(canceled:()->Unit={}):String {
         require(activeSeal.isFile && !Files.isSymbolicLink(activeSeal.toPath()) && activeSeal.length()<8192){"R539_GENERATION_SEAL_MISSING_OR_INVALID"}
         val j=JSONObject(activeSeal.readText());require(j.getInt("schema")==1 && j.getString("active")==active.name){"R539_GENERATION_SEAL_IDENTITY_MISMATCH"}
-        require(treeDigest(inventory(active,canceled))==j.getString("digest")){"R539_GENERATION_SEAL_MISMATCH"}
+        val actual=treeDigest(inventory(active,canceled))
+        require(actual==j.getString("digest")){"R539_GENERATION_SEAL_MISMATCH"}
+        return actual
     }
     /** Read-only evidence; no recovery, resealing or cleanup is invoked. Caller excludes mutations. */
     internal fun reviewArchiveSeal(canceled:()->Unit={}) {
+        verifiedGenerationDigest(canceled)
+    }
+
+    /** Return the verified full inventory digest, never just an asserted seal string. */
+    internal fun verifiedGenerationDigest(canceled:()->Unit={}):String {
         checkAnchor()
         for(control in listOf(journal,File(parent,".rootfs-activation.json"))) {
             RecoveryPathAnchor.check(control)
             require(!Files.exists(control.toPath(),LinkOption.NOFOLLOW_LINKS)){"PENDING_GENERATION"}
         }
         canceled()
-        verifyActiveSeal(canceled)
+        return verifyActiveSeal(canceled)
     }
     internal data class SealDiagnostic(val matches:Boolean,val expected:String,val actual:String,val entries:Int,
         val newer:Int,val areas:Map<String,Int>,val knownPaths:List<String>)

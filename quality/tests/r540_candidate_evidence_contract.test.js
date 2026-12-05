@@ -21,3 +21,20 @@ test('candidate matrix cannot claim activation or use a caller supplied report',
   assert.ok(m.includes('StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING'));
   assert.ok(m.includes('RuntimeFileClone.sync(parent,true)'));
 });
+
+test('R540 fixed project evidence is bound to exact immutable inputs before and after acceptance',()=>{
+ const s=read('R539DeviceEvidence.kt');
+ assert.match(s,/val inputs=migrationStage\?\.evidenceInputs\(app,::checkOffline\)/);
+ assert.match(s,/val after=migrationStage.evidenceInputs\(app,::checkOffline\)/);
+ assert.match(s,/require\(inputs==after\)/);
+ assert.match(s,/R540BuildEvidenceBinding.lines\(after\)/);
+ assert.match(s,/R540_STABLE_CLOSURE=NOT_VERIFIED/);
+ const stage=read('R540MigrationStage.kt');
+ assert.match(stage,/RuntimeGenerationStore\(rootForEvidence\(app,id\)\).verifiedGenerationDigest\(canceled\)/);
+ assert.match(stage,/TemplateIntegrity.requireBundled/);
+ assert.match(stage,/WindowsPortableHostStore.requireVerifiedHost/);
+ assert.match(stage,/app.applicationInfo.sourceDir/);
+ assert.match(stage,/R540BuildEvidenceBinding.requireMatchingDiagnostic/);
+ const review=stage.slice(stage.indexOf('internal fun reviewBuildEvidence'),stage.indexOf('internal fun recordEvidence'));
+ assert.doesNotMatch(review,/\.select\(|\.rollback\(|\.write\(/);
+});

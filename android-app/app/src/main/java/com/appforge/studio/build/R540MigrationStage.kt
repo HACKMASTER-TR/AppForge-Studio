@@ -72,6 +72,53 @@ internal class R540MigrationStage private constructor(private val home:File) {
         return root
     }
 
+    /** Exact inputs for the fixed build matrix, including the installed test APK.
+     * Caller holds the mutation lease. Full root inventories are verified, never resealed. */
+    internal fun evidenceInputs(context:Context,canceled:()->Unit={}):Map<String,String> {
+        val app=context.applicationContext
+        val inputs=linkedMapOf<String,String>()
+        for(id in order) {
+            canceled()
+            when(id) {
+                OfflineModuleId.FAST_HTML -> {
+                    TemplateIntegrity.requireBundled(app,setOf("html-apk-template.apk","html-aab-template.aab"))
+                    inputs["HTML_APK"]=TemplateIntegrity.expected(app,"html-apk-template.apk")
+                    inputs["HTML_AAB"]=TemplateIntegrity.expected(app,"html-aab-template.aab")
+                }
+                OfflineModuleId.WINDOWS_PORTABLE -> {
+                    val host=WindowsPortableHostStore.requireVerifiedHost(app)
+                    inputs["WINDOWS_HOST"]=VerifiedModuleDownload.sha(host)
+                }
+                else -> inputs["ROOT_"+id.name]=RuntimeGenerationStore(rootForEvidence(app,id)).verifiedGenerationDigest(canceled)
+            }
+        }
+        canceled()
+        // The original signed APK contains the scripts, catalogs and bundled templates
+        // exercised by this matrix. Changing APK invalidates this diagnostic proof.
+        val apk=File(app.applicationInfo.sourceDir)
+        require(Files.isRegularFile(apk.toPath(),LinkOption.NOFOLLOW_LINKS) && apk.length()>0)
+        require(app.applicationInfo.splitSourceDirs.isNullOrEmpty()){"R540_SPLIT_APK_EVIDENCE_UNSUPPORTED"}
+        inputs["STUDIO_APK"]=VerifiedModuleDownload.sha(apk)
+        canceled()
+        require(inputs.keys==R540BuildEvidenceBinding.keys)
+        return inputs
+    }
+
+    /** Read-only review of an existing diagnostic report, not an activation credential. */
+    internal fun reviewBuildEvidence(context:Context,canceled:()->Unit={}):String {
+        val parent=checkedHome(context)
+        val report=File(parent,"offline-build-evidence.txt")
+        RecoveryPathAnchor.check(report)
+        require(Files.isRegularFile(report.toPath(),LinkOption.NOFOLLOW_LINKS) &&
+            report.length() in 1..(2L*1024*1024))
+        val bytes=report.readBytes()
+        val inputs=evidenceInputs(context,canceled)
+        R540BuildEvidenceBinding.requireMatchingDiagnostic(bytes.toString(Charsets.UTF_8),parent.name,inputs)
+        canceled()
+        require(report.readBytes().contentEquals(bytes)){"R540_REPORT_CHANGED"}
+        return java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it.toInt() and 255)}
+    }
+
     // A build report is an observation, not an activation permit. Publish only
     // complete bytes with one atomic rename; never modify the active selection.
     internal fun recordEvidence(context:Context,report:String) {
