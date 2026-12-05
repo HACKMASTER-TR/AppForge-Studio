@@ -22689,21 +22689,19 @@ private fun BuildStep(
             }
         }
 
-        // R535: successful device-build performance diagnostics are owner-only.
-        if (artifactPublicationReady && buildId?.startsWith("local-")==true &&
-            OwnerAccessPolicy.isActiveOwner(context)) {
+        // R536A: temporary public diagnostics during physical acceptance.
+        // Remove this entire button before production publication.
+        if (artifactPublicationReady && buildId?.startsWith("local-")==true) {
             item {
                 OutlinedButton(
                     onClick = {
-                        if (OwnerAccessPolicy.isActiveOwner(context)) {
-                            val snapshot=buildId?.let{com.appforge.studio.build.DeviceBuildEngine.snapshot(it)}
-                            val payload=com.appforge.studio.build.R535PerformanceReport.payload(
-                                snapshot?.buildNo ?: buildNo ?: 0L, snapshot?.logs ?: logs)
-                            val clipboard=context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            if(clipboard!=null) {
-                                clipboard.setPrimaryClip(ClipData.newPlainText("AppForge performance",payload))
-                                android.widget.Toast.makeText(context,"Performans raporu panoya kopyalandı",android.widget.Toast.LENGTH_SHORT).show()
-                            }
+                        val snapshot=buildId?.let{com.appforge.studio.build.DeviceBuildEngine.snapshot(it)}
+                        val payload=com.appforge.studio.build.R535PerformanceReport.payload(
+                            snapshot?.buildNo ?: buildNo ?: 0L, snapshot?.logs ?: logs)
+                        val clipboard=context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        if(clipboard!=null) {
+                            clipboard.setPrimaryClip(ClipData.newPlainText("AppForge performance",payload))
+                            android.widget.Toast.makeText(context,"Performans raporu panoya kopyalandı",android.widget.Toast.LENGTH_SHORT).show()
                         }
                     },
                     modifier=Modifier.fillMaxWidth()
