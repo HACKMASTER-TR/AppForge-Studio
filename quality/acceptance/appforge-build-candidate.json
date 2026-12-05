@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "source": "7a3264b25ea1cc08e53f1daeef090d17d84d0d32",
+  "source": "1f3ed22c58db591016df4fc9bb5f14caf3105a76",
   "profile": "appforgeR539UnifiedEngineCandidate",
-  "versionCode": 687,
-  "versionName": "v161",
-  "sourceVersionName": "v161",
+  "versionCode": 688,
+  "versionName": "v162",
+  "sourceVersionName": "v162",
   "studioTests": 1068,
   "htmlTests": 6,
-  "requiredDex": "com/appforge/studio/build/R540BuildEvidenceBinding"
+  "requiredDex": "com/appforge/studio/build/R540FailureDiagnostic"
 }

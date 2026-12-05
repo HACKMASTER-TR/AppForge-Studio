@@ -83,3 +83,7 @@ Run 47574117827 job 145843438252 on 7a3264b25ea1cc08e53f1daeef090d17d84d0d32 com
 ## Physical v161 preparation failure and diagnostic visibility
 
 User-built v161/687 APK SHA-256 12f1dd257d24b5d2b41ae9f4acc436d63d26142aa7886f1059d28b91df6aca50. Module-center screen confirms the new R540 entry and a preparation failure reported only as IllegalStateException. The previous UI filtered non-code messages, so the physical root cause is not established. v162/688 adds bounded stage, module/phase, cause and app stack-frame diagnostics with local copy on failure, without disabling integrity checks, deleting existing roots or altering active readiness. Exact physical error remains pending. The build manager remains pinned to the verified v161 source until new CI is complete.
+
+## v162 diagnostic candidate admission
+
+Run 47576489290 job 145850858899 on 1f3ed22c58db591016df4fc9bb5f14caf3105a76 passed all CI gates: app 1068 tests and HTML template 6 tests, no failures/errors/skips. The permanent build-manager manifest now selects this exact source and original-identity v162/688 diagnostic profile. Required DEX identifies R540FailureDiagnostic. The v161 physical preparation error remains unresolved pending the new stage-specific local diagnostic; no module activation, physical acceptance or production change is authorized.
