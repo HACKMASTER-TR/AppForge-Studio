@@ -87,3 +87,7 @@ User-built v161/687 APK SHA-256 12f1dd257d24b5d2b41ae9f4acc436d63d26142aa7886f10
 ## v162 diagnostic candidate admission
 
 Run 47576489290 job 145850858899 on 1f3ed22c58db591016df4fc9bb5f14caf3105a76 passed all CI gates: app 1068 tests and HTML template 6 tests, no failures/errors/skips. The permanent build-manager manifest now selects this exact source and original-identity v162/688 diagnostic profile. Required DEX identifies R540FailureDiagnostic. The v161 physical preparation error remains unresolved pending the new stage-specific local diagnostic; no module activation, physical acceptance or production change is authorized.
+
+## v162 physical Android Core failure
+
+User report APPFORGE_R540_FAILURE_V1: INSTALL_ANDROID_CORE, INSTALLING, IllegalStateException at OfflineBuildPackManager.execute line 1067. Visible output is only a clipped series of update-alternatives missing manpage warnings. This confirms guest command nonzero exit but not which command, exit status, package or final gate. v163/689 adds typed guest failure with exit code, fixed script labels, observed APT phase, bounded selected error lines and tail, and explicit APT install/audit/package-state/transaction-verification errors. No warning or nonzero exit is converted into PASS; no package pins or security gates relaxed. Exact physical root cause remains unconfirmed. Existing candidate and legacy roots retained; manager remains pinned to v162 until CI verification.

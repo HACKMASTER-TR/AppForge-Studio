@@ -118,3 +118,17 @@ test('R540 diagnostic failure keeps stage and bounded cause without active READY
  for(const phase of ['SIGNED_RELEASE','DELTA_REVERIFY','SIGNED_APT','STATIC_TOOL_PINS','ROOTFS_PYO3','STAGE_CREATE'])assert.ok(m.includes('onStep("'+phase+'")'));
  assert.match(m,/onStep\("INSTALL_"\+id.name\)/);
 });
+
+test('isolated guest failure retains exit, command, APT phase and selected tail, without changing successful exit admission',()=>{
+ const m=read('OfflineBuildPackManager.kt');
+ assert.match(m,/if\(result.exitCode!=0 && diagnosticBase!=null && suffix.startsWith\("isolated-"\)\)/);
+ assert.match(m,/CommandFailure\(result.exitCode,/);
+ const d=read('R540FailureDiagnostic.kt');
+ for(const field of ['EXIT_CODE=','COMMAND=','APT_PHASE=','GUEST='])assert.ok(d.includes(field));
+ assert.match(d,/takeLast\(20\)/);
+ const apt=readFileSync(new URL('../../android-app/app/src/main/assets/device-build/apt-snapshot-lock.sh',import.meta.url),'utf8');
+ assert.match(apt,/APPFORGE_APT_INSTALL_EXIT/);
+ assert.match(apt,/dpkg audit reports incomplete packages/);
+ assert.match(apt,/installed package state mismatch/);
+ assert.match(apt,/new transaction lock verification failed/);
+});

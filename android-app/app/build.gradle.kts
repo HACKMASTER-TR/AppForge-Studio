@@ -1352,8 +1352,8 @@ androidComponents {
         if (appforgeR31OriginalIdentity) {
             variant.outputs.forEach { output ->
                 if (appforgeR539UnifiedEngineCandidate) {
-                    output.versionCode.set(688)
-                    output.versionName.set("v162")
+                    output.versionCode.set(689)
+                    output.versionName.set("v163")
                 } else if (appforgeR309BuildCountCandidate) {
                     output.versionCode.set(683)
                     output.versionName.set("v157")

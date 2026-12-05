@@ -1064,6 +1064,10 @@ internal object OfflineBuildPackManager {
             progress(ModuleProgress(module,operation,ModulePhase.VERIFYING,
                 detail="R35_CMAKE_DIAGNOSTIC_SAVED=$stored;R36_WRITE_FAILURE=$failureKind"))
         }
+        if(result.exitCode!=0 && diagnosticBase!=null && suffix.startsWith("isolated-")) {
+            throw R540FailureDiagnostic.CommandFailure(result.exitCode,
+                R540FailureDiagnostic.commandLabel(command),lastAptPhase.get()?.name,result.output)
+        }
         check(
             result.exitCode ==
                 0

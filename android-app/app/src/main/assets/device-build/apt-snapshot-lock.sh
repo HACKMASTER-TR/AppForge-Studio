@@ -448,6 +448,7 @@ OPTS
   :
  else
   as_install_rc=$?
+  printf 'APPFORGE_APT_INSTALL_EXIT:%s:%s\n' "$as_owner" "$as_install_rc" >&2
   # R63: repair ONLY the reviewed Windows MinGW dpkg failure INSIDE its
   # original authenticated transaction. Never retry apt, resume a foreign
   # .part lock, or generate a lock from unverified package state.
@@ -463,12 +464,17 @@ OPTS
   as_verify_indices || return 60
   echo 'APPFORGE_R63_WINDOWS_APT_REPAIRED_PENDING_FULL_LOCK_VERIFICATION'
  fi
- as_phase OFFLINE_TEST "Kurulu sürümler ve dosya SHA-256 envanteri doğrulanıyor." || return 60
- [ -z "$(dpkg --audit)" ] || return 60
+ as_phase OFFLINE_TEST "Kurulu sürümler ve dosya SHA-256 envanteri doğrulanıyor." || { as_fail 'post-install phase publication failed';return 60; }
+ as_audit=$(dpkg --audit) || { as_fail 'dpkg audit command failed';return 60; }
+ if [ -n "$as_audit" ];then
+  printf '%s\n' "$as_audit" | tail -20 >&2
+  as_fail 'dpkg audit reports incomplete packages';return 60
+ fi
  as_inventory > "$as_transaction/installed.tsv"
  : > "$as_transaction/installed-files.sha256"
  while IFS="$(printf '\t')" read -r as_pkg as_ver as_cpu as_sha as_size as_url;do
-  [ "$(dpkg-query -W -f='${Version}:${Architecture}:${db:Status-Abbrev}' "$as_pkg")" = "$as_ver:$as_cpu:ii " ] || return 60
+  as_actual=$(dpkg-query -W -f='${Version}:${Architecture}:${db:Status-Abbrev}' "$as_pkg") || { as_fail "installed package query failed: $as_pkg";return 60; }
+  [ "$as_actual" = "$as_ver:$as_cpu:ii " ] || { as_fail "installed package state mismatch: $as_pkg expected=$as_ver:$as_cpu:ii actual=$as_actual";return 60; }
   as_repair_dpkg_hardlink "$as_pkg" "$as_sha" || { as_fail "verified package hardlink repair failed: $as_pkg";return 60; }
   as_verify_output=$(dpkg --verify "$as_pkg") || { as_fail "installed package verification failed: $as_pkg";return 60; }
   if [ -n "$as_verify_output" ] && ! as_expected_doc_exclusions "$as_verify_output";then
@@ -483,7 +489,7 @@ OPTS
  sha256sum "$as_store/indexes.sha256" | cut -d ' ' -f1 > "$as_transaction/metadata.sha256"
  printf 'APT_NO_DOWNLOAD_INSTALLED\n' > "$as_transaction/verification"
  (cd "$as_transaction" && sha256sum identity profile.sha256 catalog.sha256 requests.txt baseline.tsv plan.tsv packages.tsv dependencies.tsv installed.tsv installed-files.sha256 verification metadata.sha256) > "$as_transaction/manifest.sha256"
- as_verify_lock "$as_transaction" || return 60
+ as_verify_lock "$as_transaction" || { as_fail 'new transaction lock verification failed';return 60; }
  mv -T "$as_transaction" "$as_locks/$as_id" || { as_fail "verified lock could not be published";return 60; }
  echo "APPFORGE_APT_NO_DOWNLOAD_VERIFIED:$as_owner:$as_id"
  rm -f /workspace/apt-phase.json
