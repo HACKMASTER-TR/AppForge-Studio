@@ -68,6 +68,14 @@ internal object R540ArchivePrefetch {
         return true
     }
 
+    /** Static archive closure, not a claim of Maven/npm/SDK dependency closure.
+     * Called only inside the explicit unified preparation mutation lease. */
+    internal fun requirePinned(source:File,sha:String,bytes:Long?=null,maxBytes:Long=2L*1024*1024*1024) {
+        require(VerifiedArtifactCache.matches(source,sha,bytes,maxBytes)){
+            "R540_PINNED_ARCHIVE_REQUIRED:"+sha
+        }
+    }
+
     suspend fun fetch(context:Context,userApproved:Boolean,control:DownloadControl,
         progress:(Long,Long)->Unit={_,_->}):Int {
         check(userApproved){"R540_EXPLICIT_CONSENT_REQUIRED"}
@@ -98,6 +106,47 @@ internal object R540ArchivePrefetch {
                 progress(done,TOTAL)
             }
             rows.size
+        }
+    }
+
+    /** Acquire remaining reviewed static pins before creating any candidate root.
+     * The ten delta pins are local-only; damaged retained objects are never replaced. */
+    internal suspend fun prepareAdditionalPins(app:Context,control:DownloadControl,
+        progress:(ModuleProgress)->Unit) {
+        val job=currentCoroutineContext()
+        val operation=java.util.UUID.randomUUID().toString()
+        DownloadNetwork.configure(app)
+        DownloadNetwork.prepareJournal()
+        VerifiedArtifactCache.configure(app.noBackupFilesDir,OfflineBuildPackManager.runtimeRootfs(app)?.parentFile)
+        val root=R70SharedArchives.directory(app.noBackupFilesDir)
+        val delta=plan(app).map{it.sha}.toSet()
+        val order=R540MigrationStage.order
+        val android=R68PinnedAndroidArchives.plan(
+            app.assets.open("device-build/verified-toolchain-sources-v4.json").bufferedReader().use{it.readText()},
+            order,Build.SUPPORTED_ABIS.contains("arm64-v8a"))
+        for(pin in android) {
+            job.ensureActive();control.checkpoint()
+            val source=R70SharedArchives.objectFile(root,pin.sha256)
+            if(pin.sha256 !in delta && !Files.exists(source.toPath(),LinkOption.NOFOLLOW_LINKS)) {
+                VerifiedModuleDownload.download(pin.url,pin.sha256,source,OfflineModuleId.ANDROID_CORE,operation,
+                    canceled={ !job.isActive || control.request!=DownloadControl.Request.NONE },
+                    open={ ModuleArtifactBroker.Companion.RedirectConnection(it) },
+                    progress={progress(it.copy(acquisitionPending=true))},
+                    maxBytes=2L*1024*1024*1024,expectedBytes=pin.bytes)
+            }
+            requirePinned(source,pin.sha256,pin.bytes)
+        }
+        for(id in order) {
+            for(pin in IsolatedModuleInstallerV3.toolArchives(app,id)) {
+                job.ensureActive();control.checkpoint()
+                val source=R70SharedArchives.objectFile(root,pin.sha256)
+                if(pin.sha256 !in delta && !Files.exists(source.toPath(),LinkOption.NOFOLLOW_LINKS)) {
+                    VerifiedModuleDownload.download(pin.url,pin.sha256,source,id,operation,
+                        canceled={ !job.isActive || control.request!=DownloadControl.Request.NONE },
+                        progress={progress(it.copy(acquisitionPending=true))})
+                }
+                requirePinned(source,pin.sha256,maxBytes=1024L*1024*1024)
+            }
         }
     }
 }

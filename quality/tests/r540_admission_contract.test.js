@@ -4,7 +4,7 @@ import test from 'node:test';
 const read=name=>readFileSync(new URL('../../android-app/app/src/main/java/com/appforge/studio/build/'+name,import.meta.url),'utf8');
 test('R540 verified delta admission precedes candidate creation; existing stages require explicit resume',()=>{
  const s=read('R540MigrationStage.kt');
- assert.ok(s.indexOf('R540ArchivePrefetch.requireVerified(app)')<s.indexOf('val candidate=if(resumeStageId!=null)'));
+ assert.ok(s.indexOf('R540ArchivePrefetch.requireVerified(app)')<s.indexOf('val resume=if(resumeStageId!=null)'));
  assert.ok(s.includes('R540_EXISTING_STAGE_REQUIRES_EXPLICIT_RESUME'));
  assert.ok(s.includes('R540_SELECTED_STAGE_PROTECTED'));
  assert.ok(s.includes('reopen(app,resumeStageId)'));
@@ -14,4 +14,24 @@ test('R540 verified delta admission precedes candidate creation; existing stages
  assert.doesNotMatch(gate,/\.download|\.mkdir|\.delete/);
  const i=read('IsolatedModuleInstallerV3.kt');
  assert.equal(i.split('if(migrationStage!=null && R540ArchivePrefetch.requireIfDelta').length-1,2);
+});
+
+test('R540 all reviewed static pins are prepared before new root creation and cannot fetch again in staged install',()=>{
+ const s=read('R540MigrationStage.kt');
+ assert.ok(s.indexOf('R540_SELECTED_STAGE_PROTECTED')<s.indexOf('R540ArchivePrefetch.prepareAdditionalPins(app,control,onProgress)'));
+ assert.ok(s.indexOf('R540ArchivePrefetch.prepareAdditionalPins(app,control,onProgress)')<s.indexOf('val candidate=resume ?: create(app)'));
+ const p=read('R540ArchivePrefetch.kt');
+ const prep=p.slice(p.indexOf('internal suspend fun prepareAdditionalPins'));
+ assert.match(prep,/R68PinnedAndroidArchives\.plan/);
+ assert.match(prep,/IsolatedModuleInstallerV3\.toolArchives/);
+ assert.equal(prep.split('!Files.exists(source.toPath(),LinkOption.NOFOLLOW_LINKS)').length-1,2);
+ assert.equal(prep.split('pin.sha256 !in delta').length-1,2);
+ const i=read('IsolatedModuleInstallerV3.kt');
+ assert.equal(i.split('R540ArchivePrefetch.requirePinned(archiveSource').length-1,2);
+});
+test('R540 selection compares generation identity, not a mutable proof hash',()=>{
+ const s=read('R540SelectionStore.kt');
+ assert.match(s,/old.current\?\.stage!=candidate.stage/);
+ assert.match(s,/old.previous\?\.stage!=candidate.stage/);
+ assert.match(s,/state.current\?\.stage!=state.previous\?\.stage/);
 });

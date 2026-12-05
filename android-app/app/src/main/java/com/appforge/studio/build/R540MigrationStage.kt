@@ -114,17 +114,20 @@ internal class R540MigrationStage private constructor(private val home:File) {
                 V9R2ReleaseStore.load(app)
                 R540ArchivePrefetch.requireVerified(app){job.ensureActive();control.checkpoint()}
                 val existing=existingStageIds(app)
-                val candidate=if(resumeStageId!=null) {
+                val resume=if(resumeStageId!=null) {
                     require(resumeStageId in existing){"R540_STAGE_RESUME_NOT_FOUND"}
-                    reopen(app,resumeStageId)
+                    reopen(app,resumeStageId).also { stage ->
+                        val selection=R540SelectionStore(stage.checkedHome(app).parentFile!!).read()
+                        val candidateId=stage.checkedHome(app).name
+                        require(selection.current?.stage!=candidateId && selection.previous?.stage!=candidateId){"R540_SELECTED_STAGE_PROTECTED"}
+                    }
                 } else {
                     require(existing.isEmpty()){"R540_EXISTING_STAGE_REQUIRES_EXPLICIT_RESUME"}
-                    create(app)
+                    null
                 }
-                // The selected candidate cannot be the current/previous generation.
-                val selection=R540SelectionStore(candidate.checkedHome(app).parentFile!!).read()
-                val candidateId=candidate.checkedHome(app).name
-                require(selection.current?.stage!=candidateId && selection.previous?.stage!=candidateId){"R540_SELECTED_STAGE_PROTECTED"}
+                R540ArchivePrefetch.prepareAdditionalPins(app,control,onProgress)
+                job.ensureActive();control.checkpoint()
+                val candidate=resume ?: create(app)
                 for(id in order) {
                     job.ensureActive();control.checkpoint()
                     if(id==OfflineModuleId.FAST_HTML || id==OfflineModuleId.WINDOWS_PORTABLE) {

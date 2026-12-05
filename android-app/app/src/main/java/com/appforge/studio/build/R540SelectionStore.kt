@@ -48,7 +48,7 @@ internal class R540SelectionStore(private val parent:File) {
         val revision=lines[1].toLong()
         require(revision>0)
         val state=State(revision,decode(lines[2]),decode(lines[3]))
-        require(state.current!=state.previous && raw.contentEquals(bytes(state)))
+        require(state.current?.stage!=state.previous?.stage && raw.contentEquals(bytes(state)))
         return state
     }
 
@@ -71,7 +71,8 @@ internal class R540SelectionStore(private val parent:File) {
         checkParent()
         return RuntimeMutationLock.acquire(parent).use {
             val old=read()
-            require(old.revision==expectedRevision && old.current!=candidate)
+            require(old.revision==expectedRevision && old.current?.stage!=candidate.stage &&
+                old.previous?.stage!=candidate.stage)
             checkRef(candidate)
             verify(candidate)
             val next=State(Math.addExact(old.revision,1),candidate,old.current)

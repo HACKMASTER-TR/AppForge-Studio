@@ -321,6 +321,10 @@ internal object IsolatedModuleInstallerV3 {
             val job=currentCoroutineContext()
             val archiveSource=R70SharedArchives.objectFile(sharedArchiveRoot,archive.sha256)
             if(migrationStage!=null && R540ArchivePrefetch.requireIfDelta(app,archive.sha256,archiveSource))continue
+            if(migrationStage!=null) {
+                R540ArchivePrefetch.requirePinned(archiveSource,archive.sha256,archive.bytes)
+                continue
+            }
             VerifiedModuleDownload.download(archive.url,archive.sha256,
                 archiveSource,target,operation,
                 canceled={ !job.isActive || control.request!=DownloadControl.Request.NONE },
@@ -335,6 +339,10 @@ internal object IsolatedModuleInstallerV3 {
                 val job = currentCoroutineContext()
                 val archiveSource=R70SharedArchives.objectFile(sharedArchiveRoot,archive.sha256)
                 if(migrationStage!=null && R540ArchivePrefetch.requireIfDelta(app,archive.sha256,archiveSource))continue
+                if(migrationStage!=null) {
+                    R540ArchivePrefetch.requirePinned(archiveSource,archive.sha256,maxBytes=1024L*1024*1024)
+                    continue
+                }
                 VerifiedModuleDownload.download(archive.url,archive.sha256,
                     archiveSource,id,operation,
                     canceled = { !job.isActive || control.request != DownloadControl.Request.NONE },
