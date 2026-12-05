@@ -103,3 +103,7 @@ Physical report: Android Core install-toolchain.sh, APT INSTALLING, exit 100; Pe
 ## v164 CI harness correction
 
 Run 47583839939 job 145874178413 passed 17/17 source contracts and POSIX syntax checking of the production APT script, but the mock harness failed under dash: `dpkg-query()` is not a portable POSIX function name. The test harness explicitly uses Bash; the actual guest script remains checked with `sh -n`. No production repair logic or acceptance criteria changed. Full CI and physical acceptance remain pending.
+
+## v164 targeted certificate recovery admission
+
+Run 47583942632 job 145874505919 on f34d7c5d5134d30594bcc80b0a534fc62bd5f5f5 passed all CI gates, including 17 source contracts and R540_CA_RECOVERY_MOCK=PASS: app 1070 tests and HTML template 6 tests, no failures/errors/skips. The permanent build-manager manifest selects this exact source and original-identity v164/690 candidate profile. Real ARM64 Perl/Debconf and ca-certificates recovery is not yet physically proven; the mock test does not establish physical acceptance. No activation or production promotion authorized.
