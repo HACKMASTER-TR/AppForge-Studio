@@ -132,3 +132,19 @@ test('isolated guest failure retains exit, command, APT phase and selected tail,
  assert.match(apt,/installed package state mismatch/);
  assert.match(apt,/new transaction lock verification failed/);
 });
+
+test('R540 certificate recovery is limited to original authenticated Android Core clone and full verification',()=>{
+ const m=read('OfflineBuildPackManager.kt');
+ assert.match(m,/if\(migrationStage!=null\)"APPFORGE_R540_CANDIDATE=1 "/);
+ const apt=readFileSync(new URL('../../android-app/app/src/main/assets/device-build/apt-snapshot-lock.sh',import.meta.url),'utf8');
+ const recover=apt.slice(apt.indexOf('as_r540_recover_ca_certificates()'),apt.indexOf('as_install_files()'));
+ assert.match(recover,/APPFORGE_R2_RELEASE_AUTHORIZED/);
+ assert.match(recover,/\$as_owner" = ANDROID_CORE/);
+ assert.match(recover,/\$as_arch" = arm64/);
+ assert.match(recover,/\$2=="iF " && \$1=="ca-certificates"/);
+ assert.match(recover,/as_r540_probe_perl \|\|/);
+ assert.match(recover,/dpkg --configure ca-certificates/);
+ assert.doesNotMatch(recover,/dpkg --configure -a|--force|apt-get install/);
+ assert.match(apt,/as_r540_recover_ca_certificates \|\| return "\$as_install_rc"/);
+ assert.ok(apt.indexOf('as_r540_recover_ca_certificates || return')<apt.indexOf('as_audit=$(dpkg --audit)'));
+});

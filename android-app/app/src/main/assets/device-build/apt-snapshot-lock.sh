@@ -289,6 +289,69 @@ $1
 VERIFY
 )
 
+# R540: recover only the observed ARM64 Perl/Debconf certificate postinst failure
+# inside the original, signed, disposable Android Core transaction.
+as_r540_verify_repair_pin() (
+ as_r540_row=$(awk -F '\t' -v p="$1" -v v="$2" -v a="$3" '$1==p && $2==v && $3==a {print; n++} END{if(n!=1)exit 1}' "$as_transaction/packages.tsv") || return 60
+ IFS="$(printf '\t')" read -r as_pkg as_ver as_cpu as_sha as_size as_url <<ROW
+$as_r540_row
+ROW
+ as_catalog_allows "$as_sha" "$as_size" "$as_url" || return 60
+ as_r540_deb="$as_store/archives/$as_sha.deb"
+ [ -f "$as_r540_deb" ] && [ ! -L "$as_r540_deb" ] &&
+ [ "$(wc -c < "$as_r540_deb" | tr -d ' ')" = "$as_size" ] || return 60
+ printf '%s  %s\n' "$as_sha" "$as_r540_deb" | sha256sum -c - >/dev/null || return 60
+ [ "$(dpkg-deb -f "$as_r540_deb" Package)" = "$1" ] &&
+ [ "$(dpkg-deb -f "$as_r540_deb" Version)" = "$2" ] &&
+ [ "$(dpkg-deb -f "$as_r540_deb" Architecture)" = "$3" ] || return 60
+ [ "$(dpkg-query -W -f='${Version}:${Architecture}:${db:Status-Abbrev}' "$1")" = "$2:$3:$4" ] || return 60
+ if [ "$4" = "ii " ];then
+  as_repair_dpkg_hardlink "$1" "$as_sha" || return 60
+  as_r540_verify=$(dpkg --verify "$1") || return 60
+  if [ -n "$as_r540_verify" ] && ! as_expected_doc_exclusions "$as_r540_verify";then
+   printf '%s\n' "$as_r540_verify" | tail -12 >&2
+   return 60
+  fi
+ fi
+)
+
+as_r540_probe_perl() {
+ env -u PERL5LIB -u PERL5OPT /usr/bin/perl -MIO::Seekable -MIO::File -MFileHandle -MPOSIX -MDebconf::Template -MDebconf::Db -e 'print "APPFORGE_R540_PERL_PROBE=PASS\n"'
+}
+
+as_r540_recover_ca_certificates() (
+ [ "${APPFORGE_R540_CANDIDATE:-0}" = 1 ] &&
+ [ "${APPFORGE_R2_RELEASE_AUTHORIZED:-0}" = 1 ] &&
+ [ "$as_owner" = ANDROID_CORE ] && [ "$as_arch" = arm64 ] || return 60
+ # Do not use configure -a: exactly one known half-configured package is allowed.
+ as_r540_states=$(dpkg-query -W -f='${binary:Package}\t${db:Status-Abbrev}\n') || return 60
+ printf '%s\n' "$as_r540_states" | awk -F '\t' '
+  $2=="iF " && $1=="ca-certificates" {n++;next}
+  substr($2,1,1)=="i" && $2!="ii " {bad=1}
+  substr($2,3,1)!=" " {bad=1}
+  END{exit !(n==1 && !bad)}
+ ' || { as_fail 'R540 unexpected incomplete dpkg state; no repair';return 60; }
+ as_verify_indices || return 60
+ as_r540_ver=5.38.2-3.2ubuntu0.6
+ for as_r540_p in perl-base perl libperl5.38t64 perl-modules-5.38;do
+  as_r540_cpu=arm64
+  [ "$as_r540_p" != perl-modules-5.38 ] || as_r540_cpu=all
+  as_r540_verify_repair_pin "$as_r540_p" "$as_r540_ver" "$as_r540_cpu" "ii " ||
+   { as_fail "R540 Perl package verification failed: $as_r540_p";return 60; }
+ done
+ as_r540_verify_repair_pin ca-certificates '20260601~24.04.1' all "iF " ||
+  { as_fail 'R540 certificate package verification failed';return 60; }
+ as_r540_probe_perl || { as_fail 'R540 Perl/Debconf still fails after APT unpack; no configure';return 60; }
+ echo 'APPFORGE_R540_CA_CERTIFICATES_CONFIGURE_BEGIN'
+ dpkg --configure ca-certificates || { as_fail 'R540 certificate postinst retry failed';return 60; }
+ [ "$(dpkg-query -W -f='${Version}:${Architecture}:${db:Status-Abbrev}' ca-certificates)" = '20260601~24.04.1:all:ii ' ] || return 60
+ as_r540_audit=$(dpkg --audit) || return 60
+ [ -z "$as_r540_audit" ] || return 60
+ as_r540_probe_perl || return 60
+ as_verify_indices || return 60
+ echo 'APPFORGE_R540_CA_CERTIFICATES_RECOVERED_PENDING_FULL_LOCK_VERIFICATION'
+)
+
 as_install_files() {
  # Install exact package versions with APT networking disabled, using verified CAS.
  set -- install -y --no-install-recommends --no-download --no-remove
@@ -449,6 +512,10 @@ OPTS
  else
   as_install_rc=$?
   printf 'APPFORGE_APT_INSTALL_EXIT:%s:%s\n' "$as_owner" "$as_install_rc" >&2
+  if [ "$as_install_rc" = 100 ] && [ "$as_owner" = ANDROID_CORE ] &&
+     [ "${APPFORGE_R540_CANDIDATE:-0}" = 1 ];then
+   as_r540_recover_ca_certificates || return "$as_install_rc"
+  else
   # R63: repair ONLY the reviewed Windows MinGW dpkg failure INSIDE its
   # original authenticated transaction. Never retry apt, resume a foreign
   # .part lock, or generate a lock from unverified package state.
@@ -463,6 +530,7 @@ OPTS
   APPFORGE_R63_WINDOWS_APT_REPAIR_ONLY=1 /bin/sh /workspace/runtime/install-windows-native-toolchain.sh || return 60
   as_verify_indices || return 60
   echo 'APPFORGE_R63_WINDOWS_APT_REPAIRED_PENDING_FULL_LOCK_VERIFICATION'
+  fi
  fi
  as_phase OFFLINE_TEST "Kurulu sürümler ve dosya SHA-256 envanteri doğrulanıyor." || { as_fail 'post-install phase publication failed';return 60; }
  as_audit=$(dpkg --audit) || { as_fail 'dpkg audit command failed';return 60; }

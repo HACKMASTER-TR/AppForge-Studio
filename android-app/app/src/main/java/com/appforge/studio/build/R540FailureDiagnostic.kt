@@ -23,15 +23,15 @@ internal object R540FailureDiagnostic {
 
     internal fun selectLines(output:String):List<String> {
         val rows=output.lineSequence().filter{it.isNotBlank()}.toList()
-        val important=rows.filter{line->
+        val matches=rows.filter{line->
             val lower=line.lowercase(java.util.Locale.ROOT)
             !lower.startsWith("update-alternatives: warning:") &&
             (line.startsWith("APPFORGE_") || lower.contains("error") || lower.contains("failed") ||
                 lower.contains("failure") || lower.contains("not found") || lower.contains("permission denied") ||
                 lower.startsWith("e:") || lower.startsWith("dpkg:"))
-        }.takeLast(30)
+        }
         val tail=rows.takeLast(20)
-        return (important+tail).distinct().takeLast(50).map{safe(it)}
+        return (matches.take(10)+matches.takeLast(20)+tail).distinct().map{safe(it)}
     }
 
     internal fun report(stage:String,module:String?,phase:String?,error:Throwable):String=buildString {

@@ -806,7 +806,8 @@ internal object OfflineBuildPackManager {
         } else require(rootfs.canonicalFile.toPath().startsWith(
             File(context.noBackupFilesDir,"isolated-modules-v1").canonicalFile.toPath()))
         execute(LinuxShellEngine(context),rootfs,workspace,"isolated-${module.name.lowercase()}",
-            command,module,operation,progress,control,r2Authorized=true,
+            (if(migrationStage!=null)"APPFORGE_R540_CANDIDATE=1 " else "")+command,
+            module,operation,progress,control,r2Authorized=true,
                 diagnosticBase=context.noBackupFilesDir)
     }
 
