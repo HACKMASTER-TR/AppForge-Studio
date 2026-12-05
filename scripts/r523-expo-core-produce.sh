@@ -21,7 +21,9 @@ java -version 2>&1 | grep -E 'version "17[.]' >/dev/null
 out=$(realpath -m "$1")
 [[ ! -e "$out" ]] || { echo "R523_OUTPUT_MUST_BE_NEW" >&2; exit 65; }
 work=$(mktemp -d)
-trap 'rm -rf -- "$work"' EXIT
+stage=
+trap 'rm -rf -- "$work"; if [[ -n $stage ]]; then rm -rf -- "$stage"; fi' EXIT
+test -d "$(dirname "$out")"
 cp "$repo/examples/rust-expo-turbo/package.json" "$repo/examples/rust-expo-turbo/package-lock.json" "$work/"
 cd "$work"
 export CI=1 EXPO_NO_TELEMETRY=1 npm_config_audit=false npm_config_fund=false
@@ -45,6 +47,12 @@ printf 'sdk.dir=%s\n' "$sdk" > android/local.properties
 (cd android && bash gradlew --no-daemon --no-configuration-cache --console=plain \
     -Pandroid.builder.sdkDownload=false -PreactNativeArchitectures=arm64-v8a \
     -PnewArchEnabled=true -PhermesEnabled=true :expo-modules-core:assembleDebug)
-mkdir "$out"
-python3 "$repo/scripts/r523-expo-core-candidate.py" "$work" "$out" "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
-echo "R523_PREBUILT_CANDIDATE_ONLY=$out"
+# Keep incomplete candidates invisible; publish only after all evidence is present.
+stage=$(mktemp -d "$(dirname "$out")/.r524-core.XXXXXXXX")
+python3 "$repo/scripts/r523-expo-core-candidate.py" "$work" "$stage" "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+python3 "$repo/scripts/r524-expo-core-evidence.py" "$work" "$stage" "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++" "$cmake/bin/cmake"
+# Do not replace an existing output, including one created during this build.
+mv -T --no-clobber "$stage" "$out"
+test ! -e "$stage"
+stage=
+echo "R524_PREBUILT_CANDIDATE_ONLY=$out"
