@@ -38,8 +38,18 @@ internal object V9R2ObjectTransfer {
                  open: (URL) -> HttpURLConnection = { DownloadNetwork.open(it) },
                  available: (File) -> Long = { it.usableSpace },
                  onNetwork: (Long, Long) -> Unit = { _, _ -> },
-                 progress: (Long, Long) -> Unit = { _, _ -> },
-                 maxObjectBytes:Long=MAX_BYTES): File {
+                 progress: (Long, Long) -> Unit = { _, _ -> }): File =
+        downloadBounded(target,sha256,bytes,MAX_BYTES,canceled,open,available,onNetwork,progress)
+
+    /** R540 APK-pinned archives use this explicitly bounded transport;
+     * existing V9 callers retain the original method and 128 MiB limit. */
+    internal fun downloadBounded(target: File, sha256: String, bytes: Long,
+                 maxObjectBytes:Long,
+                 canceled: () -> Boolean = { false },
+                 open: (URL) -> HttpURLConnection = { DownloadNetwork.open(it) },
+                 available: (File) -> Long = { it.usableSpace },
+                 onNetwork: (Long, Long) -> Unit = { _, _ -> },
+                 progress: (Long, Long) -> Unit = { _, _ -> }): File {
         require(maxObjectBytes in MAX_BYTES..(256L*1024*1024))
         require(bytes in 1..maxObjectBytes)
         val url = URL(V9SignedR2CandidateDownload.urlForSha(sha256))

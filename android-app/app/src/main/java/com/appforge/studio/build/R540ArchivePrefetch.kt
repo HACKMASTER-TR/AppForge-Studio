@@ -68,9 +68,9 @@ internal object R540ArchivePrefetch {
                 } else {
                     val destination=File(cache,row.sha+".archive")
                     RecoveryPathAnchor.check(destination)
-                    V9R2ObjectTransfer.download(destination,row.sha,row.bytes,
+                    V9R2ObjectTransfer.downloadBounded(destination,row.sha,row.bytes,
                         canceled={ !job.isActive || control.request!=DownloadControl.Request.NONE },
-                        progress={part,_->progress(done+part,TOTAL)},maxObjectBytes=MAX)
+                        maxObjectBytes=MAX,progress={part,_->progress(done+part,TOTAL)})
                     require(VerifiedArtifactCache.matches(destination,row.sha,row.bytes,MAX)){"R540_ARCHIVE_VERIFY_FAILED"}
                 }
                 done+=row.bytes

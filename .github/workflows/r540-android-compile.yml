@@ -25,7 +25,7 @@ jobs:
         with:
           node-version: '22'
       - name: Candidate source contracts
-        run: node --test quality/tests/r540_migration_stage_contract.test.js quality/tests/r540_candidate_evidence_contract.test.js
+        run: node --test quality/tests/r540_migration_stage_contract.test.js quality/tests/r540_candidate_evidence_contract.test.js quality/tests/r540_archive_prefetch_contract.test.js
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

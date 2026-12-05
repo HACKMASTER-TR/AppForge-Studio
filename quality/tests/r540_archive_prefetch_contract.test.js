@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import test from 'node:test';
+const read=path=>readFileSync(new URL('../../'+path,import.meta.url),'utf8');
+const prefix='android-app/app/src/main/java/com/appforge/studio/build/';
+test('R540 APK pins equal staged plan, remain non-installable and use separate bounded transport',()=>{
+ const raw=read('quality/acceptance/r540-arm64-stage-plan.json');
+ assert.equal(raw,read('android-app/app/src/debug/assets/r540/arm64-stage-plan.json'));
+ const plan=JSON.parse(raw);assert.equal(plan.objects.length,10);
+ assert.equal(plan.objects.reduce((n,o)=>n+o.bytes,0),447753102);
+ assert.equal(plan.productionEligible,false);assert.equal(plan.installerManifest,false);
+ const s=read(prefix+'R540ArchivePrefetch.kt');
+ assert.match(s,/R70SharedArchives.pins\(app\)/);
+ assert.match(s,/BuildModuleUsage.mutationLease\(\)/);
+ assert.match(s,/V9R2ObjectTransfer.downloadBounded\(/);
+ assert.doesNotMatch(s,/ModulePhase.READY|R540SelectionStore|deleteRecursively/);
+ const t=read(prefix+'V9R2ObjectTransfer.kt');
+ assert.match(t,/downloadBounded\(target,sha256,bytes,MAX_BYTES/);
+ assert.match(t,/require\(maxObjectBytes in MAX_BYTES\.\.\(256L\*1024\*1024\)\)/);
+});
