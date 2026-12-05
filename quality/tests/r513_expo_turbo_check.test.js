@@ -1,3 +1,6 @@
+import {createRequire} from 'node:module';
+
+const require = createRequire(import.meta.url);
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto');
 const {check,sourceDigest,nativeStagePath}=require('../../android-app/app/src/main/assets/device-build/r513-expo-turbo-check.cjs');
 function fixture(fn){

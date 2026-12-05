@@ -14,11 +14,20 @@ related:
 source_files:
   - "docs/reports/r539-unified-stable-engine-audit-20261205.md"
   - "quality/acceptance/r539-staged-objects.json"
+  - "android-app/app/src/main/java/com/appforge/studio/build/R539DeviceEvidence.kt"
+  - "scripts/termux/r539-evidence.sh"
 ---
 
 # Open Questions
 
 ## Active engineering gates
+
+- R539 evidence runs fixed fixtures inside AppForge's debug Storage screen.
+  Termux imports the clipboard report and distinguishes reported builds from
+  an incomplete run. Android app and Windows EXE execution require separate
+  physical evidence. The Linux shell fixture uses an isolated Android Core
+  clone, so standalone Linux Runtime acceptance remains open.
+
 
 - R539: obtain the raw log for the user-reported R538D compiler/link probe,
   resolve the stable-only Expo dependency graph and run the signed candidate

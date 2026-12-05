@@ -1,0 +1,132 @@
+package com.appforge.studio.build
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkRequest
+import com.appforge.studio.BuildConfig
+import com.appforge.studio.model.ProjectDraft
+import com.appforge.studio.terminal.LinuxShellEngine
+import java.io.File
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.zip.ZipFile
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+
+/** User-initiated fixed projects. No external intents, imports, or arbitrary commands. */
+internal object R539DeviceEvidence {
+    suspend fun run(context: Context, progress: (Int, Int) -> Unit): String {
+        check(BuildConfig.DEBUG)
+        val app = context.applicationContext
+        val networks = requireNotNull(app.getSystemService(ConnectivityManager::class.java))
+        val reconnected = AtomicBoolean(false)
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) { reconnected.set(true) }
+        }
+        val job = currentCoroutineContext()
+        fun checkOffline() {
+            job.ensureActive()
+            check(!reconnected.get() && networks.allNetworks.isEmpty()) {
+                "Ağları kapatıp testi yeniden başlatın."
+            }
+        }
+
+        networks.registerNetworkCallback(NetworkRequest.Builder().clearCapabilities().build(), callback)
+        try {
+            checkOffline()
+            return BuildModuleUsage.mutationLease().use {
+                val results = StringBuilder("APPFORGE_R539_OFFLINE_EVIDENCE_V1\n")
+                var completed = 0
+                suspend fun fixture(id: OfflineModuleId, build: suspend (File) -> File) {
+                    checkOffline()
+                    val workspace = File(app.cacheDir, "r539-evidence-${UUID.randomUUID()}")
+                    val start = System.nanoTime()
+                    try {
+                        check(workspace.mkdir())
+                        val artifact = build(workspace)
+                        checkOffline()
+                        require(artifact.isFile && artifact.length() > 0)
+                        val hash = VerifiedModuleDownload.sha(artifact)
+                        results.appendLine("${id.name} PROJECT=PASS ARTIFACT=${artifact.name} BYTES=${artifact.length()} SHA256=$hash")
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        checkOffline()
+                        results.appendLine("${id.name} PROJECT=FAIL TYPE=${e.javaClass.simpleName}")
+                    } finally {
+                        workspace.deleteRecursively()
+                    }
+                    results.appendLine("R99_FIXTURE_ELAPSED_MS=${id.name} ${(System.nanoTime()-start)/1_000_000}")
+                    progress(++completed, 10)
+                }
+
+                fixture(OfflineModuleId.FAST_HTML) { work ->
+                    val page = File(work, "index.html").apply {
+                        writeText("<!doctype html><title>R539</title><p>APPFORGE_R539_HTML_42</p>")
+                    }
+                    val output = FastHtmlApkPackager.build(app, ProjectDraft(
+                        appName = "AppForge R539 HTML",
+                        packageName = "com.appforge.r539.htmlfixture",
+                        importedFolder = work.path,
+                        startPage = page.path
+                    ), File(work, "build"))
+                    ZipFile(output).use { apk ->
+                        require(apk.getEntry("AndroidManifest.xml").size > 0)
+                        require(apk.getEntry("classes.dex").size > 0)
+                        val embedded = apk.getEntry("assets/site/index.html")
+                        require(embedded.size == page.length())
+                        require(apk.getInputStream(embedded).use { it.readBytes() }.contentEquals(page.readBytes()))
+                    }
+                    output
+                }
+
+                fixture(OfflineModuleId.LINUX_RUNTIME) { work ->
+                    val artifact = File(work, "linux-runtime.txt")
+                    R87PersistentContent.acceptanceCopy(app, OfflineModuleId.ANDROID_CORE, ::checkOffline) { clone, workspace ->
+                        val result = LinuxShellEngine(app).execute(
+                            "r539-linux-${UUID.randomUUID()}", clone, workspace,
+                            """printf '%s\n' 'printf "APPFORGE_R539_LINUX_%s\\n" "$((6*7))"' > /workspace/fixture.sh &&
+                               /bin/sh -n /workspace/fixture.sh &&
+                               /bin/sh /workspace/fixture.sh > /workspace/r539-linux.txt""".trimIndent(),
+                            confirmed = true, timeoutMs = 60_000
+                        )
+                        require(result.exitCode == 0 && !result.timedOut)
+                        val candidate = File(workspace, "r539-linux.txt")
+                        require(candidate.isFile && candidate.length() in 1..64)
+                        require(candidate.readText() == "APPFORGE_R539_LINUX_42\n")
+                        candidate.copyTo(artifact)
+                    }
+                    artifact
+                }
+
+                fixture(OfflineModuleId.WINDOWS_PORTABLE) { work ->
+                    val site = File(work, "site").apply { check(mkdir()) }
+                    File(site, "index.html").writeText("<!doctype html><title>R539</title><p>APPFORGE_R539_PORTABLE_42</p>")
+                    val output = File(work, "windows-portable.exe")
+                    WindowsPortableExePackager.packageLocalSite(app, WindowsPortablePackageSpec(
+                        appName = "AppForge R539 Windows",
+                        appId = "com.appforge.r539.windowsfixture",
+                        versionName = "1.0.0",
+                        versionCode = 1,
+                        siteRoot = site,
+                        startPage = "index.html"
+                    ), output)
+                    WindowsPortableExePackager.verifyFinalArtifact(output)
+                    output
+                }
+
+                results.append(R88ProjectMatrix.run(app, canceled = ::checkOffline, strictOffline = true) { count, _ ->
+                    progress(completed + count, 10)
+                })
+                checkOffline()
+                results.appendLine("PHYSICAL_ARTIFACT_EXECUTION=NOT_RUN")
+                results.appendLine("APPFORGE_R539_OFFLINE_EVIDENCE_END")
+                results.toString()
+            }
+        } finally {
+            networks.unregisterNetworkCallback(callback)
+        }
+    }
+}

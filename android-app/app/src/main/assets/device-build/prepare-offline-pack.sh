@@ -170,11 +170,16 @@ gradle_warmup() {
       set -- "$@" --refresh-dependencies
     fi
 
+    set -- "$@" :app:assembleDebug
+    if [ "${APPFORGE_R539_BUNDLE:-0}" = 1 ]; then
+      [ "${APPFORGE_DEVICE_OFFLINE:-0}" = 1 ] || return 61
+      set -- "$@" :app:bundleDebug
+    fi
+
     if "$GRADLE" "$@" \
       -p "$gw_project" \
       --no-daemon --no-configuration-cache \
-      --console=plain \
-      :app:assembleDebug >"$gw_log" 2>&1
+      --console=plain >"$gw_log" 2>&1
     then
       tail -80 "$gw_log"
       echo "$gw_pass"

@@ -69,3 +69,20 @@ The module center has ten IDs: FAST_HTML, LINUX_RUNTIME, ANDROID_CORE, NODE_WEB,
 - The Termux collector can also verify supplied `original.apk` and `r539.apk` with an already installed `apksigner`. It records certificate and file digests for review. On-device update and user data retention require physical validation.
 - The official npm registry audit checked 711 distinct package names in the Expo 54, Expo 58 resolution study and Windows Portable lockfiles. 706 latest tags were stable; five were prereleases. Stable fallback versions were found for four of the five and require compatibility validation before lockfile adoption. Windows Portable uses postject 1.0.0-alpha.6, with no stable upstream version recorded.
 - CMake 4.5.1 and Ninja 1.13.2 built the app’s native C target from the checked-out source using the x86_64-hosted Android NDK. The result is an ELF64 AArch64 shared object. This verifies the host reference compilation and linker route.
+
+## Device evidence automation
+
+The debug Storage screen runs fixed fixtures inside AppForge after the user starts
+the check with Android networks off. It reuses the R88 packed-clone matrix,
+adds a Fast HTML APK and verified Windows Portable payload, and runs a Linux shell
+fixture in a verified Android Core clone. The Android, Python and Expo fixtures
+request APK and AAB and validate both archives. The report records artifact sizes,
+digests and elapsed time. Termux imports the clipboard report and never runs
+fixture executables or reads AppForge private storage. Clipboard results identify
+app-reported builds. Device launch, Windows launch, standalone Linux Runtime,
+and all-engine offline acceptance remain open.
+
+Two CommonJS fixture suites are now loaded correctly under the quality suite's
+ESM configuration. Their 14 assertions pass. The broader run with the host JDK
+had 45 failures, including a snapshot check observed while the source was being
+edited. Snapshot verification was rerun after the edits.

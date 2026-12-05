@@ -108,6 +108,7 @@ internal fun AppForgeStorageDetailsScreen(onBack:()->Unit) {
         R87PersistentPanel(onComplete={refresh++})
         HorizontalDivider()
         R88ProjectMatrixPanel(onComplete={refresh++})
+        if (com.appforge.studio.BuildConfig.DEBUG) R539DeviceEvidencePanel()
         Text("Analiz salt okunurdur. Arşiv birleştirme yalnızca açık onayla, doğrulanmış host kopyaları üzerinde çalışır.",
             style=MaterialTheme.typography.bodySmall)
     }
@@ -817,4 +818,40 @@ private fun R88ProjectMatrixPanel(onComplete:()->Unit) {
             android.widget.Toast.makeText(context,"Rapor panoya kopyalandı",android.widget.Toast.LENGTH_SHORT).show()
         },modifier=Modifier.fillMaxWidth()){Text(if(value.lineSequence().any{it.contains(" PROJECT=FAIL")||it.contains(" NATIVE=FAIL")||it.startsWith("R90=FAIL")})"Hata kaydını kopyala" else "Son raporu kopyala")}
     }
+}
+
+
+@Composable
+private fun R539DeviceEvidencePanel() {
+    val context = LocalContext.current
+    var running by remember { mutableStateOf(false) }
+    var completed by remember { mutableIntStateOf(0) }
+    var message by remember { mutableStateOf("") }
+    LaunchedEffect(running) {
+        if (!running) return@LaunchedEffect
+        try {
+            val evidence = withContext(Dispatchers.IO) {
+                com.appforge.studio.build.R539DeviceEvidence.run(context) { count, _ -> completed = count }
+            }
+            context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(
+                android.content.ClipData.newPlainText("AppForge R539", evidence))
+            message = "Derleme raporu panoya kopyalandı. Fiziksel çıktı çalıştırma testi ayrıca yapılır."
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            message = e.message ?: "R539 kanıtı oluşturulamadı."
+        } finally {
+            running = false
+        }
+    }
+    Text("R539 çevrimdışı proje testleri")
+    if (running) {
+        Text("$completed / 10")
+        OutlinedButton(onClick = { running = false }) { Text("Durdur") }
+    } else {
+        Button(onClick = { completed = 0; message = ""; running = true }) {
+            Text("Ağ kapalıyken sabit projeleri test et")
+        }
+    }
+    if (message.isNotEmpty()) Text(message)
 }

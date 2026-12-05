@@ -20,6 +20,11 @@ case "$MODULE" in
    find "$project/app/build/outputs/apk/debug" -type f -name '*.apk' > /workspace/r88-apks
    test "$(wc -l < /workspace/r88-apks)" -eq 1
    cp "$(cat /workspace/r88-apks)" /workspace/r88-output.apk
+   if [ "${APPFORGE_R539_BUNDLE:-0}" = 1 ]; then
+     find "$project/app/build/outputs/bundle" -type f -name '*.aab' > /workspace/r539-aabs
+     test "$(wc -l < /workspace/r539-aabs)" -eq 1
+     cp "$(cat /workspace/r539-aabs)" /workspace/r539-output.aab
+   fi
    ;;
  NODE_WEB)
    mkdir /workspace/source
@@ -171,7 +176,9 @@ case "$MODULE" in
    gradle="$ROOT/gradle-$gradleVersion/bin/gradle"
    export GRADLE_OPTS="${GRADLE_OPTS:-} -Dorg.gradle.internal.http.connectionTimeout=30000 -Dorg.gradle.internal.http.socketTimeout=60000"
    run_offline_apk() {
-     "$gradle" -p . "-Pandroid.aapt2FromMavenOverride=$aapt2" -Pandroid.builder.sdkDownload=false --offline --no-daemon --no-configuration-cache --console=plain --full-stacktrace --no-parallel --max-workers=2 -Porg.gradle.java.installations.auto-download=false -Porg.gradle.java.installations.paths="$JAVA_HOME" --init-script "$bt_init" --init-script "$native/appforge-agp-runtime.init.gradle" --init-script "$native/appforge-prefab-exec-shim.init.gradle" :app:assembleAppforgeAcceptance > /workspace/r109-expo-gradle.log 2>&1
+     set -- :app:assembleAppforgeAcceptance
+     if [ "${APPFORGE_R539_BUNDLE:-0}" = 1 ]; then set -- "$@" :app:bundleAppforgeAcceptance; fi
+     "$gradle" -p . "-Pandroid.aapt2FromMavenOverride=$aapt2" -Pandroid.builder.sdkDownload=false --offline --no-daemon --no-configuration-cache --console=plain --full-stacktrace --no-parallel --max-workers=2 -Porg.gradle.java.installations.auto-download=false -Porg.gradle.java.installations.paths="$JAVA_HOME" --init-script "$bt_init" --init-script "$native/appforge-agp-runtime.init.gradle" --init-script "$native/appforge-prefab-exec-shim.init.gradle" "$@" > /workspace/r109-expo-gradle.log 2>&1
    }
    apk_ok=0
    if run_offline_apk; then
@@ -254,6 +261,11 @@ case "$MODULE" in
    find app/build/outputs/apk -type f -name '*.apk' > /workspace/r88-apks
    test "$(wc -l < /workspace/r88-apks)" -eq 1
    cp "$(cat /workspace/r88-apks)" /workspace/r88-output.apk
+   if [ "${APPFORGE_R539_BUNDLE:-0}" = 1 ]; then
+     find app/build/outputs/bundle -type f -name '*.aab' > /workspace/r539-aabs
+     test "$(wc -l < /workspace/r539-aabs)" -eq 1
+     cp "$(cat /workspace/r539-aabs)" /workspace/r539-output.aab
+   fi
    ;;
  *) exit 71;;
 esac

@@ -25,7 +25,7 @@ internal object R88ProjectMatrix {
         require(Files.isRegularFile(file.toPath(),LinkOption.NOFOLLOW_LINKS) && file.length() in 1..(1024L*1024*1024))
         when(outputName(id)) {
             "r88-output.apk"->ZipFile(file).use{z->
-                val required=if(id==OfflineModuleId.EXPO_REACT_NATIVE)listOf("AndroidManifest.xml","classes.dex","resources.arsc","assets/index.android.bundle","lib/arm64-v8a/libexpo-modules-core.so","lib/arm64-v8a/libreactnative.so","lib/arm64-v8a/libhermes.so") else listOf("AndroidManifest.xml")
+                val required=if(id==OfflineModuleId.EXPO_REACT_NATIVE)listOf("AndroidManifest.xml","classes.dex","resources.arsc","assets/index.android.bundle","lib/arm64-v8a/libexpo-modules-core.so","lib/arm64-v8a/libreactnative.so","lib/arm64-v8a/libhermes.so") else listOf("AndroidManifest.xml","classes.dex","resources.arsc")
                 required.all{name->z.getEntry(name)?.let{!it.isDirectory && it.size>0}==true}
             }
             "r88-output.html"->file.length()<=65536 && file.readText().contains("APPFORGE_R88_NODE_42")
@@ -47,7 +47,11 @@ internal object R88ProjectMatrix {
             for(child in children)copyAsset(app,path+"/"+child,File(target,child))
         } else app.assets.open(path).use{input->target.outputStream().use{out->input.copyTo(out)}}
     }
-    private fun prepare(app:Context,workspace:File,id:OfflineModuleId) {
+    private fun prepare(app:Context,workspace:File,id:OfflineModuleId,strictOffline:Boolean) {
+        if(strictOffline) {
+            copyAsset(app,"device-build",File(workspace,"runtime"))
+            return
+        }
         val runtime=File(workspace,"runtime").apply{check(mkdir())}
         val assets=mutableListOf("r88-project-matrix.sh","prepare-offline-pack.sh","build-node.sh","build-windows-native.sh","build-expo.sh","module-download-telemetry.sh","rust-android.py")
         if(id==OfflineModuleId.PYTHON_ANDROID)assets.add("python-template")
@@ -95,7 +99,7 @@ internal object R88ProjectMatrix {
         }
         return stage+"_"+kind
     }
-    suspend fun run(app:Context,canceled:()->Unit={},selected:Set<OfflineModuleId> = R76AptStorageReview.owners.toSet(),nativeOnly:Boolean=false,progress:(Int,Int)->Unit={_,_->}):String {
+    suspend fun run(app:Context,canceled:()->Unit={},selected:Set<OfflineModuleId> = R76AptStorageReview.owners.toSet(),nativeOnly:Boolean=false,strictOffline:Boolean=false,progress:(Int,Int)->Unit={_,_->}):String {
         val log=StringBuilder("AppForge R88 — offline project matrix\n")
         val before=app.noBackupFilesDir.usableSpace
         var passed=0
@@ -112,9 +116,9 @@ internal object R88ProjectMatrix {
                 val row=R87PersistentContent.acceptanceCopy(app,id,canceled,fast=fast,timing={log.appendLine(it)}){clone,workspace->
                     log.appendLine("RESTORE="+id.name+" FULL_ORIGINAL_SEAL=PASS")
                     log.appendLine("R159_RESTORE_ELAPSED_MS="+((System.nanoTime()-started)/1_000_000L))
-                    prepare(app,workspace,id)
+                    prepare(app,workspace,id,strictOffline)
                     val repair=id in setOf(OfflineModuleId.EXPO_REACT_NATIVE,OfflineModuleId.RUST_ANDROID_NDK)
-                    val online=!nativeOnly && id==OfflineModuleId.EXPO_REACT_NATIVE && DownloadNetwork.allowed() && runCatching{DownloadNetwork.requireExternalConsent()}.isSuccess
+                    val online=!strictOffline && !nativeOnly && id==OfflineModuleId.EXPO_REACT_NATIVE && DownloadNetwork.allowed() && runCatching{DownloadNetwork.requireExternalConsent()}.isSuccess
                     if(repair)log.appendLine("R91_REPAIR_NETWORK="+id.name+" "+(if(online)"ALLOWED_BY_POLICY" else "OFFLINE_ONLY"))
                     if(id==OfflineModuleId.RUST_ANDROID_NDK) {
                         val local=R460RustAndroidTarget.find(app,RecoveryPathAnchor.checkedAndroidPath(clone))
@@ -135,10 +139,11 @@ internal object R88ProjectMatrix {
                     val shellStart=System.nanoTime()
                     val result=LinuxShellEngine(app).execute("r88-"+UUID.randomUUID(),clone,workspace,
                         (if(gradleSeed)"GRADLE_RO_DEP_CACHE=/workspace/r339-gradle-seed " else "")+"APPFORGE_R159_NATIVE_ONLY="+(if(nativeOnly)"1" else "0")+" APPFORGE_R159_SEED_BYTES="+(seed?.initialBytes?:0L)+
+                        " APPFORGE_R539_BUNDLE="+(if(strictOffline)"1" else "0")+
                         " APPFORGE_R91_NETWORK="+(if(online)"1" else "0")+" /bin/sh /workspace/runtime/r88-project-matrix.sh "+id.name,
                         confirmed=true,timeoutMs=if(nativeOnly)180_000L else 3_600_000L)
                     log.appendLine("R159_SHELL_ELAPSED_MS="+((System.nanoTime()-shellStart)/1_000_000L))
-                    if(seed!=null)log.appendLine(R159NpmSeed.persist(seed,canceled))
+                    if(seed!=null && !strictOffline)log.appendLine(R159NpmSeed.persist(seed,canceled))
                     result.output.lineSequence().filter{it.matches(Regex("R(119|129|139|149|159|179|189|199)_[A-Z0-9_]+=[A-Z0-9_]+"))}.distinct().take(30).forEach{log.appendLine(it)}
                     result.output.lineSequence().filter{it.startsWith("R189_BUILD_TOOLS_MODULE=")}.distinct().take(40).forEach{line->diagnosticTail(line).forEach{log.appendLine(it)}}
                     if(result.exitCode!=0 || result.timedOut) {
@@ -153,7 +158,7 @@ internal object R88ProjectMatrix {
                                     log.appendLine("R340_DETAIL_END=$name")
                                 }
                             }
-                            if(!gradleSeed && !result.timedOut) {
+                            if(!strictOffline && !gradleSeed && !result.timedOut) {
                                 try { log.appendLine(R340PartialGradleSeed.persist(app,clone,partialBaseline,canceled)) }
                                 catch(e:CancellationException){throw e}
                                 catch(e:Exception){log.appendLine("R340_PARTIAL_RETAIN=FAIL TYPE="+e.javaClass.simpleName)}
@@ -171,12 +176,23 @@ internal object R88ProjectMatrix {
                     require(result.output.lineSequence().count{it==sentinel+id.name}==1){"R88_MISSING_SENTINEL"}
                     val file=File(workspace,if(nativeOnly)"r159-native.so" else outputName(id))
                     require(validOutput(file,if(nativeOnly)OfflineModuleId.RUST_ANDROID_NDK else id)){"R88_ARTIFACT_INVALID"}
-                    if(id==OfflineModuleId.EXPO_REACT_NATIVE && !nativeOnly && !gradleSeed) {
+                    if(!strictOffline && id==OfflineModuleId.EXPO_REACT_NATIVE && !nativeOnly && !gradleSeed) {
                         val published=R339GradleSeed.persist(app,clone,canceled)
                         log.appendLine(published)
                         if(published.startsWith("R339_GRADLE_SEED=PASS")) R340PartialGradleSeed.clear(app)
                     }
-                    "ARTIFACT="+file.name+" BYTES="+file.length()+" SHA256="+VerifiedModuleDownload.sha(file)
+                    val bundle = if (strictOffline && file.extension == "apk") {
+                        val aab = File(workspace, "r539-output.aab")
+                        RecoveryPathAnchor.check(aab)
+                        require(Files.isRegularFile(aab.toPath(), LinkOption.NOFOLLOW_LINKS) &&
+                            aab.length() in 1..(1024L * 1024 * 1024)) { "R88_BUNDLE_INVALID" }
+                        ZipFile(aab).use { zip ->
+                            require(listOf("BundleConfig.pb", "base/manifest/AndroidManifest.xml", "base/dex/classes.dex")
+                                .all { zip.getEntry(it)?.size?.let { size -> size > 0 } == true }) { "R88_BUNDLE_INVALID" }
+                        }
+                        " AAB_BYTES=${aab.length()} AAB_SHA256=${VerifiedModuleDownload.sha(aab)}"
+                    } else ""
+                    "ARTIFACT="+file.name+" BYTES="+file.length()+" SHA256="+VerifiedModuleDownload.sha(file) + bundle
                 }
                 passed++
                 log.appendLine(id.name+(if(nativeOnly)" NATIVE=PASS" else " PROJECT=PASS")+" PACKED_ORIGINAL=PASS "+row)
