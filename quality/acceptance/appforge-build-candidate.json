@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "source": "751029dbc04c1e121f6b05e94a0cf351cb10d319",
+  "profile": "appforgeR539UnifiedEngineCandidate",
+  "versionCode": 684,
+  "versionName": "v158",
+  "sourceVersionName": "R539",
+  "studioTests": 1064,
+  "htmlTests": 6,
+  "requiredDex": "com/appforge/studio/build/R539DeviceEvidence"
+}
