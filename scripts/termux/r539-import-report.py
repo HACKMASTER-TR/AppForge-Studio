@@ -38,7 +38,7 @@ def main(destination):
         rows = [line for line in lines if line.startswith(f"{module} PROJECT=")]
         timings = [line for line in lines if line.startswith(f"R99_FIXTURE_ELAPSED_MS={module} ")]
         digest = re.compile(
-            rf"{module} PROJECT=PASS (?:PACKED_ORIGINAL=PASS )?ARTIFACT={re.escape(filename)}"
+            rf"{module} PROJECT=PASS (?:(?:PACKED_ORIGINAL|ORIGINAL_SEAL)=PASS )?ARTIFACT={re.escape(filename)}"
             r" BYTES=([1-9][0-9]*) SHA256=([0-9a-f]{64})"
         )
         if module in {"ANDROID_CORE", "PYTHON_ANDROID", "EXPO_REACT_NATIVE"}:

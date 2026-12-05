@@ -54,3 +54,17 @@ test('validated row is attributed to AppForge and never implies physical executi
     assert.match(result.stdout, /PHYSICAL_ARTIFACT_EXECUTION=NOT_RUN/);
   });
 });
+
+test('new sealed-active evidence remains compatible with the collector', () => {
+  invoke(envelope([
+    `ANDROID_CORE PROJECT=PASS ORIGINAL_SEAL=PASS ARTIFACT=r88-output.apk BYTES=42 SHA256=${digest} AAB_BYTES=64 AAB_SHA256=${digest}`,
+    `NODE_WEB PROJECT=PASS ORIGINAL_SEAL=PASS ARTIFACT=r88-output.html BYTES=42 SHA256=${digest}`,
+    'R99_FIXTURE_ELAPSED_MS=ANDROID_CORE 100',
+    'R99_FIXTURE_ELAPSED_MS=NODE_WEB 10'
+  ]), result => {
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stdout, /^ANDROID_CORE\tAPP_REPORTED_BUILD_OK\t/m);
+    assert.match(result.stdout, /^NODE_WEB\tAPP_REPORTED_BUILD_OK\t/m);
+    assert.match(result.stdout, /PHYSICAL_ARTIFACT_EXECUTION=NOT_RUN/);
+  });
+});
