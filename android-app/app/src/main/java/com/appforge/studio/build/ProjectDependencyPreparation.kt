@@ -392,7 +392,9 @@ currentCoroutineContext().ensureActive();if(offlineVerification && connectivity!
                 val command=if(native)"/usr/bin/python3.12 -I -S /workspace/runtime/$targetHelper $projectArgument --prefix /workspace/$compilerName --source-execution-consent --vendor /workspace/vendor-$targetIndex"+(if(python)" --cache /workspace/crate-cache" else "")+
                     R502RustOwner.sdkArgument(jsi, isolatedAndroid)
                     else "/usr/bin/python3.12 -I -S /workspace/runtime/rust-project.py $projectArgument --target wasm32-unknown-unknown --source-execution-consent --vendor /workspace/vendor-$targetIndex"
-                for(step in listOf(command+(if(native)" --export" else " --export-wasm"),command)) {
+                // Stable launcher path only within the reviewed Android preparation; no Windows changes.
+                val scopedCommand=if(isolatedAndroid && targetId=="aarch64-linux-android") "APPFORGE_R532_STABLE_NATIVE_PATH=1 "+command else command
+                for(step in listOf(scopedCommand+(if(native)" --export" else " --export-wasm"),scopedCommand)) {
                     require(helperHashes.all{(name,sha)->RustProjectPolicy.digest(File(runtime,name))==sha}){"Rust hazırlık doğrulayıcısı değişti"}
                     if(native)require(compilerSnapshot==RuntimeGenerationStore(File(workspace,compilerName)).snapshot()){"Özel Rust derleyicisi değişti"}
                     RustPreparationIntegrity.requireUnchangedRuntime(trustedRuntime,RuntimeGenerationStore(workRoot).snapshot())

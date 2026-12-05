@@ -2127,6 +2127,7 @@ object DeviceBuildEngine {
         val ignored = setOf(".git", ".gradle", ".venv", "venv", "__pycache__", "node_modules", "build", "dist")
 
         val sourceScanStarted=System.nanoTime()
+        val pythonSourceBuffer=ByteArray(128*1024)
         source.walkTopDown().onEnter { dir -> checkCancelled(state); dir == source || dir.name !in ignored }.maxDepth(12).filter {
             it.isFile && it.extension.lowercase() in setOf("py", "json", "txt", "csv", "yaml", "yml", "toml", "ini", "cfg") &&
                 it.relativeTo(source).path.split(File.separatorChar).none { part -> part in ignored }
@@ -2134,7 +2135,14 @@ object DeviceBuildEngine {
             val relative = file.relativeTo(source)
             val target = File(pythonDest, relative.path)
             target.parentFile?.mkdirs()
-            file.copyTo(target, overwrite = true)
+            file.inputStream().use { input -> target.outputStream().use { output ->
+                while(true) {
+                    checkCancelled(state)
+                    val n=input.read(pythonSourceBuffer)
+                    if(n<0)break
+                    if(n>0)output.write(pythonSourceBuffer,0,n)
+                }
+            } }
         }
 
         state.logs.add("R525_PYTHON_SOURCE_STAGE_MS="+((System.nanoTime()-sourceScanStarted)/1_000_000L))

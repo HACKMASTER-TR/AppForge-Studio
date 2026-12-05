@@ -2,9 +2,13 @@
 """Explicit-consent, offline Cargo artifact builder for reviewed workspace copies.
 Output preparation is separate from app packaging; never downloads or injects JS.
 """
-import argparse,hashlib,json,os,pathlib,subprocess,tomllib,shutil,shlex,tempfile
+import argparse,hashlib,json,os,pathlib,subprocess,tomllib,shutil,shlex,tempfile,contextlib
 TARGETS={'wasm32-unknown-unknown':'wasm','aarch64-linux-android':'elf','x86_64-pc-windows-gnu':'pe'}
-def digest(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+def digest(p):
+    h=hashlib.sha256()
+    with p.open('rb') as f:
+        for block in iter(lambda:f.read(131072),b''):h.update(block)
+    return h.hexdigest()
 def input_files(root):
     ignored={'target','node_modules','.git','.gradle','.expo','.next','appforge-rust'}
     files=[];size=0
@@ -188,11 +192,32 @@ def verify_host_linker(launcher,work,env):
             raise ValueError('R510_HOST_EXEC_PROBE_FAILED: '+binary.name+' | '+r511_error_excerpt(result.stderr))
     print('R510_HOST_EXEC_AND_PROC_MACRO=PASS',flush=True)
 
+@contextlib.contextmanager
+def native_work_directory(args,root,prefix,host_link):
+    # Keep the pathname stable for the two Cargo invocations in one reviewed
+    # Android preparation. A newly created directory is still required for each
+    # invocation. Existing content is never trusted or removed.
+    if 'aarch64-linux-android' in args and os.environ.get('APPFORGE_R532_STABLE_NATIVE_PATH')=='1':
+        scope=hashlib.sha256((str(root)+'\0'+str(prefix)+'\0'+str(host_link)).encode()).hexdigest()[:32]
+        path=pathlib.Path('/tmp')/('appforge-r532-rustc-'+scope)
+        try:
+            path.mkdir(mode=0o700)
+        except FileExistsError:
+            pass
+        else:
+            try:
+                yield path
+            finally:
+                import shutil
+                shutil.rmtree(path)
+            return
+    with tempfile.TemporaryDirectory(prefix='appforge-r509-rustc-',dir='/tmp') as directory:
+        yield pathlib.Path(directory)
+
 def native_cargo_run(args,root,env,prefix,host_link=False):
     # Native rootfs /tmp, not the /workspace bind mount used for project files.
     # Temporary files disappear before the caller rechecks the original seal.
-    with tempfile.TemporaryDirectory(prefix='appforge-r509-rustc-',dir='/tmp') as directory:
-        work=pathlib.Path(directory)
+    with native_work_directory(args,root,prefix,host_link) as work:
         host_linker=prepare_host_linker(work) if host_link else None
         launcher=native_compiler_launcher(prefix,work,host_linker)
         env=dict(env,RUSTC=str(launcher),RUSTC_WRAPPER='',RUSTC_WORKSPACE_WRAPPER='')

@@ -190,10 +190,10 @@ if [ -z "$OUT" ]; then
   INDEX="$(
     find . \
       -maxdepth 5 \
+      \( -path './node_modules' -o -path './.git' \) -prune -o \
       -type f \
       -name index.html \
-      ! -path './node_modules/*' \
-      ! -path './.git/*' \
+      -print \
       | head -n 1
   )"
 
