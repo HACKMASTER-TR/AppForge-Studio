@@ -10,6 +10,8 @@ test -f "$ninja" && test ! -L "$ninja" && test -x "$ninja"
 test ! -e "$ninja.r519-original" && test ! -L "$ninja.r519-original"
 test -f /workspace/runtime/r519-clang-retry.sh
 test -f /workspace/runtime/r519-ninja-limit.sh
+command -v timeout >/dev/null
+timeout --kill-after=1s 2s /bin/sh -c 'exit 0'
 test ! -e /workspace/r519-clang-events.log && test ! -L /workspace/r519-clang-events.log
 # Do not replace existing project-supplied compiler launchers.
 if grep -Fq R519_FABRIC_LAUNCHER "$core"; then exit 69; fi
@@ -47,4 +49,4 @@ cp /workspace/runtime/r519-ninja-limit.sh "$ninja.r519-new"
 chmod 0755 "$ninja.r519-new"
 mv -f "$ninja.r519-new" "$ninja"
 "$ninja" --version
-echo 'R520_EXPO_NATIVE_GUARD=READY NINJA_JOBS=2 RETRY_MAX=2 TARGETS=expo-modules-core,fabric'
+echo 'R523_EXPO_NATIVE_GUARD=READY NINJA_JOBS=2 RETRY_MAX=2 CXX_ATTEMPT_LIMIT_SEC=90 TARGETS=expo-modules-core,fabric'

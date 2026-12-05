@@ -3018,6 +3018,13 @@ object DeviceBuildEngine {
         state.logs.add("R339_STAGE_MS="+suffix+" "+elapsed)
         state.journal?.stageResult(suffix,elapsed,result.exitCode,result.timedOut)
 
+        val nativeEvents = if (suffix == "android-build" && state.packedExpoClone)
+            R523ExpoNativeEvents.read(File(workspace,"r519-clang-events.log")) else emptyList()
+        if (nativeEvents.isNotEmpty()) {
+            state.logs.add("R523_NATIVE_EVENTS_BEGIN")
+            state.logs.addAll(nativeEvents)
+            state.logs.add("R523_NATIVE_EVENTS_END")
+        }
         val outputLines =
             result.output
                 .lineSequence()
@@ -3128,7 +3135,7 @@ object DeviceBuildEngine {
                 outputLines.any { it.trim() == "R506_GRADLE_PASSED_OUTPUT_EXPORT_FAILED" }) {
                 listOf("Gradle başarılı; APK/AAB çıktı aktarımı başarısız.") +
                     outputLines.filter { it.startsWith("R506_NATIVE_APP_OUTPUT_COPYBACK=FAIL:") }.takeLast(1)
-            } else R329BuildFailureEvidence.extract(outputLines)
+            } else R329BuildFailureEvidence.extract(outputLines + nativeEvents)
             evidence.forEach { state.logs.add("DIAG ROOT_CAUSE: ${it.take(700)}") }
             evidence.joinToString("\n").take(4000).ifBlank {
                 "Cihaz build komutu başarısız: $suffix (exit ${result.exitCode})"

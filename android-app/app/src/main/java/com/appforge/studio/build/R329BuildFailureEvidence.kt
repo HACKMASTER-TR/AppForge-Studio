@@ -15,6 +15,8 @@ internal object R329BuildFailureEvidence {
                 v.contains("not available for offline mode")
         }.distinct()
         if (offlineMissing.isNotEmpty()) return offlineMissing.take(8)
+        val nativeTimeout = values.filter { it.startsWith("R523_CXX_TIMEOUT ") }.distinct()
+        if (nativeTimeout.isNotEmpty()) return nativeTimeout.take(3)
         val retryFailed = values.filter {
             it.startsWith("R520_CLANG_RETRY_FAILED ") || it.startsWith("R519_CLANG_RETRY_FAILED ")
         }.distinct()

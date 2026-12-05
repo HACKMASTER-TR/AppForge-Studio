@@ -22,18 +22,25 @@ event() {
     printf '%s\n' "$1" >> /workspace/r519-clang-events.log || true
 }
 crashed() {
-    [ "$rc" = 139 ] || grep -Fq 'clang frontend command failed with exit code 139' "$capture"
+    [ "$rc" != 124 ] && [ "$rc" != 137 ] && { [ "$rc" = 139 ] || grep -Fq 'clang frontend command failed with exit code 139' "$capture"; }
 }
 run() {
+    mode=$1
+    shift
+    event "R523_CXX_BEGIN FILE=$source_file MODE=$mode PID=$"
     rc=0
-    "$@" >"$capture" 2>&1 || rc=$?
+    timeout --kill-after=5s 90s "$@" >"$capture" 2>&1 || rc=$?
+    event "R523_CXX_END FILE=$source_file MODE=$mode PID=$ EXIT=$rc"
     cat "$capture" >&2
+    if [ "$rc" = 124 ]; then
+        event "R523_CXX_TIMEOUT FILE=$source_file MODE=$mode PID=$ LIMIT_SEC=90"
+    fi
 }
-run "$@"
+run NORMAL "$@"
 [ "$rc" != 0 ] || exit 0
 crashed || exit "$rc"
 event "R520_CLANG_RETRY_START FILE=$source_file MODE=IDENTICAL REASON=139"
-run "$@"
+run IDENTICAL "$@"
 if [ "$rc" = 0 ]; then
     event "R520_CLANG_RETRY_PASS FILE=$source_file MODE=IDENTICAL"
     exit 0
@@ -45,7 +52,7 @@ fi
 # Keep the same verified compiler, target, headers, ABI and optimization flags.
 # A separate cc1 process is a candidate workaround, not a proven compiler fix.
 event "R520_CLANG_RETRY_START FILE=$source_file MODE=SEPARATE_CC1 REASON=139"
-run "$@" -fno-integrated-cc1
+run SEPARATE_CC1 "$@" -fno-integrated-cc1
 if [ "$rc" = 0 ]; then
     event "R520_CLANG_RETRY_PASS FILE=$source_file MODE=SEPARATE_CC1"
 else
