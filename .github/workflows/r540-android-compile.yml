@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/r540-android-compile.yml'
       - 'android-app/app/src/**'
+      - 'android-app/app/build.gradle.kts'
       - 'quality/tests/r540*'
   workflow_dispatch:
 permissions:
@@ -47,6 +48,22 @@ jobs:
           python3 scripts/generate-second-brain-snapshot.py
           python3 scripts/generate-second-brain-snapshot.py --check
           gradle -p android-app :app:testDebugUnitTest :html-apk-template:testDebugUnitTest --no-daemon --max-workers=2 --no-configuration-cache --console=plain
+      - name: Exact physical candidate test totals
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          for module in ("app", "html-apk-template"):
+              reports = sorted((Path("android-app") / module / "build/test-results/testDebugUnitTest").glob("TEST-*.xml"))
+              assert reports, f"Missing test reports: {module}"
+              roots = [ET.parse(p).getroot() for p in reports]
+              totals = {k: sum(int(r.get(k, 0)) for r in roots) for k in ("tests", "failures", "errors", "skipped")}
+              print(f"R540_TEST_TOTALS {module}={totals}")
+              assert totals["tests"] > 0 and not any(totals[k] for k in ("failures", "errors", "skipped")), module
+          print("R540_PHYSICAL_CANDIDATE_TEST_TOTALS=PASS")
+          PY
       - name: Wiki advisory checks
         run: |
           node scripts/wiki-audit.mjs
