@@ -91,3 +91,7 @@ Run 47576489290 job 145850858899 on 1f3ed22c58db591016df4fc9bb5f14caf3105a76 pas
 ## v162 physical Android Core failure
 
 User report APPFORGE_R540_FAILURE_V1: INSTALL_ANDROID_CORE, INSTALLING, IllegalStateException at OfflineBuildPackManager.execute line 1067. Visible output is only a clipped series of update-alternatives missing manpage warnings. This confirms guest command nonzero exit but not which command, exit status, package or final gate. v163/689 adds typed guest failure with exit code, fixed script labels, observed APT phase, bounded selected error lines and tail, and explicit APT install/audit/package-state/transaction-verification errors. No warning or nonzero exit is converted into PASS; no package pins or security gates relaxed. Exact physical root cause remains unconfirmed. Existing candidate and legacy roots retained; manager remains pinned to v162 until CI verification.
+
+## v163 exact guest failure diagnostic admission
+
+Run 47580802750 job 145864559371 on 49eee8ecba8840a7544ca88671406d2a1bf2e76f passed all CI gates: app 1070 tests and HTML template 6 tests, no failures/errors/skips. The permanent build-manager manifest selects this exact reviewed source and original-identity v163/689 diagnostic profile. Physical Android Core installation remains failed pending the exact guest exit and APT diagnostic; no activation, physical acceptance, or production change is authorized.
