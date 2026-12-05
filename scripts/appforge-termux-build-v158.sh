@@ -23,13 +23,21 @@ mkdir "$LOCK" || { echo "LOCAL_BUILD_LOCKED=$LOCK"; exit 1; }
 SECRET=""
 trap 'if [ -n "$SECRET" ]; then rm -f -- "$SECRET"; fi; rmdir "$LOCK"' EXIT
 echo "SOURCE_REQUEST=$COMMIT"
-command -v termux-open >/dev/null
-command -v termux-clipboard-set >/dev/null
-command -v python3 >/dev/null
-test -w /sdcard/Download
+for tool in termux-open termux-clipboard-set python3 git proot-distro; do
+  command -v "$tool" >/dev/null || { echo "MISSING_TOOL=$tool"; exit 1; }
+done
+test -w /sdcard/Download || { echo "DOWNLOAD_NOT_WRITABLE=/sdcard/Download"; exit 1; }
 installed_base() {
-  pm path --user current com.appforge.studio | sed -n 's#^package:\(/data/app/[^[:space:]]*/base\.apk\)$#\1#p'
+  local paths
+  # Android's pm wrapper resolves cmd through PATH. Use the platform binary
+  # directly, without Termux library overrides or the explicit user argument.
+  if ! paths=$(env -u LD_PRELOAD -u LD_LIBRARY_PATH /system/bin/cmd package path com.appforge.studio); then
+    echo "INSTALLED_PACKAGE_QUERY_FAILED=com.appforge.studio" >&2
+    return 1
+  fi
+  printf '%s\n' "$paths" | sed -n 's#^package:\(/data/app/[^[:space:]]*/base\.apk\)$#\1#p'
 }
+echo "BUILD_STAGE=installed_package"
 INSTALLED=$(installed_base)
 [[ "$INSTALLED" == /data/app/*/base.apk && "$INSTALLED" != *$'\n'* && -r "$INSTALLED" ]] || {
   echo "Kurulu com.appforge.studio base.apk okunamıyor. Sürüm ve imza doğrulanamadı."
@@ -37,6 +45,7 @@ INSTALLED=$(installed_base)
 }
 cp -- "$INSTALLED" "$OUT/installed.apk"
 cmp -- "$INSTALLED" "$OUT/installed.apk"
+echo "BUILD_STAGE=source_checkout"
 git init -q "$WORK"
 cd "$WORK"
 git fetch --depth=1 "$REPO" "$COMMIT"
@@ -242,7 +251,8 @@ touch "$OUT/VERIFIED_PASS"
 UBUNTU
 test -f "$OUT/VERIFIED_PASS"
 git diff --quiet HEAD -- . ":(exclude)$SNAP"
-test "$(installed_base)" = "$INSTALLED"
+CURRENT_INSTALLED=$(installed_base)
+test "$CURRENT_INSTALLED" = "$INSTALLED" || { echo "INSTALLED_PACKAGE_CHANGED"; exit 1; }
 cmp -- "$INSTALLED" "$OUT/installed.apk"
 (cd "$OUT"; sha256sum -c SHA256SUMS.txt)
 DEST="/sdcard/Download/AppForgeStudio-v158.apk"
