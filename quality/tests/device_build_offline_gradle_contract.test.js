@@ -19,11 +19,13 @@ const installer = fs.readFileSync(
   "utf8"
 );
 
-test("Gradle receives device offline state", () => {
-  assert.match(
-    engine,
-    /APPFORGE_DEVICE_OFFLINE=\$\{if \(state\.offline\) 1 else 0\} \/opt\/appforge-device\/ensure-gradle/
-  );
+test("builds require a preinstalled Gradle distribution", () => {
+  assert.match(engine, /if\(preparationPermit!=null && preparationRoot!=null\) draft\s+else draft.copy\(allowDependencyDownloads=false\)/);
+  assert.match(engine, /draft\.allowDependencyDownloads && runCatching/);
+  assert.match(engine, /state\.offline = !preparationNetwork/);
+  assert.match(engine, /val gradleExecutable = "\/opt\/appforge-device\/gradle-\$gradleVersion\/bin\/gradle"/);
+  assert.match(engine, /test -x .*APPFORGE_OFFLINE_GRADLE_MISSING/);
+  assert.doesNotMatch(engine, /\/opt\/appforge-device\/ensure-gradle/);
 });
 
 test("offline Gradle does not download missing versions", () => {

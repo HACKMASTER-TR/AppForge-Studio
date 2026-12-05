@@ -35,8 +35,12 @@ test -f "$SOURCE/CMakeLists.txt" || {
   exit 72
 }
 
-command -v cmake >/dev/null
-command -v ninja >/dev/null
+BUILD_TOOLS=/opt/appforge-device/windows-native-v1/cmake-4.5.1-ninja-1.13.2
+test -x "$BUILD_TOOLS/bin/cmake" && test -x "$BUILD_TOOLS/bin/ninja" || {
+  echo 'APPFORGE_WINDOWS_NATIVE_OFFLINE_TOOLCHAIN_MISSING' >&2
+  exit 42
+}
+export PATH="$BUILD_TOOLS/bin:$PATH"
 command -v x86_64-w64-mingw32-g++-posix >/dev/null
 command -v x86_64-w64-mingw32-windres >/dev/null
 

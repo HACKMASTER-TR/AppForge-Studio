@@ -9,9 +9,9 @@ import org.junit.Test
 
 class R119ArchiveReviewTest {
     @Test fun exactEvidenceOnly() {
-        assertTrue(R119ArchiveReview.directEvidence("opt/appforge-device/node-22.23.3/bin/node"))
+        assertTrue(R119ArchiveReview.directEvidence("opt/appforge-device/node-26.14.0/bin/node"))
         assertFalse(R119ArchiveReview.directEvidence("var/lib/dpkg/status"))
-        assertFalse(R119ArchiveReview.directEvidence("opt/appforge-device/node-22.23.3/bin/../bin/node"))
+        assertFalse(R119ArchiveReview.directEvidence("opt/appforge-device/node-26.14.0/bin/../bin/node"))
         assertFalse(R119ArchiveReview.directEvidence("opt/appforge-device/android-sdk/ndk/27.1.12297006/source.properties"))
     }
     @Test fun matchesOriginalContentNotEntryName() {

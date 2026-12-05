@@ -1,0 +1,4 @@
+aarch64	cmake-4.5.1-linux-aarch64.tar.gz	3bec208f11ed96c173032eeaf97937c54dd246acefee22acd7794a6b4e70d536	https://github.com/Kitware/CMake/releases/download/v4.5.1/cmake-4.5.1-linux-aarch64.tar.gz
+aarch64	ninja-linux-aarch64.zip	fd2cacc8050a7f12a16a2e48f9e06fca5c14fc4c2bee2babb67b58be17a607fc	https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-linux-aarch64.zip
+x86_64	cmake-4.5.1-linux-x86_64.tar.gz	83b71181fb62b4fe8f26067a9321448572e7a43bd04ff6c7f54a24c33698f16d	https://github.com/Kitware/CMake/releases/download/v4.5.1/cmake-4.5.1-linux-x86_64.tar.gz
+x86_64	ninja-linux.zip	5749cbc4e668273514150a80e387a957f933c6ed3f5f11e03fb30955e2bbead6	https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-linux.zip

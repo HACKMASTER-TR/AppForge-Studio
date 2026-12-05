@@ -9,13 +9,13 @@ export APPFORGE_DEVICE_OFFLINE=1 GRADLE_USER_HOME=/root/.gradle-appforge
 ROOT=/opt/appforge-device
 case "$MODULE" in
  NODE_WEB)
-  "$ROOT/node-22.23.3/bin/node" - "$WORK" <<'JS'
+  "$ROOT/node-26.14.0/bin/node" - "$WORK" <<'JS'
 const fs = require('node:fs'); const crypto = require('node:crypto'); const assert = require('node:assert/strict');
 const file = process.argv[2] + '/roundtrip.json';
 fs.writeFileSync(file, JSON.stringify({answer: 6 * 7}));
 assert.equal(JSON.parse(fs.readFileSync(file)).answer, 42);
 assert.equal(crypto.createHash('sha256').update('abc').digest('hex'), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
-assert.equal(process.versions.node, '22.23.3');
+assert.equal(process.versions.node, '26.14.0');
 JS
   ;;
  PYTHON_ANDROID)
@@ -46,7 +46,7 @@ PY
   mkdir -p "$WORK/src"
   printf '%s\n' '[package]' 'name = "offline_probe"' 'version = "0.1.0"' 'edition = "2021"' > "$WORK/Cargo.toml"
   printf '%s\n' 'fn main() { assert_eq!(6*7,42); println!("42"); }' > "$WORK/src/main.rs"
-  RUST_BIN="$ROOT/rust-1.85.1/bin"
+  RUST_BIN="$ROOT/rust-1.100.1/bin"
   # Use a disposable HOME for the real native/WASM probe. Cargo's default
   # CARGO_HOME (/root/.cargo) would change protected user settings in the
   # staged Linux rootfs. All probe files must disappear with WORK's trap.
@@ -103,7 +103,7 @@ PY
     # Compile real Rust against the pinned native standard library, not only C.
     # The compiler copy is discarded with this module-owned probe workspace.
     /usr/bin/python3.12 -I -S /workspace/runtime/rust-android.py --prepare-target \
-       --prefix "$WORK/compiler" --base-prefix "$ROOT/rust-1.85.1" --cache "$ROOT/cache"
+       --prefix "$WORK/compiler" --base-prefix "$ROOT/rust-1.100.1" --cache "$ROOT/cache"
     linker=$(/usr/bin/python3.12 -I -S -c 'import runpy,pathlib; m=runpy.run_path("/workspace/runtime/rust-android.py"); print(m["discover_linker"](pathlib.Path("/opt/appforge-device/android-sdk")))')
     test -x "$linker"
     printf '%s\n' '#[no_mangle] pub extern "system" fn Java_com_appforge_probe_Native_answer(_: *mut core::ffi::c_void,_: *mut core::ffi::c_void)->i32 {42}' > "$WORK/lib.rs"

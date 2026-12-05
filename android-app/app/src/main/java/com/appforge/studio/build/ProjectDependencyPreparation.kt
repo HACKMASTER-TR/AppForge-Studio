@@ -208,7 +208,7 @@ currentCoroutineContext().ensureActive();if(offlineVerification && connectivity!
                 if(isolatedAndroid && offlineVerification) {
                     mark("RUST_TARGET_ADMISSION")
                     require(R460RustAndroidTarget.available(context)){
-                        "OFFLINE_RUST_TARGET_MISSING: aarch64-linux-android / Rust 1.85.1"
+                        "OFFLINE_RUST_TARGET_MISSING: aarch64-linux-android / Rust 1.100.1"
                     }
                 }
                 mark("RUST_SOURCE_ANALYSIS")
@@ -344,9 +344,9 @@ currentCoroutineContext().ensureActive();if(offlineVerification && connectivity!
                 mark("RUST_TARGET_CACHE")
                 if(native) {
                     val target=org.json.JSONObject(File(runtime,if(windows)"rust-windows-target-v1.json" else "rust-android-target-v1.json").readText())
-                    require(target.getInt("schema")==1 && target.getString("version")=="1.85.1" && target.getString("target")==targetId)
+                    require(target.getInt("schema")==1 && target.getString("version")=="1.100.1" && target.getString("target")==targetId)
                     val item=target.getJSONObject("artifact");val name=item.getString("file");val sha=item.getString("sha256");val url=item.getString("url")
-                    require(name=="rust-std-1.85.1-$targetId.tar.xz" && sha.matches(Regex("[a-f0-9]{64}")) && url=="https://static.rust-lang.org/dist/2025-03-18/$name")
+                    require(name=="rust-std-1.100.1-$targetId.tar.xz" && sha.matches(Regex("[a-f0-9]{64}")) && url=="https://static.rust-lang.org/dist/2026-11-27/$name")
                     val legacyArchive=File(cache,name)
                     RecoveryPathAnchor.check(legacyArchive)
                     if(!offlineVerification)VerifiedModuleDownload.download(url,sha,legacyArchive,OfflineModuleId.RUST,operation,
@@ -355,7 +355,7 @@ currentCoroutineContext().ensureActive();if(offlineVerification && connectivity!
                     // project-specific downloads. Every candidate is hash-pinned.
                     val shared=R70SharedArchives.objectFile(R70SharedArchives.directory(context.noBackupFilesDir),sha)
                     val archive=R455LocalArtifact.select(listOf(File(root,"opt/appforge-device/cache/$name"),shared,legacyArchive),sha,128L*1024*1024)
-                        ?: error("OFFLINE_RUST_TARGET_MISSING: $targetId / Rust 1.85.1")
+                        ?: error("OFFLINE_RUST_TARGET_MISSING: $targetId / Rust 1.100.1")
                     require(workspace.usableSpace>archive.length()+64L*1024*1024)
                     archive.inputStream().use{input->File(stagedCache,name).outputStream().use{input.copyTo(it)}}
                 }
@@ -383,7 +383,7 @@ currentCoroutineContext().ensureActive();if(offlineVerification && connectivity!
                     continue
                 }
                 mark("RUST_COMPILER_PREPARE")
-                if(native)trustedTool("/usr/bin/python3.12 -I -S /workspace/runtime/$targetHelper --prepare-target --prefix /workspace/$compilerName --base-prefix /opt/appforge-device/rust-1.85.1 --cache /workspace/crate-cache")
+                if(native)trustedTool("/usr/bin/python3.12 -I -S /workspace/runtime/$targetHelper --prepare-target --prefix /workspace/$compilerName --base-prefix /opt/appforge-device/rust-1.100.1 --cache /workspace/crate-cache")
                 val trustedRuntime=RuntimeGenerationStore(workRoot).snapshot()
                 val compilerSnapshot=if(native)RuntimeGenerationStore(File(workspace,compilerName)).snapshot()else null
                 val helperHashes=helpers.associateWith{RustProjectPolicy.digest(File(runtime,it))}

@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 1,
+  "active": false,
+  "provenance": "Google repository2-3.xml size/SHA-1 cross-check; published GitHub SHA-256 and Gradle checksum for other archives",
+  "archives": [
+    {
+      "file": "platform-37.2_r02.zip",
+      "url": "https://dl.google.com/android/repository/platform-37.2_r02.zip",
+      "legacySha1": "d52b3062af96f7c4dfdca5a479cd1db33ae83762",
+      "sha256": "17af98ec1427a1fed9ea278184aba71e53b87eca103655602f9fc64ef11ea4d3",
+      "bytes": 68094624
+    },
+    {
+      "file": "build-tools_r37_linux.zip",
+      "url": "https://dl.google.com/android/repository/build-tools_r37_linux.zip",
+      "legacySha1": "70954e99f4c3d9d46ee70fa32624672fe7cd6ebe",
+      "sha256": "01af179347cbcd9c208b7f8171f7b21f6dd1d2f85bcd15e88caa51d5d7b86060",
+      "bytes": 66135704
+    },
+    {
+      "file": "android-ndk-r30-linux.zip",
+      "url": "https://dl.google.com/android/repository/android-ndk-r30-linux.zip",
+      "legacySha1": "5107f898313790e449e87eee2183d9a20602dee9",
+      "sha256": "753611f410d002cfcd3f3dc2ef49aad532089d3180b436c060a90bf0fcb64df2",
+      "bytes": 738633529
+    },
+    {
+      "file": "cmake-4.5.1-linux-aarch64.tar.gz",
+      "url": "https://github.com/Kitware/CMake/releases/download/v4.5.1/cmake-4.5.1-linux-aarch64.tar.gz",
+      "sha256": "3bec208f11ed96c173032eeaf97937c54dd246acefee22acd7794a6b4e70d536",
+      "bytes": 53729621
+    },
+    {
+      "file": "cmake-4.5.1-linux-x86_64.tar.gz",
+      "url": "https://github.com/Kitware/CMake/releases/download/v4.5.1/cmake-4.5.1-linux-x86_64.tar.gz",
+      "sha256": "83b71181fb62b4fe8f26067a9321448572e7a43bd04ff6c7f54a24c33698f16d",
+      "bytes": 67009694
+    },
+    {
+      "file": "ninja-linux-aarch64.zip",
+      "url": "https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-linux-aarch64.zip",
+      "sha256": "fd2cacc8050a7f12a16a2e48f9e06fca5c14fc4c2bee2babb67b58be17a607fc",
+      "bytes": 126256
+    },
+    {
+      "file": "ninja-linux.zip",
+      "url": "https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-linux.zip",
+      "sha256": "5749cbc4e668273514150a80e387a957f933c6ed3f5f11e03fb30955e2bbead6",
+      "bytes": 134040
+    },
+    {
+      "file": "OpenJDK27U-jdk_aarch64_linux_hotspot_27.0.1.1_4.tar.gz",
+      "url": "https://github.com/adoptium/temurin27-binaries/releases/download/jdk-27.0.1.1%2B4/OpenJDK27U-jdk_aarch64_linux_hotspot_27.0.1.1_4.tar.gz",
+      "sha256": "fc6986815165fc9506eb6a01ace00942f5c91c993102355ab01cea3e2de9736d",
+      "bytes": 141655252
+    },
+    {
+      "file": "OpenJDK27U-jdk_x64_linux_hotspot_27.0.1.1_4.tar.gz",
+      "url": "https://github.com/adoptium/temurin27-binaries/releases/download/jdk-27.0.1.1%2B4/OpenJDK27U-jdk_x64_linux_hotspot_27.0.1.1_4.tar.gz",
+      "sha256": "005e57ee860978acfeeff1be2b30f770664fe2b941e9b803c61c76992086d107",
+      "bytes": 142746421
+    },
+    {
+      "file": "llvm-project-23.1.7.src.tar.xz",
+      "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/llvm-project-23.1.7.src.tar.xz",
+      "sha256": "dad1251bcc0b96000c6dc68097b571b7de9794cb77c30c0adbd35d297de6923c",
+      "bytes": 179158188
+    },
+    {
+      "file": "gradle-9.9.3-bin.zip",
+      "url": "https://services.gradle.org/distributions/gradle-9.9.3-bin.zip",
+      "sha256": "4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b",
+      "bytes": 134970743
+    },
+    {
+      "file": "OpenJDK17U-jdk_aarch64_linux_hotspot_17.0.21.1_2.tar.gz",
+      "url": "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_aarch64_linux_hotspot_17.0.21.1_2.tar.gz",
+      "sha256": "1d808f4b558e9de63d8ba3ead21ffc8b9de204894eff3c19d52c1480aa17cc58",
+      "bytes": 192348076
+    },
+    {
+      "file": "OpenJDK17U-jdk_x64_linux_hotspot_17.0.21.1_2.tar.gz",
+      "url": "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_x64_linux_hotspot_17.0.21.1_2.tar.gz",
+      "sha256": "0b0ac5eab6db6abaec68c9913bcddb31321e5da411c45073d520d9c125e6f7b4",
+      "bytes": 193630735
+    }
+  ]
+}

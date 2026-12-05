@@ -5,22 +5,29 @@ if [ -f /workspace/runtime/module-download-telemetry.sh ]; then
   . /workspace/runtime/module-download-telemetry.sh
 fi
 ROOT=/opt/appforge-device
-VERSION=22.23.3
+VERSION=26.14.0
 DEST="$ROOT/node-$VERSION"
 CACHE="$ROOT/cache"
+. /workspace/runtime/r539-node-npm.sh
 ensure_links() {
  mkdir -p /usr/local/bin
  for NAME in node npm npx; do
   LINK="/usr/local/bin/$NAME"
   if [ -e "$LINK" ] || [ -L "$LINK" ]; then
-   [ "$(readlink -f "$LINK")" = "$(readlink -f "$DEST/bin/$NAME")" ] || { echo 'Conflicting Node executable preserved'; exit 59; }
+   if [ -L "$LINK" ] && [ "$(readlink "$LINK")" = "$ROOT/node-22.23.3/bin/$NAME" ]; then
+    # This installer runs in the staged generation. The ownership store
+    # rejects activation if the prior alias was not owned.
+    ln -sfn "$DEST/bin/$NAME" "$LINK"
+   else
+    [ "$(readlink -f "$LINK")" = "$(readlink -f "$DEST/bin/$NAME")" ] || { echo 'Conflicting Node executable preserved'; exit 59; }
+   fi
   else ln -s "$DEST/bin/$NAME" "$LINK"; fi
  done
 }
 [ "${APPFORGE_DEVICE_OFFLINE:-0}" != 1 ] || { echo 'APPFORGE_NODE_OFFLINE_MISSING'; exit 42; }
 case "$(uname -m)" in
- aarch64|arm64) ARCH=arm64; SHA=a44aeb94849a299b22df10b9e622ec2f605c2183501bc40590705131de7c740f ;;
- x86_64|amd64) ARCH=x64; SHA=df450af89261115ef9f9e3830c3eeb2cc9213b63c720b1af623cb5dcbe2e02de ;;
+ aarch64|arm64) ARCH=arm64; SHA=99064162db575e6a4cf77a6c34ea278b41d535808078766ec6ebd833915e872b ;;
+ x86_64|amd64) ARCH=x64; SHA=9d71dc178e15eb59247e7acfc863b1ad501d0c8feffbec81ff775d43cfb0e8f1 ;;
  *) echo 'Unsupported Node module architecture'; exit 54 ;;
 esac
 # No SDK, JDK, Gradle, Python, Expo or Windows installation here.
@@ -57,6 +64,7 @@ if tar -tJf "$ARCHIVE" | grep -E '(^/|(^|/)\.\.(/|$))' >/dev/null; then
 fi
 tar -xJf "$ARCHIVE" --no-same-owner --no-same-permissions -C "$STAGE" --strip-components=1
 [ "$("$STAGE/bin/node" --version)" = "v$VERSION" ]
+appforge_install_npm "$STAGE" "$CACHE"
 PATH="$STAGE/bin:$PATH" "$STAGE/bin/node" "$STAGE/lib/node_modules/npm/bin/npm-cli.js" --version
 # Never overwrite a working installation. An invalid old directory remains for diagnosis.
 if [ -e "$DEST" ]; then
@@ -65,7 +73,7 @@ if [ -e "$DEST" ]; then
   mv "$STAGE" "$DEST"
   ensure_links;echo 'APPFORGE_NODE_MODULE_READY';exit 0
  fi
- if cmp -s "$STAGE/bin/node" "$DEST/bin/node" && cmp -s "$STAGE/lib/node_modules/npm/bin/npm-cli.js" "$DEST/lib/node_modules/npm/bin/npm-cli.js"; then
+ if cmp -s "$STAGE/bin/node" "$DEST/bin/node" && [ "$("$DEST/bin/node" "$DEST/lib/node_modules/npm/bin/npm-cli.js" --version)" = "$APPFORGE_NPM_VERSION" ]; then
   ensure_links; echo 'APPFORGE_NODE_MODULE_READY'; exit 0
  fi
  echo 'Existing invalid Node module preserved; repair requires review'; exit 58

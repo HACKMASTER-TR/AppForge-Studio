@@ -40,10 +40,10 @@ internal object IsolatedModuleInstallerV3 {
         OfflineModuleId.ANDROID_CORE to listOf(
             "opt/appforge-device/jdk-17/bin/java",
             "opt/appforge-device/android-sdk/build-tools/36.0.0/aapt2"),
-        OfflineModuleId.NODE_WEB to listOf("opt/appforge-device/node-22.23.3/bin/node"),
+        OfflineModuleId.NODE_WEB to listOf("opt/appforge-device/node-26.14.0/bin/node"),
         OfflineModuleId.PYTHON_ANDROID to listOf("usr/bin/python3.12"),
-        OfflineModuleId.RUST to listOf("opt/appforge-device/rust-1.85.1/bin/rustc",
-            "opt/appforge-device/rust-1.85.1/bin/cargo"),
+        OfflineModuleId.RUST to listOf("opt/appforge-device/rust-1.100.1/bin/rustc",
+            "opt/appforge-device/rust-1.100.1/bin/cargo"),
         OfflineModuleId.EXPO_REACT_NATIVE to listOf(
             "opt/appforge-device/android-sdk/cmake/3.22.1/bin/cmake",
             "opt/appforge-device/android-sdk/ndk/27.1.12297006/source.properties"),
@@ -51,7 +51,9 @@ internal object IsolatedModuleInstallerV3 {
             "opt/appforge-device/ndk-host-v7/verified.tsv",
             "opt/appforge-device/android-sdk/ndk/27.1.12297006/source.properties"),
         OfflineModuleId.WINDOWS_NATIVE to listOf(
-            "opt/appforge-device/windows-native-v1/.ready"),
+            "opt/appforge-device/windows-native-v1/.ready",
+            "opt/appforge-device/windows-native-v1/cmake-4.5.1-ninja-1.13.2/bin/cmake",
+            "opt/appforge-device/windows-native-v1/cmake-4.5.1-ninja-1.13.2/bin/ninja"),
     )
 
     private fun arch(): LinuxArchitecture? =
@@ -406,7 +408,7 @@ internal object IsolatedModuleInstallerV3 {
                     }
                     seedToolArchive(sharedArchiveRoot, staged, workspace, id, archives.getValue(id))
                     for (command in commands(id, File(staged,
-                            "opt/appforge-device/rust-1.85.1/bin/rustc").isFile)) {
+                            "opt/appforge-device/rust-1.100.1/bin/rustc").isFile)) {
                         job.ensureActive(); control.checkpoint()
                         if (OfflineBuildPackManager.hasValidatedInternet(app))
                             DownloadNetwork.requireExternalConsent()
@@ -553,11 +555,29 @@ internal object IsolatedModuleInstallerV3 {
     internal fun toolArchives(app:Context,id:OfflineModuleId):List<ToolArchive> = when(id) {
         OfflineModuleId.NODE_WEB -> {
             val architecture = if (Build.SUPPORTED_ABIS.contains("arm64-v8a")) "arm64" else "x64"
-            val name = "node-v22.23.3-linux-$architecture.tar.xz"
+            val name = "node-v26.14.0-linux-$architecture.tar.xz"
             val hash = if (architecture == "arm64")
-                "a44aeb94849a299b22df10b9e622ec2f605c2183501bc40590705131de7c740f"
-                else "df450af89261115ef9f9e3830c3eeb2cc9213b63c720b1af623cb5dcbe2e02de"
-            listOf(ToolArchive(name,"https://nodejs.org/dist/v22.23.3/$name",hash))
+                "99064162db575e6a4cf77a6c34ea278b41d535808078766ec6ebd833915e872b"
+                else "9d71dc178e15eb59247e7acfc863b1ad501d0c8feffbec81ff775d43cfb0e8f1"
+            listOf(
+                ToolArchive(name, "https://nodejs.org/dist/v26.14.0/$name", hash),
+                ToolArchive("npm-12.2.3.tgz", "https://registry.npmjs.org/npm/-/npm-12.2.3.tgz",
+                    "fa0711dd513fa1386bbad3962a292cb813461cb57dedf07d6eb7efe76dffe897")
+            )
+        }
+        OfflineModuleId.WINDOWS_NATIVE -> {
+            val architecture = when {
+                Build.SUPPORTED_ABIS.contains("arm64-v8a") -> "aarch64"
+                Build.SUPPORTED_ABIS.contains("x86_64") -> "x86_64"
+                else -> error("Windows native build tools require an ARM64 or x86_64 host.")
+            }
+            app.assets.open("device-build/r539-windows-build-tools.tsv").bufferedReader().useLines { lines ->
+                lines.map { it.split('\t') }.filter { it.first() == architecture }.map { row ->
+                    require(row.size == 4 && row[1].matches(Regex("[A-Za-z0-9_.-]+")) &&
+                        row[2].matches(Regex("[a-f0-9]{64}")) && row[3].startsWith("https://github.com/"))
+                    ToolArchive(row[1], row[3], row[2])
+                }.toList().also { require(it.size == 2) }
+            }
         }
         OfflineModuleId.RUST -> {
             val manifest = JSONObject(app.assets.open("device-build/rust-toolchain-v1.json")
@@ -578,14 +598,14 @@ internal object IsolatedModuleInstallerV3 {
         OfflineModuleId.RUST_ANDROID_NDK -> {
             val pin = JSONObject(app.assets.open("device-build/rust-android-target-v1.json")
                 .bufferedReader().use { it.readText() })
-            require(pin.getInt("schema")==1 && pin.getString("version")=="1.85.1" &&
+            require(pin.getInt("schema")==1 && pin.getString("version")=="1.100.1" &&
                 pin.getString("target")=="aarch64-linux-android")
             val artifact=pin.getJSONObject("artifact")
             val name=artifact.getString("file")
             val url=artifact.getString("url")
             val sha=artifact.getString("sha256")
-            require(name=="rust-std-1.85.1-aarch64-linux-android.tar.xz" &&
-                url=="https://static.rust-lang.org/dist/2025-03-18/$name" && sha.matches(Regex("[a-f0-9]{64}")))
+            require(name=="rust-std-1.100.1-aarch64-linux-android.tar.xz" &&
+                url=="https://static.rust-lang.org/dist/2026-11-27/$name" && sha.matches(Regex("[a-f0-9]{64}")))
             listOf(ToolArchive(name,url,sha))
         }
         else -> emptyList()

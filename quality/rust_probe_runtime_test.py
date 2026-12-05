@@ -14,7 +14,7 @@ spec.loader.exec_module(installer)
 class RustOfflineProbeRuntimeTest(unittest.TestCase):
     def test_cargo_uses_explicit_compiler_path_with_no_inherited_rustc(self):
         with tempfile.TemporaryDirectory(prefix='appforge-rust-path-') as directory:
-            prefix=pathlib.Path(directory)/'rust-1.85.1'
+            prefix=pathlib.Path(directory)/('rust-'+installer.VERSION)
             (prefix/'bin').mkdir(parents=True)
             rustc=prefix/'bin/rustc'
             cargo=prefix/'bin/cargo'
@@ -23,10 +23,10 @@ class RustOfflineProbeRuntimeTest(unittest.TestCase):
             invocations=[]
             def check_output(cmd, text=False):
                 self.assertTrue(text)
-                if cmd==[str(rustc),'--version']:return 'rustc 1.85.1 (test)\n'
-                if cmd==[str(cargo),'--version']:return 'cargo 1.85.1 (test)\n'
+                if cmd==[str(rustc),'--version']:return f'rustc {installer.VERSION} (test)\n'
+                if cmd==[str(cargo),'--version']:return f'cargo {installer.VERSION} (test)\n'
                 if cmd==[str(rustc),'-vV']:
-                    return 'rustc 1.85.1 (test)\nhost: aarch64-unknown-linux-gnu\n'
+                    return f'rustc {installer.VERSION} (test)\nhost: aarch64-unknown-linux-gnu\n'
                 raise AssertionError('Unexpected compiler command: '+repr(cmd))
             def run(cmd,cwd=None,env=None,check=False):
                 invocations.append(list(cmd))
@@ -58,7 +58,7 @@ class RustProjectCompilerEnvironmentTest(unittest.TestCase):
         import os
         with tempfile.TemporaryDirectory(prefix='appforge-rust-project-env-') as d:
             root=pathlib.Path(d)/'src'
-            prefix=pathlib.Path(d)/'rust-1.85.1'
+            prefix=pathlib.Path(d)/('rust-'+installer.VERSION)
             function=next(n for n in ast.parse(BUILDER.read_text()).body if isinstance(n,ast.FunctionDef) and n.name=='build')
             statement=next(n for n in function.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='env' for t in n.targets))
             expression=ast.Module(body=[statement],type_ignores=[])

@@ -3,7 +3,7 @@
 set -eu
 ROOT=/opt/appforge-device
 export LC_ALL=C
-export PATH="$ROOT/node-22.23.3/bin:$ROOT/jdk-17/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+export PATH="$ROOT/node-26.14.0/bin:$ROOT/jdk-17/bin:/usr/sbin:/usr/bin:/sbin:/bin"
    echo R88_STAGE=EXPO_NINJA_NAMESPACE
    # The acceptance root is an independent restored copy. Never patch the
    # retained source module, nor user's project. The R139 failure is in the
@@ -117,7 +117,7 @@ CMAKE
      exit 69
    fi
    test -s "$abi_build/libr149.so"
-   "$ROOT/node-22.23.3/bin/node" -e 'const b=require("fs").readFileSync(process.argv[1]);if(b.length<64||b.subarray(0,6).toString("hex")!=="7f454c460201"||b.readUInt16LE(16)!==3||b.readUInt16LE(18)!==183)process.exit(69)' "$abi_build/libr149.so"
+   "$ROOT/node-26.14.0/bin/node" -e 'const b=require("fs").readFileSync(process.argv[1]);if(b.length<64||b.subarray(0,6).toString("hex")!=="7f454c460201"||b.readUInt16LE(16)!==3||b.readUInt16LE(18)!==183)process.exit(69)' "$abi_build/libr149.so"
    echo R149_CMAKE_LINK=PASS
    echo R88_STAGE=EXPO_PACKAGING_TOOLS
    # The real DeviceBuildEngine already sets the verified ARM64 SDK aapt2
@@ -168,7 +168,7 @@ STRIP
    test -s /workspace/r179-stripped.so
    cp "$abi_build/libr149.so" /workspace/r179-strip-input.so
    "$strip_sdk" --strip-debug /workspace/r179-strip-input.so
-   "$ROOT/node-22.23.3/bin/node" -e 'const fs=require("fs");for(const p of process.argv.slice(1)){const b=fs.readFileSync(p);if(b.length<64||b.subarray(0,6).toString("hex")!=="7f454c460201"||b.readUInt16LE(16)!==3||b.readUInt16LE(18)!==183)process.exit(69)}' /workspace/r179-stripped.so /workspace/r179-strip-input.so
+   "$ROOT/node-26.14.0/bin/node" -e 'const fs=require("fs");for(const p of process.argv.slice(1)){const b=fs.readFileSync(p);if(b.length<64||b.subarray(0,6).toString("hex")!=="7f454c460201"||b.readUInt16LE(16)!==3||b.readUInt16LE(18)!==183)process.exit(69)}' /workspace/r179-stripped.so /workspace/r179-strip-input.so
    echo R179_LLVM_STRIP=PASS
    if [ "${APPFORGE_R159_NATIVE_ONLY:-0}" = 1 ]; then
      cp "$abi_build/libr149.so" /workspace/r159-native.so

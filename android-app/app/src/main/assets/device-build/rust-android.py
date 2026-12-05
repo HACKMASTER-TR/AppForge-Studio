@@ -97,7 +97,7 @@ def config(root):
 def install_target(prefix,cache,base=None,target='aarch64-linux-android'):
     if target not in ('aarch64-linux-android','x86_64-pc-windows-gnu'):raise ValueError('Unsupported native target')
     manifest=json.loads((HERE/('rust-android-target-v1.json' if target=='aarch64-linux-android' else 'rust-windows-target-v1.json')).read_text());a=manifest['artifact']
-    if manifest['schema']!=1 or manifest['version']!='1.85.1' or manifest['target']!=target:raise ValueError('Unsupported target manifest')
+    if manifest['schema']!=1 or manifest['version']!='1.100.1' or manifest['target']!=target:raise ValueError('Unsupported target manifest')
     archive=cache/a['file']
     if archive.is_symlink() or not archive.is_file() or archive.stat().st_size>128*1024*1024 or sha(archive)!=a['sha256']:raise ValueError('Android Rust target SHA-256 mismatch or cache missing')
     if prefix.is_symlink() or prefix.resolve()!=prefix:raise ValueError('Unsafe Rust prefix')
@@ -109,7 +109,7 @@ def install_target(prefix,cache,base=None,target='aarch64-linux-android'):
         if shutil.disk_usage(prefix.parent).free<total+512*1024*1024:raise ValueError('Insufficient private compiler space')
         shutil.copytree(base,prefix)
     version=subprocess.check_output([str(prefix/'bin/rustc'),'--version'],text=True)
-    if not version.startswith('rustc 1.85.1 '):raise ValueError('Rust target/compiler version mismatch')
+    if not version.startswith('rustc 1.100.1 '):raise ValueError('Rust target/compiler version mismatch')
     # Install only in caller's disposable generation; never overlay an active toolchain.
     if (prefix/'lib/rustlib'/target).exists():raise ValueError('Target already present; fresh isolated stage required')
     installer=trusted('install-rust-module.py')
@@ -382,7 +382,7 @@ def prepare(root,prefix,linker,vendor,export):
     return result
 
 if __name__=='__main__':
-    ap=argparse.ArgumentParser();ap.add_argument('project',nargs='?');ap.add_argument('--prefix',default='/opt/appforge-device/rust-1.85.1');ap.add_argument('--cache');ap.add_argument('--probe-linker',action='store_true');ap.add_argument('--base-prefix');ap.add_argument('--prepare-target',action='store_true');ap.add_argument('--check-project',action='store_true');ap.add_argument('--linker');ap.add_argument('--sdk',default='/opt/appforge-device/android-sdk');ap.add_argument('--vendor');ap.add_argument('--export',action='store_true');ap.add_argument('--source-execution-consent',action='store_true');a=ap.parse_args()
+    ap=argparse.ArgumentParser();ap.add_argument('project',nargs='?');ap.add_argument('--prefix',default='/opt/appforge-device/rust-1.100.1');ap.add_argument('--cache');ap.add_argument('--probe-linker',action='store_true');ap.add_argument('--base-prefix');ap.add_argument('--prepare-target',action='store_true');ap.add_argument('--check-project',action='store_true');ap.add_argument('--linker');ap.add_argument('--sdk',default='/opt/appforge-device/android-sdk');ap.add_argument('--vendor');ap.add_argument('--export',action='store_true');ap.add_argument('--source-execution-consent',action='store_true');a=ap.parse_args()
     prefix=pathlib.Path(a.prefix).absolute()
     if a.probe_linker:
         linker=discover_linker(pathlib.Path(a.sdk));print(json.dumps(dict(linker=linker,**probe_linker(linker))))

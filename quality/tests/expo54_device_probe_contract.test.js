@@ -29,6 +29,15 @@ const expo =
     "utf8"
   );
 
+const npmRetry = fs.readFileSync(new URL(
+  "../../android-app/app/src/main/assets/device-build/r515-npm-retry.sh", import.meta.url
+), "utf8");
+
+const preparation = fs.readFileSync(new URL(
+  "../../android-app/app/src/main/java/com/appforge/studio/build/ProjectDependencyPreparation.kt",
+  import.meta.url
+), "utf8");
+
 const capabilities =
   fs.readFileSync(
     new URL(
@@ -163,7 +172,7 @@ test(
 
     assert.match(
       expo,
-      /nodeExecutableAndArgs = \["\/opt\/appforge-device\/node-22\.23\.3\/bin\/node"\]/
+      /nodeExecutableAndArgs = \["\/opt\/appforge-device\/node-26\.14\.0\/bin\/node"\]/
     );
 
     assert.match(
@@ -783,21 +792,21 @@ test(
 );
 
 test(
-  "device runtime pins verified Node 22.23.3",
+  "device runtime pins verified Node 26.14.0",
   () => {
     assert.match(
       installer,
-      /NODE_VERSION="22\.23\.3"/
+      /NODE_VERSION="26\.14\.0"/
     );
 
     assert.match(
       installer,
-      /a44aeb94849a299b22df10b9e622ec2f605c2183501bc40590705131de7c740f/
+      /99064162db575e6a4cf77a6c34ea278b41d535808078766ec6ebd833915e872b/
     );
 
     assert.match(
       installer,
-      /df450af89261115ef9f9e3830c3eeb2cc9213b63c720b1af623cb5dcbe2e02de/
+      /9d71dc178e15eb59247e7acfc863b1ad501d0c8feffbec81ff775d43cfb0e8f1/
     );
   }
 );
@@ -829,7 +838,8 @@ test(
       expo,
       /reactNativeArchitectures[\s\S]{0,100}arm64-v8a/
     );
-    assert.match(expo, /rust-react-native.py.*--check-project/);
+    assert.match(preparation, /if\(jsi\)"rust-react-native\.py"/);
+    assert.match(preparation, /trustedTool\(.*\$targetHelper \$projectArgument --check-project/);
     assert.match(expo, /APPFORGE_RUST_TURBO:-0/);
     assert.match(expo, /APPFORGE_EXPO_HERMES_HOST_AOT=SKIPPED/);
   }
@@ -1165,7 +1175,7 @@ test(
 );
 
 test(
-  "Expo npm and prebuild run explicitly with pinned Node 22",
+  "Expo npm and prebuild run explicitly with pinned Node 26",
   () => {
     assert.match(
       expo,
@@ -1174,18 +1184,12 @@ test(
 
     assert.match(
       expo,
-      /APPFORGE_EXPO_NODE22_EXECUTION=PASS/
+      /APPFORGE_EXPO_NODE26_EXECUTION=PASS/
     );
 
-    assert.match(
-      expo,
-      /"\$NODE_HOME\/bin\/node" "\$NPM_CLI" ci/
-    );
-
-    assert.match(
-      expo,
-      /"\$NODE_HOME\/bin\/node" "\$NPM_CLI" install/
-    );
+    assert.match(expo, /NPM_ACTION=ci[\s\S]{0,35}NPM_ACTION=install/);
+    assert.match(expo, /r515_npm_install "\$@"/);
+    assert.match(npmRetry, /"\$NODE_HOME\/bin\/node" "\$NPM_CLI" "\$NPM_ACTION" "\$@"/);
 
     assert.match(
       expo,

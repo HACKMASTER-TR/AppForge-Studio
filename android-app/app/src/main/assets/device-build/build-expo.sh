@@ -4,7 +4,7 @@ export APPFORGE_DOWNLOAD_TELEMETRY=/workspace/module-download.json
 if [ -f /workspace/runtime/module-download-telemetry.sh ]; then . /workspace/runtime/module-download-telemetry.sh; fi
 
 ROOT="/opt/appforge-device"
-NODE_HOME="$ROOT/node-22.23.3"
+NODE_HOME="$ROOT/node-26.14.0"
 SOURCE="/workspace/source"
 APPFORGE_RUST_NEW_ARCH=false
 export APPFORGE_RUST_NEW_ARCH
@@ -28,20 +28,12 @@ cd "$SOURCE"
 "$NODE_HOME/bin/node" "$NPM_CLI" --version
 
 "$NODE_HOME/bin/node" -e '
-  const [major, minor] =
-    process.versions.node
-      .split(".")
-      .map(Number);
-
-  if (
-    major !== 22 ||
-    minor < 23
-  ) {
+  if (process.versions.node !== "26.14.0") {
     process.exit(1);
   }
 '
 
-echo "APPFORGE_EXPO_NODE22_EXECUTION=PASS"
+echo "APPFORGE_EXPO_NODE26_EXECUTION=PASS"
 
 # R380: npm tar extraction must not run on the PRoot /workspace bind.
 # The original project is never edited; SOURCE is the disposable build copy.
@@ -3304,7 +3296,7 @@ react {
     // Android itself remains debuggable=false. AppForge embeds the
     // production JS bundle explicitly below.
     debuggableVariants = ["debug", "appforgeAcceptance"]
-    nodeExecutableAndArgs = ["/opt/appforge-device/node-22.23.3/bin/node"]
+    nodeExecutableAndArgs = ["/opt/appforge-device/node-26.14.0/bin/node"]
 }
 EOF
 fi

@@ -84,7 +84,7 @@ def prepare(root,prefix,linker,vendor,export):
     return result
 
 if __name__=='__main__':
-    ap=argparse.ArgumentParser();ap.add_argument('project',nargs='?');ap.add_argument('--prefix',default='/opt/appforge-device/rust-1.85.1');ap.add_argument('--base-prefix');ap.add_argument('--cache');ap.add_argument('--prepare-target',action='store_true');ap.add_argument('--check-project',action='store_true');ap.add_argument('--linker');ap.add_argument('--vendor');ap.add_argument('--export',action='store_true');ap.add_argument('--source-execution-consent',action='store_true');a=ap.parse_args()
+    ap=argparse.ArgumentParser();ap.add_argument('project',nargs='?');ap.add_argument('--prefix',default='/opt/appforge-device/rust-1.100.1');ap.add_argument('--base-prefix');ap.add_argument('--cache');ap.add_argument('--prepare-target',action='store_true');ap.add_argument('--check-project',action='store_true');ap.add_argument('--linker');ap.add_argument('--vendor');ap.add_argument('--export',action='store_true');ap.add_argument('--source-execution-consent',action='store_true');a=ap.parse_args()
     if a.prepare_target:
         trusted('rust-android.py')['install_target'](pathlib.Path(a.prefix).absolute(),pathlib.Path(a.cache),pathlib.Path(a.base_prefix).absolute() if a.base_prefix else None,target='x86_64-pc-windows-gnu');print('WINDOWS_RUST_TARGET_STAGED_NOT_READY')
     elif a.check_project:

@@ -14,7 +14,7 @@ internal object R73GuestArchiveReview {
     private val androidNames=listOf("temurin-jdk17-aarch64.tar.gz","commandlinetools-linux-15859902_latest.zip",
         "gradle-8.14.3-bin.zip","gradle-9.3.1-bin.zip","platform-37.0_r02.zip","build-tools_r36_linux.zip")
     private val ndk="android-ndk-r27b-linux.zip"
-    private val rust="rustc-1.85.1-aarch64-unknown-linux-gnu.tar.xz"
+    private val rust="rustc-1.100.1-aarch64-unknown-linux-gnu.tar.xz"
     private val androidOwners=listOf(OfflineModuleId.ANDROID_CORE,OfflineModuleId.EXPO_REACT_NATIVE,
         OfflineModuleId.PYTHON_ANDROID,OfflineModuleId.RUST_ANDROID_NDK)
     internal fun plannedNames():Map<OfflineModuleId,List<String>> =

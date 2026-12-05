@@ -326,27 +326,20 @@ object DeviceBuildEngine {
         val workspace = File(context.cacheDir, "device-build/${state.id}")
 
         try {
-            val validatedNetwork = runCatching {
-                val manager = context.getSystemService(
-                    ConnectivityManager::class.java
-                )
-                val capabilities = manager?.activeNetwork?.let { network ->
-                    manager.getNetworkCapabilities(network)
-                }
-                capabilities?.hasCapability(
-                    NetworkCapabilities.NET_CAPABILITY_VALIDATED
-                ) == true
+            // start() strips download consent for regular builds. Only a
+            // separately authorized project-preparation generation can use it.
+            val preparationNetwork = draft.allowDependencyDownloads && runCatching {
+                val manager = context.getSystemService(ConnectivityManager::class.java)
+                val network = manager?.activeNetwork
+                network != null && manager?.getNetworkCapabilities(network)
+                    ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
             }.getOrDefault(false)
-            state.offline = !draft.allowDependencyDownloads || !validatedNetwork
-            state.logs.add("R390_DEPENDENCY_DOWNLOAD_CONSENT=${draft.allowDependencyDownloads}; VALIDATED_NETWORK=$validatedNetwork; OFFLINE=${state.offline}")
-
-            state.logs.add(
-                if (state.offline) {
-                    "📴 Çevrimdışı build • yalnız yerel araçlar kullanılacak."
-                } else {
-                    "🌐 Bağlantı mevcut • eksik araç hazırlığı yapılabilir."
-                }
-            )
+            state.offline = !preparationNetwork
+            state.logs.add(if (state.offline) {
+                "📴 Çevrimdışı build • önceden hazırlanan araçlar kullanılacak."
+            } else {
+                "Onaylı proje bağımlılığı hazırlığı • geçici ortam."
+            })
 
             RustProjectPolicy.requirePackageable(draft)
             validateCapabilities(draft)
@@ -2040,7 +2033,7 @@ object DeviceBuildEngine {
             state.logs.add("R279_EXPO_NPM_SEED_PREPARE=PASS")
             state.logs.add("R199_EXPO_SEED_INPUT_BYTES="+seed.initialBytes)
             runShellBlocking(shell,rootfs,workspace,state,
-                "APPFORGE_R91_NETWORK=0 /opt/appforge-device/node-22.23.3/bin/node /workspace/runtime/r91-expo-cache.cjs --seed-only","expo-verified-npm-seed")
+                "APPFORGE_R91_NETWORK=0 /opt/appforge-device/node-26.14.0/bin/node /workspace/runtime/r91-expo-cache.cjs --seed-only","expo-verified-npm-seed")
         }
 
         runShellBlocking(
@@ -2246,12 +2239,14 @@ object DeviceBuildEngine {
                 state.logs.add("R339_GRADLE_SEED="+(if(it)"VERIFIED" else "MISSING"))
             }
         } else false
+        val gradleExecutable = "/opt/appforge-device/gradle-$gradleVersion/bin/gradle"
         val gradlePath = runShellBlocking(
             shell,
             rootfs,
             safeWorkspace,
             state,
-            "APPFORGE_DEVICE_OFFLINE=${if (state.offline) 1 else 0} /opt/appforge-device/ensure-gradle ${sh(gradleVersion)}",
+            "test -x ${sh(gradleExecutable)} || { echo APPFORGE_OFFLINE_GRADLE_MISSING >&2; exit 42; }; " +
+                "printf '%s\n' ${sh(gradleExecutable)}",
             "gradle-$gradleVersion"
         ).lineSequence().lastOrNull { it.isNotBlank() }?.trim()
             ?: error("Gradle hazırlanamadı.")
@@ -2342,7 +2337,7 @@ object DeviceBuildEngine {
         val command = buildString {
             append("export JAVA_HOME=/opt/appforge-device/jdk-17; ")
             if (nodeRequired) {
-                append("export PATH=/opt/appforge-device/node-22.23.3/bin:/opt/appforge-device/jdk-17/bin:\$PATH; ")
+                append("export PATH=/opt/appforge-device/node-26.14.0/bin:/opt/appforge-device/jdk-17/bin:\$PATH; ")
                 append("export NODE_ENV=production; ")
                 append("export CI=1; ")
                 append("export EXPO_NO_TELEMETRY=1; ")

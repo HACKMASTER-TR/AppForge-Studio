@@ -7,16 +7,51 @@ fi
 
 ROOT="/opt/appforge-device/windows-native-v1"
 READY="$ROOT/.ready"
+BUILD_TOOLS="$ROOT/cmake-4.5.1-ninja-1.13.2"
+export PATH="$BUILD_TOOLS/bin:$PATH"
 OFFLINE="${APPFORGE_DEVICE_OFFLINE:-0}"
 
 CC="x86_64-w64-mingw32-gcc-posix"
 CXX="x86_64-w64-mingw32-g++-posix"
 
-mkdir -p "$ROOT"
+[ "$OFFLINE" = 1 ] || mkdir -p "$ROOT"
+
+native_build_tools_ready() {
+  [ -x "$BUILD_TOOLS/bin/cmake" ] && [ -x "$BUILD_TOOLS/bin/ninja" ] &&
+  "$BUILD_TOOLS/bin/cmake" --version | grep -Fxq 'cmake version 4.5.1' &&
+  [ "$("$BUILD_TOOLS/bin/ninja" --version)" = '1.13.2' ]
+}
+
+install_native_build_tools() (
+  if native_build_tools_ready; then exit 0; fi
+  test ! -e "$BUILD_TOOLS" && test ! -L "$BUILD_TOOLS"
+  stage=$(mktemp -d "$ROOT/.build-tools.XXXXXXXX")
+  trap 'rm -rf "$stage"' EXIT
+  cache=/opt/appforge-device/cache
+  manifest=/workspace/runtime/r539-windows-build-tools.tsv
+  arch=$(uname -m)
+  for kind in cmake ninja; do
+    pin=$(awk -F '\t' -v arch="$arch" -v kind="$kind" '$1 == arch && index($2, kind "-") == 1 {print $2, $3}' "$manifest")
+    read -r name digest <<PIN
+$pin
+PIN
+    test -n "$name" && test -n "$digest"
+    printf '%s  %s\n' "$digest" "$cache/$name" | sha256sum -c -
+    case "$kind" in
+      cmake) tar -xzf "$cache/$name" --no-same-owner --no-same-permissions --strip-components=1 -C "$stage";;
+      ninja)
+        (cd "$stage/bin" && ./cmake -E tar xf "$cache/$name" ninja)
+        chmod 0755 "$stage/bin/ninja"
+        ;;
+    esac
+  done
+  "$stage/bin/cmake" --version | grep -Fxq 'cmake version 4.5.1'
+  [ "$("$stage/bin/ninja" --version)" = '1.13.2' ]
+  mv "$stage" "$BUILD_TOOLS"
+)
 
 have_tools() {
-  command -v cmake >/dev/null 2>&1 &&
-  command -v ninja >/dev/null 2>&1 &&
+  native_build_tools_ready &&
   command -v "$CC" >/dev/null 2>&1 &&
   command -v "$CXX" >/dev/null 2>&1 &&
   command -v x86_64-w64-mingw32-windres >/dev/null 2>&1 &&
@@ -448,17 +483,20 @@ int WINAPI WinMain(
 }
 CPP
 
-  "$CXX" \
-    -O2 \
-    -s \
-    -static-libgcc \
-    -static-libstdc++ \
-    "$smoke/main.cpp" \
-    -o "$smoke/appforge-windows-native-smoke.exe"
+  cat > "$smoke/CMakeLists.txt" <<'CMAKE'
+cmake_minimum_required(VERSION 3.22)
+project(AppForgeWindowsNativeSmoke LANGUAGES CXX)
+add_executable(appforge-windows-native-smoke WIN32 main.cpp)
+target_compile_options(appforge-windows-native-smoke PRIVATE -O2)
+target_link_options(appforge-windows-native-smoke PRIVATE -s -static-libgcc -static-libstdc++)
+CMAKE
+  cmake -G Ninja -S "$smoke" -B "$smoke/build" \
+    -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_CXX_COMPILER="$CXX"
+  cmake --build "$smoke/build" --parallel 2
 
-  test -s "$smoke/appforge-windows-native-smoke.exe"
+  test -s "$smoke/build/appforge-windows-native-smoke.exe"
 
-  file "$smoke/appforge-windows-native-smoke.exe" |
+  file "$smoke/build/appforge-windows-native-smoke.exe" |
     grep -q 'PE32+ executable'
 
   rm -rf "$smoke"
@@ -475,8 +513,6 @@ if [ "${APPFORGE_R63_WINDOWS_APT_REPAIR_ONLY:-0}" = 1 ];then
   echo 'APPFORGE_R63_WINDOWS_APT_REPAIR_COMPLETE_PENDING_LOCK'
   exit 0
 fi
-
-repair_interrupted_dpkg
 
 WINDOWS_LOCK="/opt/appforge-device/apt-locks-v5/WINDOWS_NATIVE/snapshot-v1"
 have_windows_lock() {
@@ -501,6 +537,20 @@ require_direct_windows_drivers() {
   done
 }
 
+if [ "$OFFLINE" = 1 ]; then
+  if [ -f "$READY" ] && have_windows_lock && have_tools; then
+    require_direct_windows_drivers || exit $?
+    echo "APPFORGE_WINDOWS_NATIVE_TOOLCHAIN_READY"
+    exit 0
+  fi
+  echo "APPFORGE_WINDOWS_NATIVE_OFFLINE_TOOLCHAIN_MISSING" >&2
+  echo "CMake/Ninja/MinGW-w64 POSIX x64 araçları önceden kurulmalı." >&2
+  exit 42
+fi
+
+install_native_build_tools
+repair_interrupted_dpkg
+
 if { [ "${APPFORGE_MODULE_REFRESH:-0}" != 1 ] ||
      [ "${APPFORGE_R63_WINDOWS_REENTRY:-0}" = 1 ]; } && have_windows_lock; then
   require_direct_windows_drivers || exit $?
@@ -513,12 +563,6 @@ if { [ "${APPFORGE_MODULE_REFRESH:-0}" != 1 ] ||
 
   echo "APPFORGE_WINDOWS_NATIVE_TOOLCHAIN_READY"
   exit 0
-fi
-
-if [ "$OFFLINE" = "1" ]; then
-  echo "APPFORGE_WINDOWS_NATIVE_OFFLINE_TOOLCHAIN_MISSING" >&2
-  echo "CMake/Ninja/MinGW-w64 POSIX x64 araçları önceden kurulmalı." >&2
-  exit 42
 fi
 
 export DEBIAN_FRONTEND=noninteractive
@@ -547,8 +591,6 @@ install_packages() {
     --no-install-recommends \
     --reinstall \
     ca-certificates \
-    cmake \
-    ninja-build \
     file \
     binutils-mingw-w64-x86-64 \
     gcc-mingw-w64-x86-64-posix \

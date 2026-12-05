@@ -3,7 +3,7 @@
 No network requests, rustup, apt mutation, or READY marker based on presence alone.
 """
 import argparse, hashlib, json, os, pathlib, platform, subprocess, tarfile, tempfile, shutil
-VERSION = '1.85.1'
+VERSION = '1.100.1'
 
 def sha(path):
     h=hashlib.sha256()

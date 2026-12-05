@@ -3,7 +3,7 @@ type: status
 status: active
 project: AppForge Studio
 created: 2026-09-15
-updated: 2026-10-03
+updated: 2026-12-05
 last_verified: 2026-10-03
 confidence: high
 tags:
@@ -11,12 +11,19 @@ tags:
 related:
   - "[[Current_Status]]"
   - "[[Windows_Publisher_Authorization]]"
-source_files: []
+source_files:
+  - "docs/reports/r539-unified-stable-engine-audit-20261205.md"
+  - "quality/acceptance/r539-staged-objects.json"
 ---
 
 # Open Questions
 
 ## Active engineering gates
+
+- R539: obtain the raw log for the user-reported R538D compiler/link probe,
+  resolve the stable-only Expo dependency graph and run the signed candidate
+  on Android ARM64. The [R539 audit](../../reports/r539-unified-stable-engine-audit-20261205.md)
+  records R537 source pins, upstream observations and outstanding acceptance.
 
 1. Review production custom-domain enablement for publisher authorization.
 2. Wait for Play Production access approval before any Production release.

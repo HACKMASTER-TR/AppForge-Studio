@@ -10,7 +10,10 @@ internal object R119ArchiveReview {
     private val evidence=setOf(
         "opt/appforge-device/jdk-17/bin/java",
         "opt/appforge-device/android-sdk/build-tools/36.0.0/aapt2",
+        "opt/appforge-device/node-26.14.0/bin/node",
         "opt/appforge-device/node-22.23.3/bin/node",
+        "opt/appforge-device/rust-1.100.1/bin/cargo",
+        "opt/appforge-device/rust-1.100.1/bin/rustc",
         "opt/appforge-device/rust-1.85.1/bin/cargo",
         "opt/appforge-device/rust-1.85.1/bin/rustc",
         "opt/appforge-device/android-sdk/cmake/3.22.1/bin/cmake"

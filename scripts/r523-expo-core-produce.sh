@@ -16,7 +16,7 @@ test -x "$cmake/bin/cmake"
 test -x "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
 test -f "$sdk/platforms/android-36/android.jar"
 test -d "$sdk/build-tools/36.0.0"
-[[ $(node -v) = v22.23.3 ]]
+[[ $(node -v) = v26.14.0 ]]
 java -version 2>&1 | grep -E 'version "17[.]' >/dev/null
 out=$(realpath -m "$1")
 [[ ! -e "$out" ]] || { echo "R523_OUTPUT_MUST_BE_NEW" >&2; exit 65; }

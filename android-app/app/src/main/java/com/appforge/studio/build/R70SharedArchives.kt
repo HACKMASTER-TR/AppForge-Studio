@@ -49,10 +49,11 @@ internal object R70SharedArchives {
             app.assets.open("device-build/verified-toolchain-sources-v4.json").bufferedReader().use { it.readText() },
             listOf(OfflineModuleId.ANDROID_CORE,OfflineModuleId.EXPO_REACT_NATIVE,OfflineModuleId.RUST_ANDROID_NDK),
             Build.SUPPORTED_ABIS.contains("arm64-v8a")).map{Pin(it.name,it.sha256,it.bytes)}
-        val language=listOf(OfflineModuleId.NODE_WEB,OfflineModuleId.RUST,OfflineModuleId.RUST_ANDROID_NDK).flatMap { id ->
+        val toolchains=listOf(OfflineModuleId.NODE_WEB,OfflineModuleId.RUST,
+            OfflineModuleId.RUST_ANDROID_NDK,OfflineModuleId.WINDOWS_NATIVE).flatMap { id ->
             IsolatedModuleInstallerV3.toolArchives(app,id).map { Pin(it.name,it.sha256) }
         }
-        return (android+language).distinctBy{it.name}
+        return (android+toolchains).distinctBy{it.name}
     }
     /** Known directories only, not a recursive search, no guest/rootfs files. */
     fun migrateInstalled(app:Context,canceled:()->Unit={},progress:(Int,Int)->Unit={_,_->}):Migration {

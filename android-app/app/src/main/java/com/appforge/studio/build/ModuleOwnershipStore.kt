@@ -10,13 +10,13 @@ internal class ModuleOwnershipStore(private val root:File) {
     private val control="opt/appforge-device/ownership-v5"
     private fun namespacePrefixes(id:OfflineModuleId):List<String> {
         val prefixes=when(id) {
-            OfflineModuleId.RUST->listOf("opt/appforge-device/rust-1.85.1/","usr/bin/python3","usr/lib/python3.12/","usr/lib/python3/dist-packages/")
-            OfflineModuleId.NODE_WEB->listOf("opt/appforge-device/node-22.23.3/")
+            OfflineModuleId.RUST->listOf("opt/appforge-device/rust-1.100.1/","opt/appforge-device/rust-1.85.1/","usr/bin/python3","usr/lib/python3.12/","usr/lib/python3/dist-packages/")
+            OfflineModuleId.NODE_WEB->listOf("opt/appforge-device/node-26.14.0/","opt/appforge-device/node-22.23.3/")
             OfflineModuleId.ANDROID_CORE->listOf("opt/appforge-device/android-sdk/platforms/android-37.0/","opt/appforge-device/android-sdk/build-tools/36.0.0/","opt/appforge-device/android-sdk/cmdline-tools/","opt/appforge-device/jdk-17/","opt/appforge-device/gradle-9.3.1/","opt/appforge-device/gradle-8.14.3/")
             OfflineModuleId.RUST_ANDROID_NDK->listOf("opt/appforge-device/android-sdk/ndk/27.1.12297006/","opt/appforge-device/android-sdk/cmake/3.22.1/","opt/appforge-device/.rust-android-ndk-ready","opt/appforge-device/ndk-host-v7/","opt/appforge-device/expo-ndk-host-originals/","usr/lib/llvm-18/")
             OfflineModuleId.EXPO_REACT_NATIVE->listOf("opt/appforge-device/android-sdk/ndk/27.1.12297006/","opt/appforge-device/android-sdk/cmake/3.22.1/","opt/appforge-device/android-sdk/platforms/android-36/","usr/lib/llvm-18/")
             OfflineModuleId.PYTHON_ANDROID->listOf("usr/lib/python3.12/","usr/lib/python3/dist-packages/")
-            OfflineModuleId.WINDOWS_NATIVE->listOf("usr/x86_64-w64-mingw32/","usr/lib/gcc/x86_64-w64-mingw32/","usr/bin/x86_64-w64-mingw32-")
+            OfflineModuleId.WINDOWS_NATIVE->listOf("opt/appforge-device/windows-native-v1/cmake-4.5.1-ninja-1.13.2/","usr/x86_64-w64-mingw32/","usr/lib/gcc/x86_64-w64-mingw32/","usr/bin/x86_64-w64-mingw32-")
             else->emptyList()
         }
         return prefixes+"opt/appforge-device/apt-locks-v5/${id.name}/"
@@ -212,7 +212,7 @@ internal class ModuleOwnershipStore(private val root:File) {
             val change=changes.getJSONObject(key);val before=decode(change.optJSONObject("before"));val after=decode(change.optJSONObject("after"))
             if(before==after)continue
             val privatePath=namespace(id,key) || namespacePrefixes(id).any{it.startsWith("$key/")}
-            val alias=id==OfflineModuleId.NODE_WEB && key in setOf("usr/local/bin/node","usr/local/bin/npm","usr/local/bin/npx") && after?.kind=="link" && after.digest.startsWith("/opt/appforge-device/node-22.23.3/bin/")
+            val alias=id==OfflineModuleId.NODE_WEB && key in setOf("usr/local/bin/node","usr/local/bin/npm","usr/local/bin/npx") && after?.kind=="link" && namespace(id,after.digest.removePrefix("/"))
             require(privatePath || alias){"Ortak APT/rootfs dosyası bağımsız kaldırılamaz: $key"}
             for(other in path(root,control).listFiles().orEmpty().filter{it.extension=="json" && it.name!=id.name+".json"}) {
                 require(!Files.isSymbolicLink(other.toPath()) && other.length()<=16L*1024*1024)

@@ -4,9 +4,9 @@
 set -eu
 ROOT=/opt/appforge-device
 SOURCE=/workspace/source
-NODE="$ROOT/node-22.23.3/bin/node"
-NPM="$ROOT/node-22.23.3/lib/node_modules/npm/bin/npm-cli.js"
-export PATH="$ROOT/node-22.23.3/bin:$PATH"
+NODE="$ROOT/node-26.14.0/bin/node"
+NPM="$ROOT/node-26.14.0/lib/node_modules/npm/bin/npm-cli.js"
+export PATH="$ROOT/node-26.14.0/bin:$PATH"
 export NPM_CONFIG_CACHE="$ROOT/npm-cache-expo54-v1"
 export NPM_CONFIG_UPDATE_NOTIFIER=false
 export CI=1

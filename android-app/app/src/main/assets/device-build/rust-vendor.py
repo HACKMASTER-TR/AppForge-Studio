@@ -100,11 +100,11 @@ def verify_registry(root,cache,directory):
 def git_tool():
  p=pathlib.Path(__file__).with_name('rust-git.py');s={'__name__':'trusted_git','__file__':str(p)};exec(compile(p.read_bytes(),str(p),'exec'),s);return s
 
-def vendor(root,cache,destination,prefix=pathlib.Path('/opt/appforge-device/rust-1.85.1'),metadata_consent=False):
+def vendor(root,cache,destination,prefix=pathlib.Path('/opt/appforge-device/rust-1.100.1'),metadata_consent=False):
  if any(p.get('kind')=='git-bundle' for p in plan(root)['artifacts']):return git_tool()['prepare'](root,cache,destination,vendor_registry,prefix,metadata_consent)
  return vendor_registry(root,cache,destination)
 
-def verify(root,cache,directory,prefix=pathlib.Path('/opt/appforge-device/rust-1.85.1'),metadata_consent=False):
+def verify(root,cache,directory,prefix=pathlib.Path('/opt/appforge-device/rust-1.100.1'),metadata_consent=False):
  if not any(p.get('kind')=='git-bundle' for p in plan(root)['artifacts']):return verify_registry(root,cache,directory)
  if directory.is_symlink() or not directory.is_dir():raise ValueError('Unsafe Git vendor directory')
  import tempfile
@@ -122,7 +122,7 @@ def verify(root,cache,directory,prefix=pathlib.Path('/opt/appforge-device/rust-1
   if inventory(expected)!=inventory(directory):raise ValueError('Git vendor bytes/metadata changed')
  return dict(schema=1,state='GIT_VENDOR_REVERIFIED_NOT_OFFLINE_BUILD_READY')
 if __name__=='__main__':
- ap=argparse.ArgumentParser();ap.add_argument('action',choices=['plan','vendor','verify']);ap.add_argument('project');ap.add_argument('--output',required=True);ap.add_argument('--cache');ap.add_argument('--prefix',default='/opt/appforge-device/rust-1.85.1');ap.add_argument('--offline-metadata-consent',action='store_true');a=ap.parse_args()
+ ap=argparse.ArgumentParser();ap.add_argument('action',choices=['plan','vendor','verify']);ap.add_argument('project');ap.add_argument('--output',required=True);ap.add_argument('--cache');ap.add_argument('--prefix',default='/opt/appforge-device/rust-1.100.1');ap.add_argument('--offline-metadata-consent',action='store_true');a=ap.parse_args()
  root=pathlib.Path(a.project).absolute();output=pathlib.Path(a.output)
  if a.action=='plan':
   if output.exists() or output.is_symlink():raise ValueError('Plan output exists')

@@ -307,7 +307,7 @@ def build(root,target,prefix,source_consent=False,linker=None,vendor=None,host_l
     print('R531_CARGO_TASKS FRESH='+str(fresh_count)+' COMPILED='+str(compiled_count),file=sys.stderr)
     return dict(state='ARTIFACT_BUILT_NOT_APP_ACCEPTED',artifacts=artifacts,lockSha256=before)
 if __name__=='__main__':
-    ap=argparse.ArgumentParser();ap.add_argument('project');ap.add_argument('--target',choices=TARGETS,required=True);ap.add_argument('--prefix',default='/opt/appforge-device/rust-1.85.1');ap.add_argument('--vendor');ap.add_argument('--export-wasm',action='store_true');ap.add_argument('--linker');ap.add_argument('--source-execution-consent',action='store_true');a=ap.parse_args()
+    ap=argparse.ArgumentParser();ap.add_argument('project');ap.add_argument('--target',choices=TARGETS,required=True);ap.add_argument('--prefix',default='/opt/appforge-device/rust-1.100.1');ap.add_argument('--vendor');ap.add_argument('--export-wasm',action='store_true');ap.add_argument('--linker');ap.add_argument('--source-execution-consent',action='store_true');a=ap.parse_args()
     root=pathlib.Path(a.project).absolute();result=build(root,a.target,pathlib.Path(a.prefix),a.source_execution_consent,a.linker,pathlib.Path(a.vendor).absolute() if a.vendor else None)
     if a.export_wasm:result['export']=export_wasm(root,result)
     print(json.dumps(result))

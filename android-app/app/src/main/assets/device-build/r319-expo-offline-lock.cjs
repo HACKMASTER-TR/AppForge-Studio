@@ -3,7 +3,7 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
-const semver = require('/opt/appforge-device/node-22.23.3/lib/node_modules/npm/node_modules/semver');
+const semver = require('/opt/appforge-device/node-26.14.0/lib/node_modules/npm/node_modules/semver');
 const [manifestPath, fixturePath, outputPath] = process.argv.slice(2);
 function reject(reason) { throw Error('APPFORGE_EXPO_OFFLINE_LOCK_REQUIRED: '+reason); }
 try {

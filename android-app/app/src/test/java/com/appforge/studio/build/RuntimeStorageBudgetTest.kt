@@ -138,7 +138,7 @@ class RuntimeStorageBudgetTest {
         BaseRuntimeOwnership.captureFresh(root)
         val store=RuntimeGenerationStore(root)
         store.prepare(OfflineModuleId.NODE_WEB).use { tx ->
-            val tool=File(tx.root,"opt/appforge-device/node-22.23.3/bin/node").apply{parentFile.mkdirs();writeText("node fixture")}
+            val tool=File(tx.root,"opt/appforge-device/node-26.14.0/bin/node").apply{parentFile.mkdirs();writeText("node fixture")}
             ModuleOwnershipStore(tx.root).record(OfflineModuleId.NODE_WEB,tx.previousRootName,store.snapshot(),RuntimeGenerationStore(tx.root).snapshot(),root)
             tx.commit(verify={assertTrue(tool.isFile)})
         }

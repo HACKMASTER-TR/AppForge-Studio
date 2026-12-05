@@ -64,7 +64,7 @@ test('Android Rust validates real ELF JNI exports, target integrity and separate
  assert.match(engine,/RustProjectPolicy.stageAndroidJni\(draft,project\)/);
  assert.match(engine,/RustProjectPolicy.verifyAndroidJniPackage\(draft,kind,file\)/);
  const prep=read('android-app/app/src/main/java/com/appforge/studio/build/ProjectDependencyPreparation.kt');
- assert.match(prep,/--base-prefix \/opt\/appforge-device\/rust-1.85.1/);
+ assert.match(prep,/--base-prefix \/opt\/appforge-device\/rust-1.100.1/);
  assert.match(prep,/compilerSnapshot==RuntimeGenerationStore/);
 });
 test('JNI publication checks real SDK and target stays outside active module ownership',()=>{
@@ -75,7 +75,7 @@ test('JNI publication checks real SDK and target stays outside active module own
  assert.match(prep,/val compilerName="rust-android-toolchain-\$targetIndex"/);
  assert.match(prep,/--prefix \/workspace\/\$compilerName/);
  const target=JSON.parse(read('android-app/app/src/main/assets/device-build/rust-android-target-v1.json'));
- assert.equal(target.artifact.sha256,'3a165858f18b13d5eeed93a57c7c658f4a7ab03ce3e47239e932a59d1b2b454f');
+ assert.equal(target.artifact.sha256,'d9daf1a486f35c2fa586ec6404c523bdbb45fc5de4bb491a7e5f8c0f6b798e64');
  assert.equal(target.target,'aarch64-linux-android');
 });
 test('Rust JNI example ships verified Gradle checksums and locking without a trust bypass',()=>{

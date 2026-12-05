@@ -518,8 +518,11 @@ require(!appforgeV9R2Isolated3UpgradeV551R30 ||
 // pinned Google Cloud Android OAuth SHA-1. CI enforces the certificate.
 // R58-R62: one explicit original-identity device candidate profile. Historical
 // debug/Play/release modes remain unchanged; no automatic signing or publishing.
+val appforgeR539UnifiedEngineCandidate =
+    providers.gradleProperty("appforgeR539UnifiedEngineCandidate").orNull == "true"
 val appforgeR309BuildCountCandidate =
-    providers.gradleProperty("appforgeR309BuildCountCandidate").orNull == "true"
+    providers.gradleProperty("appforgeR309BuildCountCandidate").orNull == "true" ||
+        appforgeR539UnifiedEngineCandidate
 val appforgeR299AutomaticWizardCandidate =
     providers.gradleProperty("appforgeR299AutomaticWizardCandidate").orNull == "true" || appforgeR309BuildCountCandidate
 val appforgeR289WizardCandidate =
@@ -923,6 +926,13 @@ require(!appforgeR31UnsignedCI ||
      System.getenv("GITHUB_REPOSITORY") == "HACKMASTER-TR/AppForge-Studio")) {
     "R31_UNSIGNED_CI_REQUIRES_TRUSTED_GITHUB_ORIGINAL_IDENTITY"
 }
+// Package a single R539 candidate for detached signing with the original key.
+val appforgeR539UnsignedLocal =
+    providers.gradleProperty("appforgeR539UnsignedLocal").orNull == "true"
+require(!appforgeR539UnsignedLocal ||
+    (appforgeR539UnifiedEngineCandidate && appforgeR31OriginalIdentity && !appforgeR31UnsignedCI)) {
+    "R539_UNSIGNED_LOCAL_REQUIRES_R539_ORIGINAL_IDENTITY"
+}
 require(!appforgeR31OriginalIdentity ||
     (!appforgeV9R2Isolated3Acceptance && !appforgeV9R2Isolated2Acceptance &&
      !appforgeV9R2Issue78Acceptance && !appforgeV9R2DeviceAcceptance &&
@@ -1076,8 +1086,8 @@ android {
             if (appforgeR31OriginalIdentity) {
                 // Only the R31 PKCS12 signer is permitted for the original OAuth ID.
                 // Never fall back to the unrelated release key or generated debug key.
-                if (appforgeR31UnsignedCI) {
-                    // Verified unsigned artifact only; not installable until local signing.
+                if (appforgeR31UnsignedCI || appforgeR539UnsignedLocal) {
+                    // Unsigned artifact for detached signing with the pinned original identity.
                     signingConfig = null
                 } else {
                     signingConfig = requireNotNull(r31OriginalSigning) {
@@ -1341,7 +1351,10 @@ androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->
         if (appforgeR31OriginalIdentity) {
             variant.outputs.forEach { output ->
-                if (appforgeR309BuildCountCandidate) {
+                if (appforgeR539UnifiedEngineCandidate) {
+                    output.versionCode.set(684)
+                    output.versionName.set("R539")
+                } else if (appforgeR309BuildCountCandidate) {
                     output.versionCode.set(683)
                     output.versionName.set("v157")
                 } else if (appforgeR299AutomaticWizardCandidate) {

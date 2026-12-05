@@ -110,7 +110,7 @@ class ModuleOwnershipStoreTest {
             }
             assertTrue(ModuleOwnershipStore(root).verifyNamespace(OfflineModuleId.ANDROID_CORE))
             install(root,OfflineModuleId.NODE_WEB){r->
-                File(r,"opt/appforge-device/node-22.23.3/bin/node").apply{parentFile.mkdirs();writeText("node")}
+                File(r,"opt/appforge-device/node-26.14.0/bin/node").apply{parentFile.mkdirs();writeText("node")}
                 File(r,"usr/lib/shared.so").writeText("v2")
             }
             assertTrue(ModuleOwnershipStore(root).verifyNamespace(OfflineModuleId.ANDROID_CORE))
@@ -126,9 +126,9 @@ class ModuleOwnershipStoreTest {
         val base=Files.createTempDirectory("owned-extra-ready").toFile()
         try {
             val root=File(base,"rootfs").apply{mkdir()}
-            install(root,OfflineModuleId.NODE_WEB){r->File(r,"opt/appforge-device/node-22.23.3/bin/node").apply{parentFile.mkdirs();writeText("node")}}
+            install(root,OfflineModuleId.NODE_WEB){r->File(r,"opt/appforge-device/node-26.14.0/bin/node").apply{parentFile.mkdirs();writeText("node")}}
             assertTrue(ModuleOwnershipStore(root).verifyNamespace(OfflineModuleId.NODE_WEB))
-            val extra=File(root,"opt/appforge-device/node-22.23.3/foreign.js");extra.writeText("preserve")
+            val extra=File(root,"opt/appforge-device/node-26.14.0/foreign.js");extra.writeText("preserve")
             assertFalse(ModuleOwnershipStore(root).verifyNamespace(OfflineModuleId.NODE_WEB))
             assertNotNull(ModuleOwnershipStore(root).removalReason(OfflineModuleId.NODE_WEB))
             assertEquals("preserve",extra.readText())
@@ -140,7 +140,7 @@ class ModuleOwnershipStoreTest {
         try {
             val root=File(base,"rootfs").apply{mkdir()};File(root,"user-project.txt").writeText("source")
             install(root,OfflineModuleId.NODE_WEB){r->
-                File(r,"opt/appforge-device/node-22.23.3/bin/node").apply{parentFile.mkdirs();writeText("node")}
+                File(r,"opt/appforge-device/node-26.14.0/bin/node").apply{parentFile.mkdirs();writeText("node")}
                 File(r,"opt/appforge-device/npm-cache-v1/user-dependency").apply{parentFile.mkdirs();writeText("cache")}
             }
             File(root,"opt/appforge-device/npm-cache-v1/user-dependency").writeText("new project cache")
@@ -148,7 +148,7 @@ class ModuleOwnershipStoreTest {
             RuntimeGenerationStore(root).prepareOwner("REMOVE:NODE_WEB").use{tx->ModuleOwnershipStore(root).restoreInto(OfflineModuleId.NODE_WEB,tx.root);tx.commit(verify={})}
             assertEquals("new project cache",File(root,"opt/appforge-device/npm-cache-v1/user-dependency").readText())
             assertEquals("source",File(root,"user-project.txt").readText())
-            assertFalse(File(root,"opt/appforge-device/node-22.23.3/bin/node").exists())
+            assertFalse(File(root,"opt/appforge-device/node-26.14.0/bin/node").exists())
         }finally{base.deleteRecursively()}
     }
 

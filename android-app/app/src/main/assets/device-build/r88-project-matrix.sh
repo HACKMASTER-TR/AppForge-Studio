@@ -4,7 +4,7 @@ set -eu
 MODULE="$1"
 ROOT=/opt/appforge-device
 export LC_ALL=C APPFORGE_DEVICE_OFFLINE=1
-export PATH="$ROOT/node-22.23.3/bin:$ROOT/jdk-17/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+export PATH="$ROOT/node-26.14.0/bin:$ROOT/jdk-17/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 export JAVA_HOME="$ROOT/jdk-17" GRADLE_USER_HOME=/root/.gradle-appforge
 export ANDROID_HOME="$ROOT/android-sdk" ANDROID_SDK_ROOT="$ROOT/android-sdk"
 export CI=1 EXPO_NO_TELEMETRY=1 NPM_CONFIG_OFFLINE=true
@@ -37,8 +37,8 @@ case "$MODULE" in
    printf '%s\n' '[package]' 'name="r88_probe"' 'version="0.1.0"' 'edition="2021"' '[lib]' 'crate-type=["cdylib"]' > Cargo.toml
    printf '%s\n' '#[no_mangle] pub extern "C" fn answer()->i32{42}' > src/lib.rs
    mkdir -p /tmp/r88-cargo /tmp/r88-home
-   export HOME=/tmp/r88-home CARGO_HOME=/tmp/r88-cargo CARGO_NET_OFFLINE=true RUSTC="$ROOT/rust-1.85.1/bin/rustc"
-   export PATH="$ROOT/rust-1.85.1/bin:$PATH"
+   export HOME=/tmp/r88-home CARGO_HOME=/tmp/r88-cargo CARGO_NET_OFFLINE=true RUSTC="$ROOT/rust-1.100.1/bin/rustc"
+   export PATH="$ROOT/rust-1.100.1/bin:$PATH"
    echo R88_STAGE=CARGO_WASM
    cargo generate-lockfile --offline
    cargo build --frozen --offline --release --target wasm32-unknown-unknown
@@ -54,30 +54,17 @@ case "$MODULE" in
    test -n "$linker"
    test -x "$linker"
    echo R88_STAGE=RUST_ANDROID_TARGET
-   prefix="$ROOT/rust-1.85.1"
+   prefix="$ROOT/rust-1.100.1"
    target="$prefix/lib/rustlib/aarch64-linux-android/lib"
-   if ! find "$target" -maxdepth 1 -name 'libstd-*.rlib' -type f 2>/dev/null | grep -q .; then
-     # Only mutate this independently restored disposable root.
-     cache="$ROOT/cache"
-     archive="$cache/rust-std-1.85.1-aarch64-linux-android.tar.xz"
-     expected=3a165858f18b13d5eeed93a57c7c658f4a7ab03ce3e47239e932a59d1b2b454f
-     mkdir -p "$cache"
-     if ! printf '%s  %s\n' "$expected" "$archive" | sha256sum -c --status; then
-       test "${APPFORGE_R91_NETWORK:-0}" = 1
-       tmp="$archive.r91.part"
-       rm -f "$tmp"
-       curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-filesize 134217728 --connect-timeout 30 --max-time 600 --retry 2 -o "$tmp" 'https://static.rust-lang.org/dist/2025-03-18/rust-std-1.85.1-aarch64-linux-android.tar.xz'
-       printf '%s  %s\n' "$expected" "$tmp" | sha256sum -c
-       mv "$tmp" "$archive"
-     fi
-     /usr/bin/python3.12 -I -S /workspace/runtime/rust-android.py --prepare-target --prefix "$prefix" --cache "$cache"
-   fi
-   find "$target" -maxdepth 1 -name 'libstd-*.rlib' -type f | grep -q .
+   find "$target" -maxdepth 1 -name 'libstd-*.rlib' -type f | grep -q . || {
+     echo 'R539_RUST_ANDROID_STD_MISSING: install through the module center' >&2
+     exit 42
+   }
    echo R91_RUST_ANDROID_STD=PASS
    echo R88_STAGE=RUST_ANDROID_LINK
-   "$ROOT/rust-1.85.1/bin/rustc" --version
-   "$ROOT/rust-1.85.1/bin/rustc" --sysroot "$prefix" --print target-libdir --target aarch64-linux-android
-   "$ROOT/rust-1.85.1/bin/rustc" --sysroot "$prefix" --edition=2021 --crate-name r88_probe --crate-type cdylib --target aarch64-linux-android -C linker="$linker" -C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384 /tmp/r88-rust-android/lib.rs -o /tmp/r88-rust-android/libr88.so
+   "$ROOT/rust-1.100.1/bin/rustc" --version
+   "$ROOT/rust-1.100.1/bin/rustc" --sysroot "$prefix" --print target-libdir --target aarch64-linux-android
+   "$ROOT/rust-1.100.1/bin/rustc" --sysroot "$prefix" --edition=2021 --crate-name r88_probe --crate-type cdylib --target aarch64-linux-android -C linker="$linker" -C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384 /tmp/r88-rust-android/lib.rs -o /tmp/r88-rust-android/libr88.so
    echo R88_STAGE=RUST_ANDROID_ELF_VALIDATE
    /usr/bin/python3.12 -I -S -c 'import runpy,pathlib; m=runpy.run_path("/workspace/runtime/rust-android.py"); assert "Java_com_appforge_r88_Native_answer" in m["exports"](pathlib.Path("/tmp/r88-rust-android/libr88.so"))'
    cp /tmp/r88-rust-android/libr88.so /workspace/r88-output.so
@@ -110,8 +97,8 @@ case "$MODULE" in
    # cache key if npm fails; never substitute packages or claim a false PASS.
    echo R88_STAGE=EXPO_LOCK_CACHE
    export NPM_CONFIG_CACHE="$ROOT/npm-cache-expo54-v1"
-   "$ROOT/node-22.23.3/bin/node" -e 'const l=require("/workspace/source/package-lock.json"); console.log("R90_EXPO_LOCK_ENTRIES="+Object.keys(l.packages||{}).length)'
-   "$ROOT/node-22.23.3/bin/node" /workspace/runtime/r91-expo-cache.cjs
+   "$ROOT/node-26.14.0/bin/node" -e 'const l=require("/workspace/source/package-lock.json"); console.log("R90_EXPO_LOCK_ENTRIES="+Object.keys(l.packages||{}).length)'
+   "$ROOT/node-26.14.0/bin/node" /workspace/runtime/r91-expo-cache.cjs
    echo R88_STAGE=EXPO_PREBUILD
    /bin/sh /workspace/runtime/build-expo.sh
    export ANDROID_HOME="$ROOT/expo-sdk-36" ANDROID_SDK_ROOT="$ROOT/expo-sdk-36" NODE_ENV=production

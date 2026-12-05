@@ -68,13 +68,13 @@ class RustIntegrationTest {
         try {
             val root=File(base,"rootfs").apply{mkdir()}
             File(root,"user-project").writeText("keep")
-            File(root,"opt/appforge-device/rust-1.85.1/bin").mkdirs()
-            File(root,"opt/appforge-device/rust-1.85.1/bin/rustc").writeText("old fixture")
+            File(root,"opt/appforge-device/rust-1.100.1/bin").mkdirs()
+            File(root,"opt/appforge-device/rust-1.100.1/bin/rustc").writeText("old fixture")
             RuntimeGenerationStore(root).prepare(OfflineModuleId.RUST).use { staged ->
-                File(staged.root,"opt/appforge-device/rust-1.85.1/bin/rustc").writeText("partial fixture")
+                File(staged.root,"opt/appforge-device/rust-1.100.1/bin/rustc").writeText("partial fixture")
                 // Closing an uncommitted stage cannot replace an active toolchain.
             }
-            assertEquals("old fixture",File(root,"opt/appforge-device/rust-1.85.1/bin/rustc").readText())
+            assertEquals("old fixture",File(root,"opt/appforge-device/rust-1.100.1/bin/rustc").readText())
             assertEquals("keep",File(root,"user-project").readText())
         }finally{base.deleteRecursively()}
     }
@@ -84,13 +84,13 @@ class RustIntegrationTest {
             val root=File(base,"rootfs").apply{mkdir()};File(root,"user-project").writeText("keep")
             BaseRuntimeOwnership.captureFresh(root)
             RuntimeGenerationStore(root).prepare(OfflineModuleId.RUST).use { tx ->
-                File(tx.root,"opt/appforge-device/rust-1.85.1/bin").mkdirs()
-                File(tx.root,"opt/appforge-device/rust-1.85.1/bin/rustc").writeText("owned fixture")
+                File(tx.root,"opt/appforge-device/rust-1.100.1/bin").mkdirs()
+                File(tx.root,"opt/appforge-device/rust-1.100.1/bin/rustc").writeText("owned fixture")
                 ModuleOwnershipStore(tx.root).record(OfflineModuleId.RUST,tx.previousRootName,RuntimeGenerationStore(root).snapshot(),RuntimeGenerationStore(tx.root).snapshot(),root)
                 tx.commit(verify={})
             }
             assertTrue(ModuleOwnershipStore(root).verifyNamespace(OfflineModuleId.RUST))
-            File(root,"opt/appforge-device/rust-1.85.1/bin/foreign-key").writeText("keep")
+            File(root,"opt/appforge-device/rust-1.100.1/bin/foreign-key").writeText("keep")
             assertFalse(ModuleOwnershipStore(root).verifyNamespace(OfflineModuleId.RUST))
             assertNotNull(ModuleOwnershipStore(root).safeRemovalReason(OfflineModuleId.RUST))
             assertEquals("keep",File(root,"user-project").readText())

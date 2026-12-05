@@ -16,7 +16,7 @@ class R504ExpoNativeAppTest {
         val command=R504ExpoNativeApp.copybackCommand
         assertTrue(command.startsWith("if [ \"\$APPFORGE_GRADLE_RC\" -eq 0 ]; then "))
         assertTrue(command.contains("r506-expo-output.cjs"))
-        assertTrue(command.contains("/opt/appforge-device/node-22.23.3/bin/node"))
+        assertTrue(command.contains("/opt/appforge-device/node-26.14.0/bin/node"))
         assertFalse(command.contains("python3"))
         assertTrue(command.contains("|| APPFORGE_GRADLE_RC=92"))
     }

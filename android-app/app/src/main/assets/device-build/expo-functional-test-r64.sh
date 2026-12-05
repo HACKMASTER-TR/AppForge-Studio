@@ -7,7 +7,7 @@ SDK="$ROOT/android-sdk"
 NDK="$SDK/ndk/27.1.12297006"
 HOST="$NDK/toolchains/llvm/prebuilt/linux-x86_64"
 BIN="$HOST/bin"
-NODE="$ROOT/node-22.23.3/bin/node"
+NODE="$ROOT/node-26.14.0/bin/node"
 LINKER="$BIN/appforge-rust-api26-crt-absolute-r52"
 WORK=$(mktemp -d /tmp/appforge-expo-functional.XXXXXXXX)
 trap 'rm -rf -- "$WORK"' EXIT HUP INT TERM
@@ -25,7 +25,7 @@ const r51=bin+'/appforge-rust-api26-crt-linker-r51', r52=bin+'/appforge-rust-api
 function directory(p){assert(fs.lstatSync(p).isDirectory(),p);}
 function regular(p,max=67108864){const s=fs.lstatSync(p);assert(s.isFile()&&s.size>0&&s.size<=max,p);}
 function executable(p,max){regular(p,max);fs.accessSync(p,fs.constants.X_OK);}
-assert.equal(process.versions.node,'22.23.3');
+assert.equal(process.versions.node,'26.14.0');
 assert.equal(process.arch,'arm64');
 for(const d of [sdk,ndk,host,bin,sys,common,api])directory(d);
 regular(ndk+'/source.properties',8192);

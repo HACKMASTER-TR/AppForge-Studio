@@ -16,7 +16,7 @@ internal class ModuleLifecycleAcceptanceTest(private val id:OfflineModuleId) {
     }
     private val relative:String get()=when(id) {
         OfflineModuleId.ANDROID_CORE->"opt/appforge-device/jdk-17/bin/tool"
-        OfflineModuleId.NODE_WEB->"opt/appforge-device/node-22.23.3/bin/node"
+        OfflineModuleId.NODE_WEB->"opt/appforge-device/node-26.14.0/bin/node"
         OfflineModuleId.PYTHON_ANDROID->"usr/lib/python3.12/tool"
         OfflineModuleId.EXPO_REACT_NATIVE->"opt/appforge-device/android-sdk/ndk/27.1.12297006/tool"
         else->"usr/x86_64-w64-mingw32/tool"

@@ -377,16 +377,20 @@ internal object OfflineBuildPackManager {
                             "Ubuntu indeksleri ve diğer araç arşivleri ayrı doğrulanır.")
                     }
                     phase(id,ModulePhase.INSTALLING,"${OfflineModules.spec(id).title}: araç kurulumu; ölçülemeyen aşamada yüzde gösterilmez.")
-                    if(id==OfflineModuleId.NODE_WEB) {
-                        val arch=if(Build.SUPPORTED_ABIS.any{it=="arm64-v8a"})"arm64" else if(Build.SUPPORTED_ABIS.any{it=="x86_64"})"x64" else error("Bu platform için Node arşivi desteklenmiyor; paket eksikliği değil.")
-                        val name="node-v22.23.3-linux-$arch.tar.xz"
-                        val sha=if(arch=="arm64")"a44aeb94849a299b22df10b9e622ec2f605c2183501bc40590705131de7c740f" else "df450af89261115ef9f9e3830c3eeb2cc9213b63c720b1af623cb5dcbe2e02de"
-                        val operationJob=kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
-                        VerifiedModuleDownload.download("https://nodejs.org/dist/v22.23.3/$name",sha,File(app.noBackupFilesDir,"module-downloads/node/$name"),id,operation,
-                            canceled={operationJob?.isActive==false || control.request!=DownloadControl.Request.NONE},progress=progress)
-                        val cache=File(staged,"opt/appforge-device/cache/$name")
-                        cache.parentFile.mkdirs();require(cache.canonicalFile.toPath().startsWith(staged.canonicalFile.toPath()))
-                        File(app.noBackupFilesDir,"module-downloads/node/$name").inputStream().use{input->cache.outputStream().use{input.copyTo(it)}}
+                    if (id in setOf(OfflineModuleId.NODE_WEB, OfflineModuleId.WINDOWS_NATIVE)) {
+                        val transferJob = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
+                        val sharedArchiveRoot = R70SharedArchives.directory(app.noBackupFilesDir)
+                        for (archive in IsolatedModuleInstallerV3.toolArchives(app, id)) {
+                            control.checkpoint()
+                            val saved = R70SharedArchives.objectFile(sharedArchiveRoot, archive.sha256)
+                            VerifiedModuleDownload.download(archive.url, archive.sha256, saved, id, operation,
+                                canceled={transferJob?.isActive==false || control.request!=DownloadControl.Request.NONE},
+                                progress=progress)
+                            val cache = File(staged, "opt/appforge-device/cache/${archive.name}")
+                            cache.parentFile.mkdirs()
+                            require(cache.canonicalFile.toPath().startsWith(staged.canonicalFile.toPath()))
+                            saved.inputStream().use { input -> cache.outputStream().use { input.copyTo(it) } }
+                        }
                     }
                     if(id==OfflineModuleId.RUST) {
                         val original=File(workspace,"runtime/apt-snapshot-lock.sh").readText()
@@ -412,7 +416,7 @@ internal object OfflineBuildPackManager {
                         }
                     }
                     val commands=when(id) {
-                        OfflineModuleId.RUST -> listOf("install-rust-prerequisites.sh",if(File(staged,"opt/appforge-device/rust-1.85.1/bin/rustc").isFile)"install-rust-module.py --verify" else "install-rust-module.py")
+                        OfflineModuleId.RUST -> listOf("install-rust-prerequisites.sh",if(File(staged,"opt/appforge-device/rust-1.100.1/bin/rustc").isFile)"install-rust-module.py --verify" else "install-rust-module.py")
                         OfflineModuleId.ANDROID_CORE -> listOf("install-toolchain.sh webview-static","prepare-offline-pack.sh android")
                         OfflineModuleId.NODE_WEB -> listOf("install-node-module.sh")
                         OfflineModuleId.PYTHON_ANDROID -> listOf("install-toolchain.sh python-android","prepare-offline-pack.sh python")
@@ -438,7 +442,7 @@ internal object OfflineBuildPackManager {
                     val probe=when(id) {
                         OfflineModuleId.RUST -> "/usr/bin/python3.12 -I -S /workspace/runtime/install-rust-module.py --verify"
                         OfflineModuleId.ANDROID_CORE -> "APPFORGE_DEVICE_OFFLINE=1 /bin/sh /workspace/runtime/install-toolchain.sh webview-static && APPFORGE_DEVICE_OFFLINE=1 /bin/sh /workspace/runtime/prepare-offline-pack.sh android"
-                        OfflineModuleId.NODE_WEB -> "/opt/appforge-device/node-22.23.3/bin/node --version && /opt/appforge-device/node-22.23.3/bin/node /opt/appforge-device/node-22.23.3/lib/node_modules/npm/bin/npm-cli.js cache verify"
+                        OfflineModuleId.NODE_WEB -> "/opt/appforge-device/node-26.14.0/bin/node --version && /opt/appforge-device/node-26.14.0/bin/node /opt/appforge-device/node-26.14.0/lib/node_modules/npm/bin/npm-cli.js cache verify"
                         OfflineModuleId.PYTHON_ANDROID -> "/usr/bin/python3.12 -c 'import sys; assert sys.version_info[:2] == (3,12)' && APPFORGE_DEVICE_OFFLINE=1 /bin/sh /workspace/runtime/prepare-offline-pack.sh python"
                         OfflineModuleId.EXPO_REACT_NATIVE -> "APPFORGE_DEVICE_OFFLINE=1 /bin/sh /workspace/runtime/install-toolchain.sh expo"
                         OfflineModuleId.RUST_ANDROID_NDK -> "APPFORGE_DEVICE_OFFLINE=1 /bin/sh /workspace/runtime/install-toolchain.sh rust-native"
@@ -518,23 +522,23 @@ internal object OfflineBuildPackManager {
 
     private fun runtimeProbe(id:OfflineModuleId):String=when(id) {
         OfflineModuleId.RUST_ANDROID_NDK->"/opt/appforge-device/android-sdk/ndk/27.1.12297006/toolchains/llvm/prebuilt/linux-x86_64/bin/clang --version && /opt/appforge-device/android-sdk/cmake/3.22.1/bin/cmake --version"
-        OfflineModuleId.RUST->"/opt/appforge-device/rust-1.85.1/bin/rustc --version && /opt/appforge-device/rust-1.85.1/bin/cargo --version"
+        OfflineModuleId.RUST->"/opt/appforge-device/rust-1.100.1/bin/rustc --version && /opt/appforge-device/rust-1.100.1/bin/cargo --version"
         OfflineModuleId.ANDROID_CORE->"/opt/appforge-device/jdk-17/bin/java -version && /opt/appforge-device/android-sdk/build-tools/36.0.0/aapt2 version && JAVA_HOME=/opt/appforge-device/jdk-17 /opt/appforge-device/gradle-9.3.1/bin/gradle --offline --version"
-        OfflineModuleId.NODE_WEB->"/opt/appforge-device/node-22.23.3/bin/node --version"
+        OfflineModuleId.NODE_WEB->"/opt/appforge-device/node-26.14.0/bin/node --version"
         OfflineModuleId.PYTHON_ANDROID->"/usr/bin/python3.12 --version"
         OfflineModuleId.EXPO_REACT_NATIVE->"/opt/appforge-device/android-sdk/cmake/3.22.1/bin/cmake --version && /opt/appforge-device/android-sdk/ndk/27.1.12297006/toolchains/llvm/prebuilt/linux-x86_64/bin/clang --version"
-        OfflineModuleId.WINDOWS_NATIVE->"/usr/bin/x86_64-w64-mingw32-gcc-posix --version && /usr/bin/cmake --version && /usr/bin/ninja --version"
+        OfflineModuleId.WINDOWS_NATIVE->"/usr/bin/x86_64-w64-mingw32-gcc-posix --version && /opt/appforge-device/windows-native-v1/cmake-4.5.1-ninja-1.13.2/bin/cmake --version && /opt/appforge-device/windows-native-v1/cmake-4.5.1-ninja-1.13.2/bin/ninja --version"
         else->error("Bu modül paylaşılan native ortama ait değil")
     }
 
     private val witnesses=mapOf(
         OfflineModuleId.RUST_ANDROID_NDK to listOf("opt/appforge-device/android-sdk/ndk/27.1.12297006/source.properties","opt/appforge-device/android-sdk/cmake/3.22.1/bin/cmake","opt/appforge-device/.rust-android-ndk-ready","opt/appforge-device/ndk-host-v7/verified.tsv"),
         OfflineModuleId.ANDROID_CORE to listOf("opt/appforge-device/android-sdk/platforms/android-37.0/android.jar","opt/appforge-device/android-sdk/build-tools/36.0.0/aapt2","opt/appforge-device/jdk-17/bin/java","opt/appforge-device/jdk-17/bin/javac","opt/appforge-device/gradle-9.3.1/lib/gradle-launcher-9.3.1.jar"),
-        OfflineModuleId.RUST to listOf("usr/bin/git","usr/bin/python3.12","opt/appforge-device/rust-1.85.1/bin/rustc","opt/appforge-device/rust-1.85.1/bin/cargo","opt/appforge-device/rust-1.85.1/.offline-probe.json"),
-        OfflineModuleId.NODE_WEB to listOf("opt/appforge-device/node-22.23.3/bin/node","opt/appforge-device/node-22.23.3/lib/node_modules/npm/bin/npm-cli.js"),
+        OfflineModuleId.RUST to listOf("usr/bin/git","usr/bin/python3.12","opt/appforge-device/rust-1.100.1/bin/rustc","opt/appforge-device/rust-1.100.1/bin/cargo","opt/appforge-device/rust-1.100.1/.offline-probe.json"),
+        OfflineModuleId.NODE_WEB to listOf("opt/appforge-device/node-26.14.0/bin/node","opt/appforge-device/node-26.14.0/lib/node_modules/npm/bin/npm-cli.js"),
         OfflineModuleId.PYTHON_ANDROID to listOf("usr/bin/python3.12"),
-        OfflineModuleId.EXPO_REACT_NATIVE to listOf("opt/appforge-device/expo-sdk-36/platforms/android-36/android.jar","opt/appforge-device/node-22.23.3/bin/node","opt/appforge-device/android-sdk/cmake/3.22.1/bin/cmake","opt/appforge-device/android-sdk/ndk/27.1.12297006/source.properties"),
-        OfflineModuleId.WINDOWS_NATIVE to listOf("usr/bin/cmake","usr/bin/ninja","usr/bin/x86_64-w64-mingw32-gcc-posix","usr/bin/x86_64-w64-mingw32-g++-posix","usr/bin/x86_64-w64-mingw32-windres","opt/appforge-device/windows-native-v1/.ready")
+        OfflineModuleId.EXPO_REACT_NATIVE to listOf("opt/appforge-device/expo-sdk-36/platforms/android-36/android.jar","opt/appforge-device/node-26.14.0/bin/node","opt/appforge-device/android-sdk/cmake/3.22.1/bin/cmake","opt/appforge-device/android-sdk/ndk/27.1.12297006/source.properties"),
+        OfflineModuleId.WINDOWS_NATIVE to listOf("opt/appforge-device/windows-native-v1/cmake-4.5.1-ninja-1.13.2/bin/cmake","opt/appforge-device/windows-native-v1/cmake-4.5.1-ninja-1.13.2/bin/ninja","usr/bin/x86_64-w64-mingw32-gcc-posix","usr/bin/x86_64-w64-mingw32-g++-posix","usr/bin/x86_64-w64-mingw32-windres","opt/appforge-device/windows-native-v1/.ready")
     )
     private fun digest(file:File):String=java.security.MessageDigest.getInstance("SHA-256").run {
         file.inputStream().use{input->val b=ByteArray(65536);while(true){val n=input.read(b);if(n<0)break;update(b,0,n)}}
@@ -545,8 +549,8 @@ internal object OfflineBuildPackManager {
             OfflineModuleId.EXPO_REACT_NATIVE->listOf("install-toolchain.sh","prepare-offline-pack.sh","platform-37.0-package.xml","expo-functional-test-r64.sh")
             OfflineModuleId.RUST_ANDROID_NDK->listOf("install-toolchain.sh","install-ndk-host-isolated-v7.sh","rust-android.py","rust-layout.py","rust-project.py")
             OfflineModuleId.RUST->listOf("install-rust-module.py","install-rust-prerequisites.sh","rust-toolchain-v1.json")
-            OfflineModuleId.NODE_WEB->listOf("install-node-module.sh")
-            OfflineModuleId.WINDOWS_NATIVE->listOf("install-windows-native-toolchain.sh")
+            OfflineModuleId.NODE_WEB->listOf("install-node-module.sh","r539-node-npm.sh")
+            OfflineModuleId.WINDOWS_NATIVE->listOf("install-windows-native-toolchain.sh","r539-windows-build-tools.tsv")
             else->listOf("install-toolchain.sh","prepare-offline-pack.sh","platform-37.0-package.xml")
         }+listOf("apt-acquire-observer.sh","apt-acquire-observer.awk","apt-acquire-emit.sh","apt-download-telemetry.sh","apt-snapshot-lock.sh","apt-snapshot-profile.tsv","apt-module-packages-v1.tsv","module-download-telemetry.sh","native-download-broker.sh","jvm-telemetry/network-byte-agent.jar","verified-toolchain-sources-v4.json")
         val hash=java.security.MessageDigest.getInstance("SHA-256")

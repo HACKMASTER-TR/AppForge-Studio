@@ -30,7 +30,7 @@ run() {
     event "R523_CXX_BEGIN FILE=$source_file MODE=$mode PID=$$"
     rc=0
     if [ "$mode" = NORMAL ]; then
-        node=/opt/appforge-device/node-22.23.3/bin/node
+        node=/opt/appforge-device/node-26.14.0/bin/node
         if [ "${APPFORGE_R528_NATIVE_CACHE:-0}" != 1 ]; then
             event "R534B_NATIVE_HELPER=DISABLED"
             timeout --kill-after=5s 90s "$@" >"$capture" 2>&1 || rc=$?

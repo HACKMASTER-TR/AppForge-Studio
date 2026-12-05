@@ -5,8 +5,8 @@ import java.io.File
 
 /** A single pinned artifact; legacy runtime seals remain untouched. */
 internal object R460RustAndroidTarget {
-    const val NAME="rust-std-1.85.1-aarch64-linux-android.tar.xz"
-    const val SHA="3a165858f18b13d5eeed93a57c7c658f4a7ab03ce3e47239e932a59d1b2b454f"
+    const val NAME="rust-std-1.100.1-aarch64-linux-android.tar.xz"
+    const val SHA="d9daf1a486f35c2fa586ec6404c523bdbb45fc5de4bb491a7e5f8c0f6b798e64"
     const val RELATIVE="opt/appforge-device/cache/"+NAME
     const val MAX_BYTES=128L*1024*1024
     fun root(context:Context):File = RecoveryPathAnchor.checkedAndroidPath(

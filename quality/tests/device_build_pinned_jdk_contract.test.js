@@ -52,22 +52,22 @@ test(
 
     assert.match(
       source,
-      /OpenJDK17U-jdk_aarch64_linux_hotspot_17\.0\.20\.1_1\.tar\.gz/
+      /OpenJDK17U-jdk_aarch64_linux_hotspot_17\.0\.21\.1_2\.tar\.gz/
     );
 
     assert.match(
       source,
-      /457b57af8f9c93ec39080bb8c764f559dc8c89a6da1a39d718a400b7890d3e41/
+      /1d808f4b558e9de63d8ba3ead21ffc8b9de204894eff3c19d52c1480aa17cc58/
     );
 
     assert.match(
       source,
-      /OpenJDK17U-jdk_x64_linux_hotspot_17\.0\.20\.1_1\.tar\.gz/
+      /OpenJDK17U-jdk_x64_linux_hotspot_17\.0\.21\.1_2\.tar\.gz/
     );
 
     assert.match(
       source,
-      /3808d1d15e3ec6bd5b84057fb5d84c33d8a1536a258146bcea2e603fc726e08e/
+      /0b0ac5eab6db6abaec68c9913bcddb31321e5da411c45073d520d9c125e6f7b4/
     );
   }
 );

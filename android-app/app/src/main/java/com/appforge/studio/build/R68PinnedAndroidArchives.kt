@@ -35,9 +35,10 @@ internal object R68PinnedAndroidArchives {
             val arch=if(arm64)"aarch64" else "x86_64"
             val vendorArch=if(arm64)"aarch64" else "x64"
             add(Archive("temurin-jdk17-$arch.tar.gz",
-                "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.20.1%2B1/OpenJDK17U-jdk_"+vendorArch+"_linux_hotspot_17.0.20.1_1.tar.gz",
-                if(arm64)"457b57af8f9c93ec39080bb8c764f559dc8c89a6da1a39d718a400b7890d3e41"
-                else "3808d1d15e3ec6bd5b84057fb5d84c33d8a1536a258146bcea2e603fc726e08e"))
+                "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_"+vendorArch+"_linux_hotspot_17.0.21.1_2.tar.gz",
+                if(arm64)"1d808f4b558e9de63d8ba3ead21ffc8b9de204894eff3c19d52c1480aa17cc58"
+                else "0b0ac5eab6db6abaec68c9913bcddb31321e5da411c45073d520d9c125e6f7b4",
+                if(arm64)192348076L else 193630735L))
             if(arm64) {
                 val tools=mapOf(
                     "aapt2" to "7512ff7e381bea6fd310b6f6e347422c8fda21e07c6e3f0162742e95eb9d7f98",

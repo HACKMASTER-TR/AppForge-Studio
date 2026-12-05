@@ -8,15 +8,15 @@ internal data class OfflineModulePlan(val modules:List<OfflineModuleId>,val erro
 internal object OfflineModules {
     val all=listOf(
         OfflineModuleSpec(OfflineModuleId.RUST_ANDROID_NDK,"Rust Android NDK + CMake","NDK 27.1.12297006 / CMake SDK-path 3.22.1 • ARM64 Ubuntu host",setOf(OfflineModuleId.ANDROID_CORE,OfflineModuleId.RUST),"Google SHA-256 / signed Ubuntu snapshot; no Node or Expo runtime"),
-        OfflineModuleSpec(OfflineModuleId.RUST,"Rust + Cargo","1.85.1 • host ELF object + WASM std • dahili Python 3.12 / Git",setOf(OfflineModuleId.LINUX_RUNTIME),"static.rust-lang.org / SHA-256 + imzalı Ubuntu snapshot 20261018T000000Z"),
+        OfflineModuleSpec(OfflineModuleId.RUST,"Rust + Cargo","1.100.1 • host ELF object + WASM std • dahili Python 3.12 / Git",setOf(OfflineModuleId.LINUX_RUNTIME),"static.rust-lang.org / SHA-256 + imzalı Ubuntu snapshot 20261018T000000Z"),
         OfflineModuleSpec(OfflineModuleId.FAST_HTML,"Fast HTML","CI APK/AAB 26/37",emptySet(),"Gömülü ve SHA-256 doğrulanan şablonlar",0,0),
         OfflineModuleSpec(OfflineModuleId.LINUX_RUNTIME,"Linux derleme ortamı","Device Build Runtime V3",emptySet(),"LinuxRuntimeManifestRegistry / doğrulanmış Ubuntu"),
-        OfflineModuleSpec(OfflineModuleId.ANDROID_CORE,"Android SDK + JDK + Gradle","API 37.0 / Build Tools 36 / JDK 17.0.20.1 / Gradle 9.3.1 + 8.14.3",setOf(OfflineModuleId.LINUX_RUNTIME),"Google / Adoptium / services.gradle.org"),
-        OfflineModuleSpec(OfflineModuleId.NODE_WEB,"Node.js + npm","22.23.3",setOf(OfflineModuleId.LINUX_RUNTIME),"nodejs.org / sabit SHA-256"),
+        OfflineModuleSpec(OfflineModuleId.ANDROID_CORE,"Android SDK + JDK + Gradle","API 37.0 / Build Tools 36 / JDK 17.0.21.1 / Gradle 9.3.1 + 8.14.3",setOf(OfflineModuleId.LINUX_RUNTIME),"Google / Adoptium / services.gradle.org"),
+        OfflineModuleSpec(OfflineModuleId.NODE_WEB,"Node.js + npm","Node 26.14.0 / npm 12.2.3",setOf(OfflineModuleId.LINUX_RUNTIME),"nodejs.org / sabit SHA-256"),
         OfflineModuleSpec(OfflineModuleId.PYTHON_ANDROID,"Python + Chaquopy","Python 3.12 / Chaquopy 17.0.0",setOf(OfflineModuleId.ANDROID_CORE),"Ubuntu APT + Maven; proje bağımlılıkları ayrıca doğrulanır"),
         OfflineModuleSpec(OfflineModuleId.EXPO_REACT_NATIVE,"Expo / React Native","SDK 54 / RN 0.81 / NDK 27.1.12297006 / CMake 3.22.1",setOf(OfflineModuleId.ANDROID_CORE,OfflineModuleId.NODE_WEB),"Google SDK / Ubuntu ARM64 host / npm proje kilidi"),
         OfflineModuleSpec(OfflineModuleId.WINDOWS_PORTABLE,"Windows Portable Host","windows-host-v1-c7e4b2a",emptySet(),"GitHub doğrulanmış host",375039759L,375039759L),
-        OfflineModuleSpec(OfflineModuleId.WINDOWS_NATIVE,"Windows Native C/C++ • EXPERIMENTAL","windows-native-v1 / Ubuntu çözümlemesi",setOf(OfflineModuleId.LINUX_RUNTIME),"Ubuntu MinGW-w64 POSIX / CMake / Ninja; EXPERIMENTAL")
+        OfflineModuleSpec(OfflineModuleId.WINDOWS_NATIVE,"Windows Native C/C++ • EXPERIMENTAL","CMake 4.5.1 / Ninja 1.13.2 / MinGW-w64 POSIX",setOf(OfflineModuleId.LINUX_RUNTIME),"Ubuntu MinGW-w64 POSIX / CMake / Ninja; EXPERIMENTAL")
     )
     fun refreshExistingInstallation(id:OfflineModuleId,hasReceipt:Boolean)=id==OfflineModuleId.ANDROID_CORE || hasReceipt
     fun spec(id:OfflineModuleId)=all.single{it.id==id}

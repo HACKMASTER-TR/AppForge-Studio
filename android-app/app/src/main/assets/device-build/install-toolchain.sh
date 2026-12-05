@@ -8,7 +8,7 @@ ROOT="/opt/appforge-device"
 SDK="$ROOT/android-sdk"
 READY="$ROOT/.ready-v5"
 JAVA_HOME="$ROOT/jdk-17"
-NODE_VERSION="22.23.3"
+NODE_VERSION="26.14.0"
 NODE_HOME="$ROOT/node-$NODE_VERSION"
 ENGINE="${1:-webview-static}"
 if [ "$ENGINE" = rust-native ];then READY="$ROOT/.rust-android-ndk-ready";fi
@@ -37,6 +37,12 @@ case "$ENGINE:$HOST_ARCH" in rust-native:aarch64|rust-native:arm64|expo:aarch64|
 CMDLINE_TOOLS_VERSION="15859902"
 CMDLINE_TOOLS_SHA256="4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583"
 
+pinned_jdk_ready() {
+  [ -x "$JAVA_HOME/bin/java" ] && [ -x "$JAVA_HOME/bin/javac" ] &&
+  grep -Fxq 'JAVA_VERSION="17.0.21.1"' "$JAVA_HOME/release"
+}
+
+if [ "$OFFLINE" != 1 ]; then
 mkdir -p "$ROOT"
 
 cat > "$ROOT/ensure-gradle" <<'EOF'
@@ -111,6 +117,7 @@ printf '%s\n' "$dest/bin/gradle"
 EOF
 
 chmod 0755 "$ROOT/ensure-gradle"
+fi
 
 if [ -f "$READY" ] \
    && [ "${APPFORGE_MODULE_REFRESH:-0}" != 1 ] \
@@ -120,16 +127,15 @@ if [ -f "$READY" ] \
    && [ -s "$SDK/platforms/android-37.0/package.xml" ] \
    && [ -s "$SDK/licenses/android-sdk-license" ] \
    && [ -x "$ROOT/gradle-9.3.1/bin/gradle" ] \
-   && [ -x "$JAVA_HOME/bin/java" ] \
-   && [ -x "$JAVA_HOME/bin/javac" ] \
+   && pinned_jdk_ready \
    && { [ "$ENGINE" != rust-native ] || {
         [ -f "$SDK/ndk/27.1.12297006/source.properties" ] &&
         [ -x "$SDK/cmake/3.22.1/bin/cmake" ] &&
         /usr/bin/python3.12 -I -S /workspace/runtime/rust-android.py --probe-linker --sdk "$SDK";
       }; } \
    && { [ "$ENGINE" != "node-web" ] || {
-        command -v node >/dev/null 2>&1 &&
-        command -v npm >/dev/null 2>&1;
+        [ "$("$NODE_HOME/bin/node" --version)" = "v$NODE_VERSION" ] &&
+        [ "$("$NODE_HOME/bin/node" "$NODE_HOME/lib/node_modules/npm/bin/npm-cli.js" --version)" = 12.2.3 ];
       }; } \
    && { [ "$ENGINE" != "expo" ] || {
         [ -f "$SDK/platforms/android-36/android.jar" ] &&
@@ -138,8 +144,8 @@ if [ -f "$READY" ] \
         [ ! -e "$ROOT/expo-sdk-36/platforms/android-37.0" ] &&
         [ ! -e "$ROOT/expo-sdk-36/platforms/android-37.0-2" ] &&
         [ -x "$NODE_HOME/bin/node" ] &&
-        [ -x "$NODE_HOME/bin/npm" ] &&
-        "$NODE_HOME/bin/node" -e 'const [maj]=process.versions.node.split(".").map(Number); process.exit(maj === 22 ? 0 : 1)' &&
+        [ "$("$NODE_HOME/bin/node" --version)" = "v$NODE_VERSION" ] &&
+        [ "$("$NODE_HOME/bin/node" "$NODE_HOME/lib/node_modules/npm/bin/npm-cli.js" --version)" = 12.2.3 ] &&
         {
           case "$HOST_ARCH" in
             aarch64|arm64)
@@ -356,11 +362,12 @@ download_sha256() {
   echo "$sha  $out" | sha256sum -c -
 }
 
-ensure_node_22() {
+ensure_node_runtime() {
   # npm/npx use /usr/bin/env node, including standalone Expo bootstrap.
   export PATH="$NODE_HOME/bin:$PATH"
   if [ -x "$NODE_HOME/bin/node" ] &&
-     [ -x "$NODE_HOME/bin/npm" ]; then
+     [ -x "$NODE_HOME/bin/npm" ] &&
+     [ "$("$NODE_HOME/bin/node" "$NODE_HOME/lib/node_modules/npm/bin/npm-cli.js" --version)" = 12.2.3 ]; then
     "$NODE_HOME/bin/node" --version
     return 0
   fi
@@ -369,13 +376,13 @@ ensure_node_22() {
 
   case "$arch" in
     aarch64|arm64)
-      node_file="node-v22.23.3-linux-arm64.tar.xz"
-      node_sha="a44aeb94849a299b22df10b9e622ec2f605c2183501bc40590705131de7c740f"
+      node_file="node-v26.14.0-linux-arm64.tar.xz"
+      node_sha="99064162db575e6a4cf77a6c34ea278b41d535808078766ec6ebd833915e872b"
       ;;
 
     x86_64|amd64)
-      node_file="node-v22.23.3-linux-x64.tar.xz"
-      node_sha="df450af89261115ef9f9e3830c3eeb2cc9213b63c720b1af623cb5dcbe2e02de"
+      node_file="node-v26.14.0-linux-x64.tar.xz"
+      node_sha="9d71dc178e15eb59247e7acfc863b1ad501d0c8feffbec81ff775d43cfb0e8f1"
       ;;
 
     *)
@@ -387,7 +394,7 @@ ensure_node_22() {
   archive="$ROOT/cache/$node_file"
 
   download_sha256 \
-    "https://nodejs.org/dist/v22.23.3/$node_file" \
+    "https://nodejs.org/dist/v26.14.0/$node_file" \
     "$node_sha" \
     "$archive"
 
@@ -401,31 +408,32 @@ ensure_node_22() {
 
   test -x "$NODE_HOME/bin/node"
   test -x "$NODE_HOME/bin/npm"
+  . /workspace/runtime/r539-node-npm.sh
+  appforge_install_npm "$NODE_HOME" "$ROOT/cache"
 
   "$NODE_HOME/bin/node" --version
   "$NODE_HOME/bin/npm" --version
 
-  echo "APPFORGE_NODE22_READY"
+  echo "APPFORGE_NODE26_READY"
 }
 
 
 ensure_jdk() {
   [ "${APPFORGE_MODULE_REFRESH:-0}" != 1 ] \
-    && [ -x "$JAVA_HOME/bin/java" ] \
-    && [ -x "$JAVA_HOME/bin/javac" ] \
+    && pinned_jdk_ready \
     && return
 
   arch="$(uname -m)"
 
   case "$arch" in
     aarch64|arm64)
-      jdk_url="https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.20.1%2B1/OpenJDK17U-jdk_aarch64_linux_hotspot_17.0.20.1_1.tar.gz"
-      jdk_sha="457b57af8f9c93ec39080bb8c764f559dc8c89a6da1a39d718a400b7890d3e41"
+      jdk_url="https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_aarch64_linux_hotspot_17.0.21.1_2.tar.gz"
+      jdk_sha="1d808f4b558e9de63d8ba3ead21ffc8b9de204894eff3c19d52c1480aa17cc58"
       ;;
 
     x86_64|amd64)
-      jdk_url="https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.20.1%2B1/OpenJDK17U-jdk_x64_linux_hotspot_17.0.20.1_1.tar.gz"
-      jdk_sha="3808d1d15e3ec6bd5b84057fb5d84c33d8a1536a258146bcea2e603fc726e08e"
+      jdk_url="https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_x64_linux_hotspot_17.0.21.1_2.tar.gz"
+      jdk_sha="0b0ac5eab6db6abaec68c9913bcddb31321e5da411c45073d520d9c125e6f7b4"
       ;;
 
     *)
@@ -449,8 +457,7 @@ ensure_jdk() {
     -C "$JAVA_HOME" \
     --strip-components=1
 
-  test -x "$JAVA_HOME/bin/java"
-  test -x "$JAVA_HOME/bin/javac"
+  pinned_jdk_ready
 }
 
 ensure_gradle() {
@@ -1562,7 +1569,7 @@ fi
 
 if [ "$REUSE_ANDROID_CORE" = 1 ]; then
   case "$ENGINE" in python-android|expo|rust-native) ;; *) echo 'Core reuse is only valid for child modules'; exit 55;;esac
-  test -x "$JAVA_HOME/bin/java" && test -x "$JAVA_HOME/bin/javac"
+  pinned_jdk_ready
   test -x "$ROOT/gradle-9.3.1/bin/gradle" && test -x "$ROOT/gradle-8.14.3/bin/gradle"
   test -s "$SDK/platforms/android-37.0/android.jar"
   test -x "$SDK/build-tools/36.0.0/aapt2"
@@ -1687,7 +1694,7 @@ ensure_jdk
 fi
 
 if [ "$ENGINE" = "expo" ]; then
-  ensure_node_22
+  ensure_node_runtime
 fi
 if [ "$ENGINE" = "expo" ] || [ "$ENGINE" = rust-native ];then
   ensure_expo_arm64_cmake_host
@@ -1778,7 +1785,7 @@ case "$ENGINE" in
   expo)
     "$NODE_HOME/bin/node" --version
     "$NODE_HOME/bin/npm" --version
-    echo "APPFORGE_EXPO_NODE_RUNTIME=22.23.3"
+    echo "APPFORGE_EXPO_NODE_RUNTIME=26.14.0"
 
     case "$HOST_ARCH" in
       aarch64|arm64)
