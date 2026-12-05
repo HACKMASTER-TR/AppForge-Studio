@@ -17,3 +17,7 @@ Baseline: 93a2a6799dd10616446a78095ca608c4eca4af57, installed v160/686.
 2. Physical candidate staging and complete real offline matrix inside candidate roots; standalone Linux dispatch and portable host version must be validated. Target platform execution; measured disk use; keep original roots and CAS intact.
 3. One user-approved module-center operation and journaled atomic selection of a complete verified generation. Recovery/rollback across process death, no partial activation, no normal-build network or tool installation. Only then one APK candidate version update.
 4. Build/regression and Second Brain checks. No main or production R2 change.
+
+## ARM64 staging delta
+
+The ten active changed ARM64 archive pins total 447753102 bytes. Reference-only JDK27, Gradle9.9.3, SDK37.2, LLVM source and x86_64-hosted NDK r30 are not part of this upload. The candidate-only job rehashes each existing remote object or downloads and verifies exact pinned upstream bytes before upload and GET readback. No release manifest, signing authority, Worker route, production bucket or active module pointer is modified. A successful job establishes byte availability only, not installer admission or a complete dependency closure. A failed job stops; prior verified objects remain reusable.
