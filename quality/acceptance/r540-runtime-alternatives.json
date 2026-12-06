@@ -513,7 +513,32 @@
       "format": "central two-hop link -> .l2s.<basename><NNNN> -> .l2s.<basename><NNNN>.<count>",
       "host": "NOT_RUN",
       "physical": "NOT_RUN",
-      "productionApproved": false
+      "productionApproved": false,
+      "ci": {
+        "source": "be908f3ef600955bb92f1b2a54922e2e901c4902",
+        "run": 47683703063,
+        "jobs": [
+          146190363741,
+          146191454972,
+          146191455023
+        ],
+        "hostRelocation": "PASS",
+        "cloneRebased": 16,
+        "movedRebased": 16,
+        "negative": "PASS",
+        "signedInputs": "PASS",
+        "nativeDependencyClosure": "PASS",
+        "apk": "PASS",
+        "physical": "NOT_RUN",
+        "artifact": {
+          "id": 16002262883,
+          "name": "r540-android-termux-probe-3",
+          "size": 56136962,
+          "zipSha256": "44dd32dc91eebd356aa589517e22d61eb93e61efaf35e8c23fa4433536488a03"
+        },
+        "researchCertSha256": "2a614ce25def6a04fad04ef1ef142fac334c72f11fed35f1dc5415ac86eb75b4",
+        "targetSdk": 37
+      }
     }
   }
 }
