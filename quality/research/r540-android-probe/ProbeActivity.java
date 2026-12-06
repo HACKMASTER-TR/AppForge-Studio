@@ -1,4 +1,4 @@
-package com.appforge.research.r540.txn3;
+package com.appforge.research.r540.txn4;
 
 import android.app.Activity;
 import android.os.Bundle;
@@ -122,7 +122,7 @@ public final class ProbeActivity extends Activity {
         return result;
     }
     private void runProbe(){
-        StringBuilder log=new StringBuilder("R540_ANDROID_TRANSACTION_RESEARCH_V3\nSOURCE="+SOURCE+"\nSDK="+Build.VERSION.SDK_INT+"\nABI="+Arrays.toString(Build.SUPPORTED_ABIS)+"\n");
+        StringBuilder log=new StringBuilder("R540_ANDROID_TRANSACTION_RESEARCH_V4\nSOURCE="+SOURCE+"\nSDK="+Build.VERSION.SDK_INT+"\nABI="+Arrays.toString(Build.SUPPORTED_ABIS)+"\n");
         Path root=null;
         Path temp=null;
         Path clone=null;
@@ -227,13 +227,21 @@ public final class ProbeActivity extends Activity {
             cloneRoot(root,clone);
             need(before.equals(rawInventory(clone)),"raw clone mismatch");
             log.append("RAW_CLONE_INVENTORY=PASS\n");
+            List<Path> oldRoots=Arrays.asList(root,root.toRealPath());
+            int copyRebased=L2sRebase.rebase(clone,oldRoots);
+            need(copyRebased>0,"no cloned links rebased");
+            log.append("CLONE_REBASED=").append(copyRebased).append("\n");
             relocateCheck(base,clone,temp,"verify","original");
             relocateCheck(base,clone,temp,"mutate");
             relocateCheck(base,clone,temp,"verify","changed");
             need(before.equals(rawInventory(root)),"original root mutated");
             log.append("CLONE_SOURCE_UNCHANGED=PASS\n");
             moved=clone.resolveSibling("r540-moved-"+UUID.randomUUID());
+            List<Path> previousRoots=Arrays.asList(root,root.toRealPath(),clone,clone.toRealPath());
             Files.move(clone,moved,StandardCopyOption.ATOMIC_MOVE);
+            int movedRebased=L2sRebase.rebase(moved,previousRoots);
+            need(movedRebased>0,"no moved links rebased");
+            log.append("MOVED_REBASED=").append(movedRebased).append("\n");
             relocateCheck(base,moved,temp,"verify","changed");
             need(before.equals(rawInventory(root)),"original root mutated after relocation");
             long stale=0;
@@ -241,11 +249,13 @@ public final class ProbeActivity extends Activity {
                 for(Path p:stream.toArray(Path[]::new)){
                     if(Files.isSymbolicLink(p)){
                         String target=Files.readSymbolicLink(p).toString();
-                        if(target.startsWith("/")&&target.contains("/.l2s/")&&!target.startsWith(moved.toString()+"/.l2s/"))stale++;
+                        if(target.startsWith("/")&&target.contains("/.l2s/")&&!target.startsWith(moved.toString()+"/.l2s/")&&!target.startsWith(moved.toRealPath().toString()+"/.l2s/"))stale++;
                     }
                 }
             }
             log.append("RAW_STALE_L2S_LINKS=").append(stale).append("\n");
+            need(stale==0,"stale raw link");
+            log.append("R540_ANDROID_L2S_REBASE=PASS\n");
             log.append("R540_ANDROID_ROOT_RELOCATION=PASS\n");
             log.append("R540_ANDROID_PROBE=PASS\n");
         }catch(Exception e){log.append("R540_ANDROID_PROBE=FAIL\nERROR=").append(e.toString()).append("\n");}

@@ -209,5 +209,29 @@
     "device": "no-follow private root copy and move, source integrity, post-move guest check",
     "ui": "system bar and display cutout insets",
     "productionApproved": false
+  },
+  "androidRelocationPhysical": {
+    "sdk": 37,
+    "abi": "arm64-v8a",
+    "source": "1ccad611c9c5156e3cdefcb3e2a569a01672fe47",
+    "internetPermission": "DENIED",
+    "archives": "48/48 PASS",
+    "aptExit": 0,
+    "posixShm": "PASS",
+    "exactPerl": "4/4 PASS",
+    "freshExit": 0,
+    "rawClone": "PASS",
+    "sourceUnchanged": "PASS",
+    "rootRelocation": "PASS",
+    "rawStaleL2sLinks": 9,
+    "probe": "PASS",
+    "activation": "NO",
+    "systemBarsVisual": "NOT_REPORTED"
+  },
+  "androidRebaseResearch": {
+    "package": "com.appforge.research.r540.txn4",
+    "scope": "RESEARCH_ONLY",
+    "contract": "quiescent disposable clone only; explicit old root prefixes; canonical unsigned data name; regular backing and unique marker; full preflight before atomic individual replacements; zero stale links; no source writes",
+    "productionApproved": false
   }
 }
