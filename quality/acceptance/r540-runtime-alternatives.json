@@ -928,7 +928,45 @@
         "scope": "RESEARCH_ONLY",
         "correction": "Explicit candidate-only installed-files resolver with read-only verified Termux local groups, exact Ubuntu merged-usr directory aliases, unchanged SHA256 checks, strict metadata/archive/lock paths and legacy default. Nine JVM regressions. Log rejected paths and accepted alias counts.",
         "physical": "NOT_RUN",
-        "productionApproved": false
+        "productionApproved": false,
+        "ci": {
+          "source": "744a4e15f4a8fe6fa1d6094f863e7c683adbdff6",
+          "runs": [
+            47702946142,
+            47702946130
+          ],
+          "jobs": [
+            146250917884,
+            146250917768,
+            146252002377,
+            146252002393,
+            146252002636
+          ],
+          "appTests": 1103,
+          "htmlTests": 6,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "secondBrain": {
+            "evidence": 1272,
+            "wiki": 60,
+            "qualityContracts": 323,
+            "snapshot": "PASS"
+          },
+          "status": "PASS",
+          "hostSignedReleases": "4/4 PASS",
+          "hostSignedIndexes": "16/16 PASS",
+          "apk": "PASS",
+          "artifact": {
+            "id": 16009859598,
+            "name": "r540-signed-apt-probe-2",
+            "size": 118310037,
+            "zipSha256": "69f348b0122906c57c52d4e2be08bf51077f240ae16e1a235e11698690cc849c"
+          },
+          "researchCertSha256": "f0e51e98efc03863f4c4c482fc6523aea917ea4e26e2045ee2be4346a1f7dde6",
+          "targetSdk": 37,
+          "physical": "NOT_RUN"
+        }
       }
     }
   }
