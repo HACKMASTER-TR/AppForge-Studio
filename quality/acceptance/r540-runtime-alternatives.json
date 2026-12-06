@@ -901,6 +901,34 @@
         "researchCertSha256": "74a622a125b08118457b66d697a9d60c0e0500bec450d9628f61e683d99798e4",
         "targetSdk": 37,
         "physical": "NOT_RUN"
+      },
+      "v1Physical": {
+        "sdk": 37,
+        "abi": "arm64-v8a",
+        "internetPermission": "DENIED",
+        "archives": "48/48 PASS",
+        "archiveBytes": 25022644,
+        "metadata": "PASS",
+        "aptExit": 0,
+        "guestTransaction": "PASS",
+        "lockId": "cd935bfd2e63941302978f2c31ffdc18f708205881c51c9f6ec74cfcb47afd4a",
+        "reuse": "PASS",
+        "exactPerl": "4/4 PASS",
+        "freshExit": 0,
+        "workspace": "PASS",
+        "androidLock": "FAIL",
+        "error": "IllegalArgumentException: Güvensiz APT sahiplik yolu.",
+        "stack": "AptModuleLocks.safe:82; inspectWithMetadataAnchors:65 (installed-files.sha256)",
+        "diagnosis": "Host strict path check rejects guest hardlink representation and/or merged usr aliases. Exact rejected path not present in V1.",
+        "physical": "FAIL",
+        "activation": "NO"
+      },
+      "v2": {
+        "package": "com.appforge.research.r540.signedaptphysical2",
+        "scope": "RESEARCH_ONLY",
+        "correction": "Explicit candidate-only installed-files resolver with read-only verified Termux local groups, exact Ubuntu merged-usr directory aliases, unchanged SHA256 checks, strict metadata/archive/lock paths and legacy default. Nine JVM regressions. Log rejected paths and accepted alias counts.",
+        "physical": "NOT_RUN",
+        "productionApproved": false
       }
     }
   }

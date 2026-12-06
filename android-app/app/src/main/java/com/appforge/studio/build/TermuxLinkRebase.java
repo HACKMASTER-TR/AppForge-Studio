@@ -24,6 +24,16 @@ public final class TermuxLinkRebase {
         return local.resolve(target.getFileName());
     }
     public static int rebase(Path root,Collection<Path> oldRoots)throws IOException{
+        return inspect(root,oldRoots,null);
+    }
+    /** Read-only validation of every local member, intermediate and count.
+     * Returned paths are valid only while the candidate is quiescent. */
+    public static Map<Path,Path> validatedLocalMembers(Path root)throws IOException{
+        Map<Path,Path> members=new LinkedHashMap<>();
+        require(inspect(root,Collections.emptyList(),members)==0,"local validation must not edit links");
+        return Collections.unmodifiableMap(members);
+    }
+    private static int inspect(Path root,Collection<Path> oldRoots,Map<Path,Path> members)throws IOException{
         require(root.isAbsolute()&&root.equals(root.normalize())&&root.equals(root.toRealPath())&&Files.isDirectory(root,NF),"noncanonical root");
         Path local=root.resolve(".l2s");
         require(Files.isDirectory(local,NF)&&local.equals(local.toRealPath()),"missing private central store");
@@ -66,11 +76,13 @@ public final class TermuxLinkRebase {
                 Path dest=checkedTarget(target,stores,local);
                 require(intermediates.containsKey(dest),"member without intermediate "+p);
                 actual.put(dest,actual.getOrDefault(dest,0)+1);
+                if(members!=null)members.put(p,intermediates.get(dest));
                 if(!target.equals(dest))edits.put(p,dest);
             }
         }
-        require(!intermediates.isEmpty(),"no central groups");
+        require(members!=null||!intermediates.isEmpty(),"no central groups");
         require(actual.equals(counts),"Termux link count mismatch expected="+counts+" actual="+actual);
+        if(members!=null)require(edits.isEmpty(),"local validation cannot rewrite links");
         // Each temp path is created next to its link and atomically replaced.
         // A failed disposable copy is discarded, never activated.
         for(Map.Entry<Path,Path> e:edits.entrySet()){

@@ -168,4 +168,84 @@ internal class AptSnapshotLockTest {
         }finally{workspace.deleteRecursively()}
     }
 
+
+    private fun inspectTermux(root:File)=AptModuleLocks.inspectWithMetadataAnchors(root,OfflineModuleId.ANDROID_CORE,testAnchors,termuxCandidate=true)
+    private fun termuxGroup(root:File):File{
+        val file=File(root,"usr/bin/hello")
+        val central=File(root,".l2s").apply{check(mkdir())}
+        val intermediate=File(central,".l2s.hello0001")
+        val backing=File(central,intermediate.name+".0002")
+        file.copyTo(backing);check(file.delete())
+        Files.createSymbolicLink(intermediate.toPath(),backing.toPath())
+        Files.createSymbolicLink(file.toPath(),intermediate.toPath())
+        Files.createSymbolicLink(File(file.parentFile,"alias").toPath(),intermediate.toPath())
+        return backing
+    }
+    @Test fun termuxInstalledMemberOnlyExplicitCandidate()=fixture{root,_->
+        termuxGroup(root)
+        assertThrows(IllegalArgumentException::class.java){inspect(root)}
+        val summary=inspectTermux(root)
+        assertEquals(1,summary.packages)
+        assertTrue(summary.detail.contains("Termux hardlink reads=1"))
+    }
+    @Test fun termuxInstalledMemberDigestStillRequired()=fixture{root,_->
+        termuxGroup(root).writeText("corrupt")
+        assertThrows(IllegalArgumentException::class.java){inspectTermux(root)}
+    }
+    @Test fun termuxWrongCountRejected()=fixture{root,_->
+        termuxGroup(root)
+        check(File(root,"usr/bin/alias").delete())
+        assertThrows(java.io.IOException::class.java){inspectTermux(root)}
+    }
+    @Test fun termuxForeignMemberRejected()=fixture{root,_->
+        val backing=termuxGroup(root)
+        val outside=Files.createTempDirectory("apt-foreign-").toFile()
+        try{
+            val outsideStore=File(outside,".l2s").apply{check(mkdir())}
+            val external=File(outsideStore,".l2s.hello0001")
+            backing.copyTo(external)
+            val member=File(root,"usr/bin/hello")
+            check(member.delete());Files.createSymbolicLink(member.toPath(),external.toPath())
+            assertThrows(java.io.IOException::class.java){inspectTermux(root)}
+        }finally{outside.deleteRecursively()}
+    }
+    @Test fun termuxMergedUsrAliasAndMember()=fixture{root,lock->
+        termuxGroup(root)
+        Files.createSymbolicLink(File(root,"bin").toPath(),java.nio.file.Paths.get("usr/bin"))
+        val checks=File(lock,"installed-files.sha256")
+        checks.writeText(checks.readText().replace("/usr/bin/hello","/bin/hello"));seal(lock)
+        assertEquals(1,inspectTermux(root).packages)
+        assertTrue(inspectTermux(root).detail.contains("merged-/usr reads=1"))
+        check(File(root,"bin").delete())
+        Files.createSymbolicLink(File(root,"bin").toPath(),java.nio.file.Paths.get("/usr/bin"))
+        assertEquals(1,inspectTermux(root).packages)
+    }
+    @Test fun termuxArbitraryAliasAndDirectStorePathRejected()=fixture{root,lock->
+        val backing=termuxGroup(root)
+        Files.createSymbolicLink(File(root,"bin").toPath(),java.nio.file.Paths.get("usr/lib"))
+        val checks=File(lock,"installed-files.sha256")
+        checks.writeText(checks.readText().replace("/usr/bin/hello","/bin/hello"));seal(lock)
+        assertThrows(IllegalArgumentException::class.java){inspectTermux(root)}
+        checks.writeText(VerifiedModuleDownload.sha(backing)+"  /.l2s/"+backing.name+"\n");seal(lock)
+        assertThrows(IllegalArgumentException::class.java){inspectTermux(root)}
+    }
+    @Test fun termuxLockMetadataSymlinksStillRejected()=fixture{root,lock->
+        termuxGroup(root)
+        val metadata=File(lock,"verification")
+        val copy=File(root,"ordinary-metadata").apply{writeBytes(metadata.readBytes())}
+        check(metadata.delete());Files.createSymbolicLink(metadata.toPath(),copy.toPath())
+        assertThrows(IllegalArgumentException::class.java){inspectTermux(root)}
+    }
+    @Test fun termuxOrdinaryLeafSymlinkStillRejected()=fixture{root,_->
+        File(root,".l2s").mkdir()
+        val member=File(root,"usr/bin/hello")
+        val copy=File(root,"ordinary-copy");member.copyTo(copy)
+        check(member.delete());Files.createSymbolicLink(member.toPath(),copy.toPath())
+        assertThrows(IllegalArgumentException::class.java){inspectTermux(root)}
+    }
+    @Test fun termuxEmptyStoreRegularFileAccepted()=fixture{root,_->
+        File(root,".l2s").mkdir()
+        assertEquals(1,inspectTermux(root).packages)
+    }
+
 }

@@ -1,4 +1,4 @@
-package com.appforge.research.r540.signedaptphysical1;
+package com.appforge.research.r540.signedaptphysical2;
 import com.appforge.studio.build.R540SignedAptPhysicalBridge;
 import com.appforge.studio.terminal.R540TermuxLaunchContract;
 
@@ -122,7 +122,7 @@ public final class ProbeActivity extends Activity {
         return work;
     }
     private void runProbe(){
-        StringBuilder log=new StringBuilder("R540_ANDROID_TERMUX_SIGNED_APT_V1\nSOURCE="+SOURCE+"\nSDK="+Build.VERSION.SDK_INT+"\nABI="+Arrays.toString(Build.SUPPORTED_ABIS)+"\n");
+        StringBuilder log=new StringBuilder("R540_ANDROID_TERMUX_SIGNED_APT_V2\nSOURCE="+SOURCE+"\nSDK="+Build.VERSION.SDK_INT+"\nABI="+Arrays.toString(Build.SUPPORTED_ABIS)+"\n");
         Path root=null;
         Path temp=null;
         Path libs=null;

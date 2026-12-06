@@ -13,9 +13,11 @@ internal object AptModuleLocks {
     private val required=setOf("identity","profile.sha256","catalog.sha256","requests.txt","baseline.tsv","plan.tsv","packages.tsv","dependencies.tsv","installed.tsv","installed-files.sha256","verification","metadata.sha256")
     data class Summary(val transactions:Int,val packages:Int,val archiveBytes:Long,val versions:List<String>,val detail:String)
     fun inspect(root:File,id:OfflineModuleId):Summary=inspectWithMetadataAnchors(root,id,releases)
+    internal fun inspectTermuxCandidate(root:File,id:OfflineModuleId):Summary=
+        inspectWithMetadataAnchors(root,id,releases,termuxCandidate=true)
     /** Testable pin primitive, like verifyWithAnchor in the release verifier.
      * Production callers MUST use inspect(), never remotely supplied anchors. */
-    internal fun inspectWithMetadataAnchors(root:File,id:OfflineModuleId,anchors:Map<String,String>):Summary {
+    internal fun inspectWithMetadataAnchors(root:File,id:OfflineModuleId,anchors:Map<String,String>,termuxCandidate:Boolean=false):Summary {
         if(id==OfflineModuleId.LINUX_RUNTIME) {
             val vendor=File(root,"opt/appforge-device/apt-locks-v5/LINUX_RUNTIME/vendor-v1.json")
             if(!vendor.exists())return Summary(0,0,0,emptyList(),"Eski runtime: özgün vendor APT envanteri yok; migration zorlanmaz.")
@@ -33,6 +35,7 @@ internal object AptModuleLocks {
         require(locks.size<=100 && locks.all{it.name.matches(Regex("[a-f0-9]{64}")) && it.isDirectory && !Files.isSymbolicLink(it.toPath())}){"Yarım veya bozuk APT kilidi var."}
         val packages=linkedMapOf<String,Pair<Long,String>>();val versions=linkedSetOf<String>()
         val installed=installedVersions(read(root,"var/lib/dpkg/status",32L*1024*1024))
+        val installedPaths=if(termuxCandidate)R540AptInstalledFilePaths(root) else null
         for(lock in locks) {
             val prefix=lock.relativeTo(root).invariantSeparatorsPath+"/"
             val manifest=checksumRecords(read(root,prefix+"manifest.sha256"))
@@ -62,9 +65,13 @@ internal object AptModuleLocks {
                 require(file.length()==bytes && VerifiedModuleDownload.sha(file)==f[3]){"APT arşivi eksik veya SHA-256 bozuk: ${f[0]}"}
                 packages[f[3]]=bytes to f[0];versions.add("${f[0]} ${f[1]} (${f[2]})")
             }
-            for((path,hash) in checksumRecords(read(root,prefix+"installed-files.sha256")))require(VerifiedModuleDownload.sha(safe(root,path.removePrefix("/")))==hash){"Kurulu APT dosyası değişmiş: $path"}
+            for((path,hash) in checksumRecords(read(root,prefix+"installed-files.sha256"))){
+                val file=installedPaths?.file(path)?:safe(root,path.removePrefix("/"))
+                require(VerifiedModuleDownload.sha(file)==hash){"Kurulu APT dosyası değişmiş: $path"}
+            }
         }
-        return Summary(locks.size,packages.size,packages.values.sumOf{it.first},versions.toList(),"Snapshot $SNAPSHOT • ${locks.size} kilit • ${packages.size} tekil .deb • APT --no-download kurulum ve dosya bütünlüğü doğrulandı. Tam motor kabulü ayrıca gerekir.")
+        val pathDetail=installedPaths?.let{" • Termux hardlink reads=${it.hardlinkReads}, merged-/usr reads=${it.mergedUsrReads}"}?:""
+        return Summary(locks.size,packages.size,packages.values.sumOf{it.first},versions.toList(),"Snapshot $SNAPSHOT • ${locks.size} kilit • ${packages.size} tekil .deb • APT --no-download kurulum ve dosya bütünlüğü doğrulandı. Tam motor kabulü ayrıca gerekir."+pathDetail)
     }
     internal fun installedVersions(status:String):Map<String,Pair<String,String>> = status.split(Regex("\\r?\\n\\r?\\n")).mapNotNull {paragraph->
         val fields=paragraph.lineSequence().filter{it.contains(": ") && !it.startsWith(" ")}.associate{it.substringBefore(": ") to it.substringAfter(": ")}
@@ -79,7 +86,7 @@ internal object AptModuleLocks {
     private fun safe(root:File,path:String,file:Boolean=true):File {
         require(path.isNotBlank() && !File(path).isAbsolute && path.split('/').none{it in setOf("",".","..")})
         val base=root.canonicalFile;val target=File(base,path)
-        require(target.canonicalFile.toPath().startsWith(base.toPath()) && !Files.isSymbolicLink(target.toPath()) && target.absoluteFile==target.canonicalFile){"Güvensiz APT sahiplik yolu."}
+        require(target.canonicalFile.toPath().startsWith(base.toPath()) && !Files.isSymbolicLink(target.toPath()) && target.absoluteFile==target.canonicalFile){"Güvensiz APT sahiplik yolu: $path"}
         if(file)require(target.isFile);return target
     }
 }

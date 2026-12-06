@@ -36,7 +36,8 @@ class R540SignedAptPhysicalBridge private constructor(private val family:File,pr
         val install=requireNotNull(session)
         val verified=install.finish(verify={candidate->
             require(candidate==root)
-            val lock=AptModuleLocks.inspect(candidate,owner)
+            val lock=AptModuleLocks.inspectTermuxCandidate(candidate,owner)
+            log.append("R540_APT_INSTALLED_PATH_REVIEW=").append(lock.detail).append('\n')
             require(lock.transactions==1 && lock.packages==48 && lock.archiveBytes==25022644L){"R540_SIGNED_APT_LOCK_COUNTS:"+lock}
             log.append("R540_ANDROID_APT_LOCK=PASS\nR540_SIGNED_APT_PACKAGES=48/48\n")
             val result=install.execute(listOf("/bin/sh","-c",
@@ -73,7 +74,7 @@ class R540SignedAptPhysicalBridge private constructor(private val family:File,pr
     companion object{
         @JvmStatic fun create(context:Context,runHome:File,temp:File,
             native:R540TermuxLaunchContract.VerifiedNative):R540SignedAptPhysicalBridge{
-            require(context.packageName=="com.appforge.research.r540.signedaptphysical1")
+            require(context.packageName=="com.appforge.research.r540.signedaptphysical2")
             require(context.checkSelfPermission(android.Manifest.permission.INTERNET)!=PackageManager.PERMISSION_GRANTED)
             val home=context.noBackupFilesDir.canonicalFile
             RecoveryPathAnchor.check(runHome)
