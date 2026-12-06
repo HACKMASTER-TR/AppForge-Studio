@@ -76,5 +76,32 @@
         "sha256": "b5ca35ba9ee9afbda0b39805906ad2c03abf2cb0535c7c3e66034524afb328a3"
       }
     }
+  },
+  "exactResearch": {
+    "run": 47617237641,
+    "job": 145980053056,
+    "commit": "bd5eb56990d10c1963072f7c032cacd704a0f980",
+    "archive": "PASS",
+    "deviceFiles": "4/4 PASS",
+    "native": "PASS",
+    "crest": "PASS",
+    "burrow": "PASS",
+    "android17": "NOT_RUN",
+    "activation": "NO",
+    "stableReleaseLists": "both empty verified via GitHub releases API"
+  },
+  "transactionFixture": {
+    "rootfs": {
+      "url": "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.4-base-arm64.tar.gz",
+      "sha256": "04207713ece899c3740823d33690441ad3a7f0ded1101aca744e2b0f37ac7ff2",
+      "maxBytes": 100663296
+    },
+    "catalog": "android-app/app/src/main/assets/device-build/apt-module-packages-v1.tsv",
+    "owner": "ANDROID_CORE",
+    "architecture": "arm64",
+    "packages": 48,
+    "bytes": 25022644,
+    "networkDuringInstall": "disabled by proxy and --no-download; Linux research only",
+    "android17": "NOT_RUN"
   }
 }

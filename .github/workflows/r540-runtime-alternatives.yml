@@ -179,3 +179,95 @@ jobs:
           echo R540_RUNTIME_ANDROID17_ACCEPTANCE=NOT_RUN
           echo R540_RUNTIME_ACTIVATION=NO
           test "$((crest_ok+burrow_ok))" -ge 1
+      - name: Exact 48-package Android Core installation research
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/r540-runtime-research"
+          mkdir -p txn-debs
+          # Same pinned Ubuntu Base bytes and exact 48-package catalog as
+          # physical report. Local archives only; no production root/cache.
+          python3 - "$GITHUB_WORKSPACE/quality/acceptance/r540-runtime-alternatives.json" "$GITHUB_WORKSPACE/android-app/app/src/main/assets/device-build/apt-module-packages-v1.tsv" <<'PY'
+          import concurrent.futures, hashlib, json, pathlib, subprocess, sys, urllib.request
+          p=json.load(open(sys.argv[1]))["transactionFixture"]
+          def acquire(url, expected, limit, out, size=None):
+              with urllib.request.urlopen(url, timeout=90) as r:
+                  data=r.read(limit+1)
+              assert len(data)<=limit and (size is None or len(data)==size)
+              assert hashlib.sha256(data).hexdigest()==expected
+              pathlib.Path(out).write_bytes(data)
+          root=p["rootfs"]
+          acquire(root["url"],root["sha256"],root["maxBytes"],"txn-root.tar.gz")
+          rows=[r.split("\t") for r in pathlib.Path(sys.argv[2]).read_text().splitlines() if r.startswith("ANDROID_CORE\tarm64\t")]
+          assert len(rows)==p["packages"] and sum(int(r[6]) for r in rows)==p["bytes"]
+          assert len({r[2] for r in rows})==len(rows)
+          def package(r):
+              _,_,name,version,arch,digest,size,url,*_=r
+              assert arch in ("arm64","all")
+              assert url.startswith("https://snapshot.ubuntu.com/ubuntu/20261018T000000Z/pool/")
+              out=pathlib.Path("txn-debs")/(digest+".deb")
+              acquire(url,digest,int(size),out,int(size))
+              for key,value in [("Package",name),("Version",version),("Architecture",arch)]:
+                  assert subprocess.check_output(["dpkg-deb","-f",str(out),key],text=True).strip()==value
+          with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+              list(pool.map(package,rows))
+          pathlib.Path("txn-plan.tsv").write_text("".join("\t".join(r[2:6])+"\n" for r in rows))
+          print("R540_TXN_ROOTFS_AND_48_ARCHIVES=PASS",flush=True)
+          PY
+          mkdir txn-base
+          sudo tar --numeric-owner -xzf txn-root.tar.gz -C txn-base
+          # Unprivileged guest processes need ownership of disposable root.
+          # No host-sensitive binds; only minimal devices and fixture data.
+          sudo chown -R "$(id -u):$(id -g)" txn-base
+          mkdir -p txn-base/dev txn-base/tmp/r540-debs
+          for dev in null zero random urandom; do
+            case "$dev" in null) minor=3;; zero) minor=5;; random) minor=8;; urandom) minor=9;; esac
+            if [ ! -e "txn-base/dev/$dev" ] && [ ! -L "txn-base/dev/$dev" ]; then
+              sudo mknod -m 0666 "txn-base/dev/$dev" c 1 "$minor"
+            fi
+            test -c "txn-base/dev/$dev"
+          done
+          cp txn-debs/*.deb txn-base/tmp/r540-debs/
+          cp txn-plan.tsv txn-base/tmp/r540-debs/plan.tsv
+          cat >txn-base/tmp/r540-debs/install.sh <<'SH'
+          #!/bin/sh
+          set -eu
+          export LC_ALL=C DEBIAN_FRONTEND=noninteractive
+          # APT cannot fetch additional archives. All 48 supplied packages
+          # were verified against the existing SHA-256 catalog.
+          apt-get install -y --no-install-recommends --no-download --no-remove -o Acquire::Retries=0 -o Acquire::http::Proxy=http://127.0.0.1:9 -o Acquire::https::Proxy=http://127.0.0.1:9 /tmp/r540-debs/*.deb
+          test -z "$(dpkg --audit)"
+          while IFS="$(printf '\t')" read -r pkg version arch digest; do
+            test "$(dpkg-query -W -f='${Version}:${Architecture}:${db:Status-Abbrev}' "$pkg")" = "$version:$arch:ii "
+          done </tmp/r540-debs/plan.tsv
+          /usr/bin/perl -MFcntl -MPOSIX -MIO::File -MDebconf::Template -MDebconf::Db -e 'print qq(R540_TXN_PERL=PASS\n)'
+          test -s /etc/ssl/certs/ca-certificates.crt
+          curl --version
+          git --version
+          echo R540_TXN_48_PACKAGES=PASS
+          SH
+          chmod 755 txn-base/tmp/r540-debs/install.sh
+          # Each runtime gets an independent exact baseline; no partial state
+          # can be inherited by the next candidate.
+          sudo cp -a txn-base txn-native
+          sudo cp -a txn-base txn-crest
+          sudo cp -a txn-base txn-burrow
+          sudo chroot "$PWD/txn-native" /bin/sh /tmp/r540-debs/install.sh >txn-native.log 2>&1 || { tail -80 txn-native.log; exit 1; }
+          grep -qx R540_TXN_48_PACKAGES=PASS txn-native.log
+          echo R540_TXN_NATIVE=PASS
+          binds=(-b /dev/null:/dev/null -b /dev/zero:/dev/zero -b /dev/random:/dev/random -b /dev/urandom:/dev/urandom)
+          set +e
+          timeout 300 crest/build/crest-chroot -u "${binds[@]}" "$PWD/txn-crest" /bin/sh /tmp/r540-debs/install.sh >txn-crest.log 2>&1
+          crest_rc=$?
+          timeout 300 burrow/burrow -r "$PWD/txn-burrow" "${binds[@]}" -w / -- /bin/sh /tmp/r540-debs/install.sh >txn-burrow.log 2>&1
+          burrow_rc=$?
+          set -e
+          tail -100 txn-crest.log
+          tail -100 txn-burrow.log
+          crest_ok=0
+          burrow_ok=0
+          if [ "$crest_rc" = 0 ] && grep -qx R540_TXN_48_PACKAGES=PASS txn-crest.log; then crest_ok=1; echo R540_TXN_CREST=PASS; else echo "R540_TXN_CREST=FAIL:$crest_rc"; fi
+          if [ "$burrow_rc" = 0 ] && grep -qx R540_TXN_48_PACKAGES=PASS txn-burrow.log; then burrow_ok=1; echo R540_TXN_BURROW=PASS; else echo "R540_TXN_BURROW=FAIL:$burrow_rc"; fi
+          echo R540_RUNTIME_ANDROID17_ACCEPTANCE=NOT_RUN
+          echo R540_RUNTIME_ACTIVATION=NO
+          test "$((crest_ok+burrow_ok))" -ge 1
