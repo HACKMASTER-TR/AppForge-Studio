@@ -1,4 +1,4 @@
-package com.appforge.research.r540.txn;
+package com.appforge.research.r540.txn2;
 
 import android.app.Activity;
 import android.os.Bundle;
@@ -62,7 +62,7 @@ public final class ProbeActivity extends Activity {
         try(java.util.stream.Stream<Path> stream=Files.walk(dir)){Path[] paths=stream.sorted(Comparator.reverseOrder()).toArray(Path[]::new);for(Path p:paths)Files.deleteIfExists(p);}
     }
     private void runProbe(){
-        StringBuilder log=new StringBuilder("R540_ANDROID_TRANSACTION_RESEARCH_V1\nSOURCE="+SOURCE+"\nSDK="+Build.VERSION.SDK_INT+"\nABI="+Arrays.toString(Build.SUPPORTED_ABIS)+"\n");
+        StringBuilder log=new StringBuilder("R540_ANDROID_TRANSACTION_RESEARCH_V2\nSOURCE="+SOURCE+"\nSDK="+Build.VERSION.SDK_INT+"\nABI="+Arrays.toString(Build.SUPPORTED_ABIS)+"\n");
         Path root=null;
         Path temp=null;
         try{
@@ -130,7 +130,8 @@ public final class ProbeActivity extends Activity {
             Result capability=exec(Arrays.asList(engine.getPath(),"--probe"),root,temp,60);
             log.append("CAPABILITY_EXIT=").append(capability.rc).append("\n").append(capability.output).append("\n");
             need(capability.rc==0,"capability probe failed");
-            List<String> base=Arrays.asList(engine.getPath(),"-u","-b","/dev/null:/dev/null","-b","/dev/zero:/dev/zero","-b","/dev/random:/dev/random","-b","/dev/urandom:/dev/urandom",root.toString());
+            log.append("LINK2SYMLINK=ENABLED\n");
+            List<String> base=Arrays.asList(engine.getPath(),"-u","-l","-b","/dev/null:/dev/null","-b","/dev/zero:/dev/zero","-b","/dev/random:/dev/random","-b","/dev/urandom:/dev/urandom",root.toString());
             List<String> shm=new ArrayList<>(base);
             shm.add("/tmp/r540-debs/shm-probe");
             Result shared=exec(shm,root,temp,60);
@@ -151,6 +152,11 @@ public final class ProbeActivity extends Activity {
             for(String[] h:hashes)need(sha(Files.newInputStream(safe(root,h[0]))).equals(h[1]),"exact Perl mismatch "+h[0]);
             log.append("EXACT_PERL_BYTES=4/4 PASS\n");
             log.append("R540_ANDROID_48_PACKAGES=PASS\n");
+            List<String> fresh=new ArrayList<>(base);
+            fresh.addAll(Arrays.asList("/bin/sh","-c","test -z \"$(dpkg --audit)\" && /usr/bin/perl -MFcntl -MPOSIX -MIO::File -MDebconf::Template -MDebconf::Db -e 'print qq(R540_L2S_FRESH_PERL=PASS\\n)'"));
+            Result reentry=exec(fresh,root,temp,60);
+            log.append("FRESH_EXIT=").append(reentry.rc).append("\n").append(reentry.output).append("\n");
+            need(reentry.rc==0&&Arrays.asList(reentry.output.split("\\R")).contains("R540_L2S_FRESH_PERL=PASS"),"fresh process failed");
             need(shmPass,"POSIX shared-memory probe failed");
             log.append("R540_ANDROID_PROBE=PASS\n");
         }catch(Exception e){log.append("R540_ANDROID_PROBE=FAIL\nERROR=").append(e.toString()).append("\n");}

@@ -149,5 +149,30 @@
     "scope": "SEPARATE_RESEARCH_APK_NO_NETWORK_NO_PRODUCTION_ACCESS",
     "fixture": "fresh pinned Ubuntu Base plus all 48 verified local archives",
     "productionApproved": false
+  },
+  "androidTransactionPhysical": {
+    "source": "1ccad611c9c5156e3cdefcb3e2a569a01672fe47",
+    "sdk": 37,
+    "abi": "arm64-v8a",
+    "packagedInputs": "PASS",
+    "localArchives": "48/48 PASS",
+    "archiveBytes": 25022644,
+    "internetPermission": "DENIED",
+    "privateTmpdir": "0700",
+    "capability": "PASS",
+    "shmExit": 1,
+    "semOpen": "Permission denied",
+    "aptExit": 100,
+    "dpkg": "unable to make backup link of ./usr/bin/perl; error creating /var/lib/dpkg/status-old: Permission denied",
+    "activation": "NO",
+    "link2symlink": "NOT_ENABLED"
+  },
+  "androidLinkEmulationResearch": {
+    "package": "com.appforge.research.r540.txn2",
+    "source": "1ccad611c9c5156e3cdefcb3e2a569a01672fe47",
+    "scope": "RESEARCH_ONLY",
+    "hostGate": "CNG_L2S_FORCE=1 and CNG_DEVSHM_FORCE_TMP=1; fresh exact 48-package root; isolated network; post-install new process checks",
+    "deviceGate": "-l documented mode; actual host refusal; no SELinux modification",
+    "productionApproved": false
   }
 }

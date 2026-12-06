@@ -280,6 +280,27 @@ jobs:
           echo R540_RUNTIME_ANDROID17_ACCEPTANCE=NOT_RUN
           echo R540_RUNTIME_ACTIVATION=NO
           test "$((crest_ok+burrow_ok))" -ge 1
+      - name: Forced hardlink emulation and fresh-session acceptance
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/r540-runtime-research"
+          sudo cp -a txn-base txn-l2s
+          mkdir -m 0700 txn-l2s-tmp
+          binds=(-b /dev/null:/dev/null -b /dev/zero:/dev/zero -b /dev/random:/dev/random -b /dev/urandom:/dev/urandom)
+          # Force the documented user-space emulation to exercise the path
+          # Android needs. Never alter SELinux or host security policy.
+          run_l2s() {
+            sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --no-new-privs env TMPDIR="$PWD/txn-l2s-tmp" CNG_L2S_FORCE=1 CNG_DEVSHM_FORCE_TMP=1 timeout 300 crest/build/crest-chroot -u -l "${binds[@]}" "$PWD/txn-l2s" "$@"
+          }
+          run_l2s /bin/sh /tmp/r540-debs/install.sh >txn-l2s.log 2>&1 || { tail -120 txn-l2s.log; exit 1; }
+          tail -40 txn-l2s.log
+          grep -qx R540_TXN_48_PACKAGES=PASS txn-l2s.log
+          test -d txn-l2s/.l2s
+          run_l2s /bin/sh -c 'test -z "$(dpkg --audit)" && /usr/bin/perl -MFcntl -MPOSIX -MIO::File -MDebconf::Template -MDebconf::Db -e "print qq(R540_L2S_FRESH_PERL=PASS\\n)"' | tee l2s-fresh.log
+          grep -qx R540_L2S_FRESH_PERL=PASS l2s-fresh.log
+          echo R540_FORCED_L2S_TRANSACTION=PASS
+          echo R540_L2S_ROOT_RELOCATION=NOT_RUN
       - name: Package read-only research inputs for Android probe
         shell: bash
         run: |
@@ -290,9 +311,11 @@ jobs:
           # control. Include a native guest POSIX shm/sem functionality check.
           grep -qx R540_TXN_48_PACKAGES=PASS txn-crest.log
           gcc -O2 -Wall -Wextra -Werror -pthread "$GITHUB_WORKSPACE/quality/research/r540-android-probe/shm_probe.c" -o txn-base/tmp/r540-debs/shm-probe
+          sudo cp -a txn-base txn-shm-l2s
           mkdir -m 0700 android-probe-tmp
-          TMPDIR="$PWD/android-probe-tmp" timeout 60 crest/build/crest-chroot -u -b /dev/null:/dev/null -b /dev/zero:/dev/zero "$PWD/txn-base" /tmp/r540-debs/shm-probe | tee shm-host.log
+          TMPDIR="$PWD/android-probe-tmp" CNG_L2S_FORCE=1 CNG_DEVSHM_FORCE_TMP=1 timeout 60 crest/build/crest-chroot -u -l -b /dev/null:/dev/null -b /dev/zero:/dev/zero "$PWD/txn-shm-l2s" /tmp/r540-debs/shm-probe | tee shm-host.log
           grep -qx R540_POSIX_SHM=PASS shm-host.log
+          echo R540_FORCED_L2S_POSIX_SHM=PASS
           sudo python3 "$GITHUB_WORKSPACE/quality/research/r540-android-probe/prepare_fixture.py" txn-base android-probe-input
           cp crest/build/crest-chroot android-probe-input/libcrest-chroot.so
           cp crest/LICENSE android-probe-input/LICENSE-Crest.txt
@@ -338,7 +361,7 @@ jobs:
           "$BT/d8" --lib "$SDK" --min-api 26 --output probe-build/dex $(find probe-build/classes -name '*.class')
           cp probe-input/fixture.zip probe-input/fixture.json probe-input/SHA256SUMS probe-input/LICENSE-Crest.txt probe-build/assets/
           if [ -f probe-input/NOTICE-Crest.txt ]; then cp probe-input/NOTICE-Crest.txt probe-build/assets/; fi
-          "$BT/aapt2" link -I "$SDK" --manifest "$SRC/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 37 --version-code 1 --version-name transaction-research-1 -A probe-build/assets -o probe-build/base.apk
+          "$BT/aapt2" link -I "$SDK" --manifest "$SRC/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 37 --version-code 1 --version-name transaction-research-2 -A probe-build/assets -o probe-build/base.apk
           python3 - <<'PY'
           import zipfile
           with zipfile.ZipFile("probe-build/base.apk","a") as z:
@@ -347,18 +370,18 @@ jobs:
           PY
           "$BT/zipalign" -P 16 -f 4 probe-build/base.apk probe-build/aligned.apk
           keytool -genkeypair -keystore probe-build/research.jks -storepass research-only -keypass research-only -alias research -keyalg RSA -keysize 2048 -validity 365 -dname 'CN=AppForge R540 Research Only'
-          "$BT/apksigner" sign --ks probe-build/research.jks --ks-pass pass:research-only --key-pass pass:research-only --out probe-output/AppForge-R540-Transaction-Research.apk probe-build/aligned.apk
-          "$BT/apksigner" verify --verbose --print-certs probe-output/AppForge-R540-Transaction-Research.apk
-          "$BT/aapt2" dump badging probe-output/AppForge-R540-Transaction-Research.apk | tee probe-build/badging.txt
-          grep -q "package: name='com.appforge.research.r540.txn'" probe-build/badging.txt
+          "$BT/apksigner" sign --ks probe-build/research.jks --ks-pass pass:research-only --key-pass pass:research-only --out probe-output/AppForge-R540-Transaction-Research-2.apk probe-build/aligned.apk
+          "$BT/apksigner" verify --verbose --print-certs probe-output/AppForge-R540-Transaction-Research-2.apk
+          "$BT/aapt2" dump badging probe-output/AppForge-R540-Transaction-Research-2.apk | tee probe-build/badging.txt
+          grep -q "package: name='com.appforge.research.r540.txn2'" probe-build/badging.txt
           grep -q "targetSdkVersion:'37'" probe-build/badging.txt
           if grep -q 'uses-permission:' probe-build/badging.txt; then echo 'Unexpected permission'; exit 1; fi
-          (cd probe-output && sha256sum AppForge-R540-Transaction-Research.apk > SHA256SUMS)
+          (cd probe-output && sha256sum AppForge-R540-Transaction-Research-2.apk > SHA256SUMS)
           echo R540_ANDROID_RESEARCH_APK=PASS
           echo R540_ANDROID17_PHYSICAL=NOT_RUN
       - uses: actions/upload-artifact@v4
         with:
-          name: r540-android-transaction-probe
+          name: r540-android-transaction-probe-2
           path: probe-output/
           if-no-files-found: error
           retention-days: 7
