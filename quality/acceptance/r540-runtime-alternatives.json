@@ -101,7 +101,7 @@
     "architecture": "arm64",
     "packages": 48,
     "bytes": 25022644,
-    "networkDuringInstall": "disabled by proxy and --no-download; Linux research only",
+    "networkDuringInstall": "Separate empty Linux network namespace for each transaction, no external routes; APT source lists disabled and proxies blocked. Local file acquisition allowed. Research only, not production signed APT lock.",
     "android17": "NOT_RUN"
   }
 }

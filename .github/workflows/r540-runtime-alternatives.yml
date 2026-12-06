@@ -233,9 +233,11 @@ jobs:
           #!/bin/sh
           set -eu
           export LC_ALL=C DEBIAN_FRONTEND=noninteractive
-          # APT cannot fetch additional archives. All 48 supplied packages
-          # were verified against the existing SHA-256 catalog.
-          apt-get install -y --no-install-recommends --no-download --no-remove -o Acquire::Retries=0 -o Acquire::http::Proxy=http://127.0.0.1:9 -o Acquire::https::Proxy=http://127.0.0.1:9 /tmp/r540-debs/*.deb
+          # The host starts every installation inside its own empty network
+          # namespace. APT can copy local file archives but cannot download.
+          # All 48 supplied packages were checked against the SHA-256 catalog.
+          # No PTY is needed in the detached research fixture.
+          apt-get install -y --no-install-recommends --no-remove -o Dpkg::Use-Pty=0 -o Dir::Etc::sourcelist=/dev/null -o Dir::Etc::sourceparts=- -o Acquire::Retries=0 -o Acquire::http::Proxy=http://127.0.0.1:9 -o Acquire::https::Proxy=http://127.0.0.1:9 /tmp/r540-debs/*.deb
           test -z "$(dpkg --audit)"
           while IFS="$(printf '\t')" read -r pkg version arch digest; do
             test "$(dpkg-query -W -f='${Version}:${Architecture}:${db:Status-Abbrev}' "$pkg")" = "$version:$arch:ii "
@@ -252,14 +254,21 @@ jobs:
           sudo cp -a txn-base txn-native
           sudo cp -a txn-base txn-crest
           sudo cp -a txn-base txn-burrow
-          sudo chroot "$PWD/txn-native" /bin/sh /tmp/r540-debs/install.sh >txn-native.log 2>&1 || { tail -80 txn-native.log; exit 1; }
+          # Fail closed unless a new host network namespace is available.
+          host_net=$(readlink /proc/self/ns/net)
+          guest_net=$(sudo unshare --net -- readlink /proc/self/ns/net)
+          test "$host_net" != "$guest_net"
+          sudo unshare --net -- ip route show | tee network-check.log
+          test ! -s network-check.log
+          echo R540_TXN_NETWORK_ISOLATION=PASS
+          sudo unshare --net -- chroot "$PWD/txn-native" /bin/sh /tmp/r540-debs/install.sh >txn-native.log 2>&1 || { tail -80 txn-native.log; exit 1; }
           grep -qx R540_TXN_48_PACKAGES=PASS txn-native.log
           echo R540_TXN_NATIVE=PASS
           binds=(-b /dev/null:/dev/null -b /dev/zero:/dev/zero -b /dev/random:/dev/random -b /dev/urandom:/dev/urandom)
           set +e
-          timeout 300 crest/build/crest-chroot -u "${binds[@]}" "$PWD/txn-crest" /bin/sh /tmp/r540-debs/install.sh >txn-crest.log 2>&1
+          sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --no-new-privs timeout 300 crest/build/crest-chroot -u "${binds[@]}" "$PWD/txn-crest" /bin/sh /tmp/r540-debs/install.sh >txn-crest.log 2>&1
           crest_rc=$?
-          timeout 300 burrow/burrow -r "$PWD/txn-burrow" "${binds[@]}" -w / -- /bin/sh /tmp/r540-debs/install.sh >txn-burrow.log 2>&1
+          sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --no-new-privs timeout 300 burrow/burrow -r "$PWD/txn-burrow" "${binds[@]}" -w / -- /bin/sh /tmp/r540-debs/install.sh >txn-burrow.log 2>&1
           burrow_rc=$?
           set -e
           tail -100 txn-crest.log
