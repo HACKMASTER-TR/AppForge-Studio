@@ -566,6 +566,39 @@
       "adapter": "android-app/app/src/main/java/com/appforge/studio/build/R540TermuxCopySeal.kt",
       "scope": "R87 scratch copies only",
       "host": "NOT_RUN",
+      "physical": "NOT_RUN",
+      "ci": {
+        "source": "ce9da5112b50678bf2dc46cea3f451b00bf06428",
+        "compileRun": 47684827845,
+        "compileJob": 146193886369,
+        "appTests": 1081,
+        "htmlTests": 6,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "comparisonRun": 47684827816,
+        "jobs": [
+          146193886305,
+          146195015910,
+          146195015966
+        ],
+        "hostRelocation": "PASS",
+        "researchApk": "PASS",
+        "secondBrain": {
+          "evidence": 1266,
+          "wiki": 60,
+          "qualityContracts": 323,
+          "snapshot": "PASS"
+        }
+      }
+    },
+    "r87PhysicalResearch": {
+      "package": "com.appforge.research.r540.r87physical1",
+      "scope": "RESEARCH_ONLY",
+      "bridge": "quality/research/r540-r87-physical/R540R87PhysicalBridge.kt",
+      "compileActualAppCode": true,
+      "plan": "one real fixture archive; not production packing policy",
+      "productionApproved": false,
       "physical": "NOT_RUN"
     }
   }

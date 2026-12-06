@@ -7,6 +7,9 @@ on:
       - 'quality/acceptance/r540-runtime-alternatives.json'
       - 'quality/research/r540-android-probe/**'
       - 'quality/research/r540-termux-probe/**'
+      - 'quality/research/r540-r87-physical/**'
+      - 'android-app/app/src/main/java/com/appforge/studio/build/TermuxLinkRebase.java'
+      - 'android-app/app/src/main/java/com/appforge/studio/build/R540TermuxCopySeal.kt'
       - 'android-app/app/src/main/java/com/appforge/studio/build/L2sRebase.java'
   workflow_dispatch:
 permissions:
@@ -690,5 +693,105 @@ jobs:
             termux-input/termux-packages.json
             termux-input/native-libs.tsv
             termux-input/termux-evidence/
+          if-no-files-found: error
+          retention-days: 7
+  r87-physical-probe:
+    needs: compare
+    if: github.repository == 'HACKMASTER-TR/AppForge-Studio' && github.ref == 'refs/heads/candidate/r539-unified-stable-engines'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: r540-android-probe-input
+          path: probe-input
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+      - name: Prepare exact native inputs and SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd probe-input && sha256sum -c SHA256SUMS)
+          python3 quality/research/r540-termux-probe/prepare_native.py termux-input
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+          "$SDKMANAGER" --channel=3 'platforms;android-37.0' 'build-tools;36.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
+          if [ ! -e "$ANDROID_HOME/platforms/android-37" ]; then ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"; fi
+      - name: Compile actual AppForge R87 code in disposable CI checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/generate-second-brain-snapshot.py
+          python3 scripts/generate-second-brain-snapshot.py --check
+          SRC=quality/research/r540-r87-physical
+          DEST=android-app/app/src/main/java
+          mkdir -p "$DEST/com/appforge/research/r540/r87physical1"
+          cp "$SRC/ProbeActivity.java" "$DEST/com/appforge/research/r540/r87physical1/"
+          cp "$SRC/R540R87PhysicalBridge.kt" "$DEST/com/appforge/studio/build/"
+          # Intermediate debug build is never published or installed.
+          # No original application identity or signing material is requested.
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("android-app/app/build.gradle.kts")
+          s=p.read_text()
+          old='applicationId = "com.appforge.studio"'
+          assert s.count(old)==1
+          p.write_text(s.replace(old,'applicationId = "com.appforge.research.r540.r87intermediate"'))
+          PY
+          gradle -p android-app :app:assembleDebug --no-daemon --max-workers=2 --no-configuration-cache --console=plain
+      - name: Package only isolated research manifest, compiled dex and required native files
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="$ANDROID_HOME/platforms/android-37.0/android.jar"
+          BT="$ANDROID_HOME/build-tools/36.0.0"
+          mkdir -p r87-build/assets r87-output
+          cp probe-input/fixture.zip probe-input/fixture.json probe-input/SHA256SUMS r87-build/assets/
+          cp termux-input/native-libs.tsv termux-input/termux-packages.json r87-build/assets/
+          "$BT/aapt2" link -I "$SDK" --manifest quality/research/r540-r87-physical/AndroidManifest.xml --min-sdk-version 26 --target-sdk-version 37 --version-code 1 --version-name r87-physical-1 -A r87-build/assets -o r87-build/base.apk
+          python3 - <<'PY'
+          import zipfile,pathlib,re
+          apks=list(pathlib.Path("android-app/app/build/outputs/apk/debug").glob("*.apk"))
+          assert len(apks)==1,apks
+          with zipfile.ZipFile(apks[0]) as src, zipfile.ZipFile("r87-build/base.apk","a") as dst:
+              dex=[n for n in src.namelist() if re.fullmatch(r"classes(?:[2-9][0-9]*|1[0-9]+)?\.dex",n)]
+              assert dex
+              for name in dex: dst.writestr(name,src.read(name),compress_type=zipfile.ZIP_DEFLATED)
+              pty="lib/arm64-v8a/libappforge_pty.so"
+              assert pty in src.namelist()
+              dst.writestr(pty,src.read(pty),compress_type=zipfile.ZIP_STORED)
+              for p in pathlib.Path("termux-input/termux-native").glob("*.so"):
+                  dst.write(p,"lib/arm64-v8a/"+p.name,compress_type=zipfile.ZIP_STORED)
+          PY
+          "$BT/zipalign" -P 16 -f 4 r87-build/base.apk r87-build/aligned.apk
+          keytool -genkeypair -keystore r87-build/research.jks -storepass research-only -keypass research-only -alias research -keyalg RSA -keysize 2048 -validity 365 -dname 'CN=AppForge R540 R87 Physical Research Only'
+          "$BT/apksigner" sign --ks r87-build/research.jks --ks-pass pass:research-only --key-pass pass:research-only --out r87-output/AppForge-R540-R87-Physical-1.apk r87-build/aligned.apk
+          "$BT/apksigner" verify --verbose --print-certs r87-output/AppForge-R540-R87-Physical-1.apk
+          "$BT/aapt2" dump badging r87-output/AppForge-R540-R87-Physical-1.apk | tee r87-build/badging.txt
+          grep -q "package: name='com.appforge.research.r540.r87physical1'" r87-build/badging.txt
+          grep -q "targetSdkVersion:'37'" r87-build/badging.txt
+          if grep -q 'uses-permission:' r87-build/badging.txt; then exit 1; fi
+          "$BT/dexdump" -f r87-output/AppForge-R540-R87-Physical-1.apk >/dev/null
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("r87-output/AppForge-R540-R87-Physical-1.apk") as z:
+              raw=b"".join(z.read(n) for n in z.namelist() if n.endswith(".dex"))
+              for name in (b"Lcom/appforge/studio/build/R540R87PhysicalBridge;",b"Lcom/appforge/studio/build/R540TermuxCopySeal;",b"Lcom/appforge/studio/build/R87PersistentContent;",b"Lcom/appforge/research/r540/r87physical1/ProbeActivity;"):
+                  assert name in raw,name
+          PY
+          (cd r87-output && sha256sum AppForge-R540-R87-Physical-1.apk > SHA256SUMS)
+          echo R540_R87_PHYSICAL_RESEARCH_APK=PASS
+          echo R540_TERMUX_R87_PHYSICAL=NOT_RUN
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r540-r87-physical-probe-1
+          path: r87-output/
           if-no-files-found: error
           retention-days: 7
