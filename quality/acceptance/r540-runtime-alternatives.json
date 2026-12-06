@@ -124,5 +124,30 @@
     "scope": "SEPARATE_RESEARCH_APK_NO_NETWORK_NO_PRODUCTION_ACCESS",
     "fixture": "exact 0.6 Perl fixture from prior Linux CI gate",
     "productionApproved": false
+  },
+  "androidPerlPhysical": {
+    "source": "1ccad611c9c5156e3cdefcb3e2a569a01672fe47",
+    "sdk": 37,
+    "abi": "arm64-v8a",
+    "kernel": "6.1.162-android14-11-34343818-abS928BXXU6EZJB",
+    "pagesize": 4096,
+    "seccompMode": 2,
+    "seccompFilter": "PASS",
+    "execmem": "PASS",
+    "packagedInputs": "PASS",
+    "exactFiles": "4/4 PASS",
+    "perlExit": 0,
+    "perl": "PASS",
+    "shm": "WARNING_NO_SUITABLE_TMPDIR",
+    "activation": "NO"
+  },
+  "androidTransactionProbe": {
+    "package": "com.appforge.research.r540.txn",
+    "targetSdk": 37,
+    "engine": "Crest-Chroot",
+    "source": "1ccad611c9c5156e3cdefcb3e2a569a01672fe47",
+    "scope": "SEPARATE_RESEARCH_APK_NO_NETWORK_NO_PRODUCTION_ACCESS",
+    "fixture": "fresh pinned Ubuntu Base plus all 48 verified local archives",
+    "productionApproved": false
   }
 }

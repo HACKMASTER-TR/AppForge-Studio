@@ -286,7 +286,14 @@ jobs:
           set -euo pipefail
           cd "$RUNNER_TEMP/r540-runtime-research"
           mkdir -p android-probe-input
-          sudo python3 "$GITHUB_WORKSPACE/quality/research/r540-android-probe/prepare_fixture.py" exact-root android-probe-input
+          # Use the exact pre-install root, not the already installed Perl
+          # control. Include a native guest POSIX shm/sem functionality check.
+          grep -qx R540_TXN_48_PACKAGES=PASS txn-crest.log
+          gcc -O2 -Wall -Wextra -Werror -pthread "$GITHUB_WORKSPACE/quality/research/r540-android-probe/shm_probe.c" -o txn-base/tmp/r540-debs/shm-probe
+          mkdir -m 0700 android-probe-tmp
+          TMPDIR="$PWD/android-probe-tmp" timeout 60 crest/build/crest-chroot -u -b /dev/null:/dev/null -b /dev/zero:/dev/zero "$PWD/txn-base" /tmp/r540-debs/shm-probe | tee shm-host.log
+          grep -qx R540_POSIX_SHM=PASS shm-host.log
+          sudo python3 "$GITHUB_WORKSPACE/quality/research/r540-android-probe/prepare_fixture.py" txn-base android-probe-input
           cp crest/build/crest-chroot android-probe-input/libcrest-chroot.so
           cp crest/LICENSE android-probe-input/LICENSE-Crest.txt
           if [ -f crest/NOTICE ]; then cp crest/NOTICE android-probe-input/NOTICE-Crest.txt; fi
@@ -331,7 +338,7 @@ jobs:
           "$BT/d8" --lib "$SDK" --min-api 26 --output probe-build/dex $(find probe-build/classes -name '*.class')
           cp probe-input/fixture.zip probe-input/fixture.json probe-input/SHA256SUMS probe-input/LICENSE-Crest.txt probe-build/assets/
           if [ -f probe-input/NOTICE-Crest.txt ]; then cp probe-input/NOTICE-Crest.txt probe-build/assets/; fi
-          "$BT/aapt2" link -I "$SDK" --manifest "$SRC/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 37 --version-code 1 --version-name research-1 -A probe-build/assets -o probe-build/base.apk
+          "$BT/aapt2" link -I "$SDK" --manifest "$SRC/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 37 --version-code 1 --version-name transaction-research-1 -A probe-build/assets -o probe-build/base.apk
           python3 - <<'PY'
           import zipfile
           with zipfile.ZipFile("probe-build/base.apk","a") as z:
@@ -340,18 +347,18 @@ jobs:
           PY
           "$BT/zipalign" -P 16 -f 4 probe-build/base.apk probe-build/aligned.apk
           keytool -genkeypair -keystore probe-build/research.jks -storepass research-only -keypass research-only -alias research -keyalg RSA -keysize 2048 -validity 365 -dname 'CN=AppForge R540 Research Only'
-          "$BT/apksigner" sign --ks probe-build/research.jks --ks-pass pass:research-only --key-pass pass:research-only --out probe-output/AppForge-R540-Runtime-Research.apk probe-build/aligned.apk
-          "$BT/apksigner" verify --verbose --print-certs probe-output/AppForge-R540-Runtime-Research.apk
-          "$BT/aapt2" dump badging probe-output/AppForge-R540-Runtime-Research.apk | tee probe-build/badging.txt
-          grep -q "package: name='com.appforge.research.r540'" probe-build/badging.txt
+          "$BT/apksigner" sign --ks probe-build/research.jks --ks-pass pass:research-only --key-pass pass:research-only --out probe-output/AppForge-R540-Transaction-Research.apk probe-build/aligned.apk
+          "$BT/apksigner" verify --verbose --print-certs probe-output/AppForge-R540-Transaction-Research.apk
+          "$BT/aapt2" dump badging probe-output/AppForge-R540-Transaction-Research.apk | tee probe-build/badging.txt
+          grep -q "package: name='com.appforge.research.r540.txn'" probe-build/badging.txt
           grep -q "targetSdkVersion:'37'" probe-build/badging.txt
           if grep -q 'uses-permission:' probe-build/badging.txt; then echo 'Unexpected permission'; exit 1; fi
-          (cd probe-output && sha256sum AppForge-R540-Runtime-Research.apk > SHA256SUMS)
+          (cd probe-output && sha256sum AppForge-R540-Transaction-Research.apk > SHA256SUMS)
           echo R540_ANDROID_RESEARCH_APK=PASS
           echo R540_ANDROID17_PHYSICAL=NOT_RUN
       - uses: actions/upload-artifact@v4
         with:
-          name: r540-android-runtime-probe
+          name: r540-android-transaction-probe
           path: probe-output/
           if-no-files-found: error
           retention-days: 7

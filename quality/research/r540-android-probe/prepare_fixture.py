@@ -2,7 +2,7 @@
 import json, os, pathlib, posixpath, stat, sys, zipfile
 root=pathlib.Path(sys.argv[1]).resolve()
 out=pathlib.Path(sys.argv[2]).resolve()
-assert root.name=="exact-root" and out.name=="android-probe-input"
+assert root.name=="txn-base" and out.name=="android-probe-input"
 records=[]
 with zipfile.ZipFile(out/"fixture.zip","w",compression=zipfile.ZIP_DEFLATED,compresslevel=6) as z:
     for folder, dirs, files in os.walk(root,followlinks=False):
@@ -21,7 +21,7 @@ with zipfile.ZipFile(out/"fixture.zip","w",compression=zipfile.ZIP_DEFLATED,comp
                 assert not normalized.startswith("../") and normalized!=".." and not normalized.startswith("/"),rel
                 records.append({"p":rel,"link":target})
             elif stat.S_ISDIR(s.st_mode):
-                records.append({"p":rel,"dir":True})
+                records.append({"p":rel,"dir":True,"mode":s.st_mode&0o1777})
             elif stat.S_ISREG(s.st_mode):
                 z.write(p,rel)
                 records.append({"p":rel,"mode":s.st_mode&0o777,"bytes":s.st_size})
