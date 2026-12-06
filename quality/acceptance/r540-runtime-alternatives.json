@@ -645,7 +645,34 @@
         "package": "com.appforge.research.r540.r87physical2",
         "scope": "RESEARCH_ONLY",
         "correction": "Independent Activity-owned temp/r87-scratch, disjoint source parent assertion, phase markers, exception stack/cause/suppressed diagnostics; no R87 safety checks changed.",
-        "physical": "NOT_RUN",
+        "physical": {
+          "source": "c0b2d098469a64a88c0a7e240b1a1dc252988cdb",
+          "sdk": 37,
+          "abi": "arm64-v8a",
+          "internetPermission": "DENIED",
+          "nativeInputs": "PASS",
+          "archives": "48/48 PASS",
+          "archiveBytes": 25022644,
+          "aptExit": 0,
+          "exactPerl": "4/4 PASS",
+          "freshExit": 0,
+          "fixtureSeal": "PASS",
+          "scratchDisjoint": "PASS",
+          "scratchUsableBytes": 254195908608,
+          "packBytes": 1780386,
+          "reflinkSupported": false,
+          "pack": "PASS",
+          "durableRebased": 16,
+          "durableMs": 13142,
+          "durableCopy": "PASS",
+          "fastRebased": 16,
+          "fastMs": 4544,
+          "fastCopy": "PASS",
+          "restore": "PASS",
+          "sourceUnchanged": "PASS",
+          "physical": "PASS",
+          "activation": "NO"
+        },
         "productionApproved": false,
         "ci": {
           "source": "27883b56e5adb0c184ed26d5cbb4edb4a776172c",
@@ -668,6 +695,14 @@
           "targetSdk": 37
         }
       }
+    },
+    "pathStableAdmission": {
+      "scope": "UNPUBLISHED_CANDIDATE_RESEARCH_ONLY",
+      "implementation": "R540PathStableGeneration",
+      "receipt": "separate v1 path-bound digest, not legacy seal",
+      "ci": "NOT_RUN",
+      "physical": "NOT_RUN",
+      "productionApproved": false
     }
   }
 }
