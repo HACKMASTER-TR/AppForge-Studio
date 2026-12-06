@@ -1,10 +1,10 @@
 {
   "schema": 1,
-  "source": "aa8f3b7ef0648bfbfb12765dfeafd0995dfe8b1e",
+  "source": "c34c68ff7bb4a3dc15133b100e3c0ecae1088542",
   "profile": "appforgeR539UnifiedEngineCandidate",
-  "versionCode": 691,
-  "versionName": "v165",
-  "sourceVersionName": "v165",
+  "versionCode": 692,
+  "versionName": "v166",
+  "sourceVersionName": "v166",
   "studioTests": 1070,
   "htmlTests": 6,
   "requiredDex": "com/appforge/studio/build/R540FailureDiagnostic"
