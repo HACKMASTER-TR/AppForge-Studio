@@ -1100,6 +1100,15 @@
         "sourceLicenseClosure": "NOT_VERIFIED",
         "physical": "NOT_RUN",
         "productionApproved": false
+      },
+      "clipboardCorrection": {
+        "versionName": "v168",
+        "versionCode": 694,
+        "scope": "UI_ONLY",
+        "reason": "v167 preparation and offline report success had no automatic clipboard; failure write swallowed errors",
+        "ci": "PENDING",
+        "physical": "NOT_RUN",
+        "productionApproved": false
       }
     }
   }

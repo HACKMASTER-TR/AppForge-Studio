@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import com.appforge.studio.build.*
 import com.appforge.studio.model.ProjectDraft
@@ -36,19 +37,24 @@ internal object ModuleInstallOperations {
     val r540OfflineProgress=kotlinx.coroutines.flow.MutableStateFlow<Int?>(null)
     val r540Result=kotlinx.coroutines.flow.MutableStateFlow("")
     val r540Evidence=kotlinx.coroutines.flow.MutableStateFlow("")
+    internal data class ClipboardReport(val id:Long,val report:String)
+    private val clipboardSequence=java.util.concurrent.atomic.AtomicLong()
+    val r540PendingClipboard=kotlinx.coroutines.flow.MutableStateFlow<ClipboardReport?>(null)
+    private fun publishR540Report(report:String){
+        require(report.isNotBlank())
+        r540Evidence.value=report
+        r540PendingClipboard.value=ClipboardReport(clipboardSequence.incrementAndGet(),report)
+    }
+    internal fun acknowledgeR540Clipboard(item:ClipboardReport){
+        r540PendingClipboard.compareAndSet(item,null)
+    }
     private fun r540Failure(context:android.content.Context,stage:String,event:ModuleProgress?,error:Exception) {
         val report=R540FailureDiagnostic.report(stage,event?.moduleId?.name,event?.phase?.name,error)
-        r540Evidence.value=report
+        publishR540Report(report)
         r540Result.value="R540 başarısız • "+stage+" • "+error.javaClass.simpleName
         // Explicit debug module-center operation only. Never put candidate errors in active journal.
         android.util.Log.e("AppForgeR540",report)
-        // Copy the local, bounded diagnostic when the administrator initiated the operation.
-        kotlinx.coroutines.CoroutineScope(Dispatchers.Main).launch {
-            runCatching {
-                context.getSystemService(android.content.ClipboardManager::class.java)
-                    ?.setPrimaryClip(android.content.ClipData.newPlainText("R540 hata raporu",report))
-            }
-        }
+
     }
     private var job:Job?=null
     private val elapsedTracker=ModuleElapsedTracker()
@@ -237,11 +243,12 @@ internal object ModuleInstallOperations {
         installTarget.value=null;completedInstall.value=null;diagnosticOperation.value=null
         startedAt.value=android.os.SystemClock.elapsedRealtime()
         busy.value=true;r540Prefetch.value=true;r540Bytes.value=0;r540Result.value=""
-        r540OfflineProgress.value=null;r540Evidence.value="";activeProgress.value=null
+        r540OfflineProgress.value=null;r540Evidence.value="";r540PendingClipboard.value=null;activeProgress.value=null
         pauseRequested=false;downloadControl=DownloadControl();stopPending.value=false
         try {ModuleDownloadService.start(context.applicationContext)}catch(e:RuntimeException){
             busy.value=false;r540Prefetch.value=false
             r540Result.value="Android indirme hizmetini başlatamadı."
+            publishR540Report("R540_PREPARATION=FAIL\nSTAGE=DOWNLOAD_SERVICE\nERROR="+e.javaClass.simpleName+"\nPRODUCTION_ACTIVATION=NO")
             DownloadNetwork.restorePreference();return
         }
         val networkContext=DownloadNetwork.takeOperationConsent()
@@ -261,8 +268,10 @@ internal object ModuleInstallOperations {
                     activeProgress.value=if(event.phase==ModulePhase.READY)event.copy(phase=ModulePhase.VERIFYING) else event
                 }
                 r540Result.value="Aday hazır: "+candidate.checkedHome(app).name+" • Ağları kapatıp çevrimdışı kabulü başlatın. Etkinleştirme yok."
+                publishR540Report("R540_PREPARATION=PASS\nR540_STAGE="+candidate.checkedHome(app).name+"\nR540_DELTA_ARCHIVES="+count+"/10\nR540_BUILD_MATRIX=NOT_RUN\nPRODUCTION_ACTIVATION=NO")
             } catch(e:CancellationException) {
                 r540Result.value="İşlem durduruldu; doğrulanmış arşivler korundu."
+                publishR540Report("R540_PREPARATION=CANCELED\nSTAGE="+stage+"\nPRODUCTION_ACTIVATION=NO")
             } catch(e:Exception) {
                 r540Failure(context,stage,activeProgress.value,e)
             } finally {
@@ -277,7 +286,7 @@ internal object ModuleInstallOperations {
         val app=context.applicationContext
         installTarget.value=null;completedInstall.value=null;diagnosticOperation.value=null
         activeProgress.value=null;busy.value=true;r540Prefetch.value=true;r540OfflineProgress.value=0
-        r540Result.value="";r540Evidence.value="";pauseRequested=false;downloadControl=DownloadControl();stopPending.value=false
+        r540Result.value="";r540Evidence.value="";r540PendingClipboard.value=null;pauseRequested=false;downloadControl=DownloadControl();stopPending.value=false
         job=scope.launch {
             try {
                 val stage=R540MigrationStage.reopen(app,stageId)
@@ -285,13 +294,14 @@ internal object ModuleInstallOperations {
                     downloadControl.checkpoint()
                     r540OfflineProgress.value=done
                 }
-                r540Evidence.value=report
+                publishR540Report(report)
                 val passed=report.lineSequence().count{it.matches(Regex("[A-Z_]+ PROJECT=PASS .+"))}
                 val matrix=report.lineSequence().any{it=="R540_BUILD_MATRIX=PASS"}
                 r540Result.value="Çevrimdışı çıktı matrisi: "+passed+"/10 • "+(if(matrix)"PASS" else "FAIL")+
                     " • Hedef cihazda çıktı çalıştırma yapılmadı; etkinleştirme yok."
             } catch(e:CancellationException) {
                 r540Result.value="Çevrimdışı kabul durduruldu; aday korundu."
+                publishR540Report("R540_BUILD_MATRIX=CANCELED\nR540_STAGE="+stageId+"\nPRODUCTION_ACTIVATION=NO")
             } catch(e:Exception) {
                 r540Failure(context,"OFFLINE_MATRIX",activeProgress.value,e)
             } finally {
@@ -348,6 +358,28 @@ internal object ModuleInstallOperations {
     val r540OfflineProgress by ModuleInstallOperations.r540OfflineProgress.collectAsState()
     val r540Result by ModuleInstallOperations.r540Result.collectAsState()
     val r540Evidence by ModuleInstallOperations.r540Evidence.collectAsState()
+    val r540PendingClipboard by ModuleInstallOperations.r540PendingClipboard.collectAsState()
+    val clipboardView=LocalView.current
+    var clipboardFocused by remember(clipboardView){mutableStateOf(clipboardView.hasWindowFocus())}
+    var r540ClipboardStatus by remember{mutableStateOf("")}
+    DisposableEffect(clipboardView){
+        val observer=clipboardView.viewTreeObserver
+        val listener=android.view.ViewTreeObserver.OnWindowFocusChangeListener{focused->clipboardFocused=focused}
+        observer.addOnWindowFocusChangeListener(listener)
+        clipboardFocused=clipboardView.hasWindowFocus()
+        onDispose{if(observer.isAlive)observer.removeOnWindowFocusChangeListener(listener)}
+    }
+    LaunchedEffect(r540PendingClipboard,clipboardFocused,busy){
+        val pending=r540PendingClipboard ?: return@LaunchedEffect
+        if(busy || !clipboardFocused || !clipboardView.hasWindowFocus())return@LaunchedEffect
+        r540ClipboardStatus=runCatching{
+            val clipboard=requireNotNull(context.getSystemService(android.content.ClipboardManager::class.java))
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("R540 raporu",pending.report))
+            ModuleInstallOperations.acknowledgeR540Clipboard(pending)
+            "R540 raporu panoya kopyalandı."
+        }.getOrElse{"Otomatik kopyalama başarısız; R540 raporunu kopyala butonunu kullanın."}
+    }
+    LaunchedEffect(busy){if(busy)r540ClipboardStatus=""}
     var r540Confirm by remember{mutableStateOf(false)}
     var r540Stages by remember{mutableStateOf<List<String>>(emptyList())}
     var r540Selected by remember{mutableStateOf<String?>(null)}
@@ -863,9 +895,15 @@ internal object ModuleInstallOperations {
                     }
                     if(r540Result.isNotBlank())Text(r540Result,style=MaterialTheme.typography.bodySmall)
                     if(r540Evidence.isNotBlank() && !r540Prefetch)OutlinedButton(onClick={
-                        val clipboard=context.getSystemService(android.content.ClipboardManager::class.java)
-                        clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("R540 evidence",r540Evidence))
+                        r540ClipboardStatus=runCatching{
+                            val clipboard=requireNotNull(context.getSystemService(android.content.ClipboardManager::class.java))
+                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("R540 raporu",r540Evidence))
+                            ModuleInstallOperations.r540PendingClipboard.value?.takeIf{it.report==r540Evidence}
+                                ?.let(ModuleInstallOperations::acknowledgeR540Clipboard)
+                            "R540 raporu panoya kopyalandı."
+                        }.getOrElse{"Panoya kopyalanamadı."}
                     },modifier=Modifier.fillMaxWidth()){Text("R540 raporunu kopyala")}
+                    if(r540ClipboardStatus.isNotBlank() && !r540Prefetch)Text(r540ClipboardStatus,style=MaterialTheme.typography.bodySmall)
                 }
             }
             items(OfflineModules.all,key={it.id.name}) { module ->

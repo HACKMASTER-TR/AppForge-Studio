@@ -111,7 +111,8 @@ test('R540 diagnostic failure keeps stage and bounded cause without active READY
  const s=readFileSync(new URL('../../android-app/app/src/main/java/com/appforge/studio/OfflineBuildPackScreen.kt',import.meta.url),'utf8');
  assert.match(s,/r540Failure\(context,stage,activeProgress.value,e\)/);
  assert.match(s,/R540FailureDiagnostic.report\(stage,event\?\.moduleId\?\.name,event\?\.phase\?\.name,error\)/);
- assert.match(s,/setPrimaryClip\(android.content.ClipData.newPlainText\("R540 hata raporu",report\)\)/);
+ assert.match(s,/publishR540Report\(report\)/);
+ assert.match(s,/clipboard.setPrimaryClip\(android.content.ClipData.newPlainText\("R540 raporu",pending.report\)\)/);
  const m=read('R540MigrationStage.kt');
  for(const phase of ['SIGNED_RELEASE','DELTA_REVERIFY','SIGNED_APT','STATIC_TOOL_PINS','ROOTFS_PYO3','STAGE_CREATE'])assert.ok(m.includes('onStep("'+phase+'")'));
  assert.match(m,/onStep\("INSTALL_"\+id.name\)/);
@@ -173,4 +174,16 @@ test('R540 alternate static-loader route is scoped to authenticated reentry and 
  assert.match(m,/if\(r540AlternateLoader && result.exitCode==0\)/);
  assert.match(m,/normal.exitCode==0/);
  assert.match(m,/R540_DEFAULT_LOADER_PERL_FAILED/);
+});
+
+test('R540 terminal preparation and matrix results queue automatic clipboard copy until foreground focus',()=>{
+ const s=readFileSync(new URL('../../android-app/app/src/main/java/com/appforge/studio/OfflineBuildPackScreen.kt',import.meta.url),'utf8');
+ assert.match(s,/r540PendingClipboard.value=ClipboardReport\(clipboardSequence.incrementAndGet\(\),report\)/);
+ assert.match(s,/publishR540Report\("R540_PREPARATION=PASS/);
+ assert.match(s,/publishR540Report\("R540_PREPARATION=CANCELED/);
+ assert.match(s,/publishR540Report\("R540_BUILD_MATRIX=CANCELED/);
+ assert.match(s,/val report=stage.verifyOffline[\s\S]*?publishR540Report\(report\)/);
+ assert.match(s,/if\(busy \|\| !clipboardFocused \|\| !clipboardView.hasWindowFocus\(\)\)return@LaunchedEffect/);
+ assert.match(s,/r540PendingClipboard.compareAndSet\(item,null\)/);
+ assert.match(s,/Otomatik kopyalama başarısız/);
 });
