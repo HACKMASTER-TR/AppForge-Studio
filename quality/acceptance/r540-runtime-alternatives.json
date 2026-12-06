@@ -735,7 +735,42 @@
       "physicalProbe": "com.appforge.research.r540.r87physical3",
       "tests": 6,
       "physical": "NOT_RUN",
-      "productionApproved": false
+      "productionApproved": false,
+      "ci": {
+        "source": "8496c4f8a95271673957989aef09834df0058fae",
+        "runs": [
+          47692619702,
+          47692619703
+        ],
+        "jobs": [
+          146218329228,
+          146218329246,
+          146219204256,
+          146219204317,
+          146219204321
+        ],
+        "appTests": 1094,
+        "htmlTests": 6,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "secondBrain": {
+          "evidence": 1270,
+          "wiki": 60,
+          "qualityContracts": 323,
+          "snapshot": "PASS"
+        },
+        "status": "PASS",
+        "artifact": {
+          "id": 16005179054,
+          "name": "r540-r87-physical-probe-3",
+          "size": 82672404,
+          "zipSha256": "5556c6cf93e56e843eee8389f6087ae71c6f057aa0c8a351ed093dc00bab7652"
+        },
+        "researchCertSha256": "21d312c482ce5345a75ef2057c8cb79834d1d28673f62d2b5b834b23ca43f298",
+        "targetSdk": 37,
+        "physical": "NOT_RUN"
+      }
     }
   }
 }
