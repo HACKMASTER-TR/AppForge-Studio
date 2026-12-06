@@ -927,7 +927,31 @@
         "package": "com.appforge.research.r540.signedaptphysical2",
         "scope": "RESEARCH_ONLY",
         "correction": "Explicit candidate-only installed-files resolver with read-only verified Termux local groups, exact Ubuntu merged-usr directory aliases, unchanged SHA256 checks, strict metadata/archive/lock paths and legacy default. Nine JVM regressions. Log rejected paths and accepted alias counts.",
-        "physical": "NOT_RUN",
+        "physical": {
+          "source": "c0b2d098469a64a88c0a7e240b1a1dc252988cdb",
+          "sdk": 37,
+          "abi": "arm64-v8a",
+          "internetPermission": "DENIED",
+          "archives": "48/48 PASS",
+          "archiveBytes": 25022644,
+          "metadata": "PASS",
+          "aptExit": 0,
+          "transaction": "PASS",
+          "lockId": "cd935bfd2e63941302978f2c31ffdc18f708205881c51c9f6ec74cfcb47afd4a",
+          "reuse": "PASS",
+          "exactPerl": "4/4 PASS",
+          "freshExit": 0,
+          "workspace": "PASS",
+          "hardlinkReads": 6,
+          "mergedUsrReads": 0,
+          "androidLock": "PASS",
+          "selection": "PASS",
+          "rollback": "PASS",
+          "rootUnchanged": "PASS",
+          "receiptSha256": "a3323cfecbf2f524712a1ce888ff05e246f3618e3348bf0da9006589a26cfb51",
+          "physical": "PASS",
+          "activation": "NO"
+        },
         "productionApproved": false,
         "ci": {
           "source": "744a4e15f4a8fe6fa1d6094f863e7c683adbdff6",
@@ -967,6 +991,18 @@
           "targetSdk": 37,
           "physical": "NOT_RUN"
         }
+      },
+      "v3": {
+        "scope": "RESEARCH_ONLY",
+        "package": "com.appforge.research.r540.signedaptphysical3",
+        "existingSignedRelease": "appforge-v9-20261018-001",
+        "sequence": 2026101801,
+        "objects": 52,
+        "packages": 48,
+        "implementation": "R540SignedAptAdmission",
+        "distribution": "APK fixture import, no remote transfer proof",
+        "productionApproved": false,
+        "physical": "NOT_RUN"
       }
     }
   }

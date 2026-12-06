@@ -1,4 +1,4 @@
-package com.appforge.research.r540.signedaptphysical2;
+package com.appforge.research.r540.signedaptphysical3;
 import com.appforge.studio.build.R540SignedAptPhysicalBridge;
 import com.appforge.studio.terminal.R540TermuxLaunchContract;
 
@@ -114,15 +114,12 @@ public final class ProbeActivity extends Activity {
             }
         }
         need(expected.isEmpty(),"missing signed inputs");
-        try(java.util.stream.Stream<Path> files=Files.list(debs)){
-            for(Path p:files.filter(x->x.getFileName().toString().matches("[a-f0-9]{64}\\.deb")).toArray(Path[]::new)){
-                Files.copy(p,archives.resolve(p.getFileName()));
-            }
-        }
+        // The actual signed-cache admission will seed archives, not this fixture extractor.
+        need(Files.list(archives).count()==0,"unexpected preseeded archives");
         return work;
     }
     private void runProbe(){
-        StringBuilder log=new StringBuilder("R540_ANDROID_TERMUX_SIGNED_APT_V2\nSOURCE="+SOURCE+"\nSDK="+Build.VERSION.SDK_INT+"\nABI="+Arrays.toString(Build.SUPPORTED_ABIS)+"\n");
+        StringBuilder log=new StringBuilder("R540_ANDROID_TERMUX_SIGNED_APT_V3\nSOURCE="+SOURCE+"\nSDK="+Build.VERSION.SDK_INT+"\nABI="+Arrays.toString(Build.SUPPORTED_ABIS)+"\n");
         Path root=null;
         Path temp=null;
         Path libs=null;
@@ -203,6 +200,7 @@ public final class ProbeActivity extends Activity {
             Path signedWork=seedSignedInputs(root,temp,debs,sums);
             log.append("R540_SIGNED_INPUTS_STAGED=PASS\n");
             stable.begin(log);
+            stable.authorizeSignedCache(debs.toFile(),log);
             Result capability=exec(Arrays.asList("--version"),root,temp,60);
             log.append("CAPABILITY_EXIT=").append(capability.rc).append("\n").append(capability.output).append("\n");
             need(capability.rc==0,"version probe failed");
@@ -236,7 +234,8 @@ public final class ProbeActivity extends Activity {
             log.append("POSIX_SHM=").append(shmPass?"PASS":"FAIL").append("\n");
             List<String> install=new ArrayList<>(base);
             install.addAll(Arrays.asList("/bin/sh","/workspace/runtime/signed-probe.sh"));
-            Result transaction=exec(install,root,temp,1800,signedWork.toFile());
+            R540SignedAptPhysicalBridge.Result signedResult=stable.executeSignedApt(signedWork.toFile(),log);
+            Result transaction=new Result(signedResult.getRc(),signedResult.getOutput());
             log.append("APT_EXIT=").append(transaction.rc).append("\n").append(transaction.output).append("\n");
             need(transaction.rc==0&&Arrays.asList(transaction.output.split("\\R")).contains("R540_SIGNED_APT_GUEST=PASS"),"physical package transaction failed");
             String[][] hashes={

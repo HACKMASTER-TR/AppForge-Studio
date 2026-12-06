@@ -10,7 +10,7 @@ import java.util.UUID
 
 /** Only the isolated physical fixture can instantiate this bridge. */
 class R540SignedAptPhysicalBridge private constructor(private val family:File,private val stage:File,
-    val root:File,private val temp:File,private val native:R540TermuxLaunchContract.VerifiedNative):AutoCloseable{
+    val root:File,private val temp:File,private val native:R540TermuxLaunchContract.VerifiedNative,private val context:Context):AutoCloseable{
     private val owner=OfflineModuleId.ANDROID_CORE
     private val arch=LinuxArchitecture.ARM64
     private var session:R540PathStableInstallSession?=null
@@ -32,10 +32,61 @@ class R540SignedAptPhysicalBridge private constructor(private val family:File,pr
         val result=requireNotNull(session).execute(command,seconds,workspace)
         return Result(result.exitCode,result.output)
     }
+    private var authorized:V9SelectiveR2ModuleCache.SignedSelection?=null
+    fun authorizeSignedCache(debs:File,log:StringBuilder){
+        check(session!=null && authorized==null)
+        val release=V9R2ReleaseStore.load(context)
+        // The genuine bundled candidate's original signature is required.
+        val corrupted=release.manifest.copyOf().apply{this[0]=(this[0].toInt() xor 1).toByte()}
+        require(runCatching{V9ReleaseCandidatePolicy.verify(corrupted,release.signature,release.sequence)}.isFailure)
+        log.append("R540_R2_TAMPERED_MANIFEST_REJECTED=PASS\n")
+        val plan=R540SignedAptAdmission.plan(context,owner)
+        require(plan.sequence==release.sequence && plan.objects.size==52 &&
+            plan.selection.packages.size==48 && plan.selection.totalBytes==25022644L)
+        val cache=V9SignedR2CandidateDownload.privateCacheDirectory(context.noBackupFilesDir)
+        val lists=File(root,"opt/appforge-device/apt-snapshot-v1/arm64-"+AptModuleLocks.SNAPSHOT+"/lists")
+        // Only this INTERNET-denied research package imports APK fixture bytes.
+        // The real production cache is acquired by the module-center broker.
+        for(obj in plan.objects){
+            val source=if(obj.kind=="deb")File(debs,obj.sha256+".deb") else
+                requireNotNull(lists.listFiles()).filter{it.name.endsWith("_InRelease") &&
+                    it.isFile && it.length()==obj.bytes && VerifiedModuleDownload.sha(it)==obj.sha256}.single()
+            RecoveryPathAnchor.check(source)
+            require(source.isFile && source.length()==obj.bytes && VerifiedModuleDownload.sha(source)==obj.sha256)
+            val target=File(cache,obj.sha256)
+            RecoveryPathAnchor.check(target)
+            if(!target.exists()){
+                val scratch=Files.createTempFile(cache.toPath(),".research-import-",".part").toFile()
+                try{
+                    java.io.FileOutputStream(scratch).use{out->source.inputStream().use{it.copyTo(out)};out.fd.sync()}
+                    require(scratch.length()==obj.bytes && VerifiedModuleDownload.sha(scratch)==obj.sha256)
+                    Files.move(scratch.toPath(),target.toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+                }finally{scratch.delete()}
+            }
+            require(target.isFile && target.length()==obj.bytes && VerifiedModuleDownload.sha(target)==obj.sha256)
+            if(obj.kind=="InRelease")require(source.delete())
+        }
+        val verified=R540SignedAptAdmission.seed(context,root,owner)
+        require(verified==plan)
+        authorized=verified
+        log.append("R540_R2_ED25519=PASS\nR540_R2_SEQUENCE=").append(plan.sequence).append('\n')
+        log.append("R540_R2_CACHE_OBJECTS=52/52 PASS\nR540_R2_APT_SEED=48/48 PASS\n")
+    }
+    fun executeSignedApt(workspace:File,log:StringBuilder):Result{
+        val verified=requireNotNull(authorized)
+        require(R540SignedAptAdmission.plan(context,owner)==verified)
+        require(V9SelectiveR2ModuleCache.status(context,verified).missing.isEmpty())
+        R540SignedAptAdmission.requireStaged(root,verified)
+        require(workspace==File(temp,"signed-workspace"))
+        log.append("R540_R2_RELEASE_AUTHORIZATION=SIGNED_CANDIDATE_ONLY\n")
+        return execute(listOf("/usr/bin/env","APPFORGE_R2_RELEASE_AUTHORIZED=1","/bin/sh","/workspace/runtime/signed-probe.sh"),1800,workspace)
+    }
     fun finish(log:StringBuilder){
         val install=requireNotNull(session)
         val verified=install.finish(verify={candidate->
             require(candidate==root)
+            requireNotNull(authorized)
+            R540SignedAptAdmission.requireStaged(root,requireNotNull(authorized))
             val lock=AptModuleLocks.inspectTermuxCandidate(candidate,owner)
             log.append("R540_APT_INSTALLED_PATH_REVIEW=").append(lock.detail).append('\n')
             require(lock.transactions==1 && lock.packages==48 && lock.archiveBytes==25022644L){"R540_SIGNED_APT_LOCK_COUNTS:"+lock}
@@ -74,7 +125,7 @@ class R540SignedAptPhysicalBridge private constructor(private val family:File,pr
     companion object{
         @JvmStatic fun create(context:Context,runHome:File,temp:File,
             native:R540TermuxLaunchContract.VerifiedNative):R540SignedAptPhysicalBridge{
-            require(context.packageName=="com.appforge.research.r540.signedaptphysical2")
+            require(context.packageName=="com.appforge.research.r540.signedaptphysical3")
             require(context.checkSelfPermission(android.Manifest.permission.INTERNET)!=PackageManager.PERMISSION_GRANTED)
             val home=context.noBackupFilesDir.canonicalFile
             RecoveryPathAnchor.check(runHome)
@@ -84,7 +135,7 @@ class R540SignedAptPhysicalBridge private constructor(private val family:File,pr
             val stage=File(family,"stage-"+UUID.randomUUID()).apply{check(mkdir())}
             val root=R540PathStableGeneration.open(stage,OfflineModuleId.ANDROID_CORE,LinuxArchitecture.ARM64).root
             require(root.mkdirs())
-            return R540SignedAptPhysicalBridge(family,stage,root,temp,native)
+            return R540SignedAptPhysicalBridge(family,stage,root,temp,native,context.applicationContext)
         }
     }
 }
