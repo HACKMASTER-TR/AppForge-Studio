@@ -1106,9 +1106,46 @@
         "versionCode": 694,
         "scope": "UI_ONLY",
         "reason": "v167 preparation and offline report success had no automatic clipboard; failure write swallowed errors",
-        "ci": "PENDING",
+        "ci": "PASS",
         "physical": "NOT_RUN",
-        "productionApproved": false
+        "productionApproved": false,
+        "packagingCI": {
+          "source": "797afab247661b66a2f733a24bfee86163052784",
+          "runs": [
+            47712156858,
+            47712156884
+          ],
+          "jobs": [
+            146280113807,
+            146280113896
+          ],
+          "appTests": 1103,
+          "htmlTests": 6,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "secondBrainEvidence": 1276,
+          "apkNativeBytes": "PASS",
+          "package": "com.appforge.studio",
+          "versionCode": 694,
+          "targetSdk": 37,
+          "signature": "UNSIGNED",
+          "artifact": {
+            "id": 16014570207,
+            "name": "r540-unified-v168-unsigned",
+            "size": 60701149,
+            "zipSha256": "e6619288b5e27c5798ccaa7fa395db5c4a0644896f941e9826647439ddf07b02"
+          },
+          "sourceReviewArtifact": {
+            "id": 16013234716,
+            "name": "r540-native-source-review",
+            "size": 1294980,
+            "zipSha256": "a12223edd9cbf941656b1bab2afe77244519395630afed1f23a36aab41ee6793"
+          },
+          "sourceLicenseClosure": "NOT_VERIFIED",
+          "physical": "NOT_RUN",
+          "productionApproved": false
+        }
       }
     }
   }

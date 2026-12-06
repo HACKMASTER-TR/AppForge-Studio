@@ -325,3 +325,7 @@ Source 9fe1673612b90aac3b7cd8343a5e77b8f15d96e7; runs47709920085 and 47709920148
 ## Unified v168 clipboard correction
 
 User reported missing automatic clipboard copy in v167. Source review: failure-only detached Main coroutine; successful preparation and offline matrix reports had no automatic copy, exceptions silently swallowed. v168/694 retains combined candidate, adds process-scoped pending clipboard report with unique sequence; success, cancellation and failure reports enqueue, foreground window focus triggers Main UI copy and acknowledges only after successful write. Manual button retained and errors visible. No engine changes, no production activation; CI and device clipboard verification pending. Existing v167 stage retained.
+
+## Unified v168 clipboard correction CI PASS
+
+Source 797afab247661b66a2f733a24bfee86163052784; runs47712156858 and 47712156884 jobs146280113807/146280113896 PASS. App1103/1103 HTML6/6, zero failures/errors/skips; Second Brain evidence1276. Verified package com.appforge.studio v168/694 target37, exact Termux native bytes, unsigned APK. Artifact16014570207 r540-unified-v168-unsigned ZIP60701149 bytes SHA256 e6619288b5e27c5798ccaa7fa395db5c4a0644896f941e9826647439ddf07b02. Source review artifact16013234716 ZIP1294980 bytes SHA256 a12223edd9cbf941656b1bab2afe77244519395630afed1f23a36aab41ee6793; source/license closure NOT_VERIFIED. Physical clipboard and ten-engine acceptance NOT_RUN. Original-key signing not performed. No production activation.
