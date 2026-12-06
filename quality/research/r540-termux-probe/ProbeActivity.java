@@ -1,4 +1,4 @@
-package com.appforge.research.r540.termux2;
+package com.appforge.research.r540.termux3;
 
 import android.app.Activity;
 import android.os.Bundle;
@@ -73,12 +73,67 @@ public final class ProbeActivity extends Activity {
         if(!Files.exists(dir,LinkOption.NOFOLLOW_LINKS))return;
         try(java.util.stream.Stream<Path> stream=Files.walk(dir)){Path[] paths=stream.sorted(Comparator.reverseOrder()).toArray(Path[]::new);for(Path p:paths)Files.deleteIfExists(p);}
     }
+    // Raw host inventory never follows symlinks. This detects any mutation
+    // of the original root by a copied root, including hidden backing files.
+    private static String rawInventory(Path root,Path projected)throws Exception{
+        MessageDigest md=MessageDigest.getInstance("SHA-256");
+        try(java.util.stream.Stream<Path> stream=Files.walk(root)){
+            Path[] entries=stream.sorted().toArray(Path[]::new);
+            for(Path p:entries){
+                String rel=root.relativize(p).toString();
+                String value;
+                if(Files.isSymbolicLink(p)){
+                    Path target=Files.readSymbolicLink(p);
+                    if(projected!=null&&target.isAbsolute()&&root.resolve(".l2s").equals(target.getParent()))
+                        target=projected.resolve(".l2s").resolve(target.getFileName());
+                    value="L:"+target;
+                }
+                else if(Files.isDirectory(p,LinkOption.NOFOLLOW_LINKS))value="D:"+(Os.lstat(p.toString()).st_mode&01777);
+                else{
+                    need(Files.isRegularFile(p,LinkOption.NOFOLLOW_LINKS),"unsupported raw file "+rel);
+                    value="F:"+(Os.lstat(p.toString()).st_mode&0777)+":"+Files.size(p)+":"+sha(Files.newInputStream(p));
+                }
+                md.update((rel+"\u0000"+value+"\u0000").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+        }
+        StringBuilder out=new StringBuilder();for(byte x:md.digest())out.append(String.format(Locale.ROOT,"%02x",x&255));return out.toString();
+    }
+    private static void cloneRoot(Path source,Path target)throws Exception{
+        List<Path> dirs=new ArrayList<>();
+        try(java.util.stream.Stream<Path> stream=Files.walk(source)){
+            for(Path p:stream.toArray(Path[]::new)){
+                Path dst=target.resolve(source.relativize(p));
+                if(Files.isSymbolicLink(p)){
+                    Files.createSymbolicLink(dst,Files.readSymbolicLink(p));
+                }else if(Files.isDirectory(p,LinkOption.NOFOLLOW_LINKS)){
+                    Files.createDirectories(dst);dirs.add(p);
+                }else{
+                    need(Files.isRegularFile(p,LinkOption.NOFOLLOW_LINKS),"unsupported clone file");
+                    Files.copy(p,dst,LinkOption.NOFOLLOW_LINKS);
+                    Os.chmod(dst.toString(),Os.lstat(p.toString()).st_mode&0777);
+                }
+            }
+        }
+        Collections.reverse(dirs);
+        for(Path p:dirs)Os.chmod(target.resolve(source.relativize(p)).toString(),Os.lstat(p.toString()).st_mode&01777);
+    }
+    private Result relocateCheck(List<String> base,Path root,Path temp,String... args)throws Exception{
+        List<String> cmd=new ArrayList<>(base);
+        cmd.set(cmd.indexOf("-r")+1,root.toString());
+        cmd.addAll(Arrays.asList("/bin/sh","/tmp/r540-debs/relocate-check.sh"));
+        cmd.addAll(Arrays.asList(args));
+        Result result=exec(cmd,root,temp,120);
+        need(result.rc==0&&Arrays.asList(result.output.split("\\R")).contains("R540_RELOCATE_"+args[0].toUpperCase(Locale.ROOT)+"=PASS"),"relocation "+args[0]+" rc="+result.rc+" "+result.output);
+        return result;
+    }
     private void runProbe(){
-        StringBuilder log=new StringBuilder("R540_ANDROID_TERMUX_PROOT_V2\nSOURCE="+SOURCE+"\nSDK="+Build.VERSION.SDK_INT+"\nABI="+Arrays.toString(Build.SUPPORTED_ABIS)+"\n");
+        StringBuilder log=new StringBuilder("R540_ANDROID_TERMUX_PROOT_V3\nSOURCE="+SOURCE+"\nSDK="+Build.VERSION.SDK_INT+"\nABI="+Arrays.toString(Build.SUPPORTED_ABIS)+"\n");
         Path root=null;
         Path temp=null;
         Path libs=null;
         Path shmDir=null;
+        Path clone=null;
+        Path moved=null;
         try{
             need(checkSelfPermission(android.Manifest.permission.INTERNET)!=android.content.pm.PackageManager.PERMISSION_GRANTED,"unexpected network permission");
             log.append("INTERNET_PERMISSION=DENIED\n");
@@ -219,10 +274,37 @@ public final class ProbeActivity extends Activity {
             need(reentry.rc==0&&Arrays.asList(reentry.output.split("\\R")).contains("R540_L2S_FRESH_PERL=PASS"),"fresh process failed");
             need(shmPass,"POSIX shared-memory probe failed");
             log.append("R540_TERMUX_ANDROID_PHYSICAL=PASS\n");
-            log.append("TERMUX_STORAGE_RELOCATION=NOT_RUN\n");
+            relocateCheck(base,root,temp,"seed");
+            relocateCheck(base,root,temp,"verify","original");
+            String before=rawInventory(root,null);
+            clone=Files.createTempDirectory(getNoBackupFilesDir().toPath(),"r540-termux-clone-").toRealPath();
+            cloneRoot(root,clone);
+            need(before.equals(rawInventory(clone,null)),"raw clone mismatch");
+            log.append("RAW_CLONE_INVENTORY=PASS\n");
+            String expected=rawInventory(root,clone);
+            int n=TermuxLinkRebase.rebase(clone,Arrays.asList(root));
+            need(n>0&&expected.equals(rawInventory(clone,null)),"exact clone projection mismatch");
+            log.append("CLONE_REBASED=").append(n).append("\n");
+            relocateCheck(base,clone,temp,"verify","original");
+            relocateCheck(base,clone,temp,"mutate");
+            relocateCheck(base,clone,temp,"verify","changed");
+            need(before.equals(rawInventory(root,null)),"source changed");
+            log.append("CLONE_SOURCE_UNCHANGED=PASS\n");
+            moved=clone.resolveSibling("r540-termux-moved-"+UUID.randomUUID());
+            expected=rawInventory(clone,moved);
+            Files.move(clone,moved,StandardCopyOption.ATOMIC_MOVE);
+            n=TermuxLinkRebase.rebase(moved,Arrays.asList(clone));
+            need(n>0&&expected.equals(rawInventory(moved,null)),"exact move projection mismatch");
+            log.append("MOVED_REBASED=").append(n).append("\n");
+            relocateCheck(base,moved,temp,"verify","changed");
+            need(before.equals(rawInventory(root,null)),"source changed after move");
+            need(TermuxLinkRebase.rebase(moved,Arrays.asList(moved))==0,"non-idempotent rebase");
+            log.append("RAW_STALE_L2S_LINKS=0\nTERMUX_STORAGE_RELOCATION=PASS\n");
             log.append("R540_ANDROID_PROBE=PASS\n");
         }catch(Exception e){log.append("R540_ANDROID_PROBE=FAIL\nERROR=").append(e.toString()).append("\n");}
-        finally{if(libs!=null)try{erase(libs);}catch(Exception e){log.append("LIBS_CLEANUP=FAIL\n");}
+        finally{if(moved!=null)try{erase(moved);}catch(Exception e){log.append("MOVED_CLEANUP=FAIL\n");}
+            if(clone!=null)try{erase(clone);}catch(Exception e){log.append("CLONE_CLEANUP=FAIL\n");}
+            if(libs!=null)try{erase(libs);}catch(Exception e){log.append("LIBS_CLEANUP=FAIL\n");}
             if(root!=null)try{erase(root);}catch(Exception e){log.append("FIXTURE_CLEANUP=FAIL\n");}
             if(temp!=null)try{erase(temp);}catch(Exception e){log.append("TMPDIR_CLEANUP=FAIL\n");}
             log.append("PRODUCTION_ACTIVATION=NO\n");String text=log.toString();

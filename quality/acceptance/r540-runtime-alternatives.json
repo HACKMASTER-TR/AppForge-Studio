@@ -459,7 +459,31 @@
       "package": "com.appforge.research.r540.termux2",
       "scope": "RESEARCH_ONLY",
       "correction": "Explicit guest /usr/bin/env -i with fixed Linux PATH, HOME, TMPDIR and clean LD variables; verify fixture tools and guest APT/DPKG discovery/version before transaction. Same signed package bytes pinned.",
-      "physical": "NOT_RUN",
+      "physical": {
+        "source": "c0b2d098469a64a88c0a7e240b1a1dc252988cdb",
+        "sdk": 37,
+        "abi": "arm64-v8a",
+        "internetPermission": "DENIED",
+        "nativeInputs": "PASS",
+        "archives": "48/48 PASS",
+        "archiveBytes": 25022644,
+        "guestEnv": "PASS",
+        "aptVersion": "2.8.3",
+        "dpkgVersion": "1.22.6",
+        "linkatExit": 0,
+        "posixShm": "PASS",
+        "aptExit": 0,
+        "upgrades": 8,
+        "newPackages": 40,
+        "removed": 0,
+        "networkBytes": 0,
+        "certificatesAdded": 121,
+        "exactPerl": "4/4 PASS",
+        "freshExit": 0,
+        "physical": "PASS",
+        "storageRelocation": "NOT_RUN",
+        "productionActivation": "NO"
+      },
       "productionApproved": false,
       "ci": {
         "source": "5332c957fe5282e922b5110e566c5ca2a5c642de",
@@ -481,6 +505,15 @@
         "researchCertSha256": "66fba539a4df9890dcadb5f2aa3bbe4fa5fd3b9f61305eba916d8d9debae17f9",
         "targetSdk": 37
       }
+    },
+    "v3": {
+      "package": "com.appforge.research.r540.termux3",
+      "scope": "RESEARCH_ONLY",
+      "adapter": "TermuxLinkRebase",
+      "format": "central two-hop link -> .l2s.<basename><NNNN> -> .l2s.<basename><NNNN>.<count>",
+      "host": "NOT_RUN",
+      "physical": "NOT_RUN",
+      "productionApproved": false
     }
   }
 }

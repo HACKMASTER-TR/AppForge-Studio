@@ -436,7 +436,7 @@ jobs:
             local mode="$1"; shift
             local -a opts=() envs=()
             case "$mode" in
-              l2s-default) opts=(--link2symlink);;
+              l2s-default|l2s-clone|l2s-moved) opts=(--link2symlink);;
               l2s-no-accelerator) opts=(--link2symlink); envs=(PROOT_NO_SECCOMP=1);;
               native-control) ;;
               *) return 2;;
@@ -483,6 +483,59 @@ jobs:
           echo R540_TERMUX_PROOT_ANDROID_PHYSICAL=NOT_RUN
           echo R540_TERMUX_PROOT_PRODUCTION_ACTIVATION=NO
           test "$eligible" -gt 0
+          # Test the same Java rebase that the separate Android APK uses.
+          SRC="$GITHUB_WORKSPACE/quality/research/r540-termux-probe"
+          mkdir -p termux-rebase-classes
+          javac --release 8 -d termux-rebase-classes "$SRC/TermuxLinkRebase.java"
+          rebase() {
+            java -cp termux-rebase-classes com.appforge.research.r540.termux3.TermuxLinkRebase "$@"
+          }
+          inv() {
+            sudo python3 "$SRC/termux_inventory.py" "$@"
+          }
+          # Source was fully installed and seeded by default emulation.
+          src="$PWD/txn-proot-l2s-default"
+          clone="$PWD/txn-proot-l2s-clone"
+          moved="$PWD/txn-proot-l2s-moved"
+          grep -qx R540_RELOCATE_VERIFY=PASS proot-l2s-default-fresh.log
+          inv "$src" >termux-source.inv
+          sudo cp -a "$src" "$clone"
+          inv "$clone" >termux-clone.inv
+          cmp termux-source.inv termux-clone.inv
+          inv "$src" "$clone" >termux-projected.inv
+          rebase "$clone" "$src" | tee termux-rebase.log
+          grep -Eq 'R540_TERMUX_REBASED=[1-9][0-9]*' termux-rebase.log
+          inv "$clone" >termux-clone.inv
+          cmp termux-projected.inv termux-clone.inv
+          mkdir -m 0700 proot-tmp-l2s-clone proot-shm-l2s-clone
+          run_mode l2s-clone /bin/sh /tmp/r540-debs/relocate-check.sh verify original
+          run_mode l2s-clone /bin/sh /tmp/r540-debs/relocate-check.sh mutate
+          run_mode l2s-clone /bin/sh /tmp/r540-debs/relocate-check.sh verify changed
+          inv "$src" >termux-source-after.inv
+          cmp termux-source.inv termux-source-after.inv
+          inv "$clone" "$moved" >termux-move-projected.inv
+          mv "$clone" "$moved"
+          rebase "$moved" "$clone" | tee termux-move.log
+          grep -Eq 'R540_TERMUX_REBASED=[1-9][0-9]*' termux-move.log
+          inv "$moved" >termux-moved.inv
+          cmp termux-move-projected.inv termux-moved.inv
+          mkdir -m 0700 proot-tmp-l2s-moved proot-shm-l2s-moved
+          run_mode l2s-moved /bin/sh /tmp/r540-debs/relocate-check.sh verify changed
+          inv "$src" >termux-source-after.inv
+          cmp termux-source.inv termux-source-after.inv
+          rebase "$moved" "$moved" | grep -qx R540_TERMUX_REBASED=0
+          # Negative case: malformed group count must fail before any edit.
+          bad="$PWD/txn-proot-l2s-bad"
+          mkdir -p "$bad/.l2s"
+          printf fixture > "$bad/.l2s/.l2s.fixture0001.0002"
+          ln -s "$src/.l2s/.l2s.fixture0001.0002" "$bad/.l2s/.l2s.fixture0001"
+          ln -s "$src/.l2s/.l2s.fixture0001" "$bad/member"
+          inv "$bad" >termux-bad-before.inv
+          if rebase "$bad" "$src"; then echo 'invalid count accepted'; exit 1; fi
+          inv "$bad" >termux-bad-after.inv
+          cmp termux-bad-before.inv termux-bad-after.inv
+          echo R540_TERMUX_REBASE_NEGATIVE=PASS
+          echo R540_TERMUX_HOST_RELOCATION=PASS
       - name: Package read-only research inputs for Android probe
         shell: bash
         run: |
@@ -601,11 +654,11 @@ jobs:
           BT="$ANDROID_HOME/build-tools/36.0.0"
           SRC="$GITHUB_WORKSPACE/quality/research/r540-termux-probe"
           mkdir -p termux-build/classes termux-build/dex termux-build/assets termux-output
-          javac --release 8 -cp "$SDK" -d termux-build/classes "$SRC/ProbeActivity.java"
+          javac --release 8 -cp "$SDK" -d termux-build/classes "$SRC/ProbeActivity.java" "$SRC/TermuxLinkRebase.java"
           "$BT/d8" --lib "$SDK" --min-api 26 --output termux-build/dex $(find termux-build/classes -name '*.class')
           cp probe-input/fixture.zip probe-input/fixture.json probe-input/SHA256SUMS termux-build/assets/
           cp termux-input/native-libs.tsv termux-input/termux-packages.json termux-build/assets/
-          "$BT/aapt2" link -I "$SDK" --manifest "$SRC/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 37 --version-code 1 --version-name termux-research-2 -A termux-build/assets -o termux-build/base.apk
+          "$BT/aapt2" link -I "$SDK" --manifest "$SRC/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 37 --version-code 1 --version-name termux-research-3 -A termux-build/assets -o termux-build/base.apk
           python3 - <<'PY'
           import zipfile,pathlib
           with zipfile.ZipFile("termux-build/base.apk","a") as z:
@@ -615,18 +668,18 @@ jobs:
           PY
           "$BT/zipalign" -P 16 -f 4 termux-build/base.apk termux-build/aligned.apk
           keytool -genkeypair -keystore termux-build/research.jks -storepass research-only -keypass research-only -alias research -keyalg RSA -keysize 2048 -validity 365 -dname 'CN=AppForge R540 Termux Research Only'
-          "$BT/apksigner" sign --ks termux-build/research.jks --ks-pass pass:research-only --key-pass pass:research-only --out termux-output/AppForge-R540-Termux-Research-2.apk termux-build/aligned.apk
-          "$BT/apksigner" verify --verbose --print-certs termux-output/AppForge-R540-Termux-Research-2.apk
-          "$BT/aapt2" dump badging termux-output/AppForge-R540-Termux-Research-2.apk | tee termux-build/badging.txt
-          grep -q "package: name='com.appforge.research.r540.termux2'" termux-build/badging.txt
+          "$BT/apksigner" sign --ks termux-build/research.jks --ks-pass pass:research-only --key-pass pass:research-only --out termux-output/AppForge-R540-Termux-Research-3.apk termux-build/aligned.apk
+          "$BT/apksigner" verify --verbose --print-certs termux-output/AppForge-R540-Termux-Research-3.apk
+          "$BT/aapt2" dump badging termux-output/AppForge-R540-Termux-Research-3.apk | tee termux-build/badging.txt
+          grep -q "package: name='com.appforge.research.r540.termux3'" termux-build/badging.txt
           grep -q "targetSdkVersion:'37'" termux-build/badging.txt
           if grep -q 'uses-permission:' termux-build/badging.txt; then exit 1; fi
-          (cd termux-output && sha256sum AppForge-R540-Termux-Research-2.apk > SHA256SUMS)
+          (cd termux-output && sha256sum AppForge-R540-Termux-Research-3.apk > SHA256SUMS)
           echo R540_TERMUX_ANDROID_APK=PASS
           echo R540_TERMUX_ANDROID_PHYSICAL=NOT_RUN
       - uses: actions/upload-artifact@v4
         with:
-          name: r540-android-termux-probe-2
+          name: r540-android-termux-probe-3
           path: termux-output/
           if-no-files-found: error
           retention-days: 7
