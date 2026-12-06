@@ -26,8 +26,14 @@ jobs:
           set -euo pipefail
           test "$(uname -m)" = aarch64
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends clang lld gcc make binutils docker.io
-          sudo systemctl start docker
+          # The hosted ARM64 image already supplies Docker CE/containerd.io.
+          # Do not install the incompatible Ubuntu docker.io/containerd pair.
+          sudo apt-get install -y --no-install-recommends clang lld gcc make binutils
+          command -v docker
+          if ! sudo docker info >/dev/null 2>&1; then sudo systemctl start docker; fi
+          sudo docker version
+          sudo docker info --format '{{.Architecture}}'
+          echo R540_RUNTIME_RESEARCH_HOST_READY=PASS
       - name: Build exact research source revisions and inspect ELF
         shell: bash
         run: |
