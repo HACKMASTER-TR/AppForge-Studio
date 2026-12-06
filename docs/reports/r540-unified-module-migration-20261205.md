@@ -131,3 +131,7 @@ Physical v166/692 failed even after authenticated fresh-session and alternate-lo
 ## Runtime research CI runner setup correction
 
 Run 47616387661 job 145977362584 failed before either alternative was built: Ubuntu ARM64 runner's installed containerd.io conflicts with the newly requested docker.io/containerd package. APT update and native architecture check succeeded. Reuse the runner-provided Docker CLI/daemon, verify its availability, install only compiler/build dependencies. No runtime result was obtained and no APK or production manifest was changed.
+
+## Native ARM64 research fixture correction
+
+Run 47616551374 job 145977883603 passed hosted ARM64 setup and both exact source builds. ELF AArch64 verified; Crest binary SHA-256 c06a8b08fbdac0bee0d90efbe00b14eac4946da3a0d122b28da3aa6698fe58f7; Burrow SHA-256 a15e084ca423c0e4a21549326c65b4b3c9f069c2d82557852e5cf278ad1cf0b2. Ubuntu control failed before either candidate ran: docker export omitted /dev/null. Pin the observed Ubuntu image digest, create only null/zero character devices in the temporary runner fixture, verify native control, bind only those devices for each candidate. Fail CI if neither actual Perl probe passes; a successful comparison does not certify Android 17 or production. No APK or existing module changes.

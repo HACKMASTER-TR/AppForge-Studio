@@ -72,12 +72,28 @@ jobs:
           cd "$RUNNER_TEMP/r540-runtime-research"
           # A disposable, digest-recorded Ubuntu control, not the device root
           # or the exact signed AppForge snapshot. No production cache access.
-          sudo docker pull --platform linux/arm64 ubuntu:24.04
-          sudo docker image inspect ubuntu:24.04 --format '{{json .RepoDigests}}'
-          cid=$(sudo docker create ubuntu:24.04 /bin/true)
+          image=ubuntu@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+          sudo docker pull --platform linux/arm64 "$image"
+          sudo docker image inspect "$image" --format '{{json .RepoDigests}}'
+          cid=$(sudo docker create "$image" /bin/true)
           trap 'sudo docker rm "$cid" >/dev/null || true' EXIT
           mkdir root
           sudo docker export "$cid" | sudo tar --numeric-owner -xf - -C root
+          # Export omits Docker-managed devices. Recreate only the two
+          # harmless character devices needed by this disposable fixture.
+          sudo install -d -m 0755 root/dev
+          for dev in null zero; do
+            if [ -e "root/dev/$dev" ] || [ -L "root/dev/$dev" ]; then
+              test -c "root/dev/$dev" && test ! -L "root/dev/$dev"
+            else
+              minor=3
+              [ "$dev" != zero ] || minor=5
+              sudo mknod -m 0666 "root/dev/$dev" c 1 "$minor"
+            fi
+          done
+          sudo chroot "$PWD/root" /bin/sh -c 'test -c /dev/null && test -c /dev/zero && : >/dev/null'
+          sudo chroot "$PWD/root" dpkg-query -W perl-base debconf
+          echo R540_RUNTIME_CONTROL_DEVICES=PASS
           probe='print qq(R540_RUNTIME_PERL=PASS\n)'
           args=(/usr/bin/perl -MFcntl -MPOSIX -MIO::Seekable -MIO::File -MFileHandle -MDebconf::Template -MDebconf::Db -e "$probe")
           sudo chroot "$PWD/root" /usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C "${args[@]}" | tee control.log
@@ -85,9 +101,9 @@ jobs:
           echo R540_RUNTIME_NATIVE_CONTROL=PASS
           set +e
           timeout 90 crest/build/crest-chroot --probe
-          timeout 120 crest/build/crest-chroot -u "$PWD/root" /usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C "${args[@]}" >crest.log 2>&1
+          timeout 120 crest/build/crest-chroot -u -b /dev/null:/dev/null -b /dev/zero:/dev/zero "$PWD/root" /usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C "${args[@]}" >crest.log 2>&1
           crest_rc=$?
-          timeout 120 burrow/burrow -r "$PWD/root" -w / -- /usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C "${args[@]}" >burrow.log 2>&1
+          timeout 120 burrow/burrow -r "$PWD/root" -b /dev/null:/dev/null -b /dev/zero:/dev/zero -w / -- /usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C "${args[@]}" >burrow.log 2>&1
           burrow_rc=$?
           set -e
           cat crest.log burrow.log
@@ -95,3 +111,11 @@ jobs:
           if [ "$burrow_rc" = 0 ] && grep -qx 'R540_RUNTIME_PERL=PASS' burrow.log; then echo R540_RUNTIME_BURROW_PERL=PASS; else echo "R540_RUNTIME_BURROW_PERL=FAIL:$burrow_rc"; fi
           echo R540_RUNTIME_ANDROID17_ACCEPTANCE=NOT_RUN
           echo R540_RUNTIME_ACTIVATION=NO
+          # A finished comparison is not a successful compatibility test
+          # unless at least one candidate passed the real Perl probe.
+          if ! { [ "$crest_rc" = 0 ] && grep -qx 'R540_RUNTIME_PERL=PASS' crest.log; } &&
+             ! { [ "$burrow_rc" = 0 ] && grep -qx 'R540_RUNTIME_PERL=PASS' burrow.log; }; then
+            echo R540_RUNTIME_RESEARCH_RESULT=NO_PASS
+            exit 1
+          fi
+          echo R540_RUNTIME_RESEARCH_RESULT=AT_LEAST_ONE_PERL_PASS
