@@ -1,0 +1,138 @@
+package com.appforge.research.r540;
+
+import android.app.Activity;
+import android.os.Bundle;
+import android.os.Build;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.system.Os;
+import android.widget.*;
+import android.graphics.Color;
+import java.io.*;
+import java.nio.file.*;
+import java.security.MessageDigest;
+import java.util.*;
+import java.util.concurrent.TimeUnit;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipEntry;
+import org.json.*;
+
+public final class ProbeActivity extends Activity {
+    private TextView report;
+    private Button start;
+    private String latest="";
+    private static final String SOURCE="1ccad611c9c5156e3cdefcb3e2a569a01672fe47";
+    private static final long LIMIT=512L*1024*1024;
+    @Override public void onCreate(Bundle b) {
+        super.onCreate(b);
+        LinearLayout layout=new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setPadding(24,24,24,24);
+        layout.setBackgroundColor(Color.BLACK);
+        start=new Button(this);start.setText("R540 fiziksel Crest testi");
+        Button copy=new Button(this);copy.setText("Raporu kopyala");
+        report=new TextView(this);report.setTextColor(Color.WHITE);
+        report.setText("Araştırma APK'sı. AppForge Studio verilerine erişmez. İnternet izni yoktur.");
+        ScrollView scroll=new ScrollView(this);scroll.addView(report);
+        layout.addView(start);layout.addView(copy);
+        layout.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        setContentView(layout);
+        start.setOnClickListener(v->{start.setEnabled(false);report.setText("İzole test çalışıyor…");new Thread(this::runProbe).start();});
+        copy.setOnClickListener(v->{((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("R540 research",latest));});
+    }
+    private static void need(boolean ok,String error)throws IOException{if(!ok)throw new IOException(error);}
+    private static String sha(InputStream in)throws Exception {
+        MessageDigest md=MessageDigest.getInstance("SHA-256");
+        try(InputStream s=in){byte[] b=new byte[65536];int n;while((n=s.read(b))!=-1)md.update(b,0,n);}
+        StringBuilder out=new StringBuilder();for(byte x:md.digest())out.append(String.format(Locale.ROOT,"%02x",x&255));return out.toString();
+    }
+    private String assetText(String name)throws IOException{
+        try(InputStream in=getAssets().open(name); ByteArrayOutputStream out=new ByteArrayOutputStream()){
+            byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1){out.write(b,0,n);if(out.size()>8*1024*1024)throw new IOException("metadata size");}
+            return out.toString("UTF-8");
+        }
+    }
+    private static Path safe(Path root,String rel)throws IOException {
+        need(!rel.isEmpty() && !rel.startsWith("/") && !rel.contains("\\") && !rel.contains("\u0000"),"bad path");
+        Path p=root.resolve(rel).normalize();need(p.startsWith(root)&&!p.equals(root),"outside fixture");return p;
+    }
+    private static void erase(Path dir)throws IOException {
+        if(!Files.exists(dir,LinkOption.NOFOLLOW_LINKS))return;
+        try(java.util.stream.Stream<Path> stream=Files.walk(dir)){Path[] paths=stream.sorted(Comparator.reverseOrder()).toArray(Path[]::new);for(Path p:paths)Files.deleteIfExists(p);}
+    }
+    private void runProbe(){
+        StringBuilder log=new StringBuilder("R540_ANDROID_RESEARCH_V1\nSOURCE="+SOURCE+"\nSDK="+Build.VERSION.SDK_INT+"\nABI="+Arrays.toString(Build.SUPPORTED_ABIS)+"\n");
+        Path root=null;
+        try{
+            need(Arrays.asList(Build.SUPPORTED_ABIS).contains("arm64-v8a"),"ARM64 required");
+            Map<String,String> sums=new HashMap<>();
+            for(String line:assetText("SHA256SUMS").split("\n")){String[] x=line.trim().split("\\s+");if(x.length==2)sums.put(x[1],x[0]);}
+            File engine=new File(getApplicationInfo().nativeLibraryDir,"libcrest-chroot.so");
+            need(engine.isFile()&&engine.canExecute(),"native launcher missing or not executable");
+            need(sha(new FileInputStream(engine)).equals(sums.get("libcrest-chroot.so")),"launcher digest mismatch");
+            need(sha(getAssets().open("fixture.zip")).equals(sums.get("fixture.zip")),"fixture digest mismatch");
+            need(sha(getAssets().open("fixture.json")).equals(sums.get("fixture.json")),"manifest digest mismatch");
+            log.append("PACKAGED_INPUTS=PASS\n");
+            root=Files.createTempDirectory(getNoBackupFilesDir().toPath(),"r540-probe-").toAbsolutePath().normalize();
+            JSONArray records=new JSONArray(assetText("fixture.json"));
+            Map<String,JSONObject> regular=new HashMap<>();
+            List<JSONObject> links=new ArrayList<>();
+            for(int i=0;i<records.length();i++){
+                JSONObject r=records.getJSONObject(i);String rel=r.getString("p");Path p=safe(root,rel);
+                if(r.has("link"))links.add(r);
+                else if(r.optBoolean("dir"))Files.createDirectories(p);
+                else need(regular.put(rel,r)==null,"duplicate");
+            }
+            long total=0;
+            try(ZipInputStream z=new ZipInputStream(getAssets().open("fixture.zip"))){
+                ZipEntry e;byte[] b=new byte[65536];
+                while((e=z.getNextEntry())!=null){
+                    JSONObject r=regular.remove(e.getName());need(r!=null&&!e.isDirectory(),"unexpected zip entry");
+                    Path p=safe(root,e.getName());Files.createDirectories(p.getParent());
+                    long size=0;
+                    try(OutputStream out=Files.newOutputStream(p,StandardOpenOption.CREATE_NEW)){
+                        int n;while((n=z.read(b))!=-1){size+=n;total+=n;need(size<=r.getLong("bytes")&&total<=LIMIT,"size limit");out.write(b,0,n);}
+                    }
+                    need(size==r.getLong("bytes"),"file size");Os.chmod(p.toString(),r.getInt("mode")&0777);
+                }
+            }
+            need(regular.isEmpty(),"missing files");
+            for(JSONObject r:links){
+                Path p=safe(root,r.getString("p"));String target=r.getString("link");
+                need(!target.startsWith("/")&&p.getParent().resolve(target).normalize().startsWith(root),"link outside fixture");
+                Files.createDirectories(p.getParent());Os.symlink(target,p.toString());
+            }
+            for(String d:new String[]{"dev","proc","sys","run","tmp"})Files.createDirectories(root.resolve(d));
+            String[][] hashes={
+                {"usr/bin/perl","32b632e848ac6d106042c9628ea5ba3c558791e8bbad3c0b89bd5483e9abcb77"},
+                {"usr/lib/aarch64-linux-gnu/perl-base/Fcntl.pm","3f1771fbbfae12cd25acb38f91451791df6625a3eb9d20fc45bf34ae2a2fb7b3"},
+                {"usr/lib/aarch64-linux-gnu/perl-base/auto/Fcntl/Fcntl.so","f5a3eccb80264bb18c3a9bc739d32eb64af7e059707aaf1a78c9353fde6174ca"},
+                {"usr/lib/aarch64-linux-gnu/perl-base/auto/POSIX/POSIX.so","b5ca35ba9ee9afbda0b39805906ad2c03abf2cb0535c7c3e66034524afb328a3"}
+            };
+            for(String[] h:hashes)need(sha(Files.newInputStream(safe(root,h[0]))).equals(h[1]),"exact Perl mismatch "+h[0]);
+            log.append("EXACT_PERL_BYTES=4/4 PASS\n");
+            Result capability=exec(Arrays.asList(engine.getPath(),"--probe"),root);
+            log.append("CAPABILITY_EXIT=").append(capability.rc).append("\n").append(capability.output).append("\n");
+            need(capability.rc==0,"capability probe failed");
+            List<String> cmd=Arrays.asList(engine.getPath(),"-u","-b","/dev/null:/dev/null","-b","/dev/zero:/dev/zero",root.toString(),"/usr/bin/env","-i","PATH=/usr/bin:/bin","LC_ALL=C","/usr/bin/perl","-MFcntl","-MPOSIX","-MIO::Seekable","-MIO::File","-MFileHandle","-MDebconf::Template","-MDebconf::Db","-e","print qq(R540_ANDROID_PERL=PASS\\n)");
+            Result result=exec(cmd,root);
+            log.append("PERL_EXIT=").append(result.rc).append("\n").append(result.output).append("\n");
+            need(result.rc==0&&Arrays.asList(result.output.split("\\R")).contains("R540_ANDROID_PERL=PASS"),"physical Perl probe failed");
+            log.append("R540_ANDROID_PROBE=PASS\n");
+        }catch(Exception e){log.append("R540_ANDROID_PROBE=FAIL\nERROR=").append(e.toString()).append("\n");}
+        finally{if(root!=null)try{erase(root);}catch(Exception e){log.append("FIXTURE_CLEANUP=FAIL\n");}
+            log.append("PRODUCTION_ACTIVATION=NO\n");String text=log.toString();
+            runOnUiThread(()->{latest=text;report.setText(text);start.setEnabled(true);((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("R540 research",text));});}
+    }
+    private static class Result{int rc;String output;Result(int r,String o){rc=r;output=o;}}
+    private Result exec(List<String> cmd,Path root)throws Exception{
+        ProcessBuilder pb=new ProcessBuilder(cmd).directory(root.toFile()).redirectErrorStream(true);
+        pb.environment().remove("LD_PRELOAD");pb.environment().remove("LD_LIBRARY_PATH");
+        pb.environment().put("LC_ALL","C");
+        Process process=pb.start();
+        ByteArrayOutputStream out=new ByteArrayOutputStream();
+        Thread reader=new Thread(()->{try(InputStream in=process.getInputStream()){byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1){synchronized(out){if(out.size()<65536)out.write(b,0,Math.min(n,65536-out.size()));}}}catch(IOException ignored){}});
+        reader.setDaemon(true);reader.start();
+        try{boolean done=process.waitFor(60,TimeUnit.SECONDS);if(!done)process.destroyForcibly();reader.join(2000);synchronized(out){return new Result(done?process.exitValue():124,out.toString("UTF-8"));}}finally{if(process.isAlive())process.destroyForcibly();}
+    }
+}

@@ -103,5 +103,26 @@
     "bytes": 25022644,
     "networkDuringInstall": "Separate empty Linux network namespace for each transaction, no external routes; APT source lists disabled and proxies blocked. Local file acquisition allowed. Research only, not production signed APT lock.",
     "android17": "NOT_RUN"
+  },
+  "transactionResearch": {
+    "run": 47617795327,
+    "job": 145981797869,
+    "commit": "c6b070901033668a1ef3b22fadca70d69c1c03e7",
+    "archives": "48/48 PASS",
+    "networkIsolation": "PASS",
+    "native": "PASS",
+    "crest": "PASS",
+    "burrow": "PASS",
+    "android17": "NOT_RUN",
+    "activation": "NO"
+  },
+  "androidProbe": {
+    "package": "com.appforge.research.r540",
+    "targetSdk": 37,
+    "engine": "Crest-Chroot",
+    "source": "1ccad611c9c5156e3cdefcb3e2a569a01672fe47",
+    "scope": "SEPARATE_RESEARCH_APK_NO_NETWORK_NO_PRODUCTION_ACCESS",
+    "fixture": "exact 0.6 Perl fixture from prior Linux CI gate",
+    "productionApproved": false
   }
 }
