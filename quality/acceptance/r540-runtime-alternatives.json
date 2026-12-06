@@ -599,7 +599,28 @@
       "compileActualAppCode": true,
       "plan": "one real fixture archive; not production packing policy",
       "productionApproved": false,
-      "physical": "NOT_RUN"
+      "physical": "NOT_RUN",
+      "ci": {
+        "source": "d2057393ac8505e3a48396b9774841e784000308",
+        "run": 47687519451,
+        "jobs": [
+          146202316444,
+          146203288127,
+          146203288148,
+          146203288153
+        ],
+        "actualAppAssembly": "PASS",
+        "apk": "PASS",
+        "physical": "NOT_RUN",
+        "artifact": {
+          "id": 16003907090,
+          "name": "r540-r87-physical-probe-1",
+          "size": 82662171,
+          "zipSha256": "f2c22f46c674a92916d025231e13b7ba4456d5773d9477073f236b48366a4f25"
+        },
+        "researchCertSha256": "9b40e036a0c7408130e716351ddb8016b83838c77d46eed7b493308c0e3cf79f",
+        "targetSdk": 37
+      }
     }
   }
 }
