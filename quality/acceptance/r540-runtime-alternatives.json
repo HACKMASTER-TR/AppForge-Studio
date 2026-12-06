@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "scope": "RESEARCH_ONLY_NO_APK_NO_ACTIVATION",
+  "baseline": {
+    "runtime": "Proroot",
+    "version": "v1.2.8",
+    "physical": "FAIL_FCNTL_DLOPEN_BOTH_ROUTES",
+    "source": "c34c68ff7bb4a3dc15133b100e3c0ecae1088542"
+  },
+  "candidates": [
+    {
+      "name": "crest",
+      "repository": "https://github.com/Crest-IDE/Crest-Chroot.git",
+      "commit": "1ccad611c9c5156e3cdefcb3e2a569a01672fe47",
+      "license": "Apache-2.0",
+      "stableRelease": "UNVERIFIED_RESEARCH_ONLY"
+    },
+    {
+      "name": "burrow",
+      "repository": "https://github.com/RickyTr99/burrow.git",
+      "commit": "b7bb802799883e26a5486443c16fe1ef33d88e10",
+      "license": "GPL-3.0",
+      "stableRelease": "UNVERIFIED_RESEARCH_ONLY"
+    }
+  ],
+  "reference": {
+    "repository": "https://github.com/oonid/pr",
+    "commit": "4ee28730225dddce0d942f84fbc2ad9431a68241",
+    "scope": "review_only_android_ptrace_engine"
+  },
+  "admission": [
+    "source license review",
+    "native ARM64 ELF build",
+    "host-control Ubuntu Noble Perl probe",
+    "runtime same-root Fcntl POSIX IO Debconf probe",
+    "Android 17 no-ADB in-app physical fixture",
+    "full signed APT transaction",
+    "all ten engine offline build and execution acceptance",
+    "atomic migration and rollback"
+  ],
+  "productionApproved": false
+}

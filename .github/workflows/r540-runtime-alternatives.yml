@@ -1,0 +1,91 @@
+name: R540 isolated runtime alternatives (research only)
+on:
+  push:
+    branches: [candidate/r539-unified-stable-engines]
+    paths:
+      - '.github/workflows/r540-runtime-alternatives.yml'
+      - 'quality/acceptance/r540-runtime-alternatives.json'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: r540-runtime-alternatives
+  cancel-in-progress: false
+jobs:
+  compare:
+    if: github.repository == 'HACKMASTER-TR/AppForge-Studio' && github.ref == 'refs/heads/candidate/r539-unified-stable-engines'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare native ARM64 research tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang lld gcc make binutils docker.io
+          sudo systemctl start docker
+      - name: Build exact research source revisions and inspect ELF
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/r540-runtime-research"
+          cd "$RUNNER_TEMP/r540-runtime-research"
+          python3 - "$GITHUB_WORKSPACE/quality/acceptance/r540-runtime-alternatives.json" <<'PY'
+          import json, subprocess, sys
+          from pathlib import Path
+          pins=json.load(open(sys.argv[1]))
+          assert pins["scope"]=="RESEARCH_ONLY_NO_APK_NO_ACTIVATION"
+          for c in pins["candidates"]:
+              name=c["name"]
+              assert name in ("crest","burrow")
+              subprocess.run(["git","init",name],check=True)
+              subprocess.run(["git","-C",name,"fetch","--depth=1",c["repository"],c["commit"]],check=True)
+              subprocess.run(["git","-C",name,"checkout","--detach","FETCH_HEAD"],check=True)
+              head=subprocess.check_output(["git","-C",name,"rev-parse","HEAD"],text=True).strip()
+              assert head==c["commit"]
+              license_text=(Path(name)/"LICENSE").read_text()
+              assert ("Apache License" if name=="crest" else "GNU GENERAL PUBLIC LICENSE") in license_text
+              print("R540_RUNTIME_SOURCE",name,head,flush=True)
+          PY
+          make -C crest -j2 CC=gcc
+          make -C burrow -j2 CC=clang
+          for bin in crest/build/crest-chroot burrow/burrow; do
+            readelf -h -l "$bin"
+            readelf -h "$bin" | grep -q AArch64
+            sha256sum "$bin"
+          done
+          echo R540_RUNTIME_RESEARCH_BUILD=PASS
+      - name: Native Ubuntu Noble control and comparative Perl probes
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/r540-runtime-research"
+          # A disposable, digest-recorded Ubuntu control, not the device root
+          # or the exact signed AppForge snapshot. No production cache access.
+          sudo docker pull --platform linux/arm64 ubuntu:24.04
+          sudo docker image inspect ubuntu:24.04 --format '{{json .RepoDigests}}'
+          cid=$(sudo docker create ubuntu:24.04 /bin/true)
+          trap 'sudo docker rm "$cid" >/dev/null || true' EXIT
+          mkdir root
+          sudo docker export "$cid" | sudo tar --numeric-owner -xf - -C root
+          probe='print qq(R540_RUNTIME_PERL=PASS\n)'
+          args=(/usr/bin/perl -MFcntl -MPOSIX -MIO::Seekable -MIO::File -MFileHandle -MDebconf::Template -MDebconf::Db -e "$probe")
+          sudo chroot "$PWD/root" /usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C "${args[@]}" | tee control.log
+          grep -qx 'R540_RUNTIME_PERL=PASS' control.log
+          echo R540_RUNTIME_NATIVE_CONTROL=PASS
+          set +e
+          timeout 90 crest/build/crest-chroot --probe
+          timeout 120 crest/build/crest-chroot -u "$PWD/root" /usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C "${args[@]}" >crest.log 2>&1
+          crest_rc=$?
+          timeout 120 burrow/burrow -r "$PWD/root" -w / -- /usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C "${args[@]}" >burrow.log 2>&1
+          burrow_rc=$?
+          set -e
+          cat crest.log burrow.log
+          if [ "$crest_rc" = 0 ] && grep -qx 'R540_RUNTIME_PERL=PASS' crest.log; then echo R540_RUNTIME_CREST_PERL=PASS; else echo "R540_RUNTIME_CREST_PERL=FAIL:$crest_rc"; fi
+          if [ "$burrow_rc" = 0 ] && grep -qx 'R540_RUNTIME_PERL=PASS' burrow.log; then echo R540_RUNTIME_BURROW_PERL=PASS; else echo "R540_RUNTIME_BURROW_PERL=FAIL:$burrow_rc"; fi
+          echo R540_RUNTIME_ANDROID17_ACCEPTANCE=NOT_RUN
+          echo R540_RUNTIME_ACTIVATION=NO
