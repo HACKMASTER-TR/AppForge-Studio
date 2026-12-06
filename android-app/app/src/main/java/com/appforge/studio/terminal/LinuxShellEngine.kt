@@ -18,7 +18,8 @@ internal data class LinuxShellResult(
 )
 
 internal class LinuxShellEngine(
-    context: Context
+    context: Context,
+    internal val candidateTermux:Boolean=false
 ) {
     private val applicationContext =
         context.applicationContext
@@ -75,6 +76,12 @@ internal class LinuxShellEngine(
                 "Bu Linux komutu çalıştırılmadan önce kullanıcı onayı gerekiyor."
             }
 
+            val scoped=if(candidateTermux){
+                require(!disableStaticLoader){"R540_TERMUX_NO_PROROOT_FALLBACK"}
+                R540PackagedTermux.open(applicationContext)
+            }else null
+            try {
+            val process = if(scoped!=null) scoped.start(rootfs,workspace,command) else {
             val launcher =
                 packagedEngine
                     .requireLauncher()
@@ -95,8 +102,7 @@ internal class LinuxShellEngine(
                     mkdirs()
                 }
 
-            val process =
-                ProcessBuilder(
+                            ProcessBuilder(
                     listOf(
                         launcher.absolutePath
                     ) + (if(disableStaticLoader) listOf("--no-static-loader") else emptyList()) + arguments
@@ -146,6 +152,8 @@ internal class LinuxShellEngine(
                             "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
                     }
                     .start()
+
+            }
 
             val activeProcess =
                 ActiveProcess(
@@ -348,7 +356,12 @@ internal class LinuxShellEngine(
                         sessionId,
                         activeProcess
                     )
+                if(scoped!=null && process.isAlive){
+                    process.destroyForcibly()
+                    process.waitFor(10,TimeUnit.SECONDS)
+                }
             }
+            } finally { scoped?.close() }
         }
 
     fun cancel(

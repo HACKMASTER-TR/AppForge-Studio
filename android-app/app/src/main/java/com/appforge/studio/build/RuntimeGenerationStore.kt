@@ -220,9 +220,10 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
         }
     /** Use a disposable independent copy for native probes; never activate it.
      * Both original digest and full clone inventory must match before execution. */
-    internal suspend fun <T> withDiagnosticClone(scratchParent:File,canceled:()->Unit={},sourceFor:(String)->File?={null},action:suspend(File)->T):T =
+    internal suspend fun <T> withDiagnosticClone(scratchParent:File,canceled:()->Unit={},sourceFor:(String)->File?={null},candidateSeal:(()->String)?=null,action:suspend(File)->T):T =
         RuntimeMutationLock.acquire(parent).use {
-            reviewArchiveSeal(canceled)
+            val stableSeal=candidateSeal?.invoke()
+            if(stableSeal==null)reviewArchiveSeal(canceled)
             RecoveryPathAnchor.check(scratchParent)
             require(scratchParent.isDirectory && !scratchParent.toPath().startsWith(active.toPath()) &&
                 !scratchParent.toPath().startsWith(parent.toPath()))
@@ -233,7 +234,12 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
             try {
                 copyTree(active,clone,canceled,availableBytes={scratchParent.usableSpace},probeParent=outer,sourceFor=sourceFor)
                 require(inventory(clone,canceled)==before){"R78B_CLONE_MISMATCH"}
-                reviewArchiveSeal(canceled)
+                if(stableSeal==null)reviewArchiveSeal(canceled) else {
+                    require(candidateSeal!!.invoke()==stableSeal)
+                    require(treeDigest(before)==stableSeal)
+                    if(before.keys.any{it.startsWith(".l2s/")})R540TermuxCopySeal.verifyAndRebase(active,clone,stableSeal,canceled)
+                    else require(TermuxLinkRebase.validatedLocalMembers(clone.toPath()).isEmpty())
+                }
                 canceled()
                 action(clone)
             } finally {
@@ -250,7 +256,7 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
                         override fun visitFile(file:Path,attrs:BasicFileAttributes):FileVisitResult {Files.delete(file);return FileVisitResult.CONTINUE}
                         override fun postVisitDirectory(dir:Path,error:java.io.IOException?):FileVisitResult {if(error!=null)throw error;Files.delete(dir);return FileVisitResult.CONTINUE}
                     })
-                } finally {reviewArchiveSeal()}
+                } finally {if(stableSeal==null)reviewArchiveSeal() else require(candidateSeal!!.invoke()==stableSeal)}
             }
         }
     /**

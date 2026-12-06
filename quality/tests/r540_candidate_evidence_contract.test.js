@@ -30,7 +30,7 @@ test('R540 fixed project evidence is bound to exact immutable inputs before and 
  assert.match(s,/R540BuildEvidenceBinding.lines\(after\)/);
  assert.match(s,/R540_STABLE_CLOSURE=NOT_VERIFIED/);
  const stage=read('R540MigrationStage.kt');
- assert.match(stage,/RuntimeGenerationStore\(rootForEvidence\(app,id\)\).verifiedGenerationDigest\(canceled\)/);
+ assert.match(stage,/else -> inputs\["ROOT_"\+id.name\]=stableDigest\(app,id,canceled\)/);
  assert.match(stage,/TemplateIntegrity.requireBundled/);
  assert.match(stage,/WindowsPortableHostStore.requireVerifiedHost/);
  assert.match(stage,/app.applicationInfo.sourceDir/);

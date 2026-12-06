@@ -31,6 +31,10 @@ import java.util.UUID
  * migration, removal of legacy roots, or promotion based on downloads alone.
  */
 internal object IsolatedModuleInstallerV3 {
+    private interface InstallGeneration:AutoCloseable {
+        val root:File
+        fun commit(verify:(File)->Unit)
+    }
     private val installMutex = Mutex()
     private const val RECEIPT = "opt/appforge-device/isolated-v3/receipt.json"
     private const val MAX_RECEIPT = 32 * 1024L
@@ -112,6 +116,7 @@ internal object IsolatedModuleInstallerV3 {
                     R87PersistentContent.packedEvidenceMatches(context,target,relative,expectedSha))
             }
         }
+        if(migrationStage!=null) R540PathStableGeneration.open(home,target,architecture).verifiedDigest()
         true
     }.getOrDefault(false)
 
@@ -134,7 +139,7 @@ internal object IsolatedModuleInstallerV3 {
         val runtime = layout.linux.runtimeDirectory
         val root = layout.linux.rootfsDirectory
         val protected = listOf(root,layout.linux.metadataFile,layout.seal,
-            File(runtime,".module-generation.json"))
+            File(runtime,".module-generation.json"),File(runtime,".r540-path-stable-v1.json"))
         val present = protected.any {
             Files.exists(it.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS)
         }
@@ -149,6 +154,7 @@ internal object IsolatedModuleInstallerV3 {
                 it.name.startsWith(".v3-previous-")
         }
         unsafeLinks || journalExists || interrupted || generation ||
+            (migrationStage!=null && Files.exists(File(runtime,".r540-path-stable-v1.json").toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS)) ||
             (present && !IsolatedModuleRuntimeV2.baselineVerified(layout,manifest)) ||
             (File(root,RECEIPT).exists() && !ready(context,target,migrationStage=migrationStage))
     }.getOrDefault(true)
@@ -228,7 +234,7 @@ internal object IsolatedModuleInstallerV3 {
             if(migrationStage!=null) {
                 // A completed candidate must still carry its full generation seal.
                 val candidate=IsolatedModuleRuntimeV2.layout(migrationStage.checkedHome(app),target,requireNotNull(arch())).linux.rootfsDirectory
-                RuntimeGenerationStore(candidate).reviewArchiveSeal { control.checkpoint() }
+                migrationStage.stableDigest(app,target){control.checkpoint()}
                 phase(target,ModulePhase.READY,"Aday ortam yeniden doğrulandı; etkinleştirilmedi.")
                 return@withLock
             }
@@ -394,8 +400,32 @@ internal object IsolatedModuleInstallerV3 {
             copyAssetTree(app, "device-build", File(workspace, "runtime"))
             phase(target, ModulePhase.PREPARING, "Ayrı rootfs üzerinde tek kurulum işlemi hazırlanıyor.")
             val job = currentCoroutineContext()
-            RuntimeGenerationStore(root).prepareOwner("ISOLATED:${target.name}",
-                canceled = { job.ensureActive(); control.checkpoint() }).use { generation ->
+            val canceled={job.ensureActive();control.checkpoint()}
+            val transaction:InstallGeneration=if(migrationStage==null){
+                val legacy=RuntimeGenerationStore(root).prepareOwner("ISOLATED:${target.name}",canceled=canceled)
+                object:InstallGeneration{
+                    override val root=legacy.root
+                    override fun commit(verify:(File)->Unit){legacy.commit(verify)}
+                    override fun close(){legacy.close()}
+                }
+            }else{
+                val stable=R540PathStableGeneration.begin(migrationStage.checkedHome(app),target,architecture){
+                    it==root && IsolatedModuleRuntimeV2.baselineVerified(layout,manifest)
+                }
+                object:InstallGeneration{
+                    override val root=stable.root
+                    override fun commit(verify:(File)->Unit){stable.complete(verify,canceled)}
+                    override fun close(){stable.close()}
+                }
+            }
+            transaction.use { generation ->
+                if(migrationStage!=null){
+                    for(name in listOf(".l2s","workspace")){
+                        val dir=File(generation.root,name)
+                        RecoveryPathAnchor.check(dir)
+                        require(dir.isDirectory||dir.mkdir())
+                    }
+                }
                 val staged = generation.root
                 DownloadInstrumentation.install(app, staged)
                 // Use the exact filenames consumed by the unchanged installer.
@@ -504,7 +534,8 @@ internal object IsolatedModuleInstallerV3 {
                         { onProgress(observed(it)) }, control,migrationStage=migrationStage,owner=target)
                     if (id in setOf(OfflineModuleId.ANDROID_CORE, OfflineModuleId.PYTHON_ANDROID,
                             OfflineModuleId.RUST, OfflineModuleId.WINDOWS_NATIVE)) {
-                        check(AptModuleLocks.inspect(staged, id).transactions > 0) {
+                        val apt=if(migrationStage==null) AptModuleLocks.inspect(staged,id) else AptModuleLocks.inspectTermuxCandidate(staged,id)
+                        check(apt.transactions > 0) {
                             "ISOLATED_APT_ADMISSION_NOT_VERIFIED:${id.name}"
                         }
                     }
@@ -516,7 +547,7 @@ internal object IsolatedModuleInstallerV3 {
                 if (target == OfflineModuleId.LINUX_RUNTIME) {
                     phase(target, ModulePhase.OFFLINE_TEST,
                         "Ayrı Ubuntu /bin/sh ve dpkg çalıştırma kontrolü.")
-                    val result = LinuxShellEngine(app).execute(
+                    val result = LinuxShellEngine(app,candidateTermux=migrationStage!=null).execute(
                         sessionId = "isolated-linux-$operation", rootfs = staged,
                         workspace = workspace,
                         command = "/bin/sh -c 'test -x /bin/sh && test -f /var/lib/dpkg/status && dpkg-query --version'",
@@ -564,7 +595,7 @@ internal object IsolatedModuleInstallerV3 {
             require(ready(app, target,migrationStage=migrationStage)) {
                 "ISOLATED_FINAL_RECEIPT_INVALID: installation retained, not marked READY"
             }
-            if(migrationStage!=null) RuntimeGenerationStore(root).reviewArchiveSeal { control.checkpoint() }
+            if(migrationStage!=null) migrationStage.stableDigest(app,target){control.checkpoint()}
             phase(target, ModulePhase.READY,
                 if(migrationStage!=null) "Aday rootfs doğrulandı; etkinleştirilmedi." else "Bağımsız rootfs • APT/dpkg ve gerçek fonksiyon testleri PASS.")
         } finally {

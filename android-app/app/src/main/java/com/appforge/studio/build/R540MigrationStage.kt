@@ -30,7 +30,7 @@ internal class R540MigrationStage private constructor(private val home:File) {
         return home
     }
 
-    /** Allow only the journal-owned working clone of this exact candidate owner.
+    /** Allow only the path-stable PREPARING root of this exact candidate owner.
      * The dependency's own identity does not authorize running in another root. */
     internal fun requireInstallationRoot(context:Context,owner:OfflineModuleId,
         module:OfflineModuleId,rootfs:File) {
@@ -39,20 +39,8 @@ internal class R540MigrationStage private constructor(private val home:File) {
         require(module in ModuleIsolationV1.request(owner).dependencyOrder)
         val arch=requireNotNull(LinuxArchitecture.fromAndroidAbis(Build.SUPPORTED_ABIS.toList()))
         val active=IsolatedModuleRuntimeV2.layout(home,owner,arch).linux.rootfsDirectory
-        val parent=requireNotNull(active.absoluteFile.parentFile)
-        RecoveryPathAnchor.check(rootfs)
-        require(rootfs.absoluteFile==rootfs.canonicalFile &&
-            rootfs.absoluteFile.parentFile==parent &&
-            rootfs.name.matches(Regex("\\.v3-stage-[0-9a-f-]{36}")) &&
-            Files.isDirectory(rootfs.toPath(),LinkOption.NOFOLLOW_LINKS)){"R540_INSTALL_ROOT_NOT_OWNED"}
-        val journal=File(parent,".module-generation.json")
-        RecoveryPathAnchor.check(journal)
-        require(Files.isRegularFile(journal.toPath(),LinkOption.NOFOLLOW_LINKS) &&
-            journal.length() in 1..65536)
-        val record=org.json.JSONObject(journal.readText())
-        require(record.getInt("schema")==2 && record.getString("state")=="COPYING" &&
-            record.getString("active")==active.name && record.getString("stage")==rootfs.name &&
-            record.getString("module")=="ISOLATED:"+owner.name){"R540_INSTALL_JOURNAL_MISMATCH"}
+        require(rootfs==active){"R540_INSTALL_ROOT_NOT_OWNED"}
+        R540PathStableGeneration.open(home,owner,arch).requirePreparing()
     }
 
     /** Accepted or rollback generations cannot be changed by diagnostic preparation/evidence. */
@@ -72,6 +60,11 @@ internal class R540MigrationStage private constructor(private val home:File) {
         return root
     }
 
+    internal fun stableDigest(context:Context,id:OfflineModuleId,canceled:()->Unit={}):String {
+        val arch=requireNotNull(LinuxArchitecture.fromAndroidAbis(Build.SUPPORTED_ABIS.toList()))
+        return R540PathStableGeneration.open(checkedHome(context),id,arch).verifiedDigest(canceled)
+    }
+
     /** Exact inputs for the fixed build matrix, including the installed test APK.
      * Caller holds the mutation lease. Full root inventories are verified, never resealed. */
     internal fun evidenceInputs(context:Context,canceled:()->Unit={}):Map<String,String> {
@@ -89,7 +82,7 @@ internal class R540MigrationStage private constructor(private val home:File) {
                     val host=WindowsPortableHostStore.requireVerifiedHost(app)
                     inputs["WINDOWS_HOST"]=VerifiedModuleDownload.sha(host)
                 }
-                else -> inputs["ROOT_"+id.name]=RuntimeGenerationStore(rootForEvidence(app,id)).verifiedGenerationDigest(canceled)
+                else -> inputs["ROOT_"+id.name]=stableDigest(app,id,canceled)
             }
         }
         canceled()
@@ -193,6 +186,8 @@ internal class R540MigrationStage private constructor(private val home:File) {
                 job.ensureActive();control.checkpoint()
                 // Verify the original signed APT release before creating a candidate.
                 // This is not evidence of a new R540 distribution being published.
+                onStep("TERMUX_NATIVE_PREFLIGHT")
+                com.appforge.studio.terminal.R540PackagedTermux.open(app).use { }
                 onStep("SIGNED_RELEASE")
                 V9R2ReleaseStore.load(app)
                 onStep("DELTA_REVERIFY")

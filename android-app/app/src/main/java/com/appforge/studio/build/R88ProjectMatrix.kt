@@ -138,7 +138,7 @@ internal object R88ProjectMatrix {
                     val partialBaseline=if(migrationStage==null && id==OfflineModuleId.EXPO_REACT_NATIVE && !nativeOnly && !gradleSeed) R340PartialGradleSeed.baseline(clone) else emptySet()
                     if(migrationStage==null && id==OfflineModuleId.EXPO_REACT_NATIVE && !nativeOnly && !gradleSeed) log.appendLine(R340PartialGradleSeed.prepare(app,clone,canceled))
                     val shellStart=System.nanoTime()
-                    val result=LinuxShellEngine(app).execute("r88-"+UUID.randomUUID(),clone,workspace,
+                    val result=LinuxShellEngine(app,candidateTermux=migrationStage!=null).execute("r88-"+UUID.randomUUID(),clone,workspace,
                         (if(gradleSeed)"GRADLE_RO_DEP_CACHE=/workspace/r339-gradle-seed " else "")+"APPFORGE_R159_NATIVE_ONLY="+(if(nativeOnly)"1" else "0")+" APPFORGE_R159_SEED_BYTES="+(seed?.initialBytes?:0L)+
                         " APPFORGE_R539_BUNDLE="+(if(strictOffline)"1" else "0")+
                         " APPFORGE_R91_NETWORK="+(if(online)"1" else "0")+" /bin/sh /workspace/runtime/r88-project-matrix.sh "+id.name,

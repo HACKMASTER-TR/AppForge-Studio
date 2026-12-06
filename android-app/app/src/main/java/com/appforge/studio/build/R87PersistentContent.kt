@@ -474,7 +474,8 @@ internal object R87PersistentContent {
         requireEvidenceTools(active,id,null,timing)
         val workspace=Files.createTempDirectory(scratch.toPath(),"r539-project-").toFile()
         try {
-            return RuntimeGenerationStore(active).withDiagnosticClone(scratch,canceled){clone->
+            val candidateSeal:(()->String)?=migrationStage?.let{stage->{stage.stableDigest(app,id,canceled)}}
+            return RuntimeGenerationStore(active).withDiagnosticClone(scratch,canceled,candidateSeal=candidateSeal){clone->
                 action(clone,workspace)
             }
         } finally {

@@ -1,25 +1,6 @@
 name: R540 isolated runtime alternatives (research only)
 on:
-  push:
-    branches: [candidate/r539-unified-stable-engines]
-    paths:
-      - '.github/workflows/r540-runtime-alternatives.yml'
-      - 'quality/acceptance/r540-runtime-alternatives.json'
-      - 'quality/research/r540-android-probe/**'
-      - 'quality/research/r540-termux-probe/**'
-      - 'quality/research/r540-r87-physical/**'
-      - 'quality/research/r540-path-stable-physical/**'
-      - 'quality/research/r540-signed-apt-physical/**'
-      - 'android-app/app/src/main/assets/device-build/apt-snapshot-lock.sh'
-      - 'android-app/app/src/main/java/com/appforge/studio/build/R540PathStableInstallSession.kt'
-      - 'android-app/app/src/main/java/com/appforge/studio/build/R540PathStableGeneration.kt'
-      - 'android-app/app/src/main/java/com/appforge/studio/build/TermuxLinkRebase.java'
-      - 'android-app/app/src/main/java/com/appforge/studio/build/R540AptInstalledFilePaths.kt'
-      - 'android-app/app/src/main/java/com/appforge/studio/build/AptModuleLocks.kt'
-      - 'android-app/app/src/main/java/com/appforge/studio/build/R540SignedAptAdmission.kt'
-      - 'android-app/app/src/main/java/com/appforge/studio/build/R540TermuxCopySeal.kt'
-      - 'android-app/app/src/main/java/com/appforge/studio/terminal/R540TermuxLaunchContract.kt'
-      - 'android-app/app/src/main/java/com/appforge/studio/build/L2sRebase.java'
+  # Separate research APKs are manual-only.
   workflow_dispatch:
 permissions:
   contents: read

@@ -18,6 +18,6 @@ test('old module callers default to active paths and candidate receipts cannot b
   assert.match(s,/migrationStage:R540MigrationStage\?=null/);
   assert.match(s,/migrationStage\?\.checkedHome\(app\) \?: app.noBackupFilesDir/);
   assert.match(s,/migrationStage==null && R87PersistentContent.hasMarker\(root\)/);
-  assert.match(s,/RuntimeGenerationStore\(root\).reviewArchiveSeal/);
+  assert.match(s,/migrationStage.stableDigest\(app,target\)/);
   assert.match(read('IsolatedModuleRuntimeV2.kt'),/layout\(migrationStage\?\.checkedHome\(app\) \?: app.noBackupFilesDir/);
 });

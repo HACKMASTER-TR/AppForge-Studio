@@ -805,8 +805,8 @@ internal object OfflineBuildPackManager {
             migrationStage.requireInstallationRoot(context,owner,module,rootfs)
         } else require(rootfs.canonicalFile.toPath().startsWith(
             File(context.noBackupFilesDir,"isolated-modules-v1").canonicalFile.toPath()))
-        execute(LinuxShellEngine(context),rootfs,workspace,"isolated-${module.name.lowercase()}",
-            (if(migrationStage!=null)"APPFORGE_R540_CANDIDATE=1 " else "")+command,
+        execute(LinuxShellEngine(context,candidateTermux=migrationStage!=null),rootfs,workspace,"isolated-${module.name.lowercase()}",
+            (if(migrationStage!=null)"APPFORGE_R540_TERMUX_CANDIDATE=1 " else "")+command,
             module,operation,progress,control,r2Authorized=true,
                 diagnosticBase=context.noBackupFilesDir)
     }
@@ -937,7 +937,7 @@ internal object OfflineBuildPackManager {
         // Only the trusted Windows Native installer may request a fresh
         // PRoot process, and only after its authenticated ELF passed the
         // explicit loader. Never turn this condition into a READY signal.
-        if (module == OfflineModuleId.WINDOWS_NATIVE && r2Authorized &&
+        if (!shell.candidateTermux && module == OfflineModuleId.WINDOWS_NATIVE && r2Authorized &&
             command.contains("/workspace/runtime/install-windows-native-toolchain.sh") &&
             result.exitCode == 75 &&
             result.output.contains("APPFORGE_WINDOWS_NATIVE_PROROOT_REENTRY_REQUIRED") &&

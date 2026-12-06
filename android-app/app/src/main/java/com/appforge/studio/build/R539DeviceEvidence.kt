@@ -95,7 +95,7 @@ internal object R539DeviceEvidence {
                 fixture(OfflineModuleId.LINUX_RUNTIME) { work ->
                     val artifact = File(work, "linux-runtime.txt")
                     R87PersistentContent.projectEvidenceCopy(app, OfflineModuleId.LINUX_RUNTIME, ::checkOffline, timing = { results.appendLine(it) },migrationStage=migrationStage) { clone, workspace ->
-                        val result = LinuxShellEngine(app).execute(
+                        val result = LinuxShellEngine(app,candidateTermux=migrationStage!=null).execute(
                             "r539-linux-${UUID.randomUUID()}", clone, workspace,
                             """printf '%s\n' 'printf "APPFORGE_R539_LINUX_%s\\n" "$((6*7))"' > /workspace/fixture.sh &&
                                /bin/sh -n /workspace/fixture.sh &&

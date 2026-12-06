@@ -99,6 +99,11 @@ internal class R540PathStableGeneration private constructor(
         return before
     }
 
+    internal fun requirePreparing(){
+        checkPaths();unselected()
+        require(read().contentEquals(bytes("PREPARING",""))){"R540_STABLE_PREPARATION_CHANGED"}
+    }
+
     /** Read-only verification. Caller holds the app-wide mutation lease or
      * the selection store's family lease; this method never takes it again. */
     fun verifiedDigest(canceled:()->Unit={}):String{

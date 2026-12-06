@@ -1164,6 +1164,7 @@ android {
         jniLibs {
             useLegacyPackaging = true
             keepDebugSymbols += "**/libproroot*.so"
+            keepDebugSymbols += "**/libtermux-*.so"
         }
 
         resources {
@@ -1318,6 +1319,26 @@ val generateFastHtmlIntegrity = tasks.register("generateFastHtmlIntegrity") {
         )
     }
 }
+// Explicit internal unsigned candidate input. Gradle does not acquire Termux binaries.
+val r540TermuxInput = providers.gradleProperty("appforgeR540TermuxInputDir").orNull?.let { file(it) }
+if(r540TermuxInput!=null){
+    require(appforgeR539UnifiedEngineCandidate && appforgeR539UnsignedLocal){"R540_TERMUX_INTERNAL_UNSIGNED_CANDIDATE_ONLY"}
+    val manifest=File(r540TermuxInput,"assets/r540/termux-native-libs.tsv")
+    val native=File(r540TermuxInput,"jniLibs/arm64-v8a")
+    require(manifest.isFile && !Files.isSymbolicLink(manifest.toPath()))
+    val entries=manifest.readLines().map{it.split('\t')}
+    require(entries.size==4 && entries.all{it.size==3 && it[0].matches(Regex("libtermux-[a-z0-9-]+\\.so")) && it[2].matches(Regex("[a-f0-9]{64}"))})
+    require(entries.map{it[0]}.toSet().size==4 && entries.count{it[1]=="-"}==2)
+    require(entries.filter{it[1]=="-"}.map{it[0]}.toSet()==setOf("libtermux-proot.so","libtermux-loader.so"))
+    require(native.listFiles()?.map{it.name}?.toSet()==entries.map{it[0]}.toSet())
+    for(entry in entries){
+        val input=File(native,entry[0])
+        require(input.isFile && !Files.isSymbolicLink(input.toPath()) && appForgeSha256(input)==entry[2]){"R540_TERMUX_PACKAGE_HASH"}
+    }
+    android.sourceSets.getByName("main").jniLibs.srcDir(File(r540TermuxInput,"jniLibs"))
+    android.sourceSets.getByName("main").assets.srcDir(File(r540TermuxInput,"assets"))
+}
+
 android.sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/html-integrity/assets").get().asFile)
 tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach {
     dependsOn(generateFastHtmlIntegrity)

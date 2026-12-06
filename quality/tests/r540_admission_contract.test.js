@@ -85,19 +85,17 @@ test('R540 module-center diagnostic preserves explicit stage choice and isolates
  assert.match(s,/if\(r540Prefetch.value\)activeProgress.value=stopping else publish\(stopping\)/);
 });
 
-test('R540 installer only admits an explicit candidate working clone bound to its owner journal',()=>{
+test('R540 installer only admits the exact path-stable PREPARING root and has no legacy fallback',()=>{
  const m=read('OfflineBuildPackManager.kt');
  const entry=m.slice(m.indexOf('internal suspend fun executeIsolatedForAcceptance'),m.indexOf('private suspend fun execute('));
  assert.match(entry,/migrationStage.requireInstallationRoot\(context,owner,module,rootfs\)/);
- assert.match(entry,/else require\(rootfs.canonicalFile.toPath\(\).startsWith/);
+ assert.match(entry,/LinuxShellEngine\(context,candidateTermux=migrationStage!=null\)/);
  const s=read('R540MigrationStage.kt');
  const gate=s.slice(s.indexOf('internal fun requireInstallationRoot'),s.indexOf('internal fun requireUnselected'));
  assert.match(gate,/module in ModuleIsolationV1.request\(owner\).dependencyOrder/);
- assert.match(gate,/rootfs.absoluteFile.parentFile==parent/);
- assert.match(gate,/rootfs.absoluteFile==rootfs.canonicalFile/);
- assert.match(gate,/record.getString\("stage"\)==rootfs.name/);
- assert.match(gate,/record.getString\("state"\)=="COPYING"/);
- assert.match(gate,/record.getString\("module"\)=="ISOLATED:"\+owner.name/);
+ assert.match(gate,/require\(rootfs==active\)/);
+ assert.match(gate,/R540PathStableGeneration.open\(home,owner,arch\).requirePreparing\(\)/);
+ assert.match(read('R540PathStableGeneration.kt'),/require\(read\(\).contentEquals\(bytes\("PREPARING",""\)\)\)/);
  const i=read('IsolatedModuleInstallerV3.kt');
  assert.equal(i.split('control,migrationStage=migrationStage,owner=target)').length-1,5);
 });
@@ -135,7 +133,7 @@ test('isolated guest failure retains exit, command, APT phase and selected tail,
 
 test('R540 certificate recovery is limited to original authenticated Android Core clone and full verification',()=>{
  const m=read('OfflineBuildPackManager.kt');
- assert.match(m,/if\(migrationStage!=null\)"APPFORGE_R540_CANDIDATE=1 "/);
+ assert.match(m,/if\(migrationStage!=null\)"APPFORGE_R540_TERMUX_CANDIDATE=1 "/);
  const apt=readFileSync(new URL('../../android-app/app/src/main/assets/device-build/apt-snapshot-lock.sh',import.meta.url),'utf8');
  const recover=apt.slice(apt.indexOf('as_r540_recover_ca_certificates()'),apt.indexOf('as_install_files()'));
  assert.match(recover,/APPFORGE_R2_RELEASE_AUTHORIZED/);
