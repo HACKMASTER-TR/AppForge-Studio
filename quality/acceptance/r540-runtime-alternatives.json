@@ -700,7 +700,40 @@
       "scope": "UNPUBLISHED_CANDIDATE_RESEARCH_ONLY",
       "implementation": "R540PathStableGeneration",
       "receipt": "separate v1 path-bound digest, not legacy seal",
-      "ci": "NOT_RUN",
+      "ci": {
+        "source": "b8a169bd9414018541d2a281800302e9d0ae8989",
+        "runs": [
+          47691278422,
+          47691278491
+        ],
+        "jobs": [
+          146214090245,
+          146214090233,
+          146215209664,
+          146215209666,
+          146215209731
+        ],
+        "appTests": 1088,
+        "htmlTests": 6,
+        "failures": 0,
+        "errors": 0,
+        "skips": 0,
+        "secondBrain": {
+          "evidence": 1268,
+          "wiki": 60,
+          "qualityContracts": 323,
+          "snapshot": "PASS"
+        },
+        "status": "PASS"
+      },
+      "physical": "NOT_RUN",
+      "productionApproved": false
+    },
+    "sharedLaunchContract": {
+      "scope": "RESEARCH_ONLY",
+      "implementation": "R540TermuxLaunchContract",
+      "physicalProbe": "com.appforge.research.r540.r87physical3",
+      "tests": 6,
       "physical": "NOT_RUN",
       "productionApproved": false
     }

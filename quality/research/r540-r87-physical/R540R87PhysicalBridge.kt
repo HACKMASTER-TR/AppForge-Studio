@@ -22,7 +22,7 @@ object R540R87PhysicalBridge {
     }
 
     @JvmStatic fun exercise(context:Context,root:File,scratch:File,guest:Guest,log:StringBuilder) {
-        require(context.packageName=="com.appforge.research.r540.r87physical2")
+        require(context.packageName=="com.appforge.research.r540.r87physical3")
         require(context.checkSelfPermission(android.Manifest.permission.INTERNET)!=PackageManager.PERMISSION_GRANTED)
         val appHome=context.noBackupFilesDir.canonicalFile
         val parent=requireNotNull(root.parentFile)

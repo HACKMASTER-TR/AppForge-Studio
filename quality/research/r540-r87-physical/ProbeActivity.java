@@ -1,5 +1,6 @@
-package com.appforge.research.r540.r87physical2;
+package com.appforge.research.r540.r87physical3;
 import com.appforge.studio.build.R540R87PhysicalBridge;
+import com.appforge.studio.terminal.R540TermuxLaunchContract;
 
 import android.app.Activity;
 import android.os.Bundle;
@@ -76,7 +77,6 @@ public final class ProbeActivity extends Activity {
     }
     private Result relocateCheck(List<String> base,Path root,Path temp,String... args)throws Exception{
         List<String> cmd=new ArrayList<>(base);
-        cmd.set(cmd.indexOf("-r")+1,root.toString());
         cmd.addAll(Arrays.asList("/bin/sh","/tmp/r540-debs/relocate-check.sh"));
         cmd.addAll(Arrays.asList(args));
         Result result=exec(cmd,root,temp,120);
@@ -84,7 +84,7 @@ public final class ProbeActivity extends Activity {
         return result;
     }
     private void runProbe(){
-        StringBuilder log=new StringBuilder("R540_ANDROID_TERMUX_R87_PHYSICAL_V2\nSOURCE="+SOURCE+"\nSDK="+Build.VERSION.SDK_INT+"\nABI="+Arrays.toString(Build.SUPPORTED_ABIS)+"\n");
+        StringBuilder log=new StringBuilder("R540_ANDROID_TERMUX_R87_PHYSICAL_V3\nSOURCE="+SOURCE+"\nSDK="+Build.VERSION.SDK_INT+"\nABI="+Arrays.toString(Build.SUPPORTED_ABIS)+"\n");
         Path root=null;
         Path temp=null;
         Path libs=null;
@@ -100,20 +100,9 @@ public final class ProbeActivity extends Activity {
             File engine=new File(nativeDir,"libtermux-proot.so");
             need(engine.isFile()&&engine.canExecute(),"native launcher missing");
             libs=Files.createTempDirectory(getNoBackupFilesDir().toPath(),"r540-termux-libs-").toRealPath();
-            Set<String> names=new HashSet<>();
-            for(String row:assetText("native-libs.tsv").split("\n")){
-                String[] fields=row.split("\t",-1);
-                need(fields.length==3&&fields[0].matches("libtermux-[a-z0-9.-]+\\.so")&&names.add(fields[0])&&fields[2].matches("[a-f0-9]{64}"),"native metadata");
-                File lib=new File(nativeDir,fields[0]);
-                need(lib.isFile()&&sha(new FileInputStream(lib)).equals(fields[2]),"native digest "+fields[0]);
-                if(!fields[1].equals("-")){
-                    need(fields[1].matches("lib(?:talloc|android-shmem)\\.so(?:\\.\\d+)*"),"native alias");
-                    Files.createSymbolicLink(libs.resolve(fields[1]),lib.toPath());
-                }
-            }
-            need(names.contains("libtermux-proot.so")&&names.contains("libtermux-loader.so"),"native input missing");
+            verifiedNative=R540TermuxLaunchContract.verifyNative(nativeDir.getCanonicalFile(),libs.toFile(),assetText("native-libs.tsv"));
             log.append("NATIVE_INPUTS=PASS\n").append(assetText("termux-packages.json")).append("\n");
-            nativeSearch=libs.toString()+":"+nativeDir;
+            log.append("R540_SHARED_NATIVE_CONTRACT=PASS\n");
             need(sha(getAssets().open("fixture.zip")).equals(sums.get("fixture.zip")),"fixture digest mismatch");
             need(sha(getAssets().open("fixture.json")).equals(sums.get("fixture.json")),"manifest digest mismatch");
             log.append("PACKAGED_INPUTS=PASS\n");
@@ -172,18 +161,11 @@ public final class ProbeActivity extends Activity {
             need(seen.size()==48 && archiveBytes==25022644L,"archive count/size mismatch");
             try(java.util.stream.Stream<Path> files=Files.list(debs)){need(files.filter(p->p.getFileName().toString().endsWith(".deb")).count()==48,"extra archives");}
             log.append("LOCAL_ARCHIVES=48/48 PASS\nARCHIVE_BYTES=").append(archiveBytes).append("\n");
-            Result capability=exec(Arrays.asList(engine.getPath(),"--version"),root,temp,60);
+            Result capability=exec(Arrays.asList("--version"),root,temp,60);
             log.append("CAPABILITY_EXIT=").append(capability.rc).append("\n").append(capability.output).append("\n");
             need(capability.rc==0,"version probe failed");
             log.append("LINK2SYMLINK=ENABLED\n");
-            List<String> base=Arrays.asList(engine.getPath(),"-0","--link2symlink","--kill-on-exit","-b","/dev/null:/dev/null","-b","/dev/zero:/dev/zero","-b","/dev/random:/dev/random","-b","/dev/urandom:/dev/urandom","-b",shmDir+":/dev/shm","-w","/","-r",root.toString());
-            // PRoot needs its private Bionic library path for the host launcher.
-            // Give every Linux guest command an independent clean environment.
-            base=new ArrayList<>(base);
-            base.addAll(Arrays.asList("/usr/bin/env","-i",
-                "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
-                "HOME=/root","USER=root","LOGNAME=root","TMPDIR=/tmp","LC_ALL=C",
-                "TERM=dumb","DEBIAN_FRONTEND=noninteractive"));
+            List<String> base=Collections.emptyList();
             for(String tool:new String[]{"usr/bin/env","usr/bin/apt-get","usr/bin/dpkg","usr/bin/dpkg-query"})
                 need(Files.isRegularFile(safe(root,tool),LinkOption.NOFOLLOW_LINKS)&&Files.isExecutable(safe(root,tool)),"missing fixture tool "+tool);
             log.append("HOST_FIXTURE_TOOLS=PASS\n");
@@ -231,6 +213,12 @@ public final class ProbeActivity extends Activity {
             need(reentry.rc==0&&Arrays.asList(reentry.output.split("\\R")).contains("R540_L2S_FRESH_PERL=PASS"),"fresh process failed");
             need(shmPass,"POSIX shared-memory probe failed");
             log.append("R540_TERMUX_ANDROID_PHYSICAL=PASS\n");
+            Files.createDirectories(root.resolve("workspace"));
+            Path work=Files.createDirectory(temp.resolve("workspace-test"));
+            Result workTest=exec(Arrays.asList("/bin/sh","-c","set -eu; test \"$PWD\" = /workspace; printf '%s' offline-workspace > proof.txt; echo R540_TERMUX_WORKSPACE=PASS"),root,temp,60,work.toFile());
+            log.append("WORKSPACE_EXIT=").append(workTest.rc).append("\n").append(workTest.output).append("\n");
+            need(workTest.rc==0&&workTest.output.contains("R540_TERMUX_WORKSPACE=PASS")&&
+                new String(Files.readAllBytes(work.resolve("proof.txt")),java.nio.charset.StandardCharsets.UTF_8).equals("offline-workspace"),"workspace bind failed");
             relocateCheck(base,root,temp,"seed");
             relocateCheck(base,root,temp,"verify","original");
             final List<String> guestBase=base;
@@ -253,18 +241,14 @@ public final class ProbeActivity extends Activity {
             runOnUiThread(()->{latest=text;report.setText(text);start.setEnabled(true);((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("R540 research",text));});}
     }
     private static class Result{int rc;String output;Result(int r,String o){rc=r;output=o;}}
-    private String nativeSearch;
+    private R540TermuxLaunchContract.VerifiedNative verifiedNative;
     private Result exec(List<String> cmd,Path root,Path temp,long timeoutSeconds)throws Exception{
-        ProcessBuilder pb=new ProcessBuilder(cmd).directory(root.toFile()).redirectErrorStream(true);
-        pb.environment().remove("LD_PRELOAD");pb.environment().remove("LD_LIBRARY_PATH");
-        pb.environment().put("LC_ALL","C");
-        pb.environment().put("TMPDIR",temp.toString());
-        pb.environment().put("PROOT_TMP_DIR",temp.toString());
-        pb.environment().put("PROOT_L2S_DIR",root.resolve(".l2s").toString());
-        pb.environment().put("PROOT_LOADER",new File(getApplicationInfo().nativeLibraryDir,"libtermux-loader.so").getPath());
-        pb.environment().put("PROOT_LOADER_32",temp.resolve("arm32-not-packaged").toString());
-        pb.environment().put("LD_LIBRARY_PATH",nativeSearch);
-        pb.environment().remove("PROOT_NO_SECCOMP");
+        return exec(cmd,root,temp,timeoutSeconds,null);
+    }
+    private Result exec(List<String> cmd,Path root,Path temp,long timeoutSeconds,File workspace)throws Exception{
+        ProcessBuilder pb=cmd.equals(Collections.singletonList("--version"))?
+            R540TermuxLaunchContract.versionBuilder(verifiedNative,root.toFile(),temp.toFile()):
+            R540TermuxLaunchContract.guestBuilder(verifiedNative,root.toFile(),temp.toFile(),temp.resolve("shm").toFile(),workspace,cmd);
         Process process=pb.start();
         ByteArrayOutputStream out=new ByteArrayOutputStream();
         Thread reader=new Thread(()->{try(InputStream in=process.getInputStream()){byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1){synchronized(out){out.write(b,0,n);if(out.size()>131072){byte[] all=out.toByteArray();out.reset();out.write(all,all.length-65536,65536);}}}}catch(IOException ignored){}});
