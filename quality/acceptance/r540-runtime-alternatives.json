@@ -1002,7 +1002,45 @@
         "implementation": "R540SignedAptAdmission",
         "distribution": "APK fixture import, no remote transfer proof",
         "productionApproved": false,
-        "physical": "NOT_RUN"
+        "physical": "NOT_RUN",
+        "ci": {
+          "source": "5100c24c151a76449cb2328635674dc483ec0c2e",
+          "runs": [
+            47705025526,
+            47705025487
+          ],
+          "jobs": [
+            146257478647,
+            146257478376,
+            146258337081,
+            146258337145,
+            146258337168
+          ],
+          "appTests": 1103,
+          "htmlTests": 6,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "secondBrain": {
+            "evidence": 1273,
+            "wiki": 60,
+            "qualityContracts": 323,
+            "snapshot": "PASS"
+          },
+          "status": "PASS",
+          "hostSignedReleases": "4/4 PASS",
+          "hostSignedIndexes": "16/16 PASS",
+          "apk": "PASS",
+          "artifact": {
+            "id": 16010953729,
+            "name": "r540-signed-apt-probe-3",
+            "size": 118346320,
+            "zipSha256": "931f0000634f0786b149157f5443ab5131405ad463076613259f40fe48b9d8cb"
+          },
+          "researchCertSha256": "1c54c367059de0556054daf8fff4fce80f6e8cc22cb4abf9448dc503be115456",
+          "targetSdk": 37,
+          "physical": "NOT_RUN"
+        }
       }
     }
   }
