@@ -38,5 +38,43 @@
     "all ten engine offline build and execution acceptance",
     "atomic migration and rollback"
   ],
-  "productionApproved": false
+  "productionApproved": false,
+  "initialResearch": {
+    "run": 47616960663,
+    "job": 145979182217,
+    "commit": "32db448b959f87b6427c2b86220cd957033ba8d4",
+    "host": "native Linux AArch64 7.0.0-1020-azure, 4096-byte pages",
+    "perl": "5.38.2-3.2ubuntu0.7",
+    "debconf": "1.5.86ubuntu1",
+    "native": "PASS",
+    "crest": "PASS",
+    "burrow": "PASS",
+    "android17": "NOT_RUN",
+    "activation": "NO"
+  },
+  "exactPerlFixture": {
+    "package": "perl-base",
+    "version": "5.38.2-3.2ubuntu0.6",
+    "architecture": "arm64",
+    "sha256": "52ff69555911c8ef4350a80b12bbdc823b6c096cb15eb39c540cd84e6c726cc0",
+    "size": 1780386,
+    "deviceFiles": {
+      "/usr/bin/perl": {
+        "size": 3942240,
+        "sha256": "32b632e848ac6d106042c9628ea5ba3c558791e8bbad3c0b89bd5483e9abcb77"
+      },
+      "/usr/lib/aarch64-linux-gnu/perl-base/Fcntl.pm": {
+        "size": 2100,
+        "sha256": "3f1771fbbfae12cd25acb38f91451791df6625a3eb9d20fc45bf34ae2a2fb7b3"
+      },
+      "/usr/lib/aarch64-linux-gnu/perl-base/auto/Fcntl/Fcntl.so": {
+        "size": 67736,
+        "sha256": "f5a3eccb80264bb18c3a9bc739d32eb64af7e059707aaf1a78c9353fde6174ca"
+      },
+      "/usr/lib/aarch64-linux-gnu/perl-base/auto/POSIX/POSIX.so": {
+        "size": 134768,
+        "sha256": "b5ca35ba9ee9afbda0b39805906ad2c03abf2cb0535c7c3e66034524afb328a3"
+      }
+    }
+  }
 }

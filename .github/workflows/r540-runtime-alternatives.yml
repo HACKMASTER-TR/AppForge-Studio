@@ -119,3 +119,63 @@ jobs:
             exit 1
           fi
           echo R540_RUNTIME_RESEARCH_RESULT=AT_LEAST_ONE_PERL_PASS
+      - name: Reproduce exact failed device Perl binary fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/r540-runtime-research"
+          # Research-only extraction into the disposable Ubuntu root.
+          # Do not change dpkg metadata or use this as an APT acceptance proof.
+          python3 - "$GITHUB_WORKSPACE/quality/acceptance/r540-runtime-alternatives.json" "$GITHUB_WORKSPACE/android-app/app/src/main/assets/device-build/apt-module-packages-v1.tsv" <<'PY'
+          import hashlib, json, sys, urllib.request
+          from pathlib import Path
+          p=json.load(open(sys.argv[1]))["exactPerlFixture"]
+          rows=[r.split("\t") for r in Path(sys.argv[2]).read_text().splitlines()]
+          rows=[r for r in rows if r[:5]==["ANDROID_CORE","arm64",p["package"],p["version"],p["architecture"]]]
+          assert len(rows)==1
+          row=rows[0]
+          assert row[5]==p["sha256"] and int(row[6])==p["size"]
+          assert row[7].startswith("https://snapshot.ubuntu.com/ubuntu/20261018T000000Z/pool/main/p/perl/")
+          with urllib.request.urlopen(row[7],timeout=90) as r:
+              data=r.read(p["size"]+1)
+          assert len(data)==p["size"] and hashlib.sha256(data).hexdigest()==p["sha256"]
+          Path("exact-perl.deb").write_bytes(data)
+          print("R540_EXACT_PERL_ARCHIVE=PASS")
+          PY
+          test "$(dpkg-deb -f exact-perl.deb Package)" = perl-base
+          test "$(dpkg-deb -f exact-perl.deb Version)" = 5.38.2-3.2ubuntu0.6
+          test "$(dpkg-deb -f exact-perl.deb Architecture)" = arm64
+          sudo cp -a root exact-root
+          sudo dpkg-deb -x exact-perl.deb exact-root
+          sudo python3 - "$GITHUB_WORKSPACE/quality/acceptance/r540-runtime-alternatives.json" <<'PY'
+          import hashlib,json,sys
+          from pathlib import Path
+          for name,p in json.load(open(sys.argv[1]))["exactPerlFixture"]["deviceFiles"].items():
+              f=Path("exact-root")/name.lstrip("/")
+              assert f.is_file() and not f.is_symlink()
+              data=f.read_bytes()
+              actual=hashlib.sha256(data).hexdigest()
+              print("R540_EXACT_PERL_FILE",name,len(data),actual,flush=True)
+              assert len(data)==p["size"] and actual==p["sha256"],name
+          print("R540_EXACT_DEVICE_PERL_BYTES=PASS")
+          PY
+          probe='print qq(R540_EXACT_PERL=PASS\n)'
+          args=(/usr/bin/perl -MFcntl -MPOSIX -MIO::Seekable -MIO::File -MFileHandle -MDebconf::Template -MDebconf::Db -e "$probe")
+          sudo chroot "$PWD/exact-root" /usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C "${args[@]}" | tee exact-control.log
+          grep -qx 'R540_EXACT_PERL=PASS' exact-control.log
+          echo R540_EXACT_NATIVE_CONTROL=PASS
+          set +e
+          timeout 120 crest/build/crest-chroot -u -b /dev/null:/dev/null -b /dev/zero:/dev/zero "$PWD/exact-root" /usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C "${args[@]}" >exact-crest.log 2>&1
+          crest_rc=$?
+          timeout 120 burrow/burrow -r "$PWD/exact-root" -b /dev/null:/dev/null -b /dev/zero:/dev/zero -w / -- /usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C "${args[@]}" >exact-burrow.log 2>&1
+          burrow_rc=$?
+          set -e
+          cat exact-crest.log exact-burrow.log
+          crest_ok=0
+          burrow_ok=0
+          if [ "$crest_rc" = 0 ] && grep -qx 'R540_EXACT_PERL=PASS' exact-crest.log; then crest_ok=1; echo R540_EXACT_CREST=PASS; else echo "R540_EXACT_CREST=FAIL:$crest_rc"; fi
+          if [ "$burrow_rc" = 0 ] && grep -qx 'R540_EXACT_PERL=PASS' exact-burrow.log; then burrow_ok=1; echo R540_EXACT_BURROW=PASS; else echo "R540_EXACT_BURROW=FAIL:$burrow_rc"; fi
+          echo R540_EXACT_APT_TRANSACTION=NOT_RUN
+          echo R540_RUNTIME_ANDROID17_ACCEPTANCE=NOT_RUN
+          echo R540_RUNTIME_ACTIVATION=NO
+          test "$((crest_ok+burrow_ok))" -ge 1
