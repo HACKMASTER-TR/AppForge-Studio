@@ -808,7 +808,27 @@
       "probe": "com.appforge.research.r540.stablephysical1",
       "actualCandidateLayout": true,
       "productionApproved": false,
-      "physical": "NOT_RUN",
+      "physical": {
+        "source": "c0b2d098469a64a88c0a7e240b1a1dc252988cdb",
+        "sdk": 37,
+        "abi": "arm64-v8a",
+        "internetPermission": "DENIED",
+        "nativeInputs": "PASS",
+        "archives": "48/48 PASS",
+        "archiveBytes": 25022644,
+        "aptExit": 0,
+        "exactPerl": "4/4 PASS",
+        "freshExit": 0,
+        "workspace": "PASS",
+        "preparing": "PASS",
+        "freshPerl": "PASS",
+        "selection": "PASS",
+        "rollback": "PASS",
+        "rootUnchanged": "PASS",
+        "receiptSha256": "23f4bd70fa874fe883ef1388c35ba0c9e6bb24863cfa1717c805a9b13e90a4cd",
+        "physical": "PASS",
+        "activation": "NO"
+      },
       "transaction": "48 pinned fixture archives, not production signed APT transaction",
       "selection": "disposable research metadata only",
       "ci": {
@@ -846,6 +866,19 @@
         "targetSdk": 37,
         "physical": "NOT_RUN"
       }
+    },
+    "signedAptPhysical": {
+      "scope": "RESEARCH_ONLY",
+      "package": "com.appforge.research.r540.signedaptphysical1",
+      "snapshot": "20261018T000000Z",
+      "releases": 4,
+      "indexes": 16,
+      "packages": 48,
+      "script": "apt-snapshot-lock.sh (unchanged)",
+      "androidVerification": "AptModuleLocks.inspect",
+      "r2ReleaseAuthorization": "RESEARCH_FIXTURE_ONLY_NOT_PRODUCTION",
+      "physical": "NOT_RUN",
+      "productionApproved": false
     }
   }
 }
