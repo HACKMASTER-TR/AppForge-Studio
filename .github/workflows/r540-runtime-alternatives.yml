@@ -351,26 +351,28 @@ jobs:
           echo R540_L2S_ROOT_RELOCATION=PASS
           echo R540_HOST_L2S_REBASE=PASS
           echo R540_PRODUCTION_STORAGE_INTEGRATION=NOT_RUN
-      - name: Stable upstream PRoot 5.5.0 comparative transaction
+      - name: Packaged Termux PRoot 5.1.107.104 comparative transaction
         shell: bash
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/r540-runtime-research"
           sudo apt-get install -y --no-install-recommends libtalloc-dev pkg-config
           git init -q proot-stable
-          git -C proot-stable remote add origin https://github.com/proot-me/proot.git
-          git -C proot-stable fetch --depth=1 origin refs/tags/v5.5.0
+          git -C proot-stable remote add origin https://github.com/termux/proot.git
+          git -C proot-stable fetch --depth=1 origin refs/tags/v5.1.107.104
           git -C proot-stable checkout --detach FETCH_HEAD
-          test "$(git -C proot-stable rev-parse HEAD)" = 25dc6a3134891f98a79f57ce1c2c1b23ff15cad1
-          git -C proot-stable submodule update --init --recursive --depth 1
-          git -C proot-stable submodule status --recursive
-          make -C proot-stable/src -j2 proot WITHOUT_PYTHON=1
+          test "$(git -C proot-stable rev-parse HEAD)" = c0b2d098469a64a88c0a7e240b1a1dc252988cdb
+          # Termux's recipe publishes this exact source archive. Verify its
+          # bytes independently before building the pinned git revision.
+          curl -fL --retry 3 https://github.com/termux/proot/archive/v5.1.107.104.zip -o termux-proot-source.zip
+          echo '7d4886c519b743afcdb30a0b796038c7bf58ecd3447e9edb517062ba3ca15de8  termux-proot-source.zip' | sha256sum -c -
+          make -C proot-stable/src -j2 proot CC=gcc
           test -x proot-stable/src/proot
           readelf -h proot-stable/src/proot | tee proot-stable-elf.log
           grep -q AArch64 proot-stable-elf.log
           sha256sum proot-stable/src/proot
           proot-stable/src/proot --version
-          echo R540_STABLE_PROOT_BUILD=PASS
+          echo R540_TERMUX_PROOT_BUILD=PASS
           # Keep each mode independent. A native-hardlink control cannot
           # qualify for Android, where ordinary app hardlinks are restricted.
           cat > "$PWD/proot-link-check.c" <<'C'
@@ -404,19 +406,19 @@ jobs:
             local mode="$1"; shift
             local -a opts=() envs=()
             case "$mode" in
-              l2s-default) opts=(-l);;
-              l2s-no-accelerator) opts=(-l); envs=(PROOT_NO_SECCOMP=1);;
+              l2s-default) opts=(--link2symlink);;
+              l2s-no-accelerator) opts=(--link2symlink); envs=(PROOT_NO_SECCOMP=1);;
               native-control) ;;
               *) return 2;;
             esac
             local guest="$PWD/txn-proot-$mode"
             local -a binds=(-b /dev/null:/dev/null -b /dev/zero:/dev/zero -b /dev/random:/dev/random -b /dev/urandom:/dev/urandom -b "$PWD/proot-shm-$mode:/dev/shm")
-            sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --no-new-privs env -u PROOT_NO_SECCOMP PROOT_TMP_DIR="$PWD/proot-tmp-$mode" "${envs[@]}" timeout 300 "$PWD/proot-stable/src/proot" -0 "${opts[@]}" --kill-on-exit -r "$guest" -w / "${binds[@]}" "$@"
+            sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --no-new-privs env -u PROOT_NO_SECCOMP PROOT_L2S_DIR="$guest/.l2s" PROOT_TMP_DIR="$PWD/proot-tmp-$mode" "${envs[@]}" timeout 300 "$PWD/proot-stable/src/proot" -0 "${opts[@]}" --kill-on-exit -r "$guest" -w / "${binds[@]}" "$@"
           }
           eligible=0
           for mode in l2s-default l2s-no-accelerator native-control; do
             sudo cp -a txn-base "txn-proot-$mode"
-            mkdir -m 0700 "proot-tmp-$mode" "proot-shm-$mode"
+            mkdir -m 0700 "proot-tmp-$mode" "proot-shm-$mode" "txn-proot-$mode/.l2s"
             cp proot-link-check "txn-proot-$mode/tmp/r540-debs/link-check"
             cp proot-shm-check "txn-proot-$mode/tmp/r540-debs/shm-probe"
             link_ok=0
@@ -424,32 +426,32 @@ jobs:
               link_ok=1
             fi
             cat "proot-$mode-link.log"
-            echo "R540_PROOT_LINKAT_MODE=$mode:$link_ok"
+            echo "R540_TERMUX_PROOT_LINKAT_MODE=$mode:$link_ok"
             # The minimal probe is diagnostic; a separate failure is retained
             # even if the real package transaction happens to succeed.
             if run_mode "$mode" /bin/sh /tmp/r540-debs/install.sh >"proot-$mode-apt.log" 2>&1 && grep -qx R540_TXN_48_PACKAGES=PASS "proot-$mode-apt.log"; then
               tail -25 "proot-$mode-apt.log"
-              echo "R540_PROOT_TRANSACTION_MODE=$mode:PASS"
+              echo "R540_TERMUX_PROOT_TRANSACTION_MODE=$mode:PASS"
               if run_mode "$mode" /bin/sh /tmp/r540-debs/relocate-check.sh seed >"proot-$mode-fresh.log" 2>&1 &&
                  run_mode "$mode" /bin/sh /tmp/r540-debs/relocate-check.sh verify original >>"proot-$mode-fresh.log" 2>&1 &&
                  grep -qx R540_RELOCATE_VERIFY=PASS "proot-$mode-fresh.log" &&
                  run_mode "$mode" /tmp/r540-debs/shm-probe >"proot-$mode-shm.log" 2>&1 &&
                  grep -qx R540_POSIX_SHM=PASS "proot-$mode-shm.log"; then
                 cat "proot-$mode-fresh.log" "proot-$mode-shm.log"
-                echo "R540_PROOT_FRESH_AND_SHM_MODE=$mode:PASS"
+                echo "R540_TERMUX_PROOT_FRESH_AND_SHM_MODE=$mode:PASS"
                 if [ "$mode" != native-control ] && [ "$link_ok" = 1 ]; then eligible=$((eligible+1)); fi
               else
                 cat "proot-$mode-fresh.log" "proot-$mode-shm.log" 2>/dev/null || true
-                echo "R540_PROOT_FRESH_AND_SHM_MODE=$mode:FAIL"
+                echo "R540_TERMUX_PROOT_FRESH_AND_SHM_MODE=$mode:FAIL"
               fi
             else
               tail -80 "proot-$mode-apt.log"
-              echo "R540_PROOT_TRANSACTION_MODE=$mode:FAIL"
+              echo "R540_TERMUX_PROOT_TRANSACTION_MODE=$mode:FAIL"
             fi
           done
-          echo "R540_STABLE_PROOT_ELIGIBLE_L2S_MODES=$eligible"
-          echo R540_STABLE_PROOT_ANDROID_PHYSICAL=NOT_RUN
-          echo R540_STABLE_PROOT_PRODUCTION_ACTIVATION=NO
+          echo "R540_TERMUX_PROOT_ELIGIBLE_L2S_MODES=$eligible"
+          echo R540_TERMUX_PROOT_ANDROID_PHYSICAL=NOT_RUN
+          echo R540_TERMUX_PROOT_PRODUCTION_ACTIVATION=NO
           test "$eligible" -gt 0
       - name: Package read-only research inputs for Android probe
         shell: bash

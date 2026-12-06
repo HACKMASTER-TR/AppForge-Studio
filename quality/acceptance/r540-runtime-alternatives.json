@@ -331,6 +331,27 @@
       "android": "NOT_RUN",
       "crestPriorGates": "PASS"
     },
-    "nextGate": "Separate clean roots: link2symlink default / PRoot accelerator disabled / native hardlink control. Direct ln + linkat dirfd fixture, exact 48 packages, fresh process and shm. Only a passing link2symlink mode is eligible for next research; no system security changes."
+    "nextGate": "Separate clean roots: link2symlink default / PRoot accelerator disabled / native hardlink control. Direct ln + linkat dirfd fixture, exact 48 packages, fresh process and shm. Only a passing link2symlink mode is eligible for next research; no system security changes.",
+    "differentialCI": {
+      "run": 47646977608,
+      "job": 146074038646,
+      "source": "cb49d4e75b88b9964ab749232b7273d7c2a1e6a5",
+      "defaultL2s": "FAIL",
+      "noAcceleratorL2s": "FAIL",
+      "nativeControl": "PASS",
+      "eligibleL2sModes": 0,
+      "failure": "linkat dirfd failed in both emulated modes; dpkg Illegal seek; native hardlink control transaction/fresh/SHM PASS",
+      "admission": "REJECTED_TESTED_CONFIGURATION"
+    }
+  },
+  "termuxStableRuntimeComparison": {
+    "repository": "https://github.com/termux/proot",
+    "packageRecipe": "https://github.com/termux/termux-packages/blob/master/packages/proot/build.sh",
+    "version": "5.1.107.104",
+    "tag": "v5.1.107.104",
+    "commit": "c0b2d098469a64a88c0a7e240b1a1dc252988cdb",
+    "recipeSourceSha256": "7d4886c519b743afcdb30a0b796038c7bf58ecd3447e9edb517062ba3ca15de8",
+    "scope": "NATIVE_LINUX_HOST_RESEARCH_ONLY",
+    "productionApproved": false
   }
 }
