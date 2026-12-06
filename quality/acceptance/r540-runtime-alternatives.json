@@ -233,5 +233,38 @@
     "scope": "RESEARCH_ONLY",
     "contract": "quiescent disposable clone only; explicit old root prefixes; canonical unsigned data name; regular backing and unique marker; full preflight before atomic individual replacements; zero stale links; no source writes",
     "productionApproved": false
+  },
+  "androidRebasePhysical": {
+    "source": "1ccad611c9c5156e3cdefcb3e2a569a01672fe47",
+    "sdk": 37,
+    "abi": "arm64-v8a",
+    "uid": 11212,
+    "internetPermission": "DENIED",
+    "archiveBytes": 25022644,
+    "archives": "48/48 PASS",
+    "aptExit": 0,
+    "posixShm": "PASS",
+    "exactPerl": "4/4 PASS",
+    "freshExit": 0,
+    "rawClone": "PASS",
+    "cloneRebased": 9,
+    "sourceUnchanged": "PASS",
+    "movedRebased": 9,
+    "rawStaleL2sLinks": 0,
+    "rootRelocation": "PASS",
+    "rebase": "PASS",
+    "probe": "PASS",
+    "activation": "NO"
+  },
+  "productionStorageResearch": {
+    "scope": "JVM_CHARACTERIZATION_ACTUAL_R87_AND_GENERATION_STORE_NO_RUNTIME_ADMISSION",
+    "checks": [
+      "raw seal authenticates link text, not destination identity",
+      "both R87 clone paths preserve raw seal before rebase but link points at original",
+      "fixture-only rebase changes raw seal, exact projected inventory remains valid",
+      "source packed tree and seal unchanged",
+      "pointer selection and rollback leave root path and digest unchanged"
+    ],
+    "productionApproved": false
   }
 }
