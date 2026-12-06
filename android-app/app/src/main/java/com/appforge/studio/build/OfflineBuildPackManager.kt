@@ -910,6 +910,24 @@ internal object OfflineBuildPackManager {
                 module, command, lastAptPhase.get(), timeoutBudgetMs)
         }
 
+        // One fresh PRoot session for the same R540 working clone, only with
+        // a guest-issued digest of the original authenticated APT transaction.
+        if(module==OfflineModuleId.ANDROID_CORE && r2Authorized &&
+            command.startsWith("APPFORGE_R540_CANDIDATE=1 ") &&
+            command.contains("/workspace/runtime/install-toolchain.sh") &&
+            result.exitCode==75 && windowsProrootReentry==0) {
+            val request=Regex("(?m)^APPFORGE_R540_PERL_REENTRY_REQUIRED:([a-f0-9]{64})\\r?$")
+                .findAll(result.output).toList().singleOrNull()
+            if(request!=null) {
+                control.checkpoint()
+                progress(ModuleProgress(OfflineModuleId.ANDROID_CORE,operation,ModulePhase.PREPARING,
+                    detail="Doğrulanmış Perl paketleri için PRoot oturumu yenileniyor (1/1)."))
+                execute(shell,rootfs,workspace,"$suffix-perl-reentry",
+                    "APPFORGE_R540_PERL_REENTRY="+request.groupValues[1]+" "+command,
+                    module,operation,progress,control,r2Authorized,1,diagnosticBase)
+                return@coroutineScope
+            }
+        }
         // Only the trusted Windows Native installer may request a fresh
         // PRoot process, and only after its authenticated ELF passed the
         // explicit loader. Never turn this condition into a READY signal.

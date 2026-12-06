@@ -341,7 +341,21 @@ as_r540_recover_ca_certificates() (
  done
  as_r540_verify_repair_pin ca-certificates '20260601~24.04.1' all "iF " ||
   { as_fail 'R540 certificate package verification failed';return 60; }
- as_r540_probe_perl || { as_fail 'R540 Perl/Debconf still fails after APT unpack; no configure';return 60; }
+ if ! as_r540_probe_perl;then
+  # A new process may resolve PRoot's stale file mappings after dpkg rename.
+  # Do not configure any package until the direct Perl probe really passes.
+  if [ -z "${APPFORGE_R540_PERL_REENTRY:-}" ];then
+   echo 'APPFORGE_R540_PERL_PROBE_FAILED_FIRST_SESSION' >&2
+   return 75
+  fi
+  echo 'APPFORGE_R540_PERL_PROBE_FAILED_FRESH_SESSION' >&2
+  # Explicit loader is diagnostic only; it never substitutes for direct exec.
+  if [ -x /lib/ld-linux-aarch64.so.1 ];then
+   if env -u PERL5LIB -u PERL5OPT PROROOT_GUEST_EXE=/usr/bin/perl /lib/ld-linux-aarch64.so.1 --library-path /lib/aarch64-linux-gnu:/usr/lib/aarch64-linux-gnu /usr/bin/perl -MFcntl -MPOSIX -e 'print "APPFORGE_R540_EXPLICIT_LOADER_PROBE=PASS\n"';then :
+   else echo 'APPFORGE_R540_EXPLICIT_LOADER_PROBE=FAIL' >&2;fi
+  fi
+  as_fail 'R540 Perl/Debconf still fails in fresh session; no configure';return 60
+ fi
  echo 'APPFORGE_R540_CA_CERTIFICATES_CONFIGURE_BEGIN'
  dpkg --configure ca-certificates || { as_fail 'R540 certificate postinst retry failed';return 60; }
  [ "$(dpkg-query -W -f='${Version}:${Architecture}:${db:Status-Abbrev}' ca-certificates)" = '20260601~24.04.1:all:ii ' ] || return 60
@@ -352,6 +366,46 @@ as_r540_recover_ca_certificates() (
  echo 'APPFORGE_R540_CA_CERTIFICATES_RECOVERED_PENDING_FULL_LOCK_VERIFICATION'
 )
 
+# Manifest binds only fixed filenames in the same transient working clone.
+# The Android caller passes the digest from the original process, not from disk.
+as_r540_transaction_manifest() (
+ cd "$as_transaction" || return 60
+ sha256sum identity profile.sha256 catalog.sha256 requests.txt baseline.tsv plan.tsv packages.tsv dependencies.tsv
+)
+as_r540_seal_reentry() (
+ [ "${APPFORGE_R540_CANDIDATE:-0}" = 1 ] &&
+ [ "${APPFORGE_R2_RELEASE_AUTHORIZED:-0}" = 1 ] &&
+ [ "$as_owner" = ANDROID_CORE ] && [ "$as_arch" = arm64 ] &&
+ [ -z "${APPFORGE_R540_PERL_REENTRY:-}" ] || return 60
+ [ ! -e "$as_transaction/r540-reentry.sha256" ] && [ ! -L "$as_transaction/r540-reentry.sha256" ] || return 60
+ as_r540_transaction_manifest > "$as_transaction/r540-reentry.sha256" || return 60
+ as_r540_digest=$(sha256sum "$as_transaction/r540-reentry.sha256" | cut -d ' ' -f1) || return 60
+ printf 'APPFORGE_R540_PERL_REENTRY_REQUIRED:%s\n' "$as_r540_digest"
+)
+as_r540_reopen_reentry() (
+ [ "${APPFORGE_R540_CANDIDATE:-0}" = 1 ] &&
+ [ "${APPFORGE_R2_RELEASE_AUTHORIZED:-0}" = 1 ] &&
+ [ "$as_owner" = ANDROID_CORE ] && [ "$as_arch" = arm64 ] || return 60
+ case "${APPFORGE_R540_PERL_REENTRY:-}" in ''|*[!a-f0-9]*) return 60;;esac
+ [ "${#APPFORGE_R540_PERL_REENTRY}" = 64 ] || return 60
+ [ -d "$as_transaction" ] && [ ! -L "$as_transaction" ] &&
+ [ -f "$as_transaction/r540-reentry.sha256" ] && [ ! -L "$as_transaction/r540-reentry.sha256" ] || return 60
+ [ "$(sha256sum "$as_transaction/r540-reentry.sha256" | cut -d ' ' -f1)" = "$APPFORGE_R540_PERL_REENTRY" ] || return 60
+ as_r540_current=$(as_r540_transaction_manifest) || return 60
+ [ "$as_r540_current" = "$(cat "$as_transaction/r540-reentry.sha256")" ] || return 60
+ [ "$(cat "$as_transaction/identity")" = "schema=1 module=$as_owner ubuntu=noble arch=$as_arch snapshot=$as_stamp" ] &&
+ [ "$(cat "$as_transaction/requests.txt")" = "$as_original_request" ] &&
+ [ "$(cat "$as_transaction/catalog.sha256")" = "$(sha256sum /workspace/runtime/apt-module-packages-v1.tsv | cut -d ' ' -f1)" ] &&
+ [ "$(cat "$as_transaction/profile.sha256")" = "$(sha256sum /workspace/runtime/apt-snapshot-profile.tsv | cut -d ' ' -f1)" ] || return 60
+ as_verify_indices || return 60
+ [ -s "$as_transaction/packages.tsv" ] || return 60
+ while IFS="$(printf '\t')" read -r as_pkg as_ver as_cpu as_sha as_size as_url;do
+  as_r540_state="ii "
+  [ "$as_pkg" != ca-certificates ] || as_r540_state="iF "
+  as_r540_verify_repair_pin "$as_pkg" "$as_ver" "$as_cpu" "$as_r540_state" || return 60
+ done < "$as_transaction/packages.tsv"
+ echo 'APPFORGE_R540_PERL_REENTRY_AUTHENTICATED'
+)
 as_install_files() {
  # Install exact package versions with APT networking disabled, using verified CAS.
  set -- install -y --no-install-recommends --no-download --no-remove
@@ -419,6 +473,11 @@ OPTS
   echo "APPFORGE_APT_NO_DOWNLOAD_REPLAY_VERIFIED:$as_owner:$as_id";rm -f /workspace/apt-phase.json;return 0
  fi
  as_transaction="$as_locks/$as_id.part"
+ if [ -n "${APPFORGE_R540_PERL_REENTRY:-}" ];then
+  as_r540_reopen_reentry || { as_fail 'R540 reentry transaction authentication failed';return 60; }
+  as_phase INSTALLING "Yeni PRoot oturumunda doğrulanmış Perl ve sertifika onarımı." || return 60
+  as_r540_recover_ca_certificates || return 60
+ else
  [ ! -e "$as_transaction" ] && [ ! -L "$as_transaction" ] || { as_fail 'interrupted lock stage retained; fresh generation required';return 60; }
  as_safe_dir "$as_transaction" || return 60
  printf '%s\n' "schema=1 module=$as_owner ubuntu=noble arch=$as_arch snapshot=$as_stamp" > "$as_transaction/identity"
@@ -514,7 +573,15 @@ OPTS
   printf 'APPFORGE_APT_INSTALL_EXIT:%s:%s\n' "$as_owner" "$as_install_rc" >&2
   if [ "$as_install_rc" = 100 ] && [ "$as_owner" = ANDROID_CORE ] &&
      [ "${APPFORGE_R540_CANDIDATE:-0}" = 1 ];then
-   as_r540_recover_ca_certificates || return "$as_install_rc"
+   if as_r540_recover_ca_certificates;then :
+   else
+    as_r540_rc=$?
+    if [ "$as_r540_rc" = 75 ];then
+     as_r540_seal_reentry || return "$as_install_rc"
+     return 75
+    fi
+    return "$as_install_rc"
+   fi
   else
   # R63: repair ONLY the reviewed Windows MinGW dpkg failure INSIDE its
   # original authenticated transaction. Never retry apt, resume a foreign
@@ -532,6 +599,7 @@ OPTS
   echo 'APPFORGE_R63_WINDOWS_APT_REPAIRED_PENDING_FULL_LOCK_VERIFICATION'
   fi
  fi
+ fi # original APT install or one authenticated fresh-session recovery
  as_phase OFFLINE_TEST "Kurulu sürümler ve dosya SHA-256 envanteri doğrulanıyor." || { as_fail 'post-install phase publication failed';return 60; }
  as_audit=$(dpkg --audit) || { as_fail 'dpkg audit command failed';return 60; }
  if [ -n "$as_audit" ];then
@@ -558,6 +626,10 @@ OPTS
  printf 'APT_NO_DOWNLOAD_INSTALLED\n' > "$as_transaction/verification"
  (cd "$as_transaction" && sha256sum identity profile.sha256 catalog.sha256 requests.txt baseline.tsv plan.tsv packages.tsv dependencies.tsv installed.tsv installed-files.sha256 verification metadata.sha256) > "$as_transaction/manifest.sha256"
  as_verify_lock "$as_transaction" || { as_fail 'new transaction lock verification failed';return 60; }
+ if [ -f "$as_transaction/r540-reentry.sha256" ];then
+  [ "${APPFORGE_R540_PERL_REENTRY:-}" != "" ] || return 60
+  rm -f "$as_transaction/r540-reentry.sha256" || return 60
+ fi
  mv -T "$as_transaction" "$as_locks/$as_id" || { as_fail "verified lock could not be published";return 60; }
  echo "APPFORGE_APT_NO_DOWNLOAD_VERIFIED:$as_owner:$as_id"
  rm -f /workspace/apt-phase.json

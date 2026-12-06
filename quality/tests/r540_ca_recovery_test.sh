@@ -31,7 +31,13 @@ as_r540_recover_ca_certificates
 [ "$(wc -l < "$tmp/calls" | tr -d ' ')" = 1 ]
 if EXTRA_PENDING=1 as_r540_recover_ca_certificates;then exit 1;fi
 if FAIL_PIN=1 as_r540_recover_ca_certificates;then exit 1;fi
-if FAIL_PERL=1 as_r540_recover_ca_certificates;then exit 1;fi
+rc=0
+FAIL_PERL=1 as_r540_recover_ca_certificates || rc=$?
+[ "$rc" = 75 ]
+# On reentry a failed direct probe never requests another session or configures.
+rc=0
+FAIL_PERL=1 APPFORGE_R540_PERL_REENTRY=mock as_r540_recover_ca_certificates || rc=$?
+[ "$rc" = 60 ]
 if APPFORGE_R540_CANDIDATE=0 as_r540_recover_ca_certificates;then exit 1;fi
 if APPFORGE_R2_RELEASE_AUTHORIZED=0 as_r540_recover_ca_certificates;then exit 1;fi
 [ "$(wc -l < "$tmp/calls" | tr -d ' ')" = 1 ]

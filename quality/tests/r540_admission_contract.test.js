@@ -142,9 +142,24 @@ test('R540 certificate recovery is limited to original authenticated Android Cor
  assert.match(recover,/\$as_owner" = ANDROID_CORE/);
  assert.match(recover,/\$as_arch" = arm64/);
  assert.match(recover,/\$2=="iF " && \$1=="ca-certificates"/);
- assert.match(recover,/as_r540_probe_perl \|\|/);
+ assert.match(recover,/if ! as_r540_probe_perl;then/);
  assert.match(recover,/dpkg --configure ca-certificates/);
  assert.doesNotMatch(recover,/dpkg --configure -a|--force|apt-get install/);
- assert.match(apt,/as_r540_recover_ca_certificates \|\| return "\$as_install_rc"/);
+ assert.match(apt,/as_r540_recover_ca_certificates \|\| return 60/);
  assert.ok(apt.indexOf('as_r540_recover_ca_certificates || return')<apt.indexOf('as_audit=$(dpkg --audit)'));
+});
+
+test('R540 fresh PRoot reentry is one-shot, same-root and transaction digest bound',()=>{
+ const m=read('OfflineBuildPackManager.kt');
+ assert.match(m,/command.startsWith\("APPFORGE_R540_CANDIDATE=1 "\)/);
+ assert.match(m,/result.exitCode==75 && windowsProrootReentry==0/);
+ assert.match(m,/APPFORGE_R540_PERL_REENTRY_REQUIRED:/);
+ assert.match(m,/findAll\(result.output\).toList\(\).singleOrNull\(\)/);
+ assert.match(m,/execute\(shell,rootfs,workspace,"\$suffix-perl-reentry"/);
+ const apt=readFileSync(new URL('../../android-app/app/src/main/assets/device-build/apt-snapshot-lock.sh',import.meta.url),'utf8');
+ assert.match(apt,/as_r540_transaction_manifest/);
+ assert.match(apt,/as_r540_reopen_reentry \|\|/);
+ assert.match(apt,/APPFORGE_R540_PERL_REENTRY_AUTHENTICATED/);
+ assert.match(apt,/APPFORGE_R540_PERL_PROBE_FAILED_FRESH_SESSION/);
+ assert.match(apt,/as_r540_seal_reentry \|\| return "\$as_install_rc"/);
 });
