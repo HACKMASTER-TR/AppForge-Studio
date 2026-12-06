@@ -1,4 +1,4 @@
-package com.appforge.research.r540.r87physical1;
+package com.appforge.research.r540.r87physical2;
 import com.appforge.studio.build.R540R87PhysicalBridge;
 
 import android.app.Activity;
@@ -84,7 +84,7 @@ public final class ProbeActivity extends Activity {
         return result;
     }
     private void runProbe(){
-        StringBuilder log=new StringBuilder("R540_ANDROID_TERMUX_R87_PHYSICAL_V1\nSOURCE="+SOURCE+"\nSDK="+Build.VERSION.SDK_INT+"\nABI="+Arrays.toString(Build.SUPPORTED_ABIS)+"\n");
+        StringBuilder log=new StringBuilder("R540_ANDROID_TERMUX_R87_PHYSICAL_V2\nSOURCE="+SOURCE+"\nSDK="+Build.VERSION.SDK_INT+"\nABI="+Arrays.toString(Build.SUPPORTED_ABIS)+"\n");
         Path root=null;
         Path temp=null;
         Path libs=null;
@@ -235,12 +235,16 @@ public final class ProbeActivity extends Activity {
             relocateCheck(base,root,temp,"verify","original");
             final List<String> guestBase=base;
             final Path guestTemp=temp;
-            R540R87PhysicalBridge.exercise(this,root.toFile(),(guest,step,expected)->{
+            R540R87PhysicalBridge.exercise(this,root.toFile(),temp.resolve("r87-scratch").toFile(),(guest,step,expected)->{
                 if(expected.isEmpty())relocateCheck(guestBase,guest.toPath(),guestTemp,step);
                 else relocateCheck(guestBase,guest.toPath(),guestTemp,step,expected);
             },log);
             log.append("R540_ANDROID_PROBE=PASS\n");
-        }catch(Throwable e){log.append("R540_ANDROID_PROBE=FAIL\nERROR=").append(e.toString()).append("\n");}
+        }catch(Throwable e){log.append("R540_ANDROID_PROBE=FAIL\nERROR=").append(e.toString()).append("\n");
+            java.io.StringWriter trace=new java.io.StringWriter();
+            e.printStackTrace(new java.io.PrintWriter(trace));
+            log.append("R87_FAILURE_TRACE_BEGIN\n").append(trace.toString()).append("R87_FAILURE_TRACE_END\n");
+        }
         finally{
             if(libs!=null)try{erase(libs);}catch(Exception e){log.append("LIBS_CLEANUP=FAIL\n");}
             if(runHome!=null)try{erase(runHome);}catch(Exception e){log.append("FIXTURE_CLEANUP=FAIL\n");}

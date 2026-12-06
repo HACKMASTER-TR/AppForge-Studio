@@ -21,8 +21,8 @@ object R540R87PhysicalBridge {
         fun check(root:File,step:String,expected:String)
     }
 
-    @JvmStatic fun exercise(context:Context,root:File,guest:Guest,log:StringBuilder) {
-        require(context.packageName=="com.appforge.research.r540.r87physical1")
+    @JvmStatic fun exercise(context:Context,root:File,scratch:File,guest:Guest,log:StringBuilder) {
+        require(context.packageName=="com.appforge.research.r540.r87physical2")
         require(context.checkSelfPermission(android.Manifest.permission.INTERNET)!=PackageManager.PERMISSION_GRANTED)
         val appHome=context.noBackupFilesDir.canonicalFile
         val parent=requireNotNull(root.parentFile)
@@ -55,7 +55,17 @@ object R540R87PhysicalBridge {
         val obj=File(objects,entry.digest)
         RuntimeFileClone.copy(File(root,relative).toPath(),obj.toPath(),false)
         val plan=R87PersistentContent.Plan(digest,mapOf(relative to entry))
-        val scratch=File(parent,"scratch").apply{check(mkdir())}
+        // The real R87 rejects destinations under the source root's parent.
+        // Use a separate private temporary tree, owned by the Activity.
+        RecoveryPathAnchor.check(scratch)
+        val scratchParent=requireNotNull(scratch.parentFile)
+        require(scratch.name=="r87-scratch" && scratchParent.parentFile==appHome &&
+            scratchParent.name.startsWith("r540-temp-")){"R87_RESEARCH_SCRATCH_OWNER"}
+        require(!scratch.toPath().startsWith(parent.toPath()) &&
+            !parent.toPath().startsWith(scratch.toPath())){"R87_RESEARCH_SCRATCH_OVERLAP"}
+        require(scratch.mkdir()){"R87_RESEARCH_SCRATCH_CREATE"}
+        log.append("R87_SCRATCH_DISJOINT=PASS\n")
+        log.append("R87_SCRATCH_USABLE_BYTES=").append(scratch.usableSpace).append('\n')
         log.append("R87_FIXTURE_PACK_BYTES=").append(entry.size).append('\n')
         log.append("R87_REFLINK_SUPPORTED=").append(RuntimeFileClone.supported(scratch)).append('\n')
         require(R87PersistentContent.packRoot(root,cas,plan)==entry.size)
@@ -67,18 +77,21 @@ object R540R87PhysicalBridge {
         runBlocking {
             for(fast in listOf(false,true)){
                 val name=if(fast)"FAST" else "DURABLE"
+                log.append("R87_").append(name).append("_START\n")
                 val start=System.nanoTime()
                 R540TermuxCopySeal.withVerifiedCopy(root,cas,plan,scratch,fast){clone,_,proof->
-                    require(proof.sourceSeal==digest && proof.rebased>0 && proof.projectedDigest!=digest)
-                    require(File(clone,relative).isFile)
+                    log.append("R87_").append(name).append("_VERIFIED_CALLBACK=PASS\n")
+                    require(proof.sourceSeal==digest && proof.rebased>0 && proof.projectedDigest!=digest){"R87_RESEARCH_PROOF_INVALID"}
+                    require(File(clone,relative).isFile){"R87_RESEARCH_ARCHIVE_MISSING"}
                     require(RuntimeGenerationStore(clone).treeDigest(RuntimeGenerationStore(clone).acceptanceInventory())==proof.projectedDigest)
                     require(sealFile.readBytes().contentEquals(raw))
+                    log.append("R87_").append(name).append("_GUEST_VERIFY_START\n")
                     guest.check(clone,"verify","original")
                     guest.check(clone,"mutate","")
                     guest.check(clone,"verify","changed")
                     // The only mutated guest group is the research seed; read
                     // its original bytes without executing the packed root.
-                    require(File(root,"tmp/r540-relocate/a").readText()=="original")
+                    require(File(root,"tmp/r540-relocate/a").readText()=="original"){"R87_RESEARCH_SOURCE_MUTATED"}
                     log.append("R87_").append(name).append("_REBASED=").append(proof.rebased).append('\n')
                 }
                 require(store.acceptanceInventory()==packed)
@@ -88,7 +101,8 @@ object R540R87PhysicalBridge {
                 log.append("R87_").append(name).append("_MS=").append((System.nanoTime()-start)/1_000_000L).append('\n')
             }
         }
-        require(R87PersistentContent.restoreRoot(root,cas,plan)==entry.size)
+        log.append("R87_RESTORE_START\n")
+        require(R87PersistentContent.restoreRoot(root,cas,plan)==entry.size){"R87_RESEARCH_RESTORE_COUNT"}
         require(!R87PersistentContent.hasMarker(root) && store.acceptanceInventory()==full)
         store.reviewArchiveSeal()
         guest.check(root,"verify","original")

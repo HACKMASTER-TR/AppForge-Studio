@@ -732,8 +732,8 @@ jobs:
           python3 scripts/generate-second-brain-snapshot.py --check
           SRC=quality/research/r540-r87-physical
           DEST=android-app/app/src/main/java
-          mkdir -p "$DEST/com/appforge/research/r540/r87physical1"
-          cp "$SRC/ProbeActivity.java" "$DEST/com/appforge/research/r540/r87physical1/"
+          mkdir -p "$DEST/com/appforge/research/r540/r87physical2"
+          cp "$SRC/ProbeActivity.java" "$DEST/com/appforge/research/r540/r87physical2/"
           cp "$SRC/R540R87PhysicalBridge.kt" "$DEST/com/appforge/studio/build/"
           # Intermediate debug build is never published or installed.
           # No original application identity or signing material is requested.
@@ -755,7 +755,7 @@ jobs:
           mkdir -p r87-build/assets r87-output
           cp probe-input/fixture.zip probe-input/fixture.json probe-input/SHA256SUMS r87-build/assets/
           cp termux-input/native-libs.tsv termux-input/termux-packages.json r87-build/assets/
-          "$BT/aapt2" link -I "$SDK" --manifest quality/research/r540-r87-physical/AndroidManifest.xml --min-sdk-version 26 --target-sdk-version 37 --version-code 1 --version-name r87-physical-1 -A r87-build/assets -o r87-build/base.apk
+          "$BT/aapt2" link -I "$SDK" --manifest quality/research/r540-r87-physical/AndroidManifest.xml --min-sdk-version 26 --target-sdk-version 37 --version-code 1 --version-name r87-physical-2 -A r87-build/assets -o r87-build/base.apk
           python3 - <<'PY'
           import zipfile,pathlib,re
           apks=list(pathlib.Path("android-app/app/build/outputs/apk/debug").glob("*.apk"))
@@ -772,26 +772,26 @@ jobs:
           PY
           "$BT/zipalign" -P 16 -f 4 r87-build/base.apk r87-build/aligned.apk
           keytool -genkeypair -keystore r87-build/research.jks -storepass research-only -keypass research-only -alias research -keyalg RSA -keysize 2048 -validity 365 -dname 'CN=AppForge R540 R87 Physical Research Only'
-          "$BT/apksigner" sign --ks r87-build/research.jks --ks-pass pass:research-only --key-pass pass:research-only --out r87-output/AppForge-R540-R87-Physical-1.apk r87-build/aligned.apk
-          "$BT/apksigner" verify --verbose --print-certs r87-output/AppForge-R540-R87-Physical-1.apk
-          "$BT/aapt2" dump badging r87-output/AppForge-R540-R87-Physical-1.apk | tee r87-build/badging.txt
-          grep -q "package: name='com.appforge.research.r540.r87physical1'" r87-build/badging.txt
+          "$BT/apksigner" sign --ks r87-build/research.jks --ks-pass pass:research-only --key-pass pass:research-only --out r87-output/AppForge-R540-R87-Physical-2.apk r87-build/aligned.apk
+          "$BT/apksigner" verify --verbose --print-certs r87-output/AppForge-R540-R87-Physical-2.apk
+          "$BT/aapt2" dump badging r87-output/AppForge-R540-R87-Physical-2.apk | tee r87-build/badging.txt
+          grep -q "package: name='com.appforge.research.r540.r87physical2'" r87-build/badging.txt
           grep -q "targetSdkVersion:'37'" r87-build/badging.txt
           if grep -q 'uses-permission:' r87-build/badging.txt; then exit 1; fi
-          "$BT/dexdump" -f r87-output/AppForge-R540-R87-Physical-1.apk >/dev/null
+          "$BT/dexdump" -f r87-output/AppForge-R540-R87-Physical-2.apk >/dev/null
           python3 - <<'PY'
           import zipfile
-          with zipfile.ZipFile("r87-output/AppForge-R540-R87-Physical-1.apk") as z:
+          with zipfile.ZipFile("r87-output/AppForge-R540-R87-Physical-2.apk") as z:
               raw=b"".join(z.read(n) for n in z.namelist() if n.endswith(".dex"))
-              for name in (b"Lcom/appforge/studio/build/R540R87PhysicalBridge;",b"Lcom/appforge/studio/build/R540TermuxCopySeal;",b"Lcom/appforge/studio/build/R87PersistentContent;",b"Lcom/appforge/research/r540/r87physical1/ProbeActivity;"):
+              for name in (b"Lcom/appforge/studio/build/R540R87PhysicalBridge;",b"Lcom/appforge/studio/build/R540TermuxCopySeal;",b"Lcom/appforge/studio/build/R87PersistentContent;",b"Lcom/appforge/research/r540/r87physical2/ProbeActivity;"):
                   assert name in raw,name
           PY
-          (cd r87-output && sha256sum AppForge-R540-R87-Physical-1.apk > SHA256SUMS)
+          (cd r87-output && sha256sum AppForge-R540-R87-Physical-2.apk > SHA256SUMS)
           echo R540_R87_PHYSICAL_RESEARCH_APK=PASS
           echo R540_TERMUX_R87_PHYSICAL=NOT_RUN
       - uses: actions/upload-artifact@v4
         with:
-          name: r540-r87-physical-probe-1
+          name: r540-r87-physical-probe-2
           path: r87-output/
           if-no-files-found: error
           retention-days: 7

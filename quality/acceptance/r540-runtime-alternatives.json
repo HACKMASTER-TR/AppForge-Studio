@@ -620,6 +620,33 @@
         },
         "researchCertSha256": "9b40e036a0c7408130e716351ddb8016b83838c77d46eed7b493308c0e3cf79f",
         "targetSdk": 37
+      },
+      "v1Physical": {
+        "sdk": 37,
+        "abi": "arm64-v8a",
+        "nativeInputs": "PASS",
+        "internetPermission": "DENIED",
+        "archives": "48/48 PASS",
+        "archiveBytes": 25022644,
+        "aptExit": 0,
+        "exactPerl": "4/4 PASS",
+        "freshExit": 0,
+        "termuxPhysical": "PASS",
+        "fixtureSeal": "PASS",
+        "packBytes": 1780386,
+        "reflinkSupported": false,
+        "pack": "PASS",
+        "physical": "FAIL",
+        "error": "java.lang.IllegalArgumentException: Failed requirement.",
+        "activation": "NO",
+        "diagnosis": "Research scratch created inside source parent; real copyPackedForAcceptance rejects overlapping namespace. Exact stack not captured in v1."
+      },
+      "v2": {
+        "package": "com.appforge.research.r540.r87physical2",
+        "scope": "RESEARCH_ONLY",
+        "correction": "Independent Activity-owned temp/r87-scratch, disjoint source parent assertion, phase markers, exception stack/cause/suppressed diagnostics; no R87 safety checks changed.",
+        "physical": "NOT_RUN",
+        "productionApproved": false
       }
     }
   }
