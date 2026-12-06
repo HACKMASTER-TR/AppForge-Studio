@@ -460,7 +460,27 @@
       "scope": "RESEARCH_ONLY",
       "correction": "Explicit guest /usr/bin/env -i with fixed Linux PATH, HOME, TMPDIR and clean LD variables; verify fixture tools and guest APT/DPKG discovery/version before transaction. Same signed package bytes pinned.",
       "physical": "NOT_RUN",
-      "productionApproved": false
+      "productionApproved": false,
+      "ci": {
+        "source": "5332c957fe5282e922b5110e566c5ca2a5c642de",
+        "run": 47680309491,
+        "jobs": [
+          146179577163,
+          146180587377,
+          146180587419
+        ],
+        "signedInputs": "PASS",
+        "apk": "PASS",
+        "physical": "NOT_RUN",
+        "artifact": {
+          "id": 16000224241,
+          "name": "r540-android-termux-probe-2",
+          "size": 56131027,
+          "zipSha256": "cc0be4b67d7a1d2a3ffe33b90f2ee47ab48c1d8bea56b380329d5abe1c5ccae1"
+        },
+        "researchCertSha256": "66fba539a4df9890dcadb5f2aa3bbe4fa5fd3b9f61305eba916d8d9debae17f9",
+        "targetSdk": 37
+      }
     }
   }
 }
