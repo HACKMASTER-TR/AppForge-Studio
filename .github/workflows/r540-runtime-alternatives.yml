@@ -6,6 +6,7 @@ on:
       - '.github/workflows/r540-runtime-alternatives.yml'
       - 'quality/acceptance/r540-runtime-alternatives.json'
       - 'quality/research/r540-android-probe/**'
+      - 'android-app/app/src/main/java/com/appforge/studio/build/L2sRebase.java'
   workflow_dispatch:
 permissions:
   contents: read
@@ -312,7 +313,7 @@ jobs:
           set -euo pipefail
           SRC="$GITHUB_WORKSPACE/quality/research/r540-android-probe"
           mkdir -p "$RUNNER_TEMP/r540-rebase-classes"
-          javac --release 8 -d "$RUNNER_TEMP/r540-rebase-classes" "$SRC/L2sRebase.java" "$SRC/L2sRebaseTest.java"
+          javac --release 8 -d "$RUNNER_TEMP/r540-rebase-classes" "$GITHUB_WORKSPACE/android-app/app/src/main/java/com/appforge/studio/build/L2sRebase.java" "$SRC/L2sRebaseTest.java"
           java -cp "$RUNNER_TEMP/r540-rebase-classes" com.appforge.research.r540.txn4.L2sRebaseTest
       - name: Independent root clone and atomic relocation research
         shell: bash
@@ -333,7 +334,7 @@ jobs:
           sudo python3 "$probe" txn-clone >clone-before.json
           cmp source-before.json clone-before.json
           echo R540_RAW_CLONE_INVENTORY=PASS
-          java -cp "$RUNNER_TEMP/r540-rebase-classes" com.appforge.research.r540.txn4.L2sRebase "$PWD/txn-clone" "$PWD/txn-l2s"
+          java -cp "$RUNNER_TEMP/r540-rebase-classes" com.appforge.studio.build.L2sRebase "$PWD/txn-clone" "$PWD/txn-l2s"
           run_root txn-clone verify original
           run_root txn-clone mutate
           run_root txn-clone verify changed
@@ -341,7 +342,7 @@ jobs:
           cmp source-before.json source-after.json
           echo R540_CLONE_SOURCE_UNCHANGED=PASS
           mv txn-clone txn-relocated
-          java -cp "$RUNNER_TEMP/r540-rebase-classes" com.appforge.research.r540.txn4.L2sRebase "$PWD/txn-relocated" "$PWD/txn-clone" "$PWD/txn-l2s"
+          java -cp "$RUNNER_TEMP/r540-rebase-classes" com.appforge.studio.build.L2sRebase "$PWD/txn-relocated" "$PWD/txn-clone" "$PWD/txn-l2s"
           run_root txn-relocated verify changed
           sudo python3 "$probe" txn-l2s >source-final.json
           cmp source-before.json source-final.json
@@ -406,7 +407,7 @@ jobs:
           test -s "$SDK"
           mkdir -p probe-build/classes probe-build/dex probe-build/assets probe-output
           SRC="$GITHUB_WORKSPACE/quality/research/r540-android-probe"
-          javac --release 8 -cp "$SDK" -d probe-build/classes "$SRC/ProbeActivity.java" "$SRC/L2sRebase.java"
+          javac --release 8 -cp "$SDK" -d probe-build/classes "$SRC/ProbeActivity.java" "$GITHUB_WORKSPACE/android-app/app/src/main/java/com/appforge/studio/build/L2sRebase.java"
           "$BT/d8" --lib "$SDK" --min-api 26 --output probe-build/dex $(find probe-build/classes -name '*.class')
           cp probe-input/fixture.zip probe-input/fixture.json probe-input/SHA256SUMS probe-input/LICENSE-Crest.txt probe-build/assets/
           if [ -f probe-input/NOTICE-Crest.txt ]; then cp probe-input/NOTICE-Crest.txt probe-build/assets/; fi

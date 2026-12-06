@@ -266,5 +266,24 @@
       "pointer selection and rollback leave root path and digest unchanged"
     ],
     "productionApproved": false
+  },
+  "storageCharacterizationCI": {
+    "run": 47634875662,
+    "job": 146035575436,
+    "source": "4d3a4c39c3ea3c55947c47935c944be66c922fb0",
+    "appTests": 1073,
+    "htmlTests": 6,
+    "sourceTests": 19,
+    "failures": 0,
+    "secondBrainEvidence": 1261,
+    "wikiPages": 60,
+    "scope": "characterization only"
+  },
+  "storageVerifiedCopyResearch": {
+    "scope": "UNPUBLISHED_ONLY",
+    "canonicalRebase": "android-app/app/src/main/java/com/appforge/studio/build/L2sRebase.java",
+    "adapter": "R540CrestCopySeal",
+    "legacySeal": "UNCHANGED",
+    "productionApproved": false
   }
 }

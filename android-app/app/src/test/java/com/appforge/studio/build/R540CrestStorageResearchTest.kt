@@ -115,6 +115,76 @@ class R540CrestStorageResearchTest {
         store.reviewArchiveSeal()
     }
 
+    @Test fun verifiedCrestDurableCopyUsesSharedRebase()=fixture{root,cas,plan->
+        exerciseVerified(root,cas,plan,false)
+    }
+
+    @Test fun verifiedCrestFastCopyUsesSharedRebase()=fixture{root,cas,plan->
+        exerciseVerified(root,cas,plan,true)
+    }
+
+    private fun exerciseVerified(root:File,cas:File,plan:R87PersistentContent.Plan,fast:Boolean){
+        val store=RuntimeGenerationStore(root)
+        val full=store.snapshot()
+        val originalSeal=File(root.parentFile,".v3-active-generation.json").readBytes()
+        R87PersistentContent.packRoot(root,cas,plan)
+        val packed=store.snapshot()
+        val scratch=File(cas.parentFile,"verified-scratch").apply{check(mkdir())}
+        runBlocking{
+            R540CrestCopySeal.withVerifiedCopy(root,cas,plan,scratch,fast){clone,_,proof->
+                assertEquals(2,proof.rebased)
+                assertEquals(plan.seal,proof.sourceSeal)
+                assertNotEquals(plan.seal,proof.projectedDigest)
+                val expected=full.toMutableMap()
+                for(relative in memberPaths)expected[relative]=full.getValue(relative).copy(digest=File(clone,backing).path)
+                val cloneStore=RuntimeGenerationStore(clone)
+                assertEquals(expected,cloneStore.snapshot())
+                assertEquals(proof.projectedDigest,cloneStore.treeDigest(expected))
+                assertArrayEquals(originalSeal,File(clone.parentFile,".v3-active-generation.json").readBytes())
+                File(clone,memberPaths.first()).writeText("verified clone only")
+                assertEquals("verified clone only",File(clone,memberPaths.last()).readText())
+                assertEquals("original backing",File(root,backing).readText())
+            }
+        }
+        assertEquals(packed,store.snapshot())
+        assertArrayEquals(originalSeal,File(root.parentFile,".v3-active-generation.json").readBytes())
+        assertTrue(R87PersistentContent.hasMarker(root))
+        assertTrue(scratch.listFiles()!!.isEmpty())
+        R87PersistentContent.restoreRoot(root,cas,plan)
+        assertEquals(full,store.snapshot())
+        store.reviewArchiveSeal()
+    }
+
+    @Test fun corruptRawCloneCannotBeRebasedOrExecuted()=fixture{root,cas,plan->
+        R87PersistentContent.packRoot(root,cas,plan)
+        val before=RuntimeGenerationStore(root).snapshot()
+        val scratch=File(cas.parentFile,"negative-scratch").apply{check(mkdir())}
+        runBlocking{
+            R87PersistentContent.withDisposableCopy(root,cas,plan,scratch){clone,_->
+                val link=File(clone,memberPaths.first()).toPath()
+                File(clone,backing).writeText("corrupt clone")
+                assertThrows(IllegalArgumentException::class.java){R540CrestCopySeal.verifyAndRebase(root,clone,plan.seal)}
+                assertEquals(File(root,backing).toPath(),Files.readSymbolicLink(link))
+            }
+        }
+        assertEquals(before,RuntimeGenerationStore(root).snapshot())
+        assertEquals("original backing",File(root,backing).readText())
+    }
+
+    @Test fun packedCrestBackingPlanIsRejectedBeforeAction()=fixture{root,cas,plan->
+        val store=RuntimeGenerationStore(root)
+        val before=store.snapshot()
+        val scratch=File(cas.parentFile,"blocked-scratch").apply{check(mkdir())}
+        val bad=R87PersistentContent.Plan(plan.seal,plan.entries+(backing to before.getValue(backing)))
+        var executed=false
+        assertThrows(IllegalArgumentException::class.java){runBlocking{
+            R540CrestCopySeal.withVerifiedCopy(root,cas,bad,scratch,true){_,_,_->executed=true}
+        }}
+        assertFalse(executed)
+        assertEquals(before,store.snapshot())
+        assertFalse(R87PersistentContent.hasMarker(root))
+    }
+
     @Test fun actualR540PointerSelectionAndRollbackDoNotMoveRoots(){
         val home=Files.createTempDirectory("r540-crest-pointer-").toFile().canonicalFile
         try{
