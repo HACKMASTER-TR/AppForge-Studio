@@ -394,6 +394,47 @@
       "private loader and link store",
       "physical direct linkat, 48 packages, fresh exact Perl, shm"
     ],
-    "productionApproved": false
+    "productionApproved": false,
+    "ci": {
+      "source": "3f1fcb98921ab9d3af80688dc28bf857d4170ba5",
+      "run": 47650958044,
+      "jobs": [
+        146087458003,
+        146088298327,
+        146088298362
+      ],
+      "signedInputs": "PASS",
+      "nativeDependencyClosure": "PASS",
+      "apk": "PASS",
+      "physical": "NOT_RUN",
+      "artifact": {
+        "id": 15987999818,
+        "name": "r540-android-termux-probe-1",
+        "size": 56130621,
+        "zipSha256": "9b1774ccb7b368c6a7d3363f57005b878dcd6a4b94ce94978123b452a740c9cc"
+      },
+      "researchCertSha256": "5860464f4bf35d2e637c370e2554bf2f20e3442c7c6347b87f6b74c0458fe260",
+      "targetSdk": 37,
+      "packages": [
+        {
+          "name": "proot",
+          "version": "5.1.107.104",
+          "size": 116360,
+          "sha256": "deecd14c8f2e05f2235d9edddc211ba288033091e10dbc06c0619a5af6f064db"
+        },
+        {
+          "name": "libtalloc",
+          "version": "2.5.0",
+          "size": 34036,
+          "sha256": "556591f43bb773ad8777e1a29522640866a55f95dab71914418b94a8c58ad5a7"
+        },
+        {
+          "name": "libandroid-shmem",
+          "version": "0.7",
+          "size": 7216,
+          "sha256": "0da3a24d558b93c92bcf8d611e0826a99ff96e396b148e6cdf33b47c47c57ff6"
+        }
+      ]
+    }
   }
 }
