@@ -22,6 +22,15 @@ public final class L2sRebaseTest {
             Path a=Files.createSymbolicLink(root.resolve("a"),original.resolve(name));
             Path b=Files.createSymbolicLink(root.resolve("b"),original.resolve(name));
             Path ordinary=Files.createSymbolicLink(root.resolve("ordinary"),Paths.get("/usr/bin/example"));
+            Map<String,String> unrelated=new LinkedHashMap<>();
+            unrelated.put("root-link","/");
+            unrelated.put("root-child-link","/bin");
+            unrelated.put("device-link","/dev/null");
+            unrelated.put("relative-link","../usr/bin");
+            unrelated.put("relative-leaf","local-file");
+            unrelated.put("guest-proc-link","/proc");
+            for(Map.Entry<String,String> e:unrelated.entrySet())
+                Files.createSymbolicLink(root.resolve(e.getKey()),Paths.get(e.getValue()));
             Path bad=Files.createSymbolicLink(root.resolve("bad"),base.resolve("foreign/.l2s/"+name));
             reject(root,old);check(Files.readSymbolicLink(a).equals(original.resolve(name)));
             Files.delete(bad);
@@ -35,6 +44,8 @@ public final class L2sRebaseTest {
             check(Files.readSymbolicLink(a).equals(store.resolve(name)));
             check(Files.readSymbolicLink(b).equals(store.resolve(name)));
             check(Files.readSymbolicLink(ordinary).equals(Paths.get("/usr/bin/example")));
+            for(Map.Entry<String,String> e:unrelated.entrySet())
+                check(Files.readSymbolicLink(root.resolve(e.getKey())).equals(Paths.get(e.getValue())));
             Files.write(a,"updated".getBytes(StandardCharsets.UTF_8));
             check(new String(Files.readAllBytes(b),StandardCharsets.UTF_8).equals("updated"));
             check(new String(Files.readAllBytes(original.resolve(name)),StandardCharsets.UTF_8).equals("source"));
@@ -42,6 +53,9 @@ public final class L2sRebaseTest {
             Path moved=base.resolve("moved");Files.move(root,moved,StandardCopyOption.ATOMIC_MOVE);
             check(L2sRebase.rebase(moved,Arrays.asList(root,old))==2);
             check(new String(Files.readAllBytes(moved.resolve("b")),StandardCharsets.UTF_8).equals("updated"));
+            for(Map.Entry<String,String> e:unrelated.entrySet())
+                check(Files.readSymbolicLink(moved.resolve(e.getKey())).equals(Paths.get(e.getValue())));
+            System.out.println("R540_ORDINARY_SYMLINK_PRESERVATION=PASS");
             System.out.println("R540_L2S_REBASE_CONTRACT=PASS");
         }finally{
             try(Stream<Path> s=Files.walk(base)){for(Path p:s.sorted(Comparator.reverseOrder()).toArray(Path[]::new))Files.deleteIfExists(p);}

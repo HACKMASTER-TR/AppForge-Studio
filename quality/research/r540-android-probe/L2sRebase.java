@@ -56,8 +56,11 @@ public final class L2sRebase {
             for(Path p:walk.toArray(Path[]::new)){
                 if(!Files.isSymbolicLink(p))continue;
                 Path old=Files.readSymbolicLink(p);
-                if(!old.isAbsolute()||old.getParent()==null||
-                   !old.getParent().getFileName().toString().equals(".l2s"))continue;
+                // Ordinary guest links such as /bin or /dev/null are not
+                // store members. A filesystem root has no filename.
+                Path parent=old.getParent();
+                if(!old.isAbsolute()||parent==null||
+                   !".l2s".equals(Objects.toString(parent.getFileName(),"")))continue;
                 need(!p.startsWith(store),"unexpected symlink within store");
                 need(old.equals(old.normalize())&&prefixes.contains(old.getParent()),"unknown store prefix: "+old);
                 String name=old.getFileName().toString();
