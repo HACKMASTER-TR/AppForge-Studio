@@ -316,7 +316,7 @@ ROW
 )
 
 as_r540_probe_perl() {
- env -u PERL5LIB -u PERL5OPT /usr/bin/perl -MIO::Seekable -MIO::File -MFileHandle -MPOSIX -MDebconf::Template -MDebconf::Db -e 'print "APPFORGE_R540_PERL_PROBE=PASS\n"'
+ env -u PERL5LIB -u PERL5OPT LC_ALL=C /usr/bin/perl -MIO::Seekable -MIO::File -MFileHandle -MPOSIX -MDebconf::Template -MDebconf::Db -e 'print "APPFORGE_R540_PERL_PROBE=PASS\n"'
 }
 
 as_r540_recover_ca_certificates() (
@@ -349,9 +349,15 @@ as_r540_recover_ca_certificates() (
    return 75
   fi
   echo 'APPFORGE_R540_PERL_PROBE_FAILED_FRESH_SESSION' >&2
+  # Fixed paths only. A readable file and matching archive do not prove dlopen.
+  for as_r540_file in /usr/bin/perl /usr/lib/aarch64-linux-gnu/perl-base/Fcntl.pm /usr/lib/aarch64-linux-gnu/perl-base/auto/Fcntl/Fcntl.so /usr/lib/aarch64-linux-gnu/perl-base/auto/POSIX/POSIX.so;do
+   if [ -f "$as_r540_file" ] && [ ! -L "$as_r540_file" ];then
+    printf 'APPFORGE_R540_PERL_FILE:%s:bytes=%s:sha256=%s\n' "$as_r540_file" "$(wc -c < "$as_r540_file" | tr -d ' ')" "$(sha256sum "$as_r540_file" | cut -d ' ' -f1)" >&2
+   else printf 'APPFORGE_R540_PERL_FILE:%s:missing-or-link\n' "$as_r540_file" >&2;fi
+  done
   # Explicit loader is diagnostic only; it never substitutes for direct exec.
   if [ -x /lib/ld-linux-aarch64.so.1 ];then
-   if env -u PERL5LIB -u PERL5OPT PROROOT_GUEST_EXE=/usr/bin/perl /lib/ld-linux-aarch64.so.1 --library-path /lib/aarch64-linux-gnu:/usr/lib/aarch64-linux-gnu /usr/bin/perl -MFcntl -MPOSIX -e 'print "APPFORGE_R540_EXPLICIT_LOADER_PROBE=PASS\n"';then :
+   if env -u PERL5LIB -u PERL5OPT LC_ALL=C PROROOT_GUEST_EXE=/usr/bin/perl /lib/ld-linux-aarch64.so.1 --library-path /lib/aarch64-linux-gnu:/usr/lib/aarch64-linux-gnu /usr/bin/perl -MFcntl -MPOSIX -e 'print "APPFORGE_R540_EXPLICIT_LOADER_PROBE=PASS\n"';then :
    else echo 'APPFORGE_R540_EXPLICIT_LOADER_PROBE=FAIL' >&2;fi
   fi
   as_fail 'R540 Perl/Debconf still fails in fresh session; no configure';return 60
@@ -405,6 +411,7 @@ as_r540_reopen_reentry() (
   as_r540_verify_repair_pin "$as_pkg" "$as_ver" "$as_cpu" "$as_r540_state" || return 60
  done < "$as_transaction/packages.tsv"
  echo 'APPFORGE_R540_PERL_REENTRY_AUTHENTICATED'
+ echo 'APPFORGE_R540_ALTERNATE_LOADER_REQUESTED'
 )
 as_install_files() {
  # Install exact package versions with APT networking disabled, using verified CAS.

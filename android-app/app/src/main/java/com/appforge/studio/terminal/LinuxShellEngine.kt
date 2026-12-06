@@ -43,7 +43,8 @@ internal class LinuxShellEngine(
         workspace: File,
         command: String,
         confirmed: Boolean = false,
-        timeoutMs: Long = 120_000L
+        timeoutMs: Long = 120_000L,
+        disableStaticLoader: Boolean = false
     ): LinuxShellResult =
         withContext(
             Dispatchers.IO
@@ -98,7 +99,7 @@ internal class LinuxShellEngine(
                 ProcessBuilder(
                     listOf(
                         launcher.absolutePath
-                    ) + arguments
+                    ) + (if(disableStaticLoader) listOf("--no-static-loader") else emptyList()) + arguments
                 )
                     .directory(
                         applicationContext

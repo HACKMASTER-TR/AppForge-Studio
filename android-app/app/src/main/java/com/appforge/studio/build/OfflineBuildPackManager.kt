@@ -889,6 +889,11 @@ internal object OfflineBuildPackManager {
                 kotlinx.coroutines.delay(500)
             }
         }
+        // The documented Proroot alternate exec route is restricted to the
+        // single authenticated R540 Android Core recovery invocation.
+        val r540AlternateLoader=module==OfflineModuleId.ANDROID_CORE && r2Authorized &&
+            windowsProrootReentry==1 &&
+            Regex("^APPFORGE_R540_PERL_REENTRY=[a-f0-9]{64} APPFORGE_R540_CANDIDATE=1 ").containsMatchIn(command)
         val result = try {
             shell.execute(
                 sessionId = sessionId,
@@ -897,7 +902,8 @@ internal object OfflineBuildPackManager {
                 command = "export ANDROID_USER_HOME=/workspace/.appforge-sdk-user/.android ANDROID_SDK_HOME=/workspace/.appforge-sdk-user; " +
                     "export APPFORGE_R2_RELEASE_AUTHORIZED=${if(r2Authorized)1 else 0}; export APPFORGE_APT_MANAGED_INSTALL=${if(module!=null)1 else 0}; export APPFORGE_APT_REQUIRE_CONSENT=${if(module!=null)1 else 0}; export APPFORGE_NATIVE_DOWNLOAD_BROKER=${if(broker!=null)"/workspace/native-downloads" else ""}; export PYTHONPATH=/workspace/runtime/python-telemetry:\${PYTHONPATH:-}; export PATH=/opt/appforge-device/telemetry-bin:\$PATH; export APPFORGE_DOWNLOAD_TELEMETRY=/workspace/module-download.json; "+command,
                 confirmed = true,
-                timeoutMs = timeoutBudgetMs
+                timeoutMs = timeoutBudgetMs,
+                disableStaticLoader = r540AlternateLoader
             )
         } finally {poller.cancel();brokerJob?.cancel();AptDownloadConsent.clear(operation)}
         control.checkpoint()
@@ -921,7 +927,7 @@ internal object OfflineBuildPackManager {
             if(request!=null) {
                 control.checkpoint()
                 progress(ModuleProgress(OfflineModuleId.ANDROID_CORE,operation,ModulePhase.PREPARING,
-                    detail="Doğrulanmış Perl paketleri için PRoot oturumu yenileniyor (1/1)."))
+                    detail="Doğrulanmış Perl paketleri için alternatif PRoot yükleyici deneniyor (1/1)."))
                 execute(shell,rootfs,workspace,"$suffix-perl-reentry",
                     "APPFORGE_R540_PERL_REENTRY="+request.groupValues[1]+" "+command,
                     module,operation,progress,control,r2Authorized,1,diagnosticBase)
@@ -943,6 +949,19 @@ internal object OfflineBuildPackManager {
             execute(shell,rootfs,workspace,"$suffix-reentry-${windowsProrootReentry + 1}",
                 "APPFORGE_R63_WINDOWS_REENTRY=1 $command",module,operation,progress,control,r2Authorized,windowsProrootReentry+1,diagnosticBase)
             return@coroutineScope
+        }
+        // A successful alternate installation is not proof that the ordinary
+        // runtime can use Perl. Require a fresh default-route functional probe
+        // before allowing the normal candidate acceptance/receipt path.
+        if(r540AlternateLoader && result.exitCode==0) {
+            control.checkpoint()
+            val normal=shell.execute(sessionId="$sessionId-default-perl-check",rootfs=rootfs,workspace=workspace,
+                command="env -u PERL5LIB -u PERL5OPT LC_ALL=C /usr/bin/perl -MFcntl -MPOSIX -MIO::File -MDebconf::Template -MDebconf::Db -e 'print qq(APPFORGE_R540_DEFAULT_PERL=PASS\\n)'",
+                confirmed=true,timeoutMs=120_000L)
+            check(!normal.timedOut && normal.exitCode==0 &&
+                normal.output.lineSequence().any{it.trim()=="APPFORGE_R540_DEFAULT_PERL=PASS"}) {
+                "R540_DEFAULT_LOADER_PERL_FAILED: "+normal.output.takeLast(300)
+            }
         }
         // R53: persist Rust linker errors on every failed install, even when
         // the old marker-gated R41 diagnostics saw no marker in the output tail.

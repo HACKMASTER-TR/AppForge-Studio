@@ -163,3 +163,16 @@ test('R540 fresh PRoot reentry is one-shot, same-root and transaction digest bou
  assert.match(apt,/APPFORGE_R540_PERL_PROBE_FAILED_FRESH_SESSION/);
  assert.match(apt,/as_r540_seal_reentry \|\| return "\$as_install_rc"/);
 });
+
+test('R540 alternate static-loader route is scoped to authenticated reentry and default Perl remains mandatory',()=>{
+ const m=read('OfflineBuildPackManager.kt');
+ const shell=readFileSync(new URL('../../android-app/app/src/main/java/com/appforge/studio/terminal/LinuxShellEngine.kt',import.meta.url),'utf8');
+ assert.match(shell,/disableStaticLoader: Boolean = false/);
+ assert.match(shell,/listOf\("--no-static-loader"\)/);
+ assert.match(m,/val r540AlternateLoader=module==OfflineModuleId.ANDROID_CORE && r2Authorized/);
+ assert.match(m,/windowsProrootReentry==1/);
+ assert.match(m,/disableStaticLoader = r540AlternateLoader/);
+ assert.match(m,/if\(r540AlternateLoader && result.exitCode==0\)/);
+ assert.match(m,/normal.exitCode==0/);
+ assert.match(m,/R540_DEFAULT_LOADER_PERL_FAILED/);
+});
