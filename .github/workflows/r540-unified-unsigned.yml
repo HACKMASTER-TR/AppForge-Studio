@@ -1,0 +1,123 @@
+name: R540 unified v167 unsigned candidate (not installable)
+on:
+  push:
+    branches: [candidate/r539-unified-stable-engines]
+    paths:
+      - '.github/workflows/r540-unified-unsigned.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: r540-unified-unsigned
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.repository == 'HACKMASTER-TR/AppForge-Studio' && github.ref == 'refs/heads/candidate/r539-unified-stable-engines'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Candidate source contracts
+        run: node --test quality/tests/r540_migration_stage_contract.test.js quality/tests/r540_candidate_evidence_contract.test.js quality/tests/r540_archive_prefetch_contract.test.js quality/tests/r540_admission_contract.test.js
+      - name: Targeted certificate recovery shell regression
+        run: |
+          sh -n android-app/app/src/main/assets/device-build/apt-snapshot-lock.sh
+          bash quality/tests/r540_ca_recovery_test.sh
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+      - name: Pinned SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+          "$SDKMANAGER" --channel=3 'platforms;android-37.0' 'build-tools;36.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
+          if [ ! -e "$ANDROID_HOME/platforms/android-37" ]; then ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"; fi
+      - name: Verify original package and prepare exact Termux inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 quality/tools/verify-r31-original-identity.py
+          python3 scripts/r540-prepare-unified-native.py "$RUNNER_TEMP/r540-native"
+      - name: Kotlin and JVM regressions and unsigned APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/generate-second-brain-snapshot.py
+          python3 scripts/generate-second-brain-snapshot.py --check
+          gradle -p android-app :app:testDebugUnitTest :html-apk-template:testDebugUnitTest :app:assembleDebug -PappforgeR539UnifiedEngineCandidate=true -PappforgeR31OriginalIdentity=true -PappforgeR539UnsignedLocal=true -PappforgeR540TermuxInputDir="$RUNNER_TEMP/r540-native" --no-daemon --max-workers=2 --no-configuration-cache --console=plain
+      - name: Exact physical candidate test totals
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          for module in ("app", "html-apk-template"):
+              reports = sorted((Path("android-app") / module / "build/test-results/testDebugUnitTest").glob("TEST-*.xml"))
+              assert reports, f"Missing test reports: {module}"
+              roots = [ET.parse(p).getroot() for p in reports]
+              totals = {k: sum(int(r.get(k, 0)) for r in roots) for k in ("tests", "failures", "errors", "skipped")}
+              print(f"R540_TEST_TOTALS {module}={totals}")
+              assert totals["tests"] > 0 and not any(totals[k] for k in ("failures", "errors", "skipped")), module
+          print("R540_PHYSICAL_CANDIDATE_TEST_TOTALS=PASS")
+          PY
+      - name: Wiki advisory checks
+        run: |
+          node scripts/wiki-audit.mjs
+          python3 scripts/wiki-secret-scan.py
+      - name: Verify single unsigned candidate and exact native bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t apks < <(find android-app/app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -type f)
+          test "${#apks[@]}" -eq 1
+          APK="${apks[0]}"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$APK" > "$RUNNER_TEMP/r540-badging"
+          grep -F "package: name='com.appforge.studio' versionCode='693' versionName='v167'" "$RUNNER_TEMP/r540-badging"
+          grep -Fx "targetSdkVersion:'37'" "$RUNNER_TEMP/r540-badging"
+          if "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$APK" >/dev/null 2>&1; then
+            echo R540_UNEXPECTED_SIGNED_APK=BLOCKED
+            exit 81
+          fi
+          python3 - "$APK" "$RUNNER_TEMP/r540-native" <<'PY'
+          import hashlib, pathlib, sys, zipfile
+          apk, root=pathlib.Path(sys.argv[1]),pathlib.Path(sys.argv[2])
+          manifest=(root/"assets/r540/termux-native-libs.tsv").read_bytes()
+          with zipfile.ZipFile(apk) as z:
+              assert z.testzip() is None
+              assert z.read("assets/r540/termux-native-libs.tsv")==manifest
+              for line in manifest.decode().splitlines():
+                  name, alias, sha=line.split("\t")
+                  assert hashlib.sha256(z.read("lib/arm64-v8a/"+name)).hexdigest()==sha,name
+              assert "lib/arm64-v8a/libproroot.so" in z.namelist()
+              for name in ("release-v1.json","release-v1.sig"):
+                  assert "assets/v9-r2/"+name in z.namelist()
+          print("R540_APK_NATIVE_BYTES=PASS")
+          PY
+          mkdir -p r540-unified
+          cp "$APK" r540-unified/AppForgeStudio-v167-R540-UNSIGNED.apk
+          (cd r540-unified && sha256sum *.apk > SHA256SUMS)
+          printf 'SOURCE=%s\nPACKAGE=com.appforge.studio\nVERSION_CODE=693\nVERSION_NAME=v167\nAPK_SIGNED=NO\nPHYSICAL_ACCEPTANCE=NOT_RUN\nSOURCE_LICENSE_CLOSURE=NOT_VERIFIED\nPRODUCTION_ACTIVATION=NO\n' "$GITHUB_SHA" > r540-unified/ACCEPTANCE.txt
+          echo R540_UNIFIED_UNSIGNED_APK=PASS_NOT_INSTALLABLE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r540-unified-v167-unsigned
+          path: r540-unified/
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r540-native-source-review
+          path: ${{ runner.temp }}/r540-native/verified/termux-evidence/corresponding-source/
+          retention-days: 14
+          if-no-files-found: error

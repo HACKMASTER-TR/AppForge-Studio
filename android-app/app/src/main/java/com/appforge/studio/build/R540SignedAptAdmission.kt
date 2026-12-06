@@ -21,6 +21,14 @@ internal object R540SignedAptAdmission {
             release.sequence,setOf(family),"arm64")
     }
     fun seed(context:Context,root:File,owner:OfflineModuleId):V9SelectiveR2ModuleCache.SignedSelection{
+        val plan=seedCached(context,root,owner)
+        requireStaged(root,plan)
+        return plan
+    }
+
+    /** Actual installer acquires signed indexes via the existing broker after
+     * cache admission; full verification remains mandatory after update. */
+    fun seedCached(context:Context,root:File,owner:OfflineModuleId):V9SelectiveR2ModuleCache.SignedSelection{
         RecoveryPathAnchor.check(root)
         require(root.isDirectory)
         val plan=plan(context,owner)
@@ -30,16 +38,21 @@ internal object R540SignedAptAdmission {
         val result=V9R2AptInstallReuse.seedForDebug(context,root,owner)
         require(result.missing==0 && result.available==plan.selection.packages.size &&
             result.verifiedBytes==plan.selection.totalBytes){"R540_SIGNED_APT_SEED_INCOMPLETE"}
-        requireStaged(root,plan)
+        requireObjects(root,plan)
         return plan
     }
     /** Signed metadata inputs and every deb must match before the guest is launched. */
     fun requireStaged(root:File,plan:V9SelectiveR2ModuleCache.SignedSelection){
+        requireObjects(root,plan)
+        val lists=File(root,"opt/appforge-device/apt-snapshot-v1/arm64-"+AptModuleLocks.SNAPSHOT+"/lists")
+        RecoveryPathAnchor.check(lists)
+        AptModuleLocks.reviewPinnedMetadata(lists,"arm64")
+    }
+    private fun requireObjects(root:File,plan:V9SelectiveR2ModuleCache.SignedSelection){
         val store=File(root,"opt/appforge-device/apt-snapshot-v1/arm64-"+AptModuleLocks.SNAPSHOT)
         val lists=File(store,"lists")
         val archives=File(store,"archives")
         RecoveryPathAnchor.check(lists);RecoveryPathAnchor.check(archives)
-        AptModuleLocks.reviewPinnedMetadata(lists,"arm64")
         for(obj in plan.objects){
             val file=if(obj.kind=="deb")File(archives,obj.sha256+".deb")
                 else {

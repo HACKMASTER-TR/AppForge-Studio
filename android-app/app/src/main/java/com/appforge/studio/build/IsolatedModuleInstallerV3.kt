@@ -451,13 +451,18 @@ internal object IsolatedModuleInstallerV3 {
                     job.ensureActive(); control.checkpoint()
                     onProgress(observed(ModuleProgress(id,operation,ModulePhase.INSTALLING,
                         detail="${OfflineModules.spec(id).title} yalnız $target ortamında hazırlanıyor.")))
+                    var signedPlan:V9SelectiveR2ModuleCache.SignedSelection?=null
                     if (id in setOf(OfflineModuleId.RUST, OfflineModuleId.RUST_ANDROID_NDK,
                             OfflineModuleId.ANDROID_CORE, OfflineModuleId.EXPO_REACT_NATIVE,
                             OfflineModuleId.PYTHON_ANDROID, OfflineModuleId.WINDOWS_NATIVE,
                             OfflineModuleId.NODE_WEB)) {
-                        val result = V9R2AptInstallReuse.seedForDebug(app, staged, id)
-                        require(result.missing == 0) {
-                            "ISOLATED_R2_MISSING:${id.name}:${result.missing}; signed cache preserved"
+                        if(migrationStage!=null){
+                            signedPlan=R540SignedAptAdmission.seedCached(app,staged,id)
+                        }else{
+                            val result = V9R2AptInstallReuse.seedForDebug(app, staged, id)
+                            require(result.missing == 0) {
+                                "ISOLATED_R2_MISSING:${id.name}:${result.missing}; signed cache preserved"
+                            }
                         }
                     }
                     seedToolArchive(sharedArchiveRoot, staged, workspace, id, archives.getValue(id))
@@ -539,6 +544,7 @@ internal object IsolatedModuleInstallerV3 {
                             "ISOLATED_APT_ADMISSION_NOT_VERIFIED:${id.name}"
                         }
                     }
+                    if(signedPlan!=null) R540SignedAptAdmission.requireStaged(staged,signedPlan)
                     completedUnits++
                     onProgress(observed(ModuleProgress(target,operation,ModulePhase.INSTALLING,
                         detail="Doğrulanmış bağımlılık: $completedUnits/$totalUnits")))

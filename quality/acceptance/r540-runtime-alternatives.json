@@ -1042,6 +1042,27 @@
           "physical": "NOT_RUN"
         }
       }
+    },
+    "unifiedCandidate": {
+      "source": "ccd84da2fb28e6afd657803077d74ed7888a28ed",
+      "integrationCI": {
+        "run": 47708869677,
+        "job": 146269618576,
+        "appTests": 1103,
+        "htmlTests": 6,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "secondBrainEvidence": 1275,
+        "status": "PASS"
+      },
+      "package": "com.appforge.studio",
+      "versionName": "v167",
+      "versionCode": 693,
+      "scope": "INTERNAL_UNSIGNED_CANDIDATE",
+      "physical": "NOT_RUN",
+      "sourceLicenseClosure": "NOT_VERIFIED",
+      "productionApproved": false
     }
   }
 }
