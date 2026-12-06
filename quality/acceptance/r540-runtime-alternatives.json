@@ -352,6 +352,16 @@
     "commit": "c0b2d098469a64a88c0a7e240b1a1dc252988cdb",
     "recipeSourceSha256": "7d4886c519b743afcdb30a0b796038c7bf58ecd3447e9edb517062ba3ca15de8",
     "scope": "NATIVE_LINUX_HOST_RESEARCH_ONLY",
-    "productionApproved": false
+    "productionApproved": false,
+    "firstCI": {
+      "run": 47649541794,
+      "job": 146082202171,
+      "source": "5b79055247584fef2cfd8e55917d0dd28b1e582b",
+      "build": "FAIL",
+      "failure": "native ARM64 GCC rejects -m32 for ARM32 loader",
+      "transaction": "NOT_RUN",
+      "crestPriorGates": "PASS"
+    },
+    "hostBuildCorrection": "Use native GCC for ARM64 and explicit arm-linux-gnueabihf-gcc for upstream -m32 loader requests, LLVM strip for both ELF architectures; source unchanged"
   }
 }
