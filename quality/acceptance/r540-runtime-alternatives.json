@@ -362,6 +362,38 @@
       "transaction": "NOT_RUN",
       "crestPriorGates": "PASS"
     },
-    "hostBuildCorrection": "Use native GCC for ARM64 and explicit arm-linux-gnueabihf-gcc for upstream -m32 loader requests, LLVM strip for both ELF architectures; source unchanged"
+    "hostBuildCorrection": "Use native GCC for ARM64 and explicit arm-linux-gnueabihf-gcc for upstream -m32 loader requests, LLVM strip for both ELF architectures; source unchanged",
+    "hostCI": {
+      "run": 47650209868,
+      "job": 146084272138,
+      "source": "fc292b90009487861618e0b6f892c9dfcabda465",
+      "dualLoader": "PASS",
+      "binarySha256": "c7dbff34c6a968a0cfb49845131a5fe063d6bf5c1525851f5ff569922124c4e8",
+      "defaultL2s": "PASS",
+      "noAcceleratorL2s": "PASS",
+      "nativeControl": "PASS",
+      "eligibleL2sModes": 2,
+      "physical": "NOT_RUN"
+    }
+  },
+  "termuxAndroidResearch": {
+    "scope": "RESEARCH_ONLY",
+    "package": "com.appforge.research.r540.termux1",
+    "repository": "https://packages.termux.dev/apt/termux-main",
+    "keyringSource": "termux/termux-packages@d1cb770cddc7b26bbd70b4e75dae603b50c49ed3",
+    "version": "5.1.107.104",
+    "dependencies": [
+      "libtalloc 2.5.0",
+      "libandroid-shmem 0.7"
+    ],
+    "checks": [
+      "InRelease signature",
+      "signed Packages hash/size",
+      "exact package metadata and digest",
+      "native ELF AArch64 and dependency closure",
+      "private loader and link store",
+      "physical direct linkat, 48 packages, fresh exact Perl, shm"
+    ],
+    "productionApproved": false
   }
 }
