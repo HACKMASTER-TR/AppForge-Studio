@@ -810,7 +810,42 @@
       "productionApproved": false,
       "physical": "NOT_RUN",
       "transaction": "48 pinned fixture archives, not production signed APT transaction",
-      "selection": "disposable research metadata only"
+      "selection": "disposable research metadata only",
+      "ci": {
+        "source": "48dd162767ae9a6be9df620dee181114ee3479de",
+        "runs": [
+          47697706012,
+          47697706299
+        ],
+        "jobs": [
+          146234393974,
+          146234394874,
+          146235490981,
+          146235490985,
+          146235491007
+        ],
+        "appTests": 1094,
+        "htmlTests": 6,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "secondBrain": {
+          "evidence": 1271,
+          "wiki": 60,
+          "qualityContracts": 323,
+          "snapshot": "PASS"
+        },
+        "status": "PASS",
+        "artifact": {
+          "id": 16006974907,
+          "name": "r540-path-stable-probe-1",
+          "size": 82671499,
+          "zipSha256": "5ba1fee253b44d2818bfc0356579fa2d1776be7d0e979459ebdf3f2aa8621648"
+        },
+        "researchCertSha256": "1fd2a33bf2a945e8a00a78a4ba9ee5add44980f14b41190a64b4d29b7bfe66b5",
+        "targetSdk": 37,
+        "physical": "NOT_RUN"
+      }
     }
   }
 }
