@@ -878,7 +878,30 @@
       "androidVerification": "AptModuleLocks.inspect",
       "r2ReleaseAuthorization": "RESEARCH_FIXTURE_ONLY_NOT_PRODUCTION",
       "physical": "NOT_RUN",
-      "productionApproved": false
+      "productionApproved": false,
+      "ci": {
+        "source": "c0282d0d9aee48ce434581eb6353dd147db62206",
+        "run": 47700403365,
+        "jobs": [
+          146242902963,
+          146244027396,
+          146244027400,
+          146244027422
+        ],
+        "status": "PASS",
+        "hostSignedReleases": "4/4 PASS",
+        "hostSignedIndexes": "16/16 PASS",
+        "apk": "PASS",
+        "artifact": {
+          "id": 16008933707,
+          "name": "r540-signed-apt-probe-1",
+          "size": 118304105,
+          "zipSha256": "df2a612bf7d124a37caa0ccdfd96f0023ec2a44ef998cdb06389af0db56ea816"
+        },
+        "researchCertSha256": "74a622a125b08118457b66d697a9d60c0e0500bec450d9628f61e683d99798e4",
+        "targetSdk": 37,
+        "physical": "NOT_RUN"
+      }
     }
   }
 }
