@@ -351,6 +351,47 @@ jobs:
           echo R540_L2S_ROOT_RELOCATION=PASS
           echo R540_HOST_L2S_REBASE=PASS
           echo R540_PRODUCTION_STORAGE_INTEGRATION=NOT_RUN
+      - name: Stable upstream PRoot 5.5.0 comparative transaction
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/r540-runtime-research"
+          sudo apt-get install -y --no-install-recommends libtalloc-dev pkg-config
+          git init -q proot-stable
+          git -C proot-stable remote add origin https://github.com/proot-me/proot.git
+          git -C proot-stable fetch --depth=1 origin refs/tags/v5.5.0
+          git -C proot-stable checkout --detach FETCH_HEAD
+          test "$(git -C proot-stable rev-parse HEAD)" = 25dc6a3134891f98a79f57ce1c2c1b23ff15cad1
+          git -C proot-stable submodule update --init --recursive --depth 1
+          git -C proot-stable submodule status --recursive
+          make -C proot-stable/src -j2 proot WITHOUT_PYTHON=1
+          test -x proot-stable/src/proot
+          readelf -h proot-stable/src/proot | tee proot-stable-elf.log
+          grep -q AArch64 proot-stable-elf.log
+          sha256sum proot-stable/src/proot
+          proot-stable/src/proot --version
+          echo R540_STABLE_PROOT_BUILD=PASS
+          # A separate, disposable copy of the same exact pre-install fixture.
+          sudo cp -a txn-base txn-proot-stable
+          mkdir -m 0700 proot-stable-tmp proot-stable-shm
+          gcc -O2 -Wall -Wextra -Werror -pthread "$GITHUB_WORKSPACE/quality/research/r540-android-probe/shm_probe.c" -o txn-proot-stable/tmp/r540-debs/shm-probe
+          binds=(-b /dev/null:/dev/null -b /dev/zero:/dev/zero -b /dev/random:/dev/random -b /dev/urandom:/dev/urandom -b "$PWD/proot-stable-shm:/dev/shm")
+          run_stable() {
+            sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --no-new-privs env PROOT_TMP_DIR="$PWD/proot-stable-tmp" timeout 300 "$PWD/proot-stable/src/proot" -0 -l --kill-on-exit -r "$PWD/txn-proot-stable" -w / "${binds[@]}" "$@"
+          }
+          run_stable /bin/sh /tmp/r540-debs/install.sh >txn-proot-stable.log 2>&1 || { tail -100 txn-proot-stable.log; echo R540_STABLE_PROOT_TRANSACTION=FAIL; exit 1; }
+          tail -35 txn-proot-stable.log
+          grep -qx R540_TXN_48_PACKAGES=PASS txn-proot-stable.log
+          echo R540_STABLE_PROOT_TRANSACTION=PASS
+          run_stable /bin/sh /tmp/r540-debs/relocate-check.sh seed
+          run_stable /bin/sh /tmp/r540-debs/relocate-check.sh verify original | tee proot-stable-fresh.log
+          grep -qx R540_RELOCATE_VERIFY=PASS proot-stable-fresh.log
+          echo R540_STABLE_PROOT_FRESH=PASS
+          run_stable /tmp/r540-debs/shm-probe | tee proot-stable-shm.log
+          grep -qx R540_POSIX_SHM=PASS proot-stable-shm.log
+          echo R540_STABLE_PROOT_POSIX_SHM=PASS
+          echo R540_STABLE_PROOT_ANDROID_PHYSICAL=NOT_RUN
+          echo R540_STABLE_PROOT_PRODUCTION_ACTIVATION=NO
       - name: Package read-only research inputs for Android probe
         shell: bash
         run: |

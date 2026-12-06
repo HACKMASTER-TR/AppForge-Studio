@@ -285,5 +285,40 @@
     "adapter": "R540CrestCopySeal",
     "legacySeal": "UNCHANGED",
     "productionApproved": false
+  },
+  "storageVerifiedCopyCI": {
+    "run": 47641046720,
+    "job": 146055277418,
+    "source": "f845006a6405792576c5f93981a23e9a4eaea6dd",
+    "appTests": 1077,
+    "htmlTests": 6,
+    "sourceTests": 19,
+    "failures": 0,
+    "secondBrainEvidence": 1263,
+    "wikiPages": 60,
+    "researchRun": 47641046860,
+    "researchJobs": [
+      146055277774,
+      146055747548
+    ],
+    "scope": "JVM and Linux research only"
+  },
+  "stableRuntimeComparison": {
+    "name": "upstream PRoot",
+    "repository": "https://github.com/proot-me/proot.git",
+    "tag": "v5.5.0",
+    "commit": "25dc6a3134891f98a79f57ce1c2c1b23ff15cad1",
+    "published": "2026-10-02",
+    "releaseStatus": "official latest release verified",
+    "scope": "HOST_RESEARCH_ONLY",
+    "crestRelease": "GitHub releases API empty; stable eligibility unverified",
+    "tests": [
+      "exact tag and submodule checkout",
+      "native ARM64 executable",
+      "48 exact package transaction with link2symlink and offline namespace",
+      "fresh session Perl and exact package checks",
+      "private POSIX shm and semaphore"
+    ],
+    "productionApproved": false
   }
 }
