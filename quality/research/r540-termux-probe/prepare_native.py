@@ -13,7 +13,7 @@ def cmd(*args):
 def capture(*args):
     return subprocess.check_output([str(a) for a in args],text=True)
 def get(url,dest):
-    cmd("curl","--fail","--location","--retry","3","--proto","=https","--max-time","180",url,dest)
+    cmd("curl","--fail","--location","--retry","3","--proto","=https","--max-time","180","--output",dest,url)
 def check(p,digest,size):
     assert p.stat().st_size==int(size),str(p)
     with p.open("rb") as f:
