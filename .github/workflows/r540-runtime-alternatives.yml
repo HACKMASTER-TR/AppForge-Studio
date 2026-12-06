@@ -486,9 +486,9 @@ jobs:
           # Test the same Java rebase that the separate Android APK uses.
           SRC="$GITHUB_WORKSPACE/quality/research/r540-termux-probe"
           mkdir -p termux-rebase-classes
-          javac --release 8 -d termux-rebase-classes "$SRC/TermuxLinkRebase.java"
+          javac --release 8 -d termux-rebase-classes "$GITHUB_WORKSPACE/android-app/app/src/main/java/com/appforge/studio/build/TermuxLinkRebase.java"
           rebase() {
-            java -cp termux-rebase-classes com.appforge.research.r540.termux3.TermuxLinkRebase "$@"
+            java -cp termux-rebase-classes com.appforge.studio.build.TermuxLinkRebase "$@"
           }
           inv() {
             sudo python3 "$SRC/termux_inventory.py" "$@"
@@ -654,7 +654,7 @@ jobs:
           BT="$ANDROID_HOME/build-tools/36.0.0"
           SRC="$GITHUB_WORKSPACE/quality/research/r540-termux-probe"
           mkdir -p termux-build/classes termux-build/dex termux-build/assets termux-output
-          javac --release 8 -cp "$SDK" -d termux-build/classes "$SRC/ProbeActivity.java" "$SRC/TermuxLinkRebase.java"
+          javac --release 8 -cp "$SDK" -d termux-build/classes "$SRC/ProbeActivity.java" "$GITHUB_WORKSPACE/android-app/app/src/main/java/com/appforge/studio/build/TermuxLinkRebase.java"
           "$BT/d8" --lib "$SDK" --min-api 26 --output termux-build/dex $(find termux-build/classes -name '*.class')
           cp probe-input/fixture.zip probe-input/fixture.json probe-input/SHA256SUMS termux-build/assets/
           cp termux-input/native-libs.tsv termux-input/termux-packages.json termux-build/assets/

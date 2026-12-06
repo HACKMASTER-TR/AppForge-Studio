@@ -512,7 +512,26 @@
       "adapter": "TermuxLinkRebase",
       "format": "central two-hop link -> .l2s.<basename><NNNN> -> .l2s.<basename><NNNN>.<count>",
       "host": "NOT_RUN",
-      "physical": "NOT_RUN",
+      "physical": {
+        "sdk": 37,
+        "abi": "arm64-v8a",
+        "source": "c0b2d098469a64a88c0a7e240b1a1dc252988cdb",
+        "internetPermission": "DENIED",
+        "nativeInputs": "PASS",
+        "archives": "48/48 PASS",
+        "archiveBytes": 25022644,
+        "aptExit": 0,
+        "exactPerl": "4/4 PASS",
+        "freshExit": 0,
+        "rawCloneInventory": "PASS",
+        "cloneRebased": 16,
+        "cloneSourceUnchanged": "PASS",
+        "movedRebased": 16,
+        "rawStaleLinks": 0,
+        "storageRelocation": "PASS",
+        "physical": "PASS",
+        "activation": "NO"
+      },
       "productionApproved": false,
       "ci": {
         "source": "be908f3ef600955bb92f1b2a54922e2e901c4902",
@@ -539,6 +558,15 @@
         "researchCertSha256": "2a614ce25def6a04fad04ef1ef142fac334c72f11fed35f1dc5415ac86eb75b4",
         "targetSdk": 37
       }
+    },
+    "integration": {
+      "selectedPrimaryCandidate": true,
+      "productionApproved": false,
+      "canonicalJava": "android-app/app/src/main/java/com/appforge/studio/build/TermuxLinkRebase.java",
+      "adapter": "android-app/app/src/main/java/com/appforge/studio/build/R540TermuxCopySeal.kt",
+      "scope": "R87 scratch copies only",
+      "host": "NOT_RUN",
+      "physical": "NOT_RUN"
     }
   }
 }

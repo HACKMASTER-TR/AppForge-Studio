@@ -1,4 +1,5 @@
 package com.appforge.research.r540.termux3;
+import com.appforge.studio.build.TermuxLinkRebase;
 
 import android.app.Activity;
 import android.os.Bundle;
