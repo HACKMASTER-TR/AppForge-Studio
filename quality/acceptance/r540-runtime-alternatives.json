@@ -319,6 +319,18 @@
       "fresh session Perl and exact package checks",
       "private POSIX shm and semaphore"
     ],
-    "productionApproved": false
+    "productionApproved": false,
+    "firstCI": {
+      "run": 47642094597,
+      "job": 146058553166,
+      "source": "258fe49114a3a4d69dbd1e5f0ee22102c9548804",
+      "build": "PASS",
+      "binarySha256": "a5091ebd34550868ed0f8f744d8777e75642b0314a9896c234dab48a1a78e3a0",
+      "transaction": "FAIL",
+      "failure": "dpkg backup link ./usr/bin/perl: Illegal seek",
+      "android": "NOT_RUN",
+      "crestPriorGates": "PASS"
+    },
+    "nextGate": "Separate clean roots: link2symlink default / PRoot accelerator disabled / native hardlink control. Direct ln + linkat dirfd fixture, exact 48 packages, fresh process and shm. Only a passing link2symlink mode is eligible for next research; no system security changes."
   }
 }
