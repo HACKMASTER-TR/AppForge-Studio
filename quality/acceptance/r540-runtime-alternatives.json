@@ -646,7 +646,27 @@
         "scope": "RESEARCH_ONLY",
         "correction": "Independent Activity-owned temp/r87-scratch, disjoint source parent assertion, phase markers, exception stack/cause/suppressed diagnostics; no R87 safety checks changed.",
         "physical": "NOT_RUN",
-        "productionApproved": false
+        "productionApproved": false,
+        "ci": {
+          "source": "27883b56e5adb0c184ed26d5cbb4edb4a776172c",
+          "run": 47689125425,
+          "jobs": [
+            146207323179,
+            146208157417,
+            146208157466,
+            146208157488
+          ],
+          "apk": "PASS",
+          "physical": "NOT_RUN",
+          "artifact": {
+            "id": 16004447644,
+            "name": "r540-r87-physical-probe-2",
+            "size": 82662246,
+            "zipSha256": "62a2425a51d15811d1b59b36af9d1dbada452069bc738e0236a6aac0b0c3de69"
+          },
+          "researchCertSha256": "d1ae0177efc580021d978e163982a18c745e58b7a9f4898d1af0f3a6e9b2e8a3",
+          "targetSdk": 37
+        }
       }
     }
   }
