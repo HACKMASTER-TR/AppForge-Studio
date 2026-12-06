@@ -174,5 +174,40 @@
     "hostGate": "CNG_L2S_FORCE=1 and CNG_DEVSHM_FORCE_TMP=1; fresh exact 48-package root; isolated network; post-install new process checks",
     "deviceGate": "-l documented mode; actual host refusal; no SELinux modification",
     "productionApproved": false
+  },
+  "androidLinkEmulationPhysical": {
+    "source": "1ccad611c9c5156e3cdefcb3e2a569a01672fe47",
+    "sdk": 37,
+    "abi": "arm64-v8a",
+    "kernel": "6.1.162-android14-11-34343818-abS928BXXU6EZJB",
+    "uid": 11207,
+    "internetPermission": "DENIED",
+    "packagedInputs": "PASS",
+    "privateTmpdir": "0700",
+    "archives": "48/48 PASS",
+    "archiveBytes": 25022644,
+    "link2symlink": "ENABLED",
+    "shmExit": 0,
+    "posixShm": "PASS",
+    "aptExit": 0,
+    "exactPerl": "4/4 PASS",
+    "freshExit": 0,
+    "freshPerl": "PASS",
+    "probe": "PASS",
+    "activation": "NO",
+    "evidence": "user full physical report 2026-12-06 11:32 Europe/Istanbul",
+    "warnings": [
+      "missing optional man pages",
+      "update-alternatives warnings",
+      "APT source list placeholders"
+    ]
+  },
+  "androidRelocationResearch": {
+    "package": "com.appforge.research.r540.txn3",
+    "scope": "RESEARCH_ONLY",
+    "host": "forced link emulation, independent clone, raw source inventory, atomic rename, repeat exact installed state",
+    "device": "no-follow private root copy and move, source integrity, post-move guest check",
+    "ui": "system bar and display cutout insets",
+    "productionApproved": false
   }
 }

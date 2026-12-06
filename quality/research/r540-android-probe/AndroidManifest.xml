@@ -1,6 +1,6 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.appforge.research.r540.txn2">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.appforge.research.r540.txn3">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="37"/>
-    <application android:label="R540 Transaction Research 2" android:allowBackup="false" android:extractNativeLibs="true" android:theme="@android:style/Theme.Material.NoActionBar">
+    <application android:label="R540 Transaction Research 3" android:allowBackup="false" android:extractNativeLibs="true" android:theme="@android:style/Theme.Material.NoActionBar">
         <activity android:name=".ProbeActivity" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>

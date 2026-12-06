@@ -1,4 +1,4 @@
-package com.appforge.research.r540.txn2;
+package com.appforge.research.r540.txn3;
 
 import android.app.Activity;
 import android.os.Bundle;
@@ -30,7 +30,18 @@ public final class ProbeActivity extends Activity {
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(24,24,24,24);
         layout.setBackgroundColor(Color.BLACK);
-        start=new Button(this);start.setText("R540 48 paket çevrimdışı testi");
+        if(Build.VERSION.SDK_INT>=30){
+            getWindow().setDecorFitsSystemWindows(false);
+            layout.setOnApplyWindowInsetsListener((view,insets)->{
+                android.graphics.Insets bars=insets.getInsetsIgnoringVisibility(
+                    android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
+                view.setPadding(24+bars.left,24+bars.top,24+bars.right,24+bars.bottom);
+                return insets;
+            });
+        }else{
+            layout.setFitsSystemWindows(true);
+        }
+        start=new Button(this);start.setText("R540 paket ve taşıma testi");
         Button copy=new Button(this);copy.setText("Raporu kopyala");
         report=new TextView(this);report.setTextColor(Color.WHITE);
         report.setText("Araştırma APK'sı. AppForge Studio verilerine erişmez. İnternet izni yoktur.");
@@ -38,6 +49,7 @@ public final class ProbeActivity extends Activity {
         layout.addView(start);layout.addView(copy);
         layout.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(layout);
+        layout.requestApplyInsets();
         start.setOnClickListener(v->{start.setEnabled(false);report.setText("İzole test çalışıyor…");new Thread(this::runProbe).start();});
         copy.setOnClickListener(v->{((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("R540 research",latest));});
     }
@@ -61,10 +73,60 @@ public final class ProbeActivity extends Activity {
         if(!Files.exists(dir,LinkOption.NOFOLLOW_LINKS))return;
         try(java.util.stream.Stream<Path> stream=Files.walk(dir)){Path[] paths=stream.sorted(Comparator.reverseOrder()).toArray(Path[]::new);for(Path p:paths)Files.deleteIfExists(p);}
     }
+    // Raw host inventory never follows symlinks. This detects any mutation
+    // of the original root by a copied root, including hidden backing files.
+    private static String rawInventory(Path root)throws Exception{
+        MessageDigest md=MessageDigest.getInstance("SHA-256");
+        try(java.util.stream.Stream<Path> stream=Files.walk(root)){
+            Path[] entries=stream.sorted().toArray(Path[]::new);
+            for(Path p:entries){
+                String rel=root.relativize(p).toString();
+                String value;
+                if(Files.isSymbolicLink(p))value="L:"+Files.readSymbolicLink(p);
+                else if(Files.isDirectory(p,LinkOption.NOFOLLOW_LINKS))value="D:"+(Os.lstat(p.toString()).st_mode&01777);
+                else{
+                    need(Files.isRegularFile(p,LinkOption.NOFOLLOW_LINKS),"unsupported raw file "+rel);
+                    value="F:"+(Os.lstat(p.toString()).st_mode&0777)+":"+Files.size(p)+":"+sha(Files.newInputStream(p));
+                }
+                md.update((rel+"\u0000"+value+"\u0000").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+        }
+        StringBuilder out=new StringBuilder();for(byte x:md.digest())out.append(String.format(Locale.ROOT,"%02x",x&255));return out.toString();
+    }
+    private static void cloneRoot(Path source,Path target)throws Exception{
+        List<Path> dirs=new ArrayList<>();
+        try(java.util.stream.Stream<Path> stream=Files.walk(source)){
+            for(Path p:stream.toArray(Path[]::new)){
+                Path dst=target.resolve(source.relativize(p));
+                if(Files.isSymbolicLink(p)){
+                    Files.createSymbolicLink(dst,Files.readSymbolicLink(p));
+                }else if(Files.isDirectory(p,LinkOption.NOFOLLOW_LINKS)){
+                    Files.createDirectories(dst);dirs.add(p);
+                }else{
+                    need(Files.isRegularFile(p,LinkOption.NOFOLLOW_LINKS),"unsupported clone file");
+                    Files.copy(p,dst,LinkOption.NOFOLLOW_LINKS);
+                    Os.chmod(dst.toString(),Os.lstat(p.toString()).st_mode&0777);
+                }
+            }
+        }
+        Collections.reverse(dirs);
+        for(Path p:dirs)Os.chmod(target.resolve(source.relativize(p)).toString(),Os.lstat(p.toString()).st_mode&01777);
+    }
+    private Result relocateCheck(List<String> base,Path root,Path temp,String... args)throws Exception{
+        List<String> cmd=new ArrayList<>(base);
+        cmd.set(cmd.size()-1,root.toString());
+        cmd.addAll(Arrays.asList("/bin/sh","/tmp/r540-debs/relocate-check.sh"));
+        cmd.addAll(Arrays.asList(args));
+        Result result=exec(cmd,root,temp,120);
+        need(result.rc==0&&Arrays.asList(result.output.split("\\R")).contains("R540_RELOCATE_"+args[0].toUpperCase(Locale.ROOT)+"=PASS"),"relocation "+args[0]+" rc="+result.rc+" "+result.output);
+        return result;
+    }
     private void runProbe(){
-        StringBuilder log=new StringBuilder("R540_ANDROID_TRANSACTION_RESEARCH_V2\nSOURCE="+SOURCE+"\nSDK="+Build.VERSION.SDK_INT+"\nABI="+Arrays.toString(Build.SUPPORTED_ABIS)+"\n");
+        StringBuilder log=new StringBuilder("R540_ANDROID_TRANSACTION_RESEARCH_V3\nSOURCE="+SOURCE+"\nSDK="+Build.VERSION.SDK_INT+"\nABI="+Arrays.toString(Build.SUPPORTED_ABIS)+"\n");
         Path root=null;
         Path temp=null;
+        Path clone=null;
+        Path moved=null;
         try{
             need(checkSelfPermission(android.Manifest.permission.INTERNET)!=android.content.pm.PackageManager.PERMISSION_GRANTED,"unexpected network permission");
             log.append("INTERNET_PERMISSION=DENIED\n");
@@ -158,9 +220,38 @@ public final class ProbeActivity extends Activity {
             log.append("FRESH_EXIT=").append(reentry.rc).append("\n").append(reentry.output).append("\n");
             need(reentry.rc==0&&Arrays.asList(reentry.output.split("\\R")).contains("R540_L2S_FRESH_PERL=PASS"),"fresh process failed");
             need(shmPass,"POSIX shared-memory probe failed");
+            relocateCheck(base,root,temp,"seed");
+            relocateCheck(base,root,temp,"verify","original");
+            String before=rawInventory(root);
+            clone=Files.createTempDirectory(getNoBackupFilesDir().toPath(),"r540-clone-").toAbsolutePath().normalize();
+            cloneRoot(root,clone);
+            need(before.equals(rawInventory(clone)),"raw clone mismatch");
+            log.append("RAW_CLONE_INVENTORY=PASS\n");
+            relocateCheck(base,clone,temp,"verify","original");
+            relocateCheck(base,clone,temp,"mutate");
+            relocateCheck(base,clone,temp,"verify","changed");
+            need(before.equals(rawInventory(root)),"original root mutated");
+            log.append("CLONE_SOURCE_UNCHANGED=PASS\n");
+            moved=clone.resolveSibling("r540-moved-"+UUID.randomUUID());
+            Files.move(clone,moved,StandardCopyOption.ATOMIC_MOVE);
+            relocateCheck(base,moved,temp,"verify","changed");
+            need(before.equals(rawInventory(root)),"original root mutated after relocation");
+            long stale=0;
+            try(java.util.stream.Stream<Path> stream=Files.walk(moved)){
+                for(Path p:stream.toArray(Path[]::new)){
+                    if(Files.isSymbolicLink(p)){
+                        String target=Files.readSymbolicLink(p).toString();
+                        if(target.startsWith("/")&&target.contains("/.l2s/")&&!target.startsWith(moved.toString()+"/.l2s/"))stale++;
+                    }
+                }
+            }
+            log.append("RAW_STALE_L2S_LINKS=").append(stale).append("\n");
+            log.append("R540_ANDROID_ROOT_RELOCATION=PASS\n");
             log.append("R540_ANDROID_PROBE=PASS\n");
         }catch(Exception e){log.append("R540_ANDROID_PROBE=FAIL\nERROR=").append(e.toString()).append("\n");}
-        finally{if(root!=null)try{erase(root);}catch(Exception e){log.append("FIXTURE_CLEANUP=FAIL\n");}
+        finally{if(moved!=null)try{erase(moved);}catch(Exception e){log.append("MOVED_CLEANUP=FAIL\n");}
+            if(clone!=null)try{erase(clone);}catch(Exception e){log.append("CLONE_CLEANUP=FAIL\n");}
+            if(root!=null)try{erase(root);}catch(Exception e){log.append("FIXTURE_CLEANUP=FAIL\n");}
             if(temp!=null)try{erase(temp);}catch(Exception e){log.append("TMPDIR_CLEANUP=FAIL\n");}
             log.append("PRODUCTION_ACTIVATION=NO\n");String text=log.toString();
             runOnUiThread(()->{latest=text;report.setText(text);start.setEnabled(true);((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("R540 research",text));});}
