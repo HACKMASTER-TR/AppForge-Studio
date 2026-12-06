@@ -435,6 +435,32 @@
           "sha256": "0da3a24d558b93c92bcf8d611e0826a99ff96e396b148e6cdf33b47c47c57ff6"
         }
       ]
+    },
+    "v1Physical": {
+      "source": "c0b2d098469a64a88c0a7e240b1a1dc252988cdb",
+      "sdk": 37,
+      "abi": "arm64-v8a",
+      "internetPermission": "DENIED",
+      "nativeInputs": "PASS",
+      "packagedInputs": "PASS",
+      "archives": 48,
+      "archiveBytes": 25022644,
+      "capabilityExit": 0,
+      "linkatExit": 0,
+      "linkat": "PASS",
+      "shmExit": 0,
+      "posixShm": "PASS",
+      "aptExit": 127,
+      "failure": "/tmp/r540-debs/install.sh: 8: apt-get: not found",
+      "probe": "FAIL",
+      "productionActivation": "NO"
+    },
+    "v2": {
+      "package": "com.appforge.research.r540.termux2",
+      "scope": "RESEARCH_ONLY",
+      "correction": "Explicit guest /usr/bin/env -i with fixed Linux PATH, HOME, TMPDIR and clean LD variables; verify fixture tools and guest APT/DPKG discovery/version before transaction. Same signed package bytes pinned.",
+      "physical": "NOT_RUN",
+      "productionApproved": false
     }
   }
 }

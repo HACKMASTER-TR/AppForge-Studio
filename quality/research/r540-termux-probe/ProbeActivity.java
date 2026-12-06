@@ -1,4 +1,4 @@
-package com.appforge.research.r540.termux1;
+package com.appforge.research.r540.termux2;
 
 import android.app.Activity;
 import android.os.Bundle;
@@ -74,7 +74,7 @@ public final class ProbeActivity extends Activity {
         try(java.util.stream.Stream<Path> stream=Files.walk(dir)){Path[] paths=stream.sorted(Comparator.reverseOrder()).toArray(Path[]::new);for(Path p:paths)Files.deleteIfExists(p);}
     }
     private void runProbe(){
-        StringBuilder log=new StringBuilder("R540_ANDROID_TERMUX_PROOT_V1\nSOURCE="+SOURCE+"\nSDK="+Build.VERSION.SDK_INT+"\nABI="+Arrays.toString(Build.SUPPORTED_ABIS)+"\n");
+        StringBuilder log=new StringBuilder("R540_ANDROID_TERMUX_PROOT_V2\nSOURCE="+SOURCE+"\nSDK="+Build.VERSION.SDK_INT+"\nABI="+Arrays.toString(Build.SUPPORTED_ABIS)+"\n");
         Path root=null;
         Path temp=null;
         Path libs=null;
@@ -165,6 +165,29 @@ public final class ProbeActivity extends Activity {
             need(capability.rc==0,"version probe failed");
             log.append("LINK2SYMLINK=ENABLED\n");
             List<String> base=Arrays.asList(engine.getPath(),"-0","--link2symlink","--kill-on-exit","-b","/dev/null:/dev/null","-b","/dev/zero:/dev/zero","-b","/dev/random:/dev/random","-b","/dev/urandom:/dev/urandom","-b",shmDir+":/dev/shm","-w","/","-r",root.toString());
+            // PRoot needs its private Bionic library path for the host launcher.
+            // Give every Linux guest command an independent clean environment.
+            base=new ArrayList<>(base);
+            base.addAll(Arrays.asList("/usr/bin/env","-i",
+                "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+                "HOME=/root","USER=root","LOGNAME=root","TMPDIR=/tmp","LC_ALL=C",
+                "TERM=dumb","DEBIAN_FRONTEND=noninteractive"));
+            for(String tool:new String[]{"usr/bin/env","usr/bin/apt-get","usr/bin/dpkg","usr/bin/dpkg-query"})
+                need(Files.isRegularFile(safe(root,tool),LinkOption.NOFOLLOW_LINKS)&&Files.isExecutable(safe(root,tool)),"missing fixture tool "+tool);
+            log.append("HOST_FIXTURE_TOOLS=PASS\n");
+            List<String> envCheck=new ArrayList<>(base);
+            envCheck.addAll(Arrays.asList("/bin/sh","-c",
+                "set -eu; printf 'GUEST_PATH=%s\\n' \"$PATH\"; "+
+                "test \"$(command -v apt-get)\" = /usr/bin/apt-get; "+
+                "test \"$(command -v dpkg)\" = /usr/bin/dpkg; "+
+                "test \"$(command -v dpkg-query)\" = /usr/bin/dpkg-query; "+
+                "test \"$HOME\" = /root; test \"$TMPDIR\" = /tmp; "+
+                "test -z \"${LD_LIBRARY_PATH+x}\"; test -z \"${LD_PRELOAD+x}\"; "+
+                "/usr/bin/apt-get --version; /usr/bin/dpkg --version; "+
+                "echo R540_TERMUX_GUEST_ENV=PASS"));
+            Result guestEnv=exec(envCheck,root,temp,60);
+            log.append("GUEST_ENV_EXIT=").append(guestEnv.rc).append("\n").append(guestEnv.output).append("\n");
+            need(guestEnv.rc==0&&Arrays.asList(guestEnv.output.split("\\R")).contains("R540_TERMUX_GUEST_ENV=PASS"),"guest environment preflight failed");
             List<String> link=new ArrayList<>(base);link.add("/tmp/r540-debs/link-check");
             Result linked=exec(link,root,temp,60);
             log.append("LINKAT_EXIT=").append(linked.rc).append("\n").append(linked.output).append("\n");

@@ -64,7 +64,13 @@ for name,version in pins.items():
     assert not filename.is_absolute() and ".." not in filename.parts and filename.parts[0]=="pool"
     deb=work/(name+".deb")
     get(base+"/"+str(filename),deb)
-    check(deb,rec["SHA256"],rec["Size"])
+    exact={
+        "proot":("deecd14c8f2e05f2235d9edddc211ba288033091e10dbc06c0619a5af6f064db",116360),
+        "libtalloc":("556591f43bb773ad8777e1a29522640866a55f95dab71914418b94a8c58ad5a7",34036),
+        "libandroid-shmem":("0da3a24d558b93c92bcf8d611e0826a99ff96e396b148e6cdf33b47c47c57ff6",7216),
+    }
+    assert (rec["SHA256"],int(rec["Size"]))==exact[name],f"{name}: published package identity changed"
+    check(deb,*exact[name])
     for key in ["Package","Version","Architecture"]:
         assert capture("dpkg-deb","-f",deb,key).strip()==rec[key]
     dest=work/("extract-"+name)
