@@ -1062,7 +1062,45 @@
       "scope": "INTERNAL_UNSIGNED_CANDIDATE",
       "physical": "NOT_RUN",
       "sourceLicenseClosure": "NOT_VERIFIED",
-      "productionApproved": false
+      "productionApproved": false,
+      "packagingCI": {
+        "source": "9fe1673612b90aac3b7cd8343a5e77b8f15d96e7",
+        "runs": [
+          47709920085,
+          47709920148
+        ],
+        "jobs": [
+          146272957620,
+          146272957915
+        ],
+        "status": "PASS",
+        "appTests": 1103,
+        "htmlTests": 6,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "secondBrainEvidence": 1276,
+        "apkNativeBytes": "PASS",
+        "package": "com.appforge.studio",
+        "versionCode": 693,
+        "targetSdk": 37,
+        "signature": "UNSIGNED",
+        "artifact": {
+          "id": 16012977658,
+          "name": "r540-unified-v167-unsigned",
+          "size": 60695703,
+          "zipSha256": "70ddfb2d80450bf42a088f1ba5fbc8b95fbd90bd037bd1c7308924715a3104cb"
+        },
+        "sourceReviewArtifact": {
+          "id": 16012892999,
+          "name": "r540-native-source-review",
+          "size": 1294980,
+          "zipSha256": "3159bad76971e4a636f6d6f7e023aa1ad040164f8541229bc8590cb8308c564f"
+        },
+        "sourceLicenseClosure": "NOT_VERIFIED",
+        "physical": "NOT_RUN",
+        "productionApproved": false
+      }
     }
   }
 }
