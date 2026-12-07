@@ -1526,7 +1526,23 @@
           }
         ],
         "ci": "PASS",
-        "physical": "NOT_RUN",
+        "physical": {
+          "reportedBy": "user",
+          "result": "PREPARATION_PASS_INFERRED_FROM_ORDER",
+          "stageReached": "INSTALL_EXPO_REACT_NATIVE",
+          "completed": [
+            "FAST_HTML",
+            "LINUX_RUNTIME",
+            "NODE_WEB",
+            "ANDROID_CORE",
+            "PYTHON_ANDROID"
+          ],
+          "nodeMs": 97107,
+          "androidCoreMs": 1314269,
+          "pythonAndroidMs": 722292,
+          "elapsedMs": 4545384,
+          "activation": "NO"
+        },
         "productionApproved": false,
         "packagingCI": {
           "source": "aa6f677de5e08d5f44a78d31a64448034c27f423",
@@ -1580,6 +1596,24 @@
           "physical": "NOT_RUN",
           "productionApproved": false
         }
+      },
+      "telemetrySnapshotCorrection": {
+        "versionName": "v176",
+        "versionCode": 702,
+        "reportedFailure": {
+          "stage": "INSTALL_EXPO_REACT_NATIVE",
+          "phase": "DOWNLOADING",
+          "error": "Comparison method violates its general contract!",
+          "at": "ExternalTelemetryChannels.poll:53",
+          "elapsedMs": 4545384,
+          "expoMs": 2399618,
+          "activation": "NO"
+        },
+        "diagnosis": "Multiple live File.lastModified() calls from comparator during parallel atomic telemetry rewrites can violate ordering contract.",
+        "correction": "One immutable metadata snapshot per file; deterministic timestamp/path comparators; bounded nofollow read; skip individual IOException/SecurityException from volatile channels; unchanged storage, package, trust and installation gates. Two JVM regressions including concurrent atomic rename/delete churn.",
+        "ci": "PENDING",
+        "physical": "NOT_RUN",
+        "productionApproved": false
       }
     }
   }

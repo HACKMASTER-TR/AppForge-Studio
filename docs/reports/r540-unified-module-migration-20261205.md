@@ -389,3 +389,7 @@ Source aa6f677de5e08d5f44a78d31a64448034c27f423; runs47878141503 and 47878141212
 ## v175 original-key local signing report
 
 User report 2026-12-07 20:41 local: APPFORGE=v175 VERSION_CODE=701 JAVA=OPENJDK25 ORIGINAL_SIGNATURE=PASS SIGNING=PASS APK_SHA256=e18bcc8f329bb94d0e60ad723dccea33c94fe7b5f95aa1d2e8f2b9b61ec90449 ELAPSED_SECONDS=64 ELAPSED_HMS=00:01:04. User-reported local verification, not independent verification of signed APK bytes. Installation and physical ten-engine acceptance pending; no production activation.
+
+## v176 external telemetry snapshot race correction
+
+User v175 report 2026-12-07 21:59 local: elapsed4545384ms (01:15:45); Node97107ms, Android Core1314269ms, Python Android722292ms, Expo2399618ms. First five owners passed preparation by ordered gate inference, not offline matrix. Expo DOWNLOADING stopped by IllegalArgumentException Comparison method violates its general contract! at ExternalTelemetryChannels.poll:53. Live timestamp comparator was reading concurrent telemetry mutations. v176/702 captures one immutable BasicFileAttributes snapshot per candidate, deterministic mtime/path order, bounded 2049-byte nofollow stream with transient individual IO errors skipped. Two JVM regressions: stable tie ordering/bounds and concurrent atomic rename/delete producer. No bypass of storage/security/installation checks, no engine changes. Old failed root retained, no automatic reset or reseal; physical acceptance pending, no activation.

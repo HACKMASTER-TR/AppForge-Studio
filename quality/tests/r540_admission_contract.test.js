@@ -263,3 +263,13 @@ test('R540 candidate Node atomic uses exact signed Expo records and pinned APT o
  assert.match(apt,/APPFORGE_APT_CATALOG_REJECT:module=/);
  assert.match(read('R540MigrationStage.kt'),/OfflineModuleId.LINUX_RUNTIME,\s*OfflineModuleId.NODE_WEB,OfflineModuleId.ANDROID_CORE/);
 });
+
+test('External telemetry snapshots immutable timestamp keys and bounded nofollow reads',()=>{
+ const s=read('ExternalTelemetryChannels.kt');
+ assert.match(s,/data class Sample\(val file:File,val modifiedMs:Long\)/);
+ assert.match(s,/attrs.lastModifiedTime\(\).toMillis\(\)/);
+ assert.match(s,/sortedWith\(newest\).take\(128\).sortedWith\(oldest\)/);
+ assert.doesNotMatch(s,/sortedBy(?:Descending)?\{it.lastModified\(\)\}/);
+ assert.match(s,/Files.newInputStream\(file.toPath\(\),LinkOption.NOFOLLOW_LINKS\)/);
+ assert.match(s,/ByteArray\(2049\)/);
+});

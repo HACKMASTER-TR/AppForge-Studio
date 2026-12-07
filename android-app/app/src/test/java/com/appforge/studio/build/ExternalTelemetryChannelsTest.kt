@@ -48,4 +48,63 @@ class ExternalTelemetryChannelsTest {
             assertEquals("preserved",foreign.readText());assertFalse(primary.exists());assertFalse(a.exists())
         } finally {root.deleteRecursively()}
     }
+
+    @Test fun stableEqualTimestampOrderingAndBoundedSnapshot() {
+        val root=Files.createTempDirectory("telemetry-order-").toFile()
+        try{
+            val primary=File(root,"progress.json")
+            val folder=File(primary.path+".events").apply{check(mkdir())}
+            for(i in 159 downTo 0){
+                val file=File(folder,"transfer-"+i.toString().padStart(3,'0')+".json")
+                file.writeText("""{"schema":1,"transfer":"event-$i","bytes":$i,"total":1000}""")
+                check(file.setLastModified(100000L))
+            }
+            val observer=ExternalTelemetryChannels(primary,OfflineModuleId.EXPO_REACT_NATIVE,"order")
+            val events=observer.poll(100000L)
+            assertEquals((0L..127L).toList(),events.map{it.bytesDownloaded})
+            assertTrue(observer.poll(100001L).isEmpty())
+        }finally{root.deleteRecursively()}
+    }
+
+    @Test fun atomicProducerChurnCannotBreakComparatorOrAbortPolling(){
+        val root=Files.createTempDirectory("telemetry-churn-").toFile()
+        val stop=java.util.concurrent.atomic.AtomicBoolean(false)
+        val failure=java.util.concurrent.atomic.AtomicReference<Throwable?>(null)
+        var worker:Thread?=null
+        try{
+            val primary=File(root,"progress.json")
+            val folder=File(primary.path+".events").apply{check(mkdir())}
+            fun write(i:Int,bytes:Int){
+                val target=File(folder,"transfer-$i.json")
+                val part=File(folder,"transfer-$i.part")
+                part.writeText("""{"schema":1,"transfer":"event-$i","bytes":$bytes,"total":1000}""")
+                Files.move(part.toPath(),target.toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            }
+            repeat(160){write(it,0)}
+            worker=Thread {
+                try{
+                    var round=1
+                    while(!stop.get()){
+                        for(i in 0 until 160){
+                            if(stop.get())break
+                            if(i%7==0)Files.deleteIfExists(File(folder,"transfer-$i.json").toPath())
+                            write(i,round%1000)
+                        }
+                        round++
+                    }
+                }catch(e:Throwable){failure.set(e)}
+            }.apply{start()}
+            val observer=ExternalTelemetryChannels(primary,OfflineModuleId.EXPO_REACT_NATIVE,"churn")
+            repeat(40){index->
+                assertTrue(observer.poll(100000L+index*500L).size<=128)
+            }
+        }finally{
+            stop.set(true)
+            worker?.join(10000)
+            assertFalse(worker?.isAlive==true)
+            root.deleteRecursively()
+        }
+        assertNull(failure.get())
+    }
 }
