@@ -235,7 +235,7 @@ internal object ModuleInstallOperations {
     }
 
     /** Explicit diagnostic only. Candidate events never enter active module receipts/journal. */
-    @Synchronized fun startR540Prefetch(context:android.content.Context,resumeStageId:String?,sdkConsent:Boolean) {
+    @Synchronized fun startR540Prefetch(context:android.content.Context,resumeStageId:String?,sdkConsent:Boolean,freshStageSnapshot:List<String>?=null) {
         if(busy.value || !BuildConfig.DEBUG || !sdkConsent || !android.os.Build.SUPPORTED_ABIS.contains("arm64-v8a")) {
             DownloadNetwork.restorePreference();return
         }
@@ -258,12 +258,13 @@ internal object ModuleInstallOperations {
                 val app=context.applicationContext
                 // Recheck the explicit choice before any archive acquisition.
                 val existing=R540MigrationStage.existingStageIds(app)
-                require(if(resumeStageId==null)existing.isEmpty() else resumeStageId in existing){"R540_STAGE_CHOICE_CHANGED"}
+                require(if(freshStageSnapshot!=null)resumeStageId==null && existing.isNotEmpty() && existing==freshStageSnapshot
+                    else if(resumeStageId==null)existing.isEmpty() else resumeStageId in existing){"R540_STAGE_CHOICE_CHANGED"}
                 stage="R2_DELTA"
                 val count=R540ArchivePrefetch.fetch(app,true,downloadControl,onStep={stage=it}){done,_->r540Bytes.value=done}
                 require(count==10)
                 stage="UNIFIED_PREPARATION"
-                val candidate=R540MigrationStage.prepareAll(app,true,sdkConsent,downloadControl,resumeStageId,onStep={stage=it}){event->
+                val candidate=R540MigrationStage.prepareAll(app,true,sdkConsent,downloadControl,resumeStageId,freshStageSnapshot=freshStageSnapshot,onStep={stage=it}){event->
                     // Never publish candidate READY to the active module journal.
                     activeProgress.value=if(event.phase==ModulePhase.READY)event.copy(phase=ModulePhase.VERIFYING) else event
                 }
@@ -383,6 +384,7 @@ internal object ModuleInstallOperations {
     var r540Confirm by remember{mutableStateOf(false)}
     var r540Stages by remember{mutableStateOf<List<String>>(emptyList())}
     var r540Selected by remember{mutableStateOf<String?>(null)}
+    var r540Fresh by remember{mutableStateOf(false)}
     var r540SdkConsent by remember{mutableStateOf(false)}
     var r540Inspecting by remember{mutableStateOf(false)}
     val preparing by ProjectDependencyPreparation.busy.collectAsState()
@@ -848,8 +850,12 @@ internal object ModuleInstallOperations {
         text={Column {
             Text("Yalnız tanılama: eksik imzalı/sabit paketler ve kilitli proje bağımlılıkları hazırlanır. Mobil veri kullanılabilir; mevcut motorlar etkin kalır.")
             for(id in r540Stages)Row(verticalAlignment=Alignment.CenterVertically) {
-                RadioButton(selected=r540Selected==id,onClick={r540Selected=id})
+                RadioButton(selected=r540Selected==id,onClick={r540Selected=id;r540Fresh=false})
                 Text(id,style=MaterialTheme.typography.bodySmall)
+            }
+            if(r540Stages.isNotEmpty())Row(verticalAlignment=Alignment.CenterVertically) {
+                RadioButton(selected=r540Fresh,onClick={r540Fresh=true;r540Selected=null})
+                Text("Eski adayları koru, yeni aday oluştur")
             }
             Row(verticalAlignment=Alignment.CenterVertically) {
                 Checkbox(r540SdkConsent,{r540SdkConsent=it});Text("Android SDK lisansını kabul ediyorum")
@@ -860,11 +866,11 @@ internal object ModuleInstallOperations {
                 ModuleInstallOperations.startR540Offline(context,id)
             }){Text("Ağlar kapalı — çevrimdışı kabul")}
         }},
-        confirmButton={TextButton(enabled=!busy && !preparing && r540SdkConsent && (r540Stages.isEmpty() || r540Selected!=null),onClick={
+        confirmButton={TextButton(enabled=!busy && !preparing && r540SdkConsent && (r540Stages.isEmpty() || r540Selected!=null || r540Fresh),onClick={
             r540Confirm=false
             DownloadNetwork.allowMobileOnce()
-            ModuleInstallOperations.startR540Prefetch(context,r540Selected,r540SdkConsent)
-        }){Text(if(r540Stages.isEmpty())"Hazırla" else "Seçilen adayı sürdür")}},
+            ModuleInstallOperations.startR540Prefetch(context,r540Selected,r540SdkConsent,if(r540Fresh)r540Stages.toList() else null)
+        }){Text(if(r540Fresh)"Yeni aday oluştur" else if(r540Stages.isEmpty())"Hazırla" else "Seçilen adayı sürdür")}},
         dismissButton={TextButton(onClick={r540Confirm=false}){Text("Vazgeç")}})
     val problem=journalError.ifBlank{detail}
     if(problem.isNotBlank()) AlertDialog(onDismissRequest={detail=""},title={Text("Kurulum bildirimi")},
@@ -887,7 +893,7 @@ internal object ModuleInstallOperations {
                                 scope.launch {
                                     try {
                                         r540Stages=withContext(Dispatchers.IO){R540MigrationStage.existingStageIds(context)}
-                                        r540Selected=null;r540SdkConsent=false;r540Confirm=true
+                                        r540Selected=null;r540Fresh=false;r540SdkConsent=false;r540Confirm=true
                                     } catch(e:Exception){detail="R540 aday listesi doğrulanamadı."}
                                     finally {r540Inspecting=false}
                                 }

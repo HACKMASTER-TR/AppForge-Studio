@@ -333,3 +333,7 @@ Source 797afab247661b66a2f733a24bfee86163052784; runs47712156858 and 47712156884
 ## Unified v168 original-key local signing reported PASS
 
 User report 2026-12-07 08:10 Europe/Istanbul: v168/694, OpenJDK25, ORIGINAL_SIGNATURE=PASS, SIGNING=PASS, signed APK SHA256 ba35ca19a3d17a39050407ff4fa8e68ea32728a0149cdf3be60478265077017d. Earlier Android runtime ProtoLogNative registration failure bypassed by invoking apksigner.jar directly through OpenJDK25. Installation not yet confirmed; app clipboard, physical ten-engine acceptance, stable closure and production authorization remain open. No production activation.
+
+## v169 explicit fresh candidate recovery
+
+User v168 report 2026-12-07 08:11 local INSTALL_LINUX_RUNTIME at IsolatedModuleInstallerV3:394 existing candidate receipt not trusted, activation NO. Clipboard report received. Old candidate receipt exists; previous Proroot provenance plausible but not independently inspected. Linux runtime was excluded from early protected-candidate check; explicit fresh choice impossible with any existing stages. Add explicit fresh-stage radio with exact existing stage list snapshot, recheck before creation, read selection pointer and preserve every old stage. Early Linux protected check now applies to R540 candidates only. No deletion, no reseal or activation, verified shared archives retained. v169/695 CI and device test pending.

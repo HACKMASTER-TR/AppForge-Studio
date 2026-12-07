@@ -125,8 +125,9 @@ internal object IsolatedModuleInstallerV3 {
      *  network acquisition, stage clone, or implicit wipe.
      */
     fun hasProtectedCandidate(context: Context, target: OfflineModuleId, migrationStage:R540MigrationStage?=null): Boolean = runCatching {
-        if (target in setOf(OfflineModuleId.FAST_HTML, OfflineModuleId.WINDOWS_PORTABLE,
-                OfflineModuleId.LINUX_RUNTIME) || ready(context,target,migrationStage=migrationStage)) return@runCatching false
+        if (target in setOf(OfflineModuleId.FAST_HTML, OfflineModuleId.WINDOWS_PORTABLE) ||
+                (target==OfflineModuleId.LINUX_RUNTIME && migrationStage==null) ||
+                ready(context,target,migrationStage=migrationStage)) return@runCatching false
         val architecture = arch() ?: return@runCatching true
         val manifest = LinuxRuntimeManifestRegistry.find(LinuxDistribution.UBUNTU,architecture)
             ?: return@runCatching true
@@ -271,7 +272,8 @@ internal object IsolatedModuleInstallerV3 {
         // an unverified root or interrupted stage. A valid baseline may resume.
         check(!hasProtectedCandidate(app,target,migrationStage)) {
             "ISOLATED_CANDIDATE_REPAIR_REQUIRED:${target.name}: " +
-                "Korunan yarım kurulum var; indirme ve kopyalama engellendi."
+                "Korunan yarım kurulum var; indirme ve kopyalama engellendi. " +
+                (if(migrationStage!=null) "Eski adayı koruyarak yeni aday başlatın." else "")
         }
         require(DeviceBuildRuntimeV3.platformError() == null) {
             DeviceBuildRuntimeV3.platformError() ?: "Unsupported platform"
@@ -391,7 +393,7 @@ internal object IsolatedModuleInstallerV3 {
             "Separate Ubuntu rootfs baseline failed verification"
         }
         val root = layout.linux.rootfsDirectory
-        check(!File(root, RECEIPT).exists()) {
+        check(!Files.exists(File(root, RECEIPT).toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
             "Existing candidate receipt is not trusted; preserved for inspection"
         }
         val workspace = File(app.cacheDir, "isolated-acceptance/${UUID.randomUUID()}")

@@ -176,6 +176,7 @@ internal class R540MigrationStage private constructor(private val home:File) {
          */
         suspend fun prepareAll(context:Context,userApproved:Boolean,sdkConsent:Boolean,
             control:DownloadControl=DownloadControl(),resumeStageId:String?=null,
+            freshStageSnapshot:List<String>?=null,
             onStep:(String)->Unit={},onProgress:(ModuleProgress)->Unit={}):R540MigrationStage {
             check(BuildConfig.DEBUG && userApproved && sdkConsent){"R540_EXPLICIT_CONSENT_REQUIRED"}
             require(order.size==10 && order.toSet()==OfflineModules.all.map{it.id}.toSet())
@@ -194,6 +195,7 @@ internal class R540MigrationStage private constructor(private val home:File) {
                 R540ArchivePrefetch.requireVerified(app){job.ensureActive();control.checkpoint()}
                 onStep("STAGE_RESUME")
                 val existing=existingStageIds(app)
+                require(freshStageSnapshot==null || (resumeStageId==null && existing==freshStageSnapshot && existing.isNotEmpty())){"R540_STAGE_CHOICE_CHANGED"}
                 val resume=if(resumeStageId!=null) {
                     require(resumeStageId in existing){"R540_STAGE_RESUME_NOT_FOUND"}
                     reopen(app,resumeStageId).also { stage ->
@@ -202,7 +204,11 @@ internal class R540MigrationStage private constructor(private val home:File) {
                         require(selection.current?.stage!=candidateId && selection.previous?.stage!=candidateId){"R540_SELECTED_STAGE_PROTECTED"}
                     }
                 } else {
-                    require(existing.isEmpty()){"R540_EXISTING_STAGE_REQUIRES_EXPLICIT_RESUME"}
+                    require(existing.isEmpty() || freshStageSnapshot!=null){"R540_EXISTING_STAGE_REQUIRES_EXPLICIT_RESUME"}
+                    if(existing.isNotEmpty()) {
+                        // Validate the selection pointer, but never change it or any old stage.
+                        R540SelectionStore(reopen(app,existing.first()).checkedHome(app).parentFile!!).read()
+                    }
                     null
                 }
                 onStep("SIGNED_APT")
@@ -213,6 +219,7 @@ internal class R540MigrationStage private constructor(private val home:File) {
                 R540ArchivePrefetch.prepareRootfsAndPyo3(app,control,onProgress)
                 job.ensureActive();control.checkpoint()
                 onStep("STAGE_CREATE")
+                require(existingStageIds(app)==existing){"R540_STAGE_CHOICE_CHANGED"}
                 val candidate=resume ?: create(app)
                 for(id in order) {
                     onStep("INSTALL_"+id.name)

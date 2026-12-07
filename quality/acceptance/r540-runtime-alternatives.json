@@ -1107,7 +1107,7 @@
         "scope": "UI_ONLY",
         "reason": "v167 preparation and offline report success had no automatic clipboard; failure write swallowed errors",
         "ci": "PASS",
-        "physical": "NOT_RUN",
+        "physical": "USER_REPORTED_FAILURE_REPORT_RECEIVED",
         "productionApproved": false,
         "packagingCI": {
           "source": "797afab247661b66a2f733a24bfee86163052784",
@@ -1154,11 +1154,26 @@
           "originalSignature": "PASS",
           "signing": "PASS",
           "apkSha256": "ba35ca19a3d17a39050407ff4fa8e68ea32728a0149cdf3be60478265077017d",
-          "installation": "NOT_CONFIRMED",
+          "installation": "USER_REPORTED_R540_OPERATION_ON_V168",
           "appClipboard": "NOT_RUN",
           "termuxClipboard": "REPORT_RECEIVED_NOT_INDEPENDENTLY_VERIFIED",
           "productionApproved": false
         }
+      },
+      "stageRestart": {
+        "versionName": "v169",
+        "versionCode": 695,
+        "reportedFailure": {
+          "stage": "INSTALL_LINUX_RUNTIME",
+          "error": "Existing candidate receipt is not trusted; preserved for inspection",
+          "line": 394,
+          "activation": "NO"
+        },
+        "diagnosis": "Existing receipt rejected by current candidate readiness; old receipt provenance not independently inspected. Linux runtime bypassed early protected candidate check. No fresh stage option with old stages present.",
+        "correction": "Explicit new stage choice binds exact existing stage list; checks selection, never deletes or renames old stages; reuses verified shared archives; early Linux protection for candidate only.",
+        "ci": "PENDING",
+        "physical": "NOT_RUN",
+        "productionApproved": false
       }
     }
   }

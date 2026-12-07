@@ -75,7 +75,7 @@ test('R540 module-center diagnostic preserves explicit stage choice and isolates
  const prep=s.slice(s.indexOf('fun startR540Prefetch('),s.indexOf('fun startR540Offline('));
  assert.match(prep,/R540_STAGE_CHOICE_CHANGED/);
  assert.match(prep,/R540ArchivePrefetch.fetch\(app,true,downloadControl,onStep=/);
- assert.match(prep,/R540MigrationStage.prepareAll\(app,true,sdkConsent,downloadControl,resumeStageId,onStep=/);
+ assert.match(prep,/R540MigrationStage.prepareAll\(app,true,sdkConsent,downloadControl,resumeStageId,freshStageSnapshot=freshStageSnapshot,onStep=/);
  assert.doesNotMatch(prep,/\bpublish\(|completedInstall.value=selected/);
  const offline=s.slice(s.indexOf('fun startR540Offline('),s.indexOf('fun lifecycle('));
  assert.match(offline,/stage.verifyOffline\(app\)/);
@@ -186,4 +186,18 @@ test('R540 terminal preparation and matrix results queue automatic clipboard cop
  assert.match(s,/if\(busy \|\| !clipboardFocused \|\| !clipboardView.hasWindowFocus\(\)\)return@LaunchedEffect/);
  assert.match(s,/r540PendingClipboard.compareAndSet\(item,null\)/);
  assert.match(s,/Otomatik kopyalama başarısız/);
+});
+
+test('R540 new stage requires explicit snapshot, preserves previous stages and protects Linux receipt',()=>{
+ const s=read('R540MigrationStage.kt');
+ assert.match(s,/freshStageSnapshot==null \|\| \(resumeStageId==null && existing==freshStageSnapshot && existing.isNotEmpty\(\)\)/);
+ assert.match(s,/require\(existingStageIds\(app\)==existing\)/);
+ assert.match(s,/R540SelectionStore\(reopen\(app,existing.first\(\)\).checkedHome\(app\).parentFile!!\).read\(\)/);
+ assert.doesNotMatch(s,/deleteRecursively\(|\.renameTo\(/);
+ const i=read('IsolatedModuleInstallerV3.kt');
+ assert.match(i,/\(target==OfflineModuleId.LINUX_RUNTIME && migrationStage==null\)/);
+ assert.match(i,/File\(root,RECEIPT\).exists\(\) && !ready/);
+ const ui=readFileSync(new URL('../../android-app/app/src/main/java/com/appforge/studio/OfflineBuildPackScreen.kt',import.meta.url),'utf8');
+ assert.match(ui,/RadioButton\(selected=r540Fresh,onClick=\{r540Fresh=true;r540Selected=null\}\)/);
+ assert.match(ui,/if\(r540Fresh\)r540Stages.toList\(\) else null/);
 });
