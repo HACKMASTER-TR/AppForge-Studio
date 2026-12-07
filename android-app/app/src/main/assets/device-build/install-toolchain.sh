@@ -1703,6 +1703,32 @@ fi
 export JAVA_HOME
 export PATH="$JAVA_HOME/bin:$PATH"
 
+# R540: file existence and a pinned release alone do not prove the JVM runs.
+# Check procfs executable resolution and JDK runtime before license commands.
+if [ "${APPFORGE_R540_TERMUX_CANDIDATE:-0}" = 1 ]; then
+  echo "APPFORGE_R540_JDK_RUNTIME_PROBE_START"
+  r540_proc_exe="$(/usr/bin/readlink /proc/self/exe)" || {
+    echo "APPFORGE_R540_PROC_SELF_EXE=FAIL" >&2; exit 67;
+  }
+  if [ ! "$r540_proc_exe" -ef /usr/bin/readlink ]; then
+    echo "APPFORGE_R540_PROC_SELF_EXE=MISMATCH" >&2; exit 67
+  fi
+  echo "APPFORGE_R540_PROC_SELF_EXE=PASS"
+  for r540_lib in lib/libjli.so lib/server/libjvm.so; do
+    if [ ! -s "$JAVA_HOME/$r540_lib" ]; then
+      echo "APPFORGE_R540_JDK_LIBRARY_MISSING:$r540_lib" >&2; exit 67
+    fi
+    echo "APPFORGE_R540_JDK_LIBRARY_PRESENT:$r540_lib"
+  done
+  "$JAVA_HOME/bin/java" -version || {
+    echo "APPFORGE_R540_JAVA_EXECUTION=FAIL" >&2; exit 67;
+  }
+  "$JAVA_HOME/bin/javac" -version || {
+    echo "APPFORGE_R540_JAVAC_EXECUTION=FAIL" >&2; exit 67;
+  }
+  echo "APPFORGE_R540_JDK_RUNTIME_PROBE=PASS"
+fi
+
 accept_android_sdk_license
 
 if [ "$ENGINE" = "expo" ] || [ "$ENGINE" = rust-native ];then

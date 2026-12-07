@@ -125,7 +125,9 @@ object R540TermuxLaunchContract {
     @JvmStatic fun versionBuilder(native:VerifiedNative,root:File,temp:File):ProcessBuilder=
         builder(native,root,temp,listOf("--version"))
 
-    /** Only the tested private device bindings and an explicitly provided workspace. */
+    /** Fixed Linux procfs and device bindings, plus explicitly provided workspace.
+     * procfs is required for glibc $ORIGIN / JVM executable discovery; Android
+     * kernel/SELinux access controls still apply. This is not a sandbox. */
     @JvmStatic fun guestBuilder(native:VerifiedNative,root:File,temp:File,shm:File,
         workspace:File?,guest:List<String>):ProcessBuilder{
         directory(root);directory(temp);directory(shm)
@@ -133,6 +135,7 @@ object R540TermuxLaunchContract {
         require(guest.isNotEmpty() && guest.size<=256 && guest.first().startsWith("/") &&
             guest.all{it.length<=16384 && '\u0000' !in it})
         val args=mutableListOf("-0","--link2symlink","--kill-on-exit",
+            "-b","/proc:/proc",
             "-b","/dev/null:/dev/null","-b","/dev/zero:/dev/zero",
             "-b","/dev/random:/dev/random","-b","/dev/urandom:/dev/urandom",
             "-b",shm.absolutePath+":/dev/shm")

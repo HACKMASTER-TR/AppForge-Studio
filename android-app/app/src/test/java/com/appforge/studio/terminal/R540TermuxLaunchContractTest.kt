@@ -31,6 +31,8 @@ class R540TermuxLaunchContractTest {
         val args=pb.command()
         assertEquals(File(native,"libtermux-proot.so").path,args.first())
         assertTrue(args.contains("--kill-on-exit"))
+        assertEquals(1,args.count{it=="/proc:/proc"})
+        assertFalse(args.any{it=="/dev:/dev" || it=="/:/host-root"})
         assertTrue(args.contains(workspace.path+":/workspace"))
         assertEquals("/workspace",args[args.indexOf("-w")+1])
         assertEquals(listOf("/usr/bin/env","-i"),args.subList(args.indexOf("/usr/bin/env"),args.indexOf("/usr/bin/env")+2))
@@ -58,6 +60,7 @@ class R540TermuxLaunchContractTest {
         val args=R540TermuxLaunchContract.guestBuilder(verified,root,temp,File(temp,"shm"),null,listOf("/usr/bin/apt-get","--version")).command()
         assertEquals("/",args[args.indexOf("-w")+1])
         assertFalse(args.any{it.endsWith(":/workspace")})
+        assertTrue(args.contains("/proc:/proc"))
     }
     @Test fun overlappingWorkspaceAndSymlinkedShmRejected()=fixture{native,aliases,root,temp,records->
         val verified=R540TermuxLaunchContract.verifyNative(native,aliases,records)

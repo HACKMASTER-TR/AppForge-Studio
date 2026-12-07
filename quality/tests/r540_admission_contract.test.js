@@ -229,3 +229,20 @@ test('R540 every terminal clipboard report includes monotonic attempt duration a
  assert.match(timing,/R540_STAGE_ELAPSED_MS=/);
  assert.match(timing,/THIS_ATTEMPT/);
 });
+
+test('R540 guest has fixed procfs for JVM discovery, verifies actual Java before SDK license and disables only APT PTY',()=>{
+ const launcher=readFileSync(new URL('../../android-app/app/src/main/java/com/appforge/studio/terminal/R540TermuxLaunchContract.kt',import.meta.url),'utf8');
+ assert.match(launcher,/"-b","\/proc:\/proc"/);
+ assert.doesNotMatch(launcher,/"-b","\/dev:\/dev"/);
+ const script=readFileSync(new URL('../../android-app/app/src/main/assets/device-build/install-toolchain.sh',import.meta.url),'utf8');
+ const gate=script.slice(script.indexOf('# R540: file existence'),script.lastIndexOf('\naccept_android_sdk_license'));
+ assert.match(gate,/APPFORGE_R540_TERMUX_CANDIDATE/);
+ assert.match(gate,/\/usr\/bin\/readlink \/proc\/self\/exe/);
+ assert.match(gate,/lib\/libjli.so lib\/server\/libjvm.so/);
+ assert.match(gate,/"\$JAVA_HOME\/bin\/java" -version/);
+ assert.match(gate,/"\$JAVA_HOME\/bin\/javac" -version/);
+ assert.match(gate,/APPFORGE_R540_JDK_RUNTIME_PROBE=PASS/);
+ const apt=readFileSync(new URL('../../android-app/app/src/main/assets/device-build/apt-snapshot-lock.sh',import.meta.url),'utf8');
+ assert.match(apt,/if \[ "\$\{APPFORGE_R540_TERMUX_CANDIDATE:-0\}" = 1 \];then\s+set -- "\$@" -o Dpkg::Use-Pty=0/);
+ assert.match(apt,/--no-download --no-remove/);
+});

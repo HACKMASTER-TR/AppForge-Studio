@@ -1293,7 +1293,16 @@
         "diagnosis": "Pinned PRoot glue builds final rootfs bind placeholders with mode 0 and removes them on exit; this explains observed concurrent host inventory denial. Device inode mode not directly inspected.",
         "correction": "Set PROOT_DONT_POLLUTE_ROOTFS=1; prepare empty anchored readable owner-accessible shm mountpoint only during candidate PREPARING. Strict storage budget and inventory unchanged; reject symlinks, nonempty or inaccessible existing paths. Three new JVM regressions.",
         "ci": "PENDING",
-        "physical": "NOT_RUN",
+        "physical": {
+          "reportedBy": "user",
+          "result": "PREVIOUS_SHM_SCAN_FAILURE_NOT_REPRODUCED",
+          "aptNoDownload": "PASS",
+          "aptPlanPackages": 48,
+          "aptPlanBytes": 25022644,
+          "aptTransactionSha256": "cd935bfd2e63941302978f2c31ffdc18f708205881c51c9f6ec74cb47afd4a",
+          "aapt2Platform37": "PASS",
+          "activation": "NO"
+        },
         "productionApproved": false
       },
       "timingReport": {
@@ -1306,7 +1315,16 @@
         "offlineFixtureTimes": "EXISTING_R99_FIXTURE_ELAPSED_MS_PRESERVED",
         "clipboard": "TOTAL_AND_STAGE_DURATIONS_FOR_SUCCESS_FAILURE_CANCEL",
         "ci": "PASS",
-        "physical": "NOT_RUN",
+        "physical": {
+          "reportedBy": "user",
+          "elapsedMs": 192663,
+          "elapsedHms": "00:03:12",
+          "androidCoreMs": 184259,
+          "linuxRuntimeMs": 4868,
+          "scope": "THIS_ATTEMPT",
+          "automaticClipboard": "REPORT_RECEIVED",
+          "activation": "NO"
+        },
         "productionApproved": false,
         "packagingCI": {
           "source": "85e04238e7c2889d0f4c2023335e947ee43da38d",
@@ -1345,6 +1363,24 @@
           "physical": "NOT_RUN",
           "productionApproved": false
         }
+      },
+      "jdkProcCorrection": {
+        "versionName": "v173",
+        "versionCode": 699,
+        "reportedFailure": {
+          "stage": "INSTALL_ANDROID_CORE",
+          "phase": "OFFLINE_TEST",
+          "command": "install-toolchain.sh",
+          "exitCode": 127,
+          "error": "libjli.so: cannot open shared object file",
+          "elapsedMs": 192663,
+          "activation": "NO"
+        },
+        "diagnosis": "Fixed Termux launcher lacked /proc binding. Upstream proc.c emulates guest exe links; glibc and JDK use proc/self/exe. Likely runtime path discovery failure; physical libjli file presence and proc resolution not yet measured.",
+        "correction": "Fixed /proc:/proc binding, no broad /dev or host root binding; candidate JDK existence and actual java/javac execution probes before SDK license; candidate noninteractive APT Dpkg::Use-Pty=0; no JDK version or archive changes.",
+        "ci": "PENDING",
+        "physical": "NOT_RUN",
+        "productionApproved": false
       }
     }
   }

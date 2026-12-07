@@ -431,6 +431,10 @@ as_install_files() {
  while IFS= read -r as_option;do set -- "$@" "$as_option";done <<OPTS
 $(as_options)
 OPTS
+ # No guest PTY allocation is needed for this noninteractive transaction.
+ if [ "${APPFORGE_R540_TERMUX_CANDIDATE:-0}" = 1 ];then
+  set -- "$@" -o Dpkg::Use-Pty=0
+ fi
  command /usr/bin/apt-get "$@" -o Acquire::Retries=0 -o Acquire::http::Proxy=http://127.0.0.1:9 -o Acquire::https::Proxy=http://127.0.0.1:9
 }
 appforge_snapshot_apt_get() {
