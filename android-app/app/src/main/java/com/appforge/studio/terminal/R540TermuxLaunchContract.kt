@@ -31,6 +31,29 @@ object R540TermuxLaunchContract {
         require(file.isAbsolute && Files.isDirectory(file.toPath(),nf)){"R540_TERMUX_DIRECTORY_INVALID"}
         return file
     }
+    /** Only called while the unpublished owner is PREPARING, before any guest.
+     * PRoot's default glue creates mode-000 directories in the rootfs; the
+     * readable empty shm mountpoint prevents concurrent host inventory failure.
+     * Never replace links, change existing permissions, or hide actual files. */
+    internal fun prepareShmMountpoint(root:File){
+        directory(root)
+        val permissions=java.nio.file.attribute.PosixFilePermissions.fromString("rwx------")
+        val attributes=java.nio.file.attribute.PosixFilePermissions.asFileAttribute(permissions)
+        val dev=File(root,"dev")
+        RecoveryPathAnchor.check(dev)
+        if(!Files.exists(dev.toPath(),nf))Files.createDirectory(dev.toPath(),attributes)
+        directory(dev)
+        val shm=File(dev,"shm")
+        RecoveryPathAnchor.check(shm)
+        if(!Files.exists(shm.toPath(),nf))Files.createDirectory(shm.toPath(),attributes)
+        directory(shm)
+        require(Files.getPosixFilePermissions(shm.toPath(),nf).containsAll(permissions) &&
+            Files.isReadable(shm.toPath()) && Files.isExecutable(shm.toPath())){"R540_TERMUX_SHM_MOUNTPOINT_PERMISSIONS"}
+        Files.newDirectoryStream(shm.toPath()).use{
+            require(!it.iterator().hasNext()){"R540_TERMUX_SHM_MOUNTPOINT_NOT_EMPTY"}
+        }
+    }
+
     private fun sha(file:File):String{
         val digest=MessageDigest.getInstance("SHA-256")
         file.inputStream().use { input ->
@@ -89,6 +112,9 @@ object R540TermuxLaunchContract {
                 env["LC_ALL"]="C"
                 env["TMPDIR"]=temp.absolutePath
                 env["PROOT_TMP_DIR"]=temp.absolutePath
+                // v5.1.107.104 src/path/glue.c: use private glue instead of
+                // creating mode-000 placeholders inside the candidate root.
+                env["PROOT_DONT_POLLUTE_ROOTFS"]="1"
                 env["PROOT_L2S_DIR"]=File(root,".l2s").absolutePath
                 env["PROOT_LOADER"]=File(native.directory,LOADER).absolutePath
                 env["PROOT_LOADER_32"]=File(temp,"arm32-not-packaged").absolutePath

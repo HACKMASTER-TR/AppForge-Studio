@@ -429,6 +429,10 @@ internal object IsolatedModuleInstallerV3 {
                     }
                 }
                 val staged = generation.root
+                if(migrationStage!=null){
+                    R540PathStableGeneration.open(migrationStage.checkedHome(app),target,architecture).requirePreparing()
+                    com.appforge.studio.terminal.R540TermuxLaunchContract.prepareShmMountpoint(staged)
+                }
                 DownloadInstrumentation.install(app, staged)
                 // Use the exact filenames consumed by the unchanged installer.
                 // Each file is SHA-256 checked again before the private stage copy.

@@ -39,6 +39,7 @@ class R540TermuxLaunchContractTest {
         assertEquals(aliases.path+":"+native.path,pb.environment()["LD_LIBRARY_PATH"])
         assertFalse(pb.environment().containsKey("LD_PRELOAD"))
         assertFalse(pb.environment().containsKey("PROOT_NO_SECCOMP"))
+        assertEquals("1",pb.environment()["PROOT_DONT_POLLUTE_ROOTFS"])
         assertEquals(File(native,"libtermux-talloc-so-2.so").toPath(),Files.readSymbolicLink(File(aliases,"libtalloc.so.2").toPath()))
     }
     @Test fun badNativeDigestRejectedBeforeAliases()=fixture{native,aliases,_,_,records->
@@ -72,5 +73,39 @@ class R540TermuxLaunchContractTest {
         Files.delete(link)
         Files.createSymbolicLink(link,File(native,"libtermux-loader.so").toPath())
         assertThrows(IllegalArgumentException::class.java){R540TermuxLaunchContract.versionBuilder(verified,root,temp)}
+    }
+
+    @Test fun ownedShmMountpointReadableBeforeGuestAndIncludedInStorageInventory()=fixture{_,_,root,_,_->
+        R540TermuxLaunchContract.prepareShmMountpoint(root)
+        val shm=File(root,"dev/shm")
+        assertEquals(java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"),Files.getPosixFilePermissions(shm.toPath()))
+        assertTrue(shm.listFiles()!!.isEmpty())
+        val before=com.appforge.studio.build.RuntimeStorageBudget.measure(root)
+        R540TermuxLaunchContract.prepareShmMountpoint(root)
+        assertEquals(before,com.appforge.studio.build.RuntimeStorageBudget.measure(root))
+    }
+    @Test fun shmPreparationRejectsSymlinkAndNonemptyMountpoint()=fixture{_,_,root,temp,_->
+        val dev=File(root,"dev").apply{check(mkdir())}
+        val outside=File(temp,"shm")
+        val marker=File(outside,"preserve").apply{writeText("keep")}
+        val shm=File(dev,"shm")
+        Files.createSymbolicLink(shm.toPath(),outside.toPath())
+        assertThrows(IllegalArgumentException::class.java){R540TermuxLaunchContract.prepareShmMountpoint(root)}
+        assertEquals("keep",marker.readText())
+        Files.delete(shm.toPath())
+        R540TermuxLaunchContract.prepareShmMountpoint(root)
+        val local=File(shm,"local").apply{writeText("keep local")}
+        assertThrows(IllegalArgumentException::class.java){R540TermuxLaunchContract.prepareShmMountpoint(root)}
+        assertEquals("keep local",local.readText())
+    }
+    @Test fun inaccessibleExistingShmRejectedWithoutPermissionChange()=fixture{_,_,root,_,_->
+        val shm=File(root,"dev/shm").apply{check(mkdirs())}
+        try{
+            Files.setPosixFilePermissions(shm.toPath(),emptySet())
+            assertThrows(IllegalArgumentException::class.java){R540TermuxLaunchContract.prepareShmMountpoint(root)}
+            assertTrue(Files.getPosixFilePermissions(shm.toPath()).isEmpty())
+        }finally{
+            Files.setPosixFilePermissions(shm.toPath(),java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"))
+        }
     }
 }

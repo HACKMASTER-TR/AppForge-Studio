@@ -201,3 +201,17 @@ test('R540 new stage requires explicit snapshot, preserves previous stages and p
  assert.match(ui,/RadioButton\(selected=r540Fresh,onClick=\{r540Fresh=true;r540Selected=null\}\)/);
  assert.match(ui,/if\(r540Fresh\)r540Stages.toList\(\) else null/);
 });
+
+test('R540 Termux glue never creates mode-000 placeholders inside candidate roots; host inventory remains strict',()=>{
+ const launcher=readFileSync(new URL('../../android-app/app/src/main/java/com/appforge/studio/terminal/R540TermuxLaunchContract.kt',import.meta.url),'utf8');
+ assert.match(launcher,/env\["PROOT_DONT_POLLUTE_ROOTFS"\]="1"/);
+ assert.match(launcher,/internal fun prepareShmMountpoint\(root:File\)/);
+ assert.match(launcher,/RecoveryPathAnchor.check\(shm\)/);
+ assert.match(launcher,/Files.createDirectory\(shm.toPath\(\),attributes\)/);
+ const i=read('IsolatedModuleInstallerV3.kt');
+ assert.match(i,/requirePreparing\(\)\s*com.appforge.studio.terminal.R540TermuxLaunchContract.prepareShmMountpoint\(staged\)/);
+ const b=read('RuntimeStorageBudget.kt');
+ assert.doesNotMatch(b,/catch\s*\([^)]*AccessDeniedException/);
+ const m=read('OfflineBuildPackManager.kt');
+ assert.match(m,/RuntimeStorageBudget.measure\(rootfs\).logicalBytes/);
+});

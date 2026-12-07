@@ -1233,7 +1233,13 @@
         "rootCause": "Legacy DNS writer only accepts .v3-stage-* directory name; candidate path-stable root rejected before guest command.",
         "correction": "Distinct R540 candidate DNS path gated by exact owner/dependency, PREPARING receipt, unselected state and strict path anchor; retains current validated Android network DNS and atomic non-follow replacement. Five new JVM tests, legacy DNS source contract added to CI.",
         "ci": "PASS",
-        "physical": "NOT_RUN",
+        "physical": {
+          "reportedBy": "user",
+          "stageReached": "INSTALL_ANDROID_CORE",
+          "phase": "PREPARING",
+          "dnsGate": "PASSED_INFERRED_FROM_GUEST_STORAGE_POLLER",
+          "activation": "NO"
+        },
         "productionApproved": false,
         "packagingCI": {
           "source": "38e83aa5e689f29966ddad7d7c3f293f1b8c1c7d",
@@ -1272,6 +1278,23 @@
           "physical": "NOT_RUN",
           "productionApproved": false
         }
+      },
+      "shmCorrection": {
+        "versionName": "v171",
+        "versionCode": 697,
+        "reportedFailure": {
+          "stage": "INSTALL_ANDROID_CORE",
+          "module": "ANDROID_CORE",
+          "phase": "PREPARING",
+          "error": "AccessDeniedException at RuntimeStorageBudget.measure /dev/shm",
+          "activation": "NO"
+        },
+        "upstreamSource": "https://github.com/termux/proot/blob/v5.1.107.104/src/path/glue.c",
+        "diagnosis": "Pinned PRoot glue builds final rootfs bind placeholders with mode 0 and removes them on exit; this explains observed concurrent host inventory denial. Device inode mode not directly inspected.",
+        "correction": "Set PROOT_DONT_POLLUTE_ROOTFS=1; prepare empty anchored readable owner-accessible shm mountpoint only during candidate PREPARING. Strict storage budget and inventory unchanged; reject symlinks, nonempty or inaccessible existing paths. Three new JVM regressions.",
+        "ci": "PENDING",
+        "physical": "NOT_RUN",
+        "productionApproved": false
       }
     }
   }
