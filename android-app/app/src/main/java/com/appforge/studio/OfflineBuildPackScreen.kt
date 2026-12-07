@@ -40,7 +40,9 @@ internal object ModuleInstallOperations {
     internal data class ClipboardReport(val id:Long,val report:String)
     private val clipboardSequence=java.util.concurrent.atomic.AtomicLong()
     val r540PendingClipboard=kotlinx.coroutines.flow.MutableStateFlow<ClipboardReport?>(null)
-    private fun publishR540Report(report:String){
+    @Volatile private var r540Timing:R540OperationTiming?=null
+    private fun publishR540Report(rawReport:String){
+        val report=r540Timing?.decorate(rawReport) ?: rawReport
         require(report.isNotBlank())
         r540Evidence.value=report
         r540PendingClipboard.value=ClipboardReport(clipboardSequence.incrementAndGet(),report)
@@ -53,7 +55,7 @@ internal object ModuleInstallOperations {
         publishR540Report(report)
         r540Result.value="R540 başarısız • "+stage+" • "+error.javaClass.simpleName
         // Explicit debug module-center operation only. Never put candidate errors in active journal.
-        android.util.Log.e("AppForgeR540",report)
+        android.util.Log.e("AppForgeR540",r540Evidence.value)
 
     }
     private var job:Job?=null
@@ -239,12 +241,16 @@ internal object ModuleInstallOperations {
         if(busy.value || !BuildConfig.DEBUG || !sdkConsent || !android.os.Build.SUPPORTED_ABIS.contains("arm64-v8a")) {
             DownloadNetwork.restorePreference();return
         }
-        try {restore(context)}catch(e:Exception){journalError.value="R540: indirme günlüğü doğrulanamadı.";DownloadNetwork.restorePreference();return}
+        val timing=R540OperationTiming("PREPARATION",android.os.SystemClock::elapsedRealtime)
+        r540Timing=timing
+        timing.step("RESTORE_JOURNAL")
+        try {restore(context)}catch(e:Exception){journalError.value="R540: indirme günlüğü doğrulanamadı.";r540Failure(context,"RESTORE_JOURNAL",null,e);DownloadNetwork.restorePreference();return}
         installTarget.value=null;completedInstall.value=null;diagnosticOperation.value=null
         startedAt.value=android.os.SystemClock.elapsedRealtime()
         busy.value=true;r540Prefetch.value=true;r540Bytes.value=0;r540Result.value=""
         r540OfflineProgress.value=null;r540Evidence.value="";r540PendingClipboard.value=null;activeProgress.value=null
         pauseRequested=false;downloadControl=DownloadControl();stopPending.value=false
+        timing.step("DOWNLOAD_SERVICE")
         try {ModuleDownloadService.start(context.applicationContext)}catch(e:RuntimeException){
             busy.value=false;r540Prefetch.value=false
             r540Result.value="Android indirme hizmetini başlatamadı."
@@ -254,17 +260,19 @@ internal object ModuleInstallOperations {
         val networkContext=DownloadNetwork.takeOperationConsent()
         job=scope.launch(networkContext) {
             var stage="STAGE_CHOICE"
+            timing.step(stage)
+            fun advance(next:String){timing.step(next);stage=next}
             try {
                 val app=context.applicationContext
                 // Recheck the explicit choice before any archive acquisition.
                 val existing=R540MigrationStage.existingStageIds(app)
                 require(if(freshStageSnapshot!=null)resumeStageId==null && existing.isNotEmpty() && existing==freshStageSnapshot
                     else if(resumeStageId==null)existing.isEmpty() else resumeStageId in existing){"R540_STAGE_CHOICE_CHANGED"}
-                stage="R2_DELTA"
-                val count=R540ArchivePrefetch.fetch(app,true,downloadControl,onStep={stage=it}){done,_->r540Bytes.value=done}
+                advance("R2_DELTA")
+                val count=R540ArchivePrefetch.fetch(app,true,downloadControl,onStep={advance(it)}){done,_->r540Bytes.value=done}
                 require(count==10)
-                stage="UNIFIED_PREPARATION"
-                val candidate=R540MigrationStage.prepareAll(app,true,sdkConsent,downloadControl,resumeStageId,freshStageSnapshot=freshStageSnapshot,onStep={stage=it}){event->
+                advance("UNIFIED_PREPARATION")
+                val candidate=R540MigrationStage.prepareAll(app,true,sdkConsent,downloadControl,resumeStageId,freshStageSnapshot=freshStageSnapshot,onStep={advance(it)}){event->
                     // Never publish candidate READY to the active module journal.
                     activeProgress.value=if(event.phase==ModulePhase.READY)event.copy(phase=ModulePhase.VERIFYING) else event
                 }
@@ -285,6 +293,10 @@ internal object ModuleInstallOperations {
     @Synchronized fun startR540Offline(context:android.content.Context,stageId:String) {
         if(busy.value || !BuildConfig.DEBUG || !android.os.Build.SUPPORTED_ABIS.contains("arm64-v8a"))return
         val app=context.applicationContext
+        val timing=R540OperationTiming("OFFLINE_MATRIX",android.os.SystemClock::elapsedRealtime)
+        r540Timing=timing
+        startedAt.value=android.os.SystemClock.elapsedRealtime()
+        timing.step("OFFLINE_MATRIX")
         installTarget.value=null;completedInstall.value=null;diagnosticOperation.value=null
         activeProgress.value=null;busy.value=true;r540Prefetch.value=true;r540OfflineProgress.value=0
         r540Result.value="";r540Evidence.value="";r540PendingClipboard.value=null;pauseRequested=false;downloadControl=DownloadControl();stopPending.value=false

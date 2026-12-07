@@ -1295,6 +1295,19 @@
         "ci": "PENDING",
         "physical": "NOT_RUN",
         "productionApproved": false
+      },
+      "timingReport": {
+        "versionName": "v172",
+        "versionCode": 698,
+        "includesShmCorrection": "v171",
+        "clock": "ANDROID_ELAPSED_REALTIME",
+        "scope": "THIS_ATTEMPT",
+        "preparationStageTimes": true,
+        "offlineFixtureTimes": "EXISTING_R99_FIXTURE_ELAPSED_MS_PRESERVED",
+        "clipboard": "TOTAL_AND_STAGE_DURATIONS_FOR_SUCCESS_FAILURE_CANCEL",
+        "ci": "PENDING",
+        "physical": "NOT_RUN",
+        "productionApproved": false
       }
     }
   }

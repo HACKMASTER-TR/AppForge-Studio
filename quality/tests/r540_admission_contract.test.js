@@ -215,3 +215,17 @@ test('R540 Termux glue never creates mode-000 placeholders inside candidate root
  const m=read('OfflineBuildPackManager.kt');
  assert.match(m,/RuntimeStorageBudget.measure\(rootfs\).logicalBytes/);
 });
+
+test('R540 every terminal clipboard report includes monotonic attempt duration and stage times',()=>{
+ const s=readFileSync(new URL('../../android-app/app/src/main/java/com/appforge/studio/OfflineBuildPackScreen.kt',import.meta.url),'utf8');
+ assert.match(s,/val report=r540Timing\?\.decorate\(rawReport\)/);
+ assert.match(s,/R540OperationTiming\("PREPARATION",android.os.SystemClock::elapsedRealtime\)/);
+ assert.match(s,/R540OperationTiming\("OFFLINE_MATRIX",android.os.SystemClock::elapsedRealtime\)/);
+ assert.match(s,/fun advance\(next:String\)\{timing.step\(next\);stage=next\}/);
+ assert.match(s,/onStep=\{advance\(it\)\}/);
+ const timing=read('R540OperationTiming.kt');
+ assert.match(timing,/R540_ELAPSED_MS=/);
+ assert.match(timing,/R540_ELAPSED_HMS=/);
+ assert.match(timing,/R540_STAGE_ELAPSED_MS=/);
+ assert.match(timing,/THIS_ATTEMPT/);
+});
