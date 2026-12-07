@@ -827,7 +827,7 @@ internal object OfflineBuildPackManager {
     ): Unit = kotlinx.coroutines.coroutineScope {
         val sessionId =
             "offline-pack-$suffix-${UUID.randomUUID()}"
-        // Only Android Core's large, isolated toolchain stages may exceed 30 min.
+        // Only specifically admitted Android Core and R540 Expo fixture stages may exceed 30 min.
         // A timeout remains a failure: no receipt, generation commit, or READY.
         val timeoutBudgetMs = IsolatedInstallTimeoutPolicy.forStep(module, command)
         val lastAptPhase = java.util.concurrent.atomic.AtomicReference<ModulePhase?>(null)
@@ -913,7 +913,9 @@ internal object OfflineBuildPackManager {
             !result.timedOut
         ) {
             IsolatedInstallTimeoutPolicy.timeoutMessage(
-                module, command, lastAptPhase.get(), timeoutBudgetMs)
+                module, command, lastAptPhase.get(), timeoutBudgetMs,
+                if(IsolatedInstallTimeoutPolicy.isCandidateExpoMatrix(module,command))
+                    IsolatedInstallTimeoutPolicy.expoTimeoutDetail(result.output,workspace) else null)
         }
 
         // One fresh PRoot session for the same R540 working clone, only with
