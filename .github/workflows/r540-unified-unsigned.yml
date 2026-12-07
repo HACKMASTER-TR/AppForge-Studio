@@ -1,4 +1,4 @@
-name: R540 unified v174 unsigned candidate (not installable)
+name: R540 unified v175 unsigned candidate (not installable)
 on:
   push:
     branches: [candidate/r539-unified-stable-engines]
@@ -28,6 +28,7 @@ jobs:
         run: |
           sh -n android-app/app/src/main/assets/device-build/apt-snapshot-lock.sh
           bash quality/tests/r540_ca_recovery_test.sh
+          bash quality/tests/r540_node_catalog_test.sh
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -83,7 +84,7 @@ jobs:
           test "${#apks[@]}" -eq 1
           APK="${apks[0]}"
           "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$APK" > "$RUNNER_TEMP/r540-badging"
-          grep -F "package: name='com.appforge.studio' versionCode='700' versionName='v174'" "$RUNNER_TEMP/r540-badging"
+          grep -F "package: name='com.appforge.studio' versionCode='701' versionName='v175'" "$RUNNER_TEMP/r540-badging"
           grep -Fx "targetSdkVersion:'37'" "$RUNNER_TEMP/r540-badging"
           if "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$APK" >/dev/null 2>&1; then
             echo R540_UNEXPECTED_SIGNED_APK=BLOCKED
@@ -105,13 +106,13 @@ jobs:
           print("R540_APK_NATIVE_BYTES=PASS")
           PY
           mkdir -p r540-unified
-          cp "$APK" r540-unified/AppForgeStudio-v174-R540-UNSIGNED.apk
+          cp "$APK" r540-unified/AppForgeStudio-v175-R540-UNSIGNED.apk
           (cd r540-unified && sha256sum *.apk > SHA256SUMS)
-          printf 'SOURCE=%s\nPACKAGE=com.appforge.studio\nVERSION_CODE=700\nVERSION_NAME=v174\nAPK_SIGNED=NO\nPHYSICAL_ACCEPTANCE=NOT_RUN\nSOURCE_LICENSE_CLOSURE=NOT_VERIFIED\nPRODUCTION_ACTIVATION=NO\n' "$GITHUB_SHA" > r540-unified/ACCEPTANCE.txt
+          printf 'SOURCE=%s\nPACKAGE=com.appforge.studio\nVERSION_CODE=701\nVERSION_NAME=v175\nAPK_SIGNED=NO\nPHYSICAL_ACCEPTANCE=NOT_RUN\nSOURCE_LICENSE_CLOSURE=NOT_VERIFIED\nPRODUCTION_ACTIVATION=NO\n' "$GITHUB_SHA" > r540-unified/ACCEPTANCE.txt
           echo R540_UNIFIED_UNSIGNED_APK=PASS_NOT_INSTALLABLE
       - uses: actions/upload-artifact@v4
         with:
-          name: r540-unified-v174-unsigned
+          name: r540-unified-v175-unsigned
           path: r540-unified/
           retention-days: 14
           if-no-files-found: error

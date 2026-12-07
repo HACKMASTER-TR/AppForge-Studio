@@ -134,7 +134,7 @@ internal class R540MigrationStage private constructor(private val home:File) {
 
     companion object {
         internal val order=listOf(OfflineModuleId.FAST_HTML,OfflineModuleId.LINUX_RUNTIME,
-            OfflineModuleId.ANDROID_CORE,OfflineModuleId.NODE_WEB,OfflineModuleId.PYTHON_ANDROID,
+            OfflineModuleId.NODE_WEB,OfflineModuleId.ANDROID_CORE,OfflineModuleId.PYTHON_ANDROID,
             OfflineModuleId.EXPO_REACT_NATIVE,OfflineModuleId.RUST,OfflineModuleId.RUST_ANDROID_NDK,
             OfflineModuleId.WINDOWS_PORTABLE,OfflineModuleId.WINDOWS_NATIVE)
 

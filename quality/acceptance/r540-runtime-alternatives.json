@@ -1443,7 +1443,18 @@
         },
         "correction": "Candidate-only ARM64 Node signed selection and APT admission of exact existing Expo libatomic1 and gcc-14-base records; no catalog, Ed25519 release or version change. Verify installed version and library before Node execution.",
         "ci": "PASS",
-        "physical": "NOT_RUN",
+        "physical": {
+          "reportedBy": "user",
+          "result": "FAIL",
+          "stage": "INSTALL_NODE_WEB",
+          "phase": "RESOLVING",
+          "exitCode": 60,
+          "error": "package outside reviewed module version catalog",
+          "elapsedMs": 1416591,
+          "androidCoreMs": 1361038,
+          "nodeMs": 32901,
+          "activation": "NO"
+        },
         "productionApproved": false,
         "packagingCI": {
           "source": "2f3019e9ab457e5ba68d8293e161a1a1d75f3a97",
@@ -1482,6 +1493,41 @@
           "physical": "NOT_RUN",
           "productionApproved": false
         }
+      },
+      "nodeGccClosure": {
+        "versionName": "v175",
+        "versionCode": 701,
+        "diagnosis": "Two-pin libatomic/gcc-base admission misses version-coupled libgcc-s1 and libstdc++6 from vendor baseline. Exact rejected package not reported; diagnosis remains hypothesis.",
+        "correction": "Four exact signed existing ARM64 GCC runtime records from Expo catalog; request and verify all four versions and three runtime libraries, report rejected filename/size/digest. Real shell admission contract on pinned catalog, signed release membership and negative tests. Node Web before Android Core (independent) to avoid repeating expensive core before Node gate.",
+        "pins": [
+          {
+            "name": "libatomic1",
+            "sha256": "fdeab74e7ad8572cf69c7024e8040c7ac851f6e667d35f0d429e7a0352840f73",
+            "bytes": 11604,
+            "version": "14.2.0-4ubuntu2~24.04.1"
+          },
+          {
+            "name": "gcc-14-base",
+            "sha256": "bddbe21061fdc73a23e7de79ece91693bf61aa22d634d1c69c5048385c114968",
+            "bytes": 50984,
+            "version": "14.2.0-4ubuntu2~24.04.1"
+          },
+          {
+            "name": "libgcc-s1",
+            "sha256": "5b191f79ad985a9a653dbba45214619f729f9178a9bdf92f7c68db06c50d070b",
+            "bytes": 61884,
+            "version": "14.2.0-4ubuntu2~24.04.1"
+          },
+          {
+            "name": "libstdc++6",
+            "sha256": "f84a05ac45a6884109b6527e911081a38263b89e042fc94a338cf975f61a330c",
+            "bytes": 750976,
+            "version": "14.2.0-4ubuntu2~24.04.1"
+          }
+        ],
+        "ci": "PENDING",
+        "physical": "NOT_RUN",
+        "productionApproved": false
       }
     }
   }

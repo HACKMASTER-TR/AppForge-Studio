@@ -65,7 +65,7 @@ internal object V9SelectiveR2ModuleCache {
         }
         val closure = OfflineModules.resolve(selected).filter { it in SUPPORTED }.toSet()
         val atomicRequired=r540NodeAtomic && architecture=="arm64" && OfflineModuleId.NODE_WEB in closure
-        val atomicNames=setOf("libatomic1","gcc-14-base")
+        val atomicNames=setOf("libatomic1","gcc-14-base","libgcc-s1","libstdc++6")
         val atomicFound=mutableSetOf<String>()
         val seen = linkedMapOf<String, Package>()
         val moduleCounts = mutableMapOf<OfflineModuleId, Int>()
@@ -80,12 +80,14 @@ internal object V9SelectiveR2ModuleCache {
             val bytes = f[6].toLongOrNull()
             require(bytes != null && bytes in 1..MAX_OBJECT_BYTES) { "Invalid V9 package length" }
             require(f[7].startsWith("https://snapshot.ubuntu.com/ubuntu/${AptModuleLocks.SNAPSHOT}/pool/"))
-            // Reuse only two exact already-pinned Expo ARM64 package records.
+            // Reuse only the four exact already-pinned Expo ARM64 GCC runtime records.
             val nodeSupplement=atomicRequired && module==OfflineModuleId.EXPO_REACT_NATIVE &&
                 f[1]=="arm64" && f[2] in atomicNames && f[4]=="arm64" &&
                 f[3]=="14.2.0-4ubuntu2~24.04.1" &&
                 ((f[2]=="libatomic1" && f[5]=="fdeab74e7ad8572cf69c7024e8040c7ac851f6e667d35f0d429e7a0352840f73" && bytes==11604L) ||
-                 (f[2]=="gcc-14-base" && f[5]=="bddbe21061fdc73a23e7de79ece91693bf61aa22d634d1c69c5048385c114968" && bytes==50984L))
+                 (f[2]=="gcc-14-base" && f[5]=="bddbe21061fdc73a23e7de79ece91693bf61aa22d634d1c69c5048385c114968" && bytes==50984L) ||
+                 (f[2]=="libgcc-s1" && f[5]=="5b191f79ad985a9a653dbba45214619f729f9178a9bdf92f7c68db06c50d070b" && bytes==61884L) ||
+                 (f[2]=="libstdc++6" && f[5]=="f84a05ac45a6884109b6527e911081a38263b89e042fc94a338cf975f61a330c" && bytes==750976L))
             if(nodeSupplement)atomicFound.add(f[2])
             if ((module !in closure && !nodeSupplement) || f[1] != architecture) continue
             if(module in closure)moduleCounts[module] = (moduleCounts[module] ?: 0) + 1

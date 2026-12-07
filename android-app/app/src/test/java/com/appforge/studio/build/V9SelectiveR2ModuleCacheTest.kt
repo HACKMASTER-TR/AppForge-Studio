@@ -181,15 +181,17 @@ class V9SelectiveR2ModuleCacheTest {
         return raw(row("NODE_WEB","arm64",a),
             "EXPO_REACT_NATIVE\tarm64\tlibatomic1\t14.2.0-4ubuntu2~24.04.1\tarm64\tfdeab74e7ad8572cf69c7024e8040c7ac851f6e667d35f0d429e7a0352840f73\t11604\t${prefix}atomic.deb",
             "EXPO_REACT_NATIVE\tarm64\tgcc-14-base\t14.2.0-4ubuntu2~24.04.1\tarm64\tbddbe21061fdc73a23e7de79ece91693bf61aa22d634d1c69c5048385c114968\t50984\t${prefix}gcc.deb",
+            "EXPO_REACT_NATIVE\tarm64\tlibgcc-s1\t14.2.0-4ubuntu2~24.04.1\tarm64\t5b191f79ad985a9a653dbba45214619f729f9178a9bdf92f7c68db06c50d070b\t61884\t${prefix}libgcc-s1.deb",
+            "EXPO_REACT_NATIVE\tarm64\tlibstdc++6\t14.2.0-4ubuntu2~24.04.1\tarm64\tf84a05ac45a6884109b6527e911081a38263b89e042fc94a338cf975f61a330c\t750976\t${prefix}libstdc++6.deb",
             row("EXPO_REACT_NATIVE","arm64",b))
     }
-    @Test fun candidateNodeOnlyAddsTwoPinnedExpoObjects(){
+    @Test fun candidateNodeOnlyAddsFourPinnedExpoObjects(){
         val data=atomicCatalog()
         val modules=setOf(OfflineModuleId.NODE_WEB)
         assertEquals(1,select(data,modules).packages.size)
         val plan=V9SelectiveR2ModuleCache.selectRows(data,modules,"arm64",sha(data),r540NodeAtomic=true)
-        assertEquals(3,plan.packages.size)
-        assertEquals(63612L,plan.totalBytes)
+        assertEquals(5,plan.packages.size)
+        assertEquals(876472L,plan.totalBytes)
         assertFalse(plan.packages.any{it.sha256==b})
     }
     @Test fun candidateNodeRejectsMissingOrAlteredSupplement(){

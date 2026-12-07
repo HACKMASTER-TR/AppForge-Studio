@@ -259,4 +259,7 @@ test('R540 candidate Node atomic uses exact signed Expo records and pinned APT o
  const node=readFileSync(new URL(path+'install-node-module.sh',import.meta.url),'utf8');
  assert.match(node,/libatomic1=14\.2\.0-4ubuntu2~24\.04\.1 gcc-14-base=14\.2\.0-4ubuntu2~24\.04\.1/);
  assert.match(node,/APPFORGE_R540_NODE_LIBATOMIC=PASS/);
+ assert.match(node,/APPFORGE_R540_NODE_GCC_RUNTIME=PASS/);
+ assert.match(apt,/APPFORGE_APT_CATALOG_REJECT:module=/);
+ assert.match(read('R540MigrationStage.kt'),/OfflineModuleId.LINUX_RUNTIME,\s*OfflineModuleId.NODE_WEB,OfflineModuleId.ANDROID_CORE/);
 });

@@ -233,7 +233,9 @@ as_catalog_allows() {
  $2==a && $6==h && $7==s && $8==u &&
  ($1==m || (extra==1 && $1=="EXPO_REACT_NATIVE" && $4=="14.2.0-4ubuntu2~24.04.1" && $5=="arm64" &&
  (($3=="libatomic1" && $6=="fdeab74e7ad8572cf69c7024e8040c7ac851f6e667d35f0d429e7a0352840f73" && $7==11604) ||
-  ($3=="gcc-14-base" && $6=="bddbe21061fdc73a23e7de79ece91693bf61aa22d634d1c69c5048385c114968" && $7==50984)))){ok=1}
+  ($3=="gcc-14-base" && $6=="bddbe21061fdc73a23e7de79ece91693bf61aa22d634d1c69c5048385c114968" && $7==50984) ||
+  ($3=="libgcc-s1" && $6=="5b191f79ad985a9a653dbba45214619f729f9178a9bdf92f7c68db06c50d070b" && $7==61884) ||
+  ($3=="libstdc++6" && $6=="f84a05ac45a6884109b6527e911081a38263b89e042fc94a338cf975f61a330c" && $7==750976)))){ok=1}
  END{exit !ok}' /workspace/runtime/apt-module-packages-v1.tsv
 }
 as_cache_archive() {
@@ -518,7 +520,10 @@ OPTS
   [ "${#as_sha}" = 64 ] || return 60
   case "$as_url" in "$as_repo"pool/*) ;; *) return 60;;esac
   case "$as_url" in *..*) return 60;;esac
-  as_catalog_allows "$as_sha" "$as_size" "$as_url" || { as_fail 'package outside reviewed module version catalog';return 60; }
+  as_catalog_allows "$as_sha" "$as_size" "$as_url" || {
+   printf 'APPFORGE_APT_CATALOG_REJECT:module=%s:arch=%s:file=%s:bytes=%s:sha256=%s\n' "$as_owner" "$as_arch" "$as_name" "$as_size" "$as_sha" >&2
+   as_fail 'package outside reviewed module version catalog';return 60;
+  }
   # Warm APT's own cache only from a hash-verified shared object. This applies
   # equally to UI and headless proofs; a cache hit never requests a re-download.
   if [ -e "$as_store/archives/$as_sha.deb" ] || [ -L "$as_store/archives/$as_sha.deb" ];then
