@@ -109,4 +109,59 @@ class R540PathStableGenerationTest {
         assertThrows(IllegalArgumentException::class.java){begin(s)}
         assertEquals("old seal",seal.readText())
     }
+
+    private val dns=listOf(java.net.InetAddress.getByAddress(byteArrayOf(10,0,0,2)))
+    private fun resolver(root:File)=File(root,"etc/resolv.conf").apply{parentFile!!.mkdirs()}
+    @Test fun dnsCandidatePreparingExactRootAtomicReplacement()=fixture{family,legacy->
+        val s=stage(family,1)
+        val external=File(legacy,"user-data")
+        begin(s).use{p->
+            val file=resolver(p.root)
+            Files.createSymbolicLink(file.toPath(),external.toPath())
+            IsolatedResolverBridge.writeCandidate(p.root,open(s),dns)
+            assertEquals("nameserver 10.0.0.2\n",file.readText())
+            assertFalse(Files.isSymbolicLink(file.toPath()))
+            assertEquals("untouched",external.readText())
+            p.complete(verify={assertEquals("nameserver 10.0.0.2\n",resolver(it).readText())})
+        }
+        assertEquals("nameserver 10.0.0.2\n",resolver(open(s).root).readText())
+    }
+    @Test fun dnsCandidateRejectsForeignAndLegacyRoots()=fixture{family,legacy->
+        val a=stage(family,1);val b=stage(family,2)
+        val other=resolver(open(b).root).apply{writeText("unchanged")}
+        begin(a).use{
+            assertThrows(IllegalArgumentException::class.java){IsolatedResolverBridge.writeCandidate(open(b).root,open(a),dns)}
+            assertThrows(IllegalArgumentException::class.java){IsolatedResolverBridge.writeCandidate(legacy,open(a),dns)}
+        }
+        assertEquals("unchanged",other.readText())
+    }
+    @Test fun dnsCandidateRejectsUnpreparedAndVerifiedRoots()=fixture{family,_->
+        val s=stage(family,1);val root=open(s).root
+        val file=resolver(root).apply{writeText("unchanged")}
+        assertThrows(IllegalArgumentException::class.java){IsolatedResolverBridge.writeCandidate(root,open(s),dns)}
+        begin(s).use{it.complete(verify={})}
+        assertThrows(IllegalArgumentException::class.java){IsolatedResolverBridge.writeCandidate(root,open(s),dns)}
+        assertEquals("unchanged",file.readText())
+        open(s).verifiedDigest()
+    }
+    @Test fun dnsCandidateRejectsSelectedPreparingRoot()=fixture{family,_->
+        val s=stage(family,1);val root=open(s).root
+        val file=resolver(root).apply{writeText("unchanged")}
+        begin(s).use{}
+        // Simulate inconsistent selection metadata without any legitimate admission.
+        val pointer=File(family,"selection-v1.txt")
+        pointer.writeText("R540_SELECTION_V1\n1\n"+s.name+" "+"a".repeat(64)+"\nLEGACY\n")
+        assertThrows(IllegalArgumentException::class.java){IsolatedResolverBridge.writeCandidate(root,open(s),dns)}
+        assertEquals("unchanged",file.readText())
+    }
+    @Test fun dnsCandidateRejectsSymlinkEtcWithoutTouchingDestination()=fixture{family,legacy->
+        val s=stage(family,1)
+        val target=File(legacy,"resolv.conf").apply{writeText("unchanged")}
+        begin(s).use{p->
+            Files.createSymbolicLink(File(p.root,"etc").toPath(),legacy.toPath())
+            assertThrows(IllegalArgumentException::class.java){IsolatedResolverBridge.writeCandidate(p.root,open(s),dns)}
+        }
+        assertEquals("unchanged",target.readText())
+    }
+
 }

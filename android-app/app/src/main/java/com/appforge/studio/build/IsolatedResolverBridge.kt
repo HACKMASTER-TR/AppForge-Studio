@@ -10,7 +10,8 @@ import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.StandardCopyOption
 
-/** Writes current Android-network DNS only inside a journal-owned isolated generation.
+/** Writes current Android-network DNS only inside a journal-owned isolated generation
+ * or an explicitly admitted R540 PREPARING owner root.
  * No public DNS fallback, TLS downgrade, APT trust override or active-rootfs modification.
  */
 internal object IsolatedResolverBridge {
@@ -34,6 +35,19 @@ internal object IsolatedResolverBridge {
     internal fun writeStaged(staged: File, servers: List<InetAddress>) {
         require(STAGE.matches(staged.name) && staged.isDirectory &&
             !Files.isSymbolicLink(staged.toPath())) { "APPFORGE_DNS_NOT_STAGED" }
+        writeOwned(staged,servers)
+    }
+
+    /** Caller holds the R540 owner preparation lease. Exact path and PREPARING
+     * receipt are mandatory; this cannot authorize an arbitrary rootfs path. */
+    internal fun writeCandidate(staged:File,generation:R540PathStableGeneration,servers:List<InetAddress>){
+        require(staged==generation.root){"APPFORGE_DNS_CANDIDATE_ROOT_MISMATCH"}
+        generation.requirePreparing()
+        writeOwned(staged,servers)
+    }
+
+    private fun writeOwned(staged:File,servers:List<InetAddress>){
+        RecoveryPathAnchor.check(staged)
         val etc = File(staged, "etc")
         require(etc.isDirectory && !Files.isSymbolicLink(etc.toPath()) &&
             etc.canonicalFile.parentFile == staged.canonicalFile) {
@@ -56,7 +70,18 @@ internal object IsolatedResolverBridge {
         }
     }
 
-    fun prepare(context: Context, staged: File) {
+    fun prepare(context: Context, staged: File) =
+        writeStaged(staged,activeServers(context))
+
+    fun prepareCandidate(context:Context,staged:File,stage:R540MigrationStage,owner:OfflineModuleId){
+        stage.requireInstallationRoot(context,owner,OfflineModuleId.ANDROID_CORE,staged)
+        val arch=requireNotNull(com.appforge.studio.terminal.LinuxArchitecture.fromAndroidAbis(android.os.Build.SUPPORTED_ABIS.toList()))
+        val generation=R540PathStableGeneration.open(stage.checkedHome(context),owner,arch)
+        val servers=activeServers(context)
+        writeCandidate(staged,generation,servers)
+    }
+
+    private fun activeServers(context:Context):List<InetAddress>{
         val networkManager = context.getSystemService(ConnectivityManager::class.java)
             ?: error("APPFORGE_ISOLATED_DNS_NO_CONNECTIVITY_SERVICE")
         val active = networkManager.activeNetwork
@@ -66,7 +91,6 @@ internal object IsolatedResolverBridge {
             capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
             "APPFORGE_ISOLATED_DNS_NETWORK_NOT_VALIDATED"
         }
-        val servers = networkManager.getLinkProperties(active)?.dnsServers.orEmpty()
-        writeStaged(staged, servers)
+        return networkManager.getLinkProperties(active)?.dnsServers.orEmpty()
     }
 }

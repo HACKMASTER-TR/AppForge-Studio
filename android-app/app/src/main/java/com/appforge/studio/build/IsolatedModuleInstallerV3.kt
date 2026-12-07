@@ -474,10 +474,11 @@ internal object IsolatedModuleInstallerV3 {
                         if (OfflineBuildPackManager.hasValidatedInternet(app))
                             DownloadNetwork.requireExternalConsent()
                         // Android's validated active-network resolver must be provided to the
-                        // isolated, copy-on-write generation before guest SDK/Gradle executes.
+                        // isolated, owned generation before guest SDK/Gradle executes.
                         // The active rootfs, R2 cache and other modules are never changed.
                         if (id == OfflineModuleId.ANDROID_CORE) {
-                            IsolatedResolverBridge.prepare(app, staged)
+                            if(migrationStage==null) IsolatedResolverBridge.prepare(app, staged)
+                            else IsolatedResolverBridge.prepareCandidate(app,staged,migrationStage,target)
                         }
                         onProgress(observed(ModuleProgress(id,operation,ModulePhase.INSTALLING,
                             detail="${id.name}: $command")))

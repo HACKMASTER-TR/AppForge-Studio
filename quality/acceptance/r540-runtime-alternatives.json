@@ -1172,7 +1172,14 @@
         "diagnosis": "Existing receipt rejected by current candidate readiness; old receipt provenance not independently inspected. Linux runtime bypassed early protected candidate check. No fresh stage option with old stages present.",
         "correction": "Explicit new stage choice binds exact existing stage list; checks selection, never deletes or renames old stages; reuses verified shared archives; early Linux protection for candidate only.",
         "ci": "PASS",
-        "physical": "NOT_RUN",
+        "physical": {
+          "reportedBy": "user",
+          "stageReached": "INSTALL_ANDROID_CORE",
+          "priorLinuxRuntime": "PASSED_PREPARATION_GATE_INFERRED_FROM_ORDER",
+          "freshStageRecovery": "ANDROID_CORE_REACHED",
+          "error": "APPFORGE_DNS_NOT_STAGED",
+          "activation": "NO"
+        },
         "productionApproved": false,
         "packagingCI": {
           "source": "49401af83c9469afc4ad4c8f1dcbf9ff59396469",
@@ -1211,6 +1218,23 @@
           "physical": "NOT_RUN",
           "productionApproved": false
         }
+      },
+      "dnsCorrection": {
+        "versionName": "v170",
+        "versionCode": 696,
+        "reportedFailure": {
+          "stage": "INSTALL_ANDROID_CORE",
+          "module": "ANDROID_CORE",
+          "phase": "INSTALLING",
+          "error": "APPFORGE_DNS_NOT_STAGED",
+          "line": 35,
+          "activation": "NO"
+        },
+        "rootCause": "Legacy DNS writer only accepts .v3-stage-* directory name; candidate path-stable root rejected before guest command.",
+        "correction": "Distinct R540 candidate DNS path gated by exact owner/dependency, PREPARING receipt, unselected state and strict path anchor; retains current validated Android network DNS and atomic non-follow replacement. Five new JVM tests, legacy DNS source contract added to CI.",
+        "ci": "PENDING",
+        "physical": "NOT_RUN",
+        "productionApproved": false
       }
     }
   }
