@@ -1171,9 +1171,46 @@
         },
         "diagnosis": "Existing receipt rejected by current candidate readiness; old receipt provenance not independently inspected. Linux runtime bypassed early protected candidate check. No fresh stage option with old stages present.",
         "correction": "Explicit new stage choice binds exact existing stage list; checks selection, never deletes or renames old stages; reuses verified shared archives; early Linux protection for candidate only.",
-        "ci": "PENDING",
+        "ci": "PASS",
         "physical": "NOT_RUN",
-        "productionApproved": false
+        "productionApproved": false,
+        "packagingCI": {
+          "source": "49401af83c9469afc4ad4c8f1dcbf9ff59396469",
+          "runs": [
+            47754725083,
+            47754725132
+          ],
+          "jobs": [
+            146415376875,
+            146415377029
+          ],
+          "appTests": 1103,
+          "htmlTests": 6,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "secondBrainEvidence": 1276,
+          "apkNativeBytes": "PASS",
+          "package": "com.appforge.studio",
+          "versionCode": 695,
+          "targetSdk": 37,
+          "signature": "UNSIGNED",
+          "artifact": {
+            "id": 16031153970,
+            "name": "r540-unified-v169-unsigned",
+            "size": 60704530,
+            "zipSha256": "787001c3bc6f6f53a4f4882d8e8001312c731421a08fa749d1f20b8b722ceaad"
+          },
+          "sourceReviewArtifact": {
+            "id": 16031811894,
+            "name": "r540-native-source-review",
+            "size": 1294980,
+            "zipSha256": "f4e05a9181461407a224b4f2c5d4043b1a2def42700d78c598261ca3bb2b552e"
+          },
+          "sourceLicenseClosure": "NOT_VERIFIED",
+          "physical": "NOT_RUN",
+          "productionApproved": false
+        }
       }
     }
   }
