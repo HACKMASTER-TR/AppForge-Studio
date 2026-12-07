@@ -18,7 +18,7 @@ internal object R540SignedAptAdmission {
             else->owner
         }
         return V9SelectiveR2ModuleCache.signedPlan(context,release.manifest,release.signature,
-            release.sequence,setOf(family),"arm64")
+            release.sequence,setOf(family),"arm64",r540NodeAtomic=true)
     }
     fun seed(context:Context,root:File,owner:OfflineModuleId):V9SelectiveR2ModuleCache.SignedSelection{
         val plan=seedCached(context,root,owner)
@@ -35,7 +35,7 @@ internal object R540SignedAptAdmission {
         val before=V9SelectiveR2ModuleCache.status(context,plan)
         require(before.missing.isEmpty() && before.existing.size==plan.objects.size &&
             before.existingBytes==plan.objects.sumOf{it.bytes}){"R540_SIGNED_APT_CACHE_INCOMPLETE"}
-        val result=V9R2AptInstallReuse.seedForDebug(context,root,owner)
+        val result=V9R2AptInstallReuse.seedForDebug(context,root,owner,r540NodeAtomic=true)
         require(result.missing==0 && result.available==plan.selection.packages.size &&
             result.verifiedBytes==plan.selection.totalBytes){"R540_SIGNED_APT_SEED_INCOMPLETE"}
         requireObjects(root,plan)

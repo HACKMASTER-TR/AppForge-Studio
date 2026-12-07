@@ -143,7 +143,7 @@ internal object R540ArchivePrefetch {
         val release=V9R2ReleaseStore.load(app)
         val arch=requireNotNull(com.appforge.studio.terminal.LinuxArchitecture.fromAndroidAbis(Build.SUPPORTED_ABIS.toList()))
         val plan=V9SelectiveR2ModuleCache.signedPlan(app,release.manifest,release.signature,
-            release.sequence,aptFamilies,arch.distroArchitecture)
+            release.sequence,aptFamilies,arch.distroArchitecture,r540NodeAtomic=true)
         job.ensureActive();control.checkpoint()
         // Inspect first: refuse corrupt existing objects rather than quarantine or replace them.
         val before=V9SelectiveR2ModuleCache.status(app,plan)
@@ -165,7 +165,7 @@ internal object R540ArchivePrefetch {
     internal fun requireSignedApt(app:Context,release:V9R2ReleaseStore.Bundle,
         selected:Set<OfflineModuleId>,architecture:String) {
         val plan=V9SelectiveR2ModuleCache.signedPlan(app,release.manifest,release.signature,
-            release.sequence,selected,architecture)
+            release.sequence,selected,architecture,r540NodeAtomic=true)
         require(V9SelectiveR2ModuleCache.status(app,plan).missing.isEmpty()){"R540_SIGNED_APT_REQUIRED"}
     }
 

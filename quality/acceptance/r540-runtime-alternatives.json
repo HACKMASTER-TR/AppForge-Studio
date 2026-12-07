@@ -1379,7 +1379,14 @@
         "diagnosis": "Fixed Termux launcher lacked /proc binding. Upstream proc.c emulates guest exe links; glibc and JDK use proc/self/exe. Likely runtime path discovery failure; physical libjli file presence and proc resolution not yet measured.",
         "correction": "Fixed /proc:/proc binding, no broad /dev or host root binding; candidate JDK existence and actual java/javac execution probes before SDK license; candidate noninteractive APT Dpkg::Use-Pty=0; no JDK version or archive changes.",
         "ci": "PASS",
-        "physical": "NOT_RUN",
+        "physical": {
+          "reportedBy": "user",
+          "stageReached": "INSTALL_NODE_WEB",
+          "androidCorePreparation": "PASS_INFERRED_FROM_ORDER",
+          "androidCoreMs": 613786,
+          "elapsedMs": 786331,
+          "activation": "NO"
+        },
         "productionApproved": false,
         "packagingCI": {
           "source": "62218bdaccde10e33d6498618b3cdad1ca691cff",
@@ -1418,6 +1425,26 @@
           "physical": "NOT_RUN",
           "productionApproved": false
         }
+      },
+      "nodeAtomicCorrection": {
+        "versionName": "v174",
+        "versionCode": 700,
+        "reportedFailure": {
+          "stage": "INSTALL_NODE_WEB",
+          "command": "install-node-module.sh",
+          "exitCode": 1,
+          "error": "libatomic.so.1 missing",
+          "aptPlanPackages": 20,
+          "aptPlanBytes": 5531920,
+          "aptTransactionSha256": "021a6c4070c147e25ae7f5d4255feec04938422a206c35e4c862bbc859805c66",
+          "elapsedMs": 786331,
+          "nodeMs": 161781,
+          "activation": "NO"
+        },
+        "correction": "Candidate-only ARM64 Node signed selection and APT admission of exact existing Expo libatomic1 and gcc-14-base records; no catalog, Ed25519 release or version change. Verify installed version and library before Node execution.",
+        "ci": "PENDING",
+        "physical": "NOT_RUN",
+        "productionApproved": false
       }
     }
   }

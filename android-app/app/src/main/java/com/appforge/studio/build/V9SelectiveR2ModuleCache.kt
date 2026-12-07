@@ -55,7 +55,8 @@ internal object V9SelectiveR2ModuleCache {
     /** A preview is never installation authority. It is pinned to the app-bundled catalog. */
     internal fun selectRows(
         catalog: ByteArray, selected: Set<OfflineModuleId>, architecture: String,
-        expectedPin: String = AptModuleLocks.CATALOG
+        expectedPin: String = AptModuleLocks.CATALOG,
+        r540NodeAtomic:Boolean=false
     ): Selection {
         requirePinned(catalog, expectedPin, MAX_CATALOG_BYTES)
         require(architecture == "arm64" || architecture == "amd64") { "Unknown Ubuntu host architecture" }
@@ -63,6 +64,9 @@ internal object V9SelectiveR2ModuleCache {
             "Unsupported or empty V9 APT module selection"
         }
         val closure = OfflineModules.resolve(selected).filter { it in SUPPORTED }.toSet()
+        val atomicRequired=r540NodeAtomic && architecture=="arm64" && OfflineModuleId.NODE_WEB in closure
+        val atomicNames=setOf("libatomic1","gcc-14-base")
+        val atomicFound=mutableSetOf<String>()
         val seen = linkedMapOf<String, Package>()
         val moduleCounts = mutableMapOf<OfflineModuleId, Int>()
         for (line in catalog.toString(Charsets.UTF_8).lineSequence().filter { it.isNotEmpty() }) {
@@ -76,12 +80,20 @@ internal object V9SelectiveR2ModuleCache {
             val bytes = f[6].toLongOrNull()
             require(bytes != null && bytes in 1..MAX_OBJECT_BYTES) { "Invalid V9 package length" }
             require(f[7].startsWith("https://snapshot.ubuntu.com/ubuntu/${AptModuleLocks.SNAPSHOT}/pool/"))
-            if (module !in closure || f[1] != architecture) continue
-            moduleCounts[module] = (moduleCounts[module] ?: 0) + 1
+            // Reuse only two exact already-pinned Expo ARM64 package records.
+            val nodeSupplement=atomicRequired && module==OfflineModuleId.EXPO_REACT_NATIVE &&
+                f[1]=="arm64" && f[2] in atomicNames && f[4]=="arm64" &&
+                f[3]=="14.2.0-4ubuntu2~24.04.1" &&
+                ((f[2]=="libatomic1" && f[5]=="fdeab74e7ad8572cf69c7024e8040c7ac851f6e667d35f0d429e7a0352840f73" && bytes==11604L) ||
+                 (f[2]=="gcc-14-base" && f[5]=="bddbe21061fdc73a23e7de79ece91693bf61aa22d634d1c69c5048385c114968" && bytes==50984L))
+            if(nodeSupplement)atomicFound.add(f[2])
+            if ((module !in closure && !nodeSupplement) || f[1] != architecture) continue
+            if(module in closure)moduleCounts[module] = (moduleCounts[module] ?: 0) + 1
             val rec = Package(f[5], bytes, "deb")
             val former = seen.putIfAbsent(rec.sha256, rec)
             require(former == null || former.bytes == rec.bytes) { "Conflicting content-addressed packages" }
         }
+        require(!atomicRequired || atomicFound==atomicNames){"R540_NODE_ATOMIC_PIN_MISSING"}
         for (module in closure) require((moduleCounts[module] ?: 0) > 0) {
             "Missing pinned V9 packages for $module/$architecture"
         }
@@ -117,15 +129,15 @@ internal object V9SelectiveR2ModuleCache {
     }
 
     /** Catalog-only, offline and safe to display before a signed release exists. */
-    fun preview(context: Context, selected: Set<OfflineModuleId>, architecture: String): Selection =
-        selectRows(asset(context, CATALOG_ASSET, MAX_CATALOG_BYTES), selected, architecture)
+    fun preview(context: Context, selected: Set<OfflineModuleId>, architecture: String,r540NodeAtomic:Boolean=false): Selection =
+        selectRows(asset(context, CATALOG_ASSET, MAX_CATALOG_BYTES), selected, architecture,r540NodeAtomic=r540NodeAtomic)
 
     /** Only the pinned Ed25519-signed V9 release can authorize object transfer. */
     fun signedPlan(context: Context, manifest: ByteArray, signature: ByteArray,
-                   persistedFloor: Long, selected: Set<OfflineModuleId>, architecture: String): SignedSelection {
+                   persistedFloor: Long, selected: Set<OfflineModuleId>, architecture: String,r540NodeAtomic:Boolean=false): SignedSelection {
         V9ReleaseCandidatePolicy.requireProductionDisabled()
         val verified = V9ReleaseCandidatePolicy.verify(manifest, signature, persistedFloor)
-        val packages = preview(context, selected, architecture)
+        val packages = preview(context, selected, architecture,r540NodeAtomic)
         val releaseDigests = pinnedProfile(asset(context, PROFILE_ASSET, 4096))
         val requested = (packages.packages + releaseDigests.map { sha ->
             val key = "objects/sha256/${sha.substring(0, 2)}/$sha"

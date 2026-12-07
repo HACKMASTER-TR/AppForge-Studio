@@ -246,3 +246,17 @@ test('R540 guest has fixed procfs for JVM discovery, verifies actual Java before
  assert.match(apt,/if \[ "\$\{APPFORGE_R540_TERMUX_CANDIDATE:-0\}" = 1 \];then\s+set -- "\$@" -o Dpkg::Use-Pty=0/);
  assert.match(apt,/--no-download --no-remove/);
 });
+
+test('R540 candidate Node atomic uses exact signed Expo records and pinned APT only',()=>{
+ const cache=read('V9SelectiveR2ModuleCache.kt');
+ assert.match(cache,/atomicRequired=r540NodeAtomic && architecture=="arm64"/);
+ assert.match(cache,/atomicFound==atomicNames/);
+ assert.match(read('R540SignedAptAdmission.kt'),/seedForDebug\(context,root,owner,r540NodeAtomic=true\)/);
+ const path='../../android-app/app/src/main/assets/device-build/';
+ const apt=readFileSync(new URL(path+'apt-snapshot-lock.sh',import.meta.url),'utf8');
+ assert.match(apt,/as_node_supplement=1/);
+ assert.match(apt,/fdeab74e7ad8572cf69c7024e8040c7ac851f6e667d35f0d429e7a0352840f73/);
+ const node=readFileSync(new URL(path+'install-node-module.sh',import.meta.url),'utf8');
+ assert.match(node,/libatomic1=14\.2\.0-4ubuntu2~24\.04\.1 gcc-14-base=14\.2\.0-4ubuntu2~24\.04\.1/);
+ assert.match(node,/APPFORGE_R540_NODE_LIBATOMIC=PASS/);
+});

@@ -31,7 +31,12 @@ case "$(uname -m)" in
  *) echo 'Unsupported Node module architecture'; exit 54 ;;
 esac
 # No SDK, JDK, Gradle, Python, Expo or Windows installation here.
-if ! command -v curl >/dev/null || ! command -v xz >/dev/null; then
+NODE_ATOMIC_REQUIRED=0
+if [ "${APPFORGE_R540_TERMUX_CANDIDATE:-0}" = 1 ] && [ "$ARCH" = arm64 ]; then
+ NODE_ATOMIC_REQUIRED=1
+fi
+if ! command -v curl >/dev/null || ! command -v xz >/dev/null ||
+   { [ "$NODE_ATOMIC_REQUIRED" = 1 ] && ! dpkg-query -W -f='${Status} ${Version}\n' libatomic1:arm64 2>/dev/null | grep -Fxq 'install ok installed 14.2.0-4ubuntu2~24.04.1'; }; then
  # Fail closed: never fall back to live ports.ubuntu.com / implicit APT.
  # The app's owned, signed-snapshot APT shim verifies Ubuntu signatures,
  # exact package hashes/versions and uses --no-download for installation.
@@ -43,7 +48,16 @@ if ! command -v curl >/dev/null || ! command -v xz >/dev/null; then
   exit 63
  fi
  "$APPFORGE_PINNED_APT" update
- "$APPFORGE_PINNED_APT" install -y --no-install-recommends --no-upgrade ca-certificates curl tar xz-utils
+ set -- ca-certificates curl tar xz-utils
+ if [ "$NODE_ATOMIC_REQUIRED" = 1 ]; then
+  set -- "$@" libatomic1=14.2.0-4ubuntu2~24.04.1 gcc-14-base=14.2.0-4ubuntu2~24.04.1
+ fi
+ "$APPFORGE_PINNED_APT" install -y --no-install-recommends --no-upgrade "$@"
+fi
+if [ "$NODE_ATOMIC_REQUIRED" = 1 ]; then
+ dpkg-query -W -f='${Status} ${Version}\n' libatomic1:arm64 | grep -Fxq 'install ok installed 14.2.0-4ubuntu2~24.04.1'
+ test -s /usr/lib/aarch64-linux-gnu/libatomic.so.1
+ echo 'APPFORGE_R540_NODE_LIBATOMIC=PASS'
 fi
 command -v curl >/dev/null
 command -v tar >/dev/null

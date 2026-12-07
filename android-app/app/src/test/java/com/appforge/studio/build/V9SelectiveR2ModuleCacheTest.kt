@@ -175,4 +175,27 @@ class V9SelectiveR2ModuleCacheTest {
             V9SignedR2CandidateDownload.privateCacheDirectory(realRoot)
         }
     }
+
+    private fun atomicCatalog():ByteArray{
+        val prefix="https://snapshot.ubuntu.com/ubuntu/${AptModuleLocks.SNAPSHOT}/pool/main/g/gcc-14/"
+        return raw(row("NODE_WEB","arm64",a),
+            "EXPO_REACT_NATIVE\tarm64\tlibatomic1\t14.2.0-4ubuntu2~24.04.1\tarm64\tfdeab74e7ad8572cf69c7024e8040c7ac851f6e667d35f0d429e7a0352840f73\t11604\t${prefix}atomic.deb",
+            "EXPO_REACT_NATIVE\tarm64\tgcc-14-base\t14.2.0-4ubuntu2~24.04.1\tarm64\tbddbe21061fdc73a23e7de79ece91693bf61aa22d634d1c69c5048385c114968\t50984\t${prefix}gcc.deb",
+            row("EXPO_REACT_NATIVE","arm64",b))
+    }
+    @Test fun candidateNodeOnlyAddsTwoPinnedExpoObjects(){
+        val data=atomicCatalog()
+        val modules=setOf(OfflineModuleId.NODE_WEB)
+        assertEquals(1,select(data,modules).packages.size)
+        val plan=V9SelectiveR2ModuleCache.selectRows(data,modules,"arm64",sha(data),r540NodeAtomic=true)
+        assertEquals(3,plan.packages.size)
+        assertEquals(63612L,plan.totalBytes)
+        assertFalse(plan.packages.any{it.sha256==b})
+    }
+    @Test fun candidateNodeRejectsMissingOrAlteredSupplement(){
+        val data=atomicCatalog().toString(Charsets.UTF_8).replace("11604","11605").toByteArray()
+        assertThrows(IllegalArgumentException::class.java){
+            V9SelectiveR2ModuleCache.selectRows(data,setOf(OfflineModuleId.NODE_WEB),"arm64",sha(data),r540NodeAtomic=true)
+        }
+    }
 }

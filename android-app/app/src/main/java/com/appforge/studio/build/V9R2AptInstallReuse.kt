@@ -23,7 +23,7 @@ internal object V9R2AptInstallReuse {
     }
 
     /** Only pinned APK catalog digests are eligible. User-provided manifests cannot change this list. */
-    fun seedForDebug(context: Context, stagedRoot: File, module: OfflineModuleId): Result {
+    fun seedForDebug(context: Context, stagedRoot: File, module: OfflineModuleId,r540NodeAtomic:Boolean=false): Result {
         check(BuildConfig.DEBUG) { "R2 candidate APT reuse disabled in release" }
         val architecture = when {
             Build.SUPPORTED_ABIS.contains("arm64-v8a") -> "arm64"
@@ -35,7 +35,7 @@ internal object V9R2AptInstallReuse {
                 OfflineModuleId.RUST->setOf(OfflineModuleId.PYTHON_ANDROID)
                 OfflineModuleId.RUST_ANDROID_NDK->setOf(OfflineModuleId.EXPO_REACT_NATIVE)
                 else->setOf(module)
-            }, architecture
+            }, architecture,r540NodeAtomic
         ).packages
         val privateCache = V9SignedR2CandidateDownload.privateCacheDirectory(
             context.applicationContext.noBackupFilesDir

@@ -225,7 +225,16 @@ as_catalog_allows() {
  # Rust's standalone NDK is a narrow consumer of the unchanged reviewed NDK catalog.
  as_catalog_owner=$as_owner
  [ "$as_owner" != RUST_ANDROID_NDK ] || as_catalog_owner=EXPO_REACT_NATIVE
- awk -F '\t' -v m="$as_catalog_owner" -v a="$as_arch" -v h="$1" -v s="$2" -v u="$3" '$1==m && $2==a && $6==h && $7==s && $8==u{ok=1}END{exit !ok}' /workspace/runtime/apt-module-packages-v1.tsv
+ as_node_supplement=0
+ if [ "${APPFORGE_R540_TERMUX_CANDIDATE:-0}" = 1 ] && [ "$as_owner" = NODE_WEB ] && [ "$as_arch" = arm64 ];then
+  as_node_supplement=1
+ fi
+ awk -F '\t' -v m="$as_catalog_owner" -v a="$as_arch" -v h="$1" -v s="$2" -v u="$3" -v extra="$as_node_supplement" '
+ $2==a && $6==h && $7==s && $8==u &&
+ ($1==m || (extra==1 && $1=="EXPO_REACT_NATIVE" && $4=="14.2.0-4ubuntu2~24.04.1" && $5=="arm64" &&
+ (($3=="libatomic1" && $6=="fdeab74e7ad8572cf69c7024e8040c7ac851f6e667d35f0d429e7a0352840f73" && $7==11604) ||
+  ($3=="gcc-14-base" && $6=="bddbe21061fdc73a23e7de79ece91693bf61aa22d634d1c69c5048385c114968" && $7==50984)))){ok=1}
+ END{exit !ok}' /workspace/runtime/apt-module-packages-v1.tsv
 }
 as_cache_archive() {
  # Shared content-addressed objects are never removed by a module operation.
