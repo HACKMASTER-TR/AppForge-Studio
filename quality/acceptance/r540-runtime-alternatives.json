@@ -1442,9 +1442,46 @@
           "activation": "NO"
         },
         "correction": "Candidate-only ARM64 Node signed selection and APT admission of exact existing Expo libatomic1 and gcc-14-base records; no catalog, Ed25519 release or version change. Verify installed version and library before Node execution.",
-        "ci": "PENDING",
+        "ci": "PASS",
         "physical": "NOT_RUN",
-        "productionApproved": false
+        "productionApproved": false,
+        "packagingCI": {
+          "source": "2f3019e9ab457e5ba68d8293e161a1a1d75f3a97",
+          "runs": [
+            47861439092,
+            47861438986
+          ],
+          "jobs": [
+            146776294431,
+            146776293992
+          ],
+          "appTests": 1116,
+          "htmlTests": 6,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "secondBrainEvidence": 1278,
+          "apkNativeBytes": "PASS",
+          "package": "com.appforge.studio",
+          "versionCode": 700,
+          "targetSdk": 37,
+          "signature": "UNSIGNED",
+          "artifact": {
+            "id": 16077858682,
+            "name": "r540-unified-v174-unsigned",
+            "size": 60710480,
+            "zipSha256": "2073dc5d21eafef060205ffe1f479c6406835d4aac60757e09c0175506e9edb2"
+          },
+          "sourceReviewArtifact": {
+            "id": 16079745380,
+            "name": "r540-native-source-review",
+            "size": 1294980,
+            "zipSha256": "5c8f9006aa41717f5d25c89751cb61d158c5dda077911d459224d3091742a4eb"
+          },
+          "sourceLicenseClosure": "NOT_VERIFIED",
+          "physical": "NOT_RUN",
+          "productionApproved": false
+        }
       }
     }
   }
