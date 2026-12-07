@@ -385,3 +385,7 @@ User v174 2026-12-07 20:20 local: Node Web resolving exit60 package outside revi
 ## Unified v175 Node GCC closure CI PASS
 
 Source aa6f677de5e08d5f44a78d31a64448034c27f423; runs47878141503 and 47878141212 jobs146835291355/146835291011 PASS. App1116/1116 HTML6/6, zero failures/errors/skips; Second Brain evidence1279. R540_NODE_GCC_CATALOG_GATE=PASS (shell admission, not physical APT solver). Verified package com.appforge.studio v175/701 target37, exact Termux native bytes, unsigned APK. Artifact16088440267 r540-unified-v175-unsigned ZIP60711619 bytes SHA256 dba05ba918106c17f1c9bd8fd2950c66192d54056b2a7614c07f5ab209c322db. Source review artifact16085098929 ZIP1294980 bytes SHA256 4fc87d25750586368e9d6c65bcd5af711ac090763fc5094b42a0d4571e8fe3ac; source/license closure NOT_VERIFIED. Physical Node correction and ten-engine acceptance NOT_RUN. Original-key signing not performed. No production activation.
+
+## v175 original-key local signing report
+
+User report 2026-12-07 20:41 local: APPFORGE=v175 VERSION_CODE=701 JAVA=OPENJDK25 ORIGINAL_SIGNATURE=PASS SIGNING=PASS APK_SHA256=e18bcc8f329bb94d0e60ad723dccea33c94fe7b5f95aa1d2e8f2b9b61ec90449 ELAPSED_SECONDS=64 ELAPSED_HMS=00:01:04. User-reported local verification, not independent verification of signed APK bytes. Installation and physical ten-engine acceptance pending; no production activation.

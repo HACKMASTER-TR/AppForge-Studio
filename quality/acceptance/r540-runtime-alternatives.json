@@ -1565,6 +1565,20 @@
           "sourceLicenseClosure": "NOT_VERIFIED",
           "physical": "NOT_RUN",
           "productionApproved": false
+        },
+        "localSigning": {
+          "reportedBy": "user",
+          "versionName": "v175",
+          "versionCode": 701,
+          "java": "OPENJDK25",
+          "originalSignature": "PASS",
+          "signing": "PASS",
+          "apkSha256": "e18bcc8f329bb94d0e60ad723dccea33c94fe7b5f95aa1d2e8f2b9b61ec90449",
+          "elapsedSeconds": 64,
+          "elapsedHms": "00:01:04",
+          "installation": "NOT_VERIFIED",
+          "physical": "NOT_RUN",
+          "productionApproved": false
         }
       }
     }
