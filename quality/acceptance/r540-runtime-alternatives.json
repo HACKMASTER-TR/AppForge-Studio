@@ -1378,9 +1378,46 @@
         },
         "diagnosis": "Fixed Termux launcher lacked /proc binding. Upstream proc.c emulates guest exe links; glibc and JDK use proc/self/exe. Likely runtime path discovery failure; physical libjli file presence and proc resolution not yet measured.",
         "correction": "Fixed /proc:/proc binding, no broad /dev or host root binding; candidate JDK existence and actual java/javac execution probes before SDK license; candidate noninteractive APT Dpkg::Use-Pty=0; no JDK version or archive changes.",
-        "ci": "PENDING",
+        "ci": "PASS",
         "physical": "NOT_RUN",
-        "productionApproved": false
+        "productionApproved": false,
+        "packagingCI": {
+          "source": "62218bdaccde10e33d6498618b3cdad1ca691cff",
+          "runs": [
+            47847004160,
+            47847004324
+          ],
+          "jobs": [
+            146725334874,
+            146725336028
+          ],
+          "appTests": 1114,
+          "htmlTests": 6,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "secondBrainEvidence": 1278,
+          "apkNativeBytes": "PASS",
+          "package": "com.appforge.studio",
+          "versionCode": 699,
+          "targetSdk": 37,
+          "signature": "UNSIGNED",
+          "artifact": {
+            "id": 16072851739,
+            "name": "r540-unified-v173-unsigned",
+            "size": 60709954,
+            "zipSha256": "528a7e6bc93edafb07827a4740f9bb2be7b6edb5acfd94e85f6f74091054e951"
+          },
+          "sourceReviewArtifact": {
+            "id": 16073221022,
+            "name": "r540-native-source-review",
+            "size": 1294980,
+            "zipSha256": "bbd1db94f55d08edcb93dcd3e2d0f0edd9f4d17552257ba93018f5c8b3ac7754"
+          },
+          "sourceLicenseClosure": "NOT_VERIFIED",
+          "physical": "NOT_RUN",
+          "productionApproved": false
+        }
       }
     }
   }
