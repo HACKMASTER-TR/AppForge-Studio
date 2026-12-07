@@ -1145,6 +1145,19 @@
           "sourceLicenseClosure": "NOT_VERIFIED",
           "physical": "NOT_RUN",
           "productionApproved": false
+        },
+        "localSigning": {
+          "reportedBy": "user",
+          "versionName": "v168",
+          "versionCode": 694,
+          "java": "OPENJDK25",
+          "originalSignature": "PASS",
+          "signing": "PASS",
+          "apkSha256": "ba35ca19a3d17a39050407ff4fa8e68ea32728a0149cdf3be60478265077017d",
+          "installation": "NOT_CONFIRMED",
+          "appClipboard": "NOT_RUN",
+          "termuxClipboard": "REPORT_RECEIVED_NOT_INDEPENDENTLY_VERIFIED",
+          "productionApproved": false
         }
       }
     }

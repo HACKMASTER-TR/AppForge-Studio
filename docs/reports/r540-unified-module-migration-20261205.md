@@ -329,3 +329,7 @@ User reported missing automatic clipboard copy in v167. Source review: failure-o
 ## Unified v168 clipboard correction CI PASS
 
 Source 797afab247661b66a2f733a24bfee86163052784; runs47712156858 and 47712156884 jobs146280113807/146280113896 PASS. App1103/1103 HTML6/6, zero failures/errors/skips; Second Brain evidence1276. Verified package com.appforge.studio v168/694 target37, exact Termux native bytes, unsigned APK. Artifact16014570207 r540-unified-v168-unsigned ZIP60701149 bytes SHA256 e6619288b5e27c5798ccaa7fa395db5c4a0644896f941e9826647439ddf07b02. Source review artifact16013234716 ZIP1294980 bytes SHA256 a12223edd9cbf941656b1bab2afe77244519395630afed1f23a36aab41ee6793; source/license closure NOT_VERIFIED. Physical clipboard and ten-engine acceptance NOT_RUN. Original-key signing not performed. No production activation.
+
+## Unified v168 original-key local signing reported PASS
+
+User report 2026-12-07 08:10 Europe/Istanbul: v168/694, OpenJDK25, ORIGINAL_SIGNATURE=PASS, SIGNING=PASS, signed APK SHA256 ba35ca19a3d17a39050407ff4fa8e68ea32728a0149cdf3be60478265077017d. Earlier Android runtime ProtoLogNative registration failure bypassed by invoking apksigner.jar directly through OpenJDK25. Installation not yet confirmed; app clipboard, physical ten-engine acceptance, stable closure and production authorization remain open. No production activation.
