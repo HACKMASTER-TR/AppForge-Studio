@@ -1525,9 +1525,47 @@
             "version": "14.2.0-4ubuntu2~24.04.1"
           }
         ],
-        "ci": "PENDING",
+        "ci": "PASS",
         "physical": "NOT_RUN",
-        "productionApproved": false
+        "productionApproved": false,
+        "packagingCI": {
+          "source": "aa6f677de5e08d5f44a78d31a64448034c27f423",
+          "runs": [
+            47878141503,
+            47878141212
+          ],
+          "jobs": [
+            146835291355,
+            146835291011
+          ],
+          "appTests": 1116,
+          "htmlTests": 6,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "nodeGccCatalogGate": "PASS",
+          "secondBrainEvidence": 1279,
+          "apkNativeBytes": "PASS",
+          "package": "com.appforge.studio",
+          "versionCode": 701,
+          "targetSdk": 37,
+          "signature": "UNSIGNED",
+          "artifact": {
+            "id": 16088440267,
+            "name": "r540-unified-v175-unsigned",
+            "size": 60711619,
+            "zipSha256": "dba05ba918106c17f1c9bd8fd2950c66192d54056b2a7614c07f5ab209c322db"
+          },
+          "sourceReviewArtifact": {
+            "id": 16085098929,
+            "name": "r540-native-source-review",
+            "size": 1294980,
+            "zipSha256": "4fc87d25750586368e9d6c65bcd5af711ac090763fc5094b42a0d4571e8fe3ac"
+          },
+          "sourceLicenseClosure": "NOT_VERIFIED",
+          "physical": "NOT_RUN",
+          "productionApproved": false
+        }
       }
     }
   }
