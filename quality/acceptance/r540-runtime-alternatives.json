@@ -1232,9 +1232,46 @@
         },
         "rootCause": "Legacy DNS writer only accepts .v3-stage-* directory name; candidate path-stable root rejected before guest command.",
         "correction": "Distinct R540 candidate DNS path gated by exact owner/dependency, PREPARING receipt, unselected state and strict path anchor; retains current validated Android network DNS and atomic non-follow replacement. Five new JVM tests, legacy DNS source contract added to CI.",
-        "ci": "PENDING",
+        "ci": "PASS",
         "physical": "NOT_RUN",
-        "productionApproved": false
+        "productionApproved": false,
+        "packagingCI": {
+          "source": "38e83aa5e689f29966ddad7d7c3f293f1b8c1c7d",
+          "runs": [
+            47756524031,
+            47756523979
+          ],
+          "jobs": [
+            146421040087,
+            146421039931
+          ],
+          "appTests": 1108,
+          "htmlTests": 6,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "secondBrainEvidence": 1276,
+          "apkNativeBytes": "PASS",
+          "package": "com.appforge.studio",
+          "versionCode": 696,
+          "targetSdk": 37,
+          "signature": "UNSIGNED",
+          "artifact": {
+            "id": 16032616883,
+            "name": "r540-unified-v170-unsigned",
+            "size": 60704947,
+            "zipSha256": "fbdf8b21e13faf0af7596923213fcf7f1af0d68bf667e518453e38d31aeffaed"
+          },
+          "sourceReviewArtifact": {
+            "id": 16032477369,
+            "name": "r540-native-source-review",
+            "size": 1294980,
+            "zipSha256": "41cdabef3c346356ced643683fe60560fc41f8f20c050629de453aba38b9b588"
+          },
+          "sourceLicenseClosure": "NOT_VERIFIED",
+          "physical": "NOT_RUN",
+          "productionApproved": false
+        }
       }
     }
   }
