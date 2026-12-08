@@ -187,6 +187,7 @@ public class TinyHarness {
    check(web.url.equals(new java.net.URI("file","","/android_asset/site/"+entry,null,null).toASCIIString()));
    check(web.url.startsWith("file:///android_asset/site/"));
    if(android.os.Build.VERSION.SDK_INT>=30){
+    check(app.window.controller.shown==3);
     android.view.View safe=app.root.children.get(0);
     android.view.WindowInsets insets=new android.view.WindowInsets();
     check(!app.window.decorFits && safe.listener!=null);
@@ -231,6 +232,13 @@ public class TinyHarness {
    check(app.orientation==android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
    check(app.window.status==0x234567 && app.window.navigation==0x345678);
    check(sdk<30?app.window.decor.visibility==7:app.window.controller.hidden==3);
+   android.view.View safe=app.root.children.get(0);
+   if(sdk>=30){
+    android.view.WindowInsets insets=new android.view.WindowInsets();
+    check(!app.window.decorFits && safe.listener!=null);
+    safe.listener.onApplyWindowInsets(safe,insets);
+    check(insets.mask==12);
+   }else check(safe.listener==null);
    check(app.root.children.size()==2);android.widget.TextView splash=(android.widget.TextView)app.root.children.get(1);
    check(splash.text.equals("Starting")&&splash.background==0x123456);
    splash.delayed.run();check(app.root.children.size()==1);splash.delayed.run();check(app.root.children.size()==1);

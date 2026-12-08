@@ -46,7 +46,7 @@ export function extendConnectivityStubs(stubs) {
 
 export function extendAwakeStubs(stubs) {
  stubs['android/os/PowerManager.java']=`package android.os;public class PowerManager {public static final int PARTIAL_WAKE_LOCK=1;public WakeLock last;public boolean fail;public WakeLock newWakeLock(int flags,String tag){return last=new WakeLock();}public class WakeLock {public boolean held;public long timeout;public void setReferenceCounted(boolean b){}public void acquire(long t){if(fail)throw new SecurityException();held=true;timeout=t;}public boolean isHeld(){return held;}public void release(){held=false;}}}`;
- stubs['android/view/WindowManager.java']=`package android.view;public interface WindowManager {public static class LayoutParams {public static final int FLAG_KEEP_SCREEN_ON=128;}}`;
+ stubs['android/view/WindowManager.java']=`package android.view;public interface WindowManager {public static class LayoutParams {public static final int FLAG_KEEP_SCREEN_ON=128,FLAG_FULLSCREEN=1024;}}`;
  stubs['android/view/Window.java']=stubs['android/view/Window.java'].replace('public class Window {','public class Window {public int flags;public void addFlags(int f){flags|=f;}public void clearFlags(int f){flags&=~f;}');
  stubs['android/content/Context.java']=stubs['android/content/Context.java'].replace('public String getPackageName()', 'public static final String POWER_SERVICE="power";public final android.os.PowerManager power=new android.os.PowerManager();public String getPackageName()').replace('if(n.equals(VIBRATOR_SERVICE))','if(n.equals(POWER_SERVICE))return power;if(n.equals(VIBRATOR_SERVICE))');
 }

@@ -1,5 +1,5 @@
 name: R540 unified v186 unsigned candidate (not installable)
-# v186 safe area across owned Android runtime surfaces.
+# v186 safe-area regression: complete fullscreen flag test double.
 on:
   push:
     branches: [candidate/r539-unified-stable-engines]
