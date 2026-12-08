@@ -1,5 +1,5 @@
 name: R540 unified v191 unsigned candidate (not installable)
-# v191 Node and JNI fixed Android integration outputs.
+# v191 JNI worker, native alignment and safe-area host regression coverage.
 on:
   push:
     branches: [candidate/r539-unified-stable-engines]
