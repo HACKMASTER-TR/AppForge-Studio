@@ -384,7 +384,9 @@ internal object ModuleInstallOperations {
         }
     }
     @Synchronized fun serviceStopped(){if(offlineToken!=null)return;pauseRequested=true;job?.cancel()}
-    @Synchronized fun cancel(){pauseRequested=false;downloadControl.requestCancel();showStopPending()}
+    // R540 unified preparation/acceptance is deliberately not manually stoppable.
+    // Keep lifecycle/OS cancellation and ordinary module controls independent.
+    @Synchronized fun cancel(){if(r540Prefetch.value || offlineToken!=null)return;pauseRequested=false;downloadControl.requestCancel();showStopPending()}
     private fun showStopPending(){
         stopPending.value=true
         val event=activeProgress.value?:return
@@ -392,7 +394,7 @@ internal object ModuleInstallOperations {
             detail="Durdurma istendi; çalışan paket işlemi güvenli kontrol noktasına ulaşınca duracak. "+event.detail)
         if(r540Prefetch.value)activeProgress.value=stopping else publish(stopping)
     }
-    @Synchronized fun pause(){pauseRequested=true;downloadControl.requestPause();showStopPending()}
+    @Synchronized fun pause(){if(r540Prefetch.value || offlineToken!=null)return;pauseRequested=true;downloadControl.requestPause();showStopPending()}
 }
 
 @Composable internal fun OfflineBuildPackScreen(onBack:()->Unit,firstRun:Boolean=false,onFirstRunComplete:((Boolean)->Unit)?=null,project:ProjectDraft?=null,onRustPrepared:((ProjectDraft)->Unit)?=null) {
@@ -875,7 +877,7 @@ internal object ModuleInstallOperations {
             runCatching{AptDownloadConsent.approve(consentEvent.operationId)}
                 .onFailure{detail=it.message?:"APT onayı başarısız"}
         }){Text("Onayla")}},
-        dismissButton={TextButton(enabled=!stopPending,onClick={ModuleInstallOperations.cancel()}){Text("İptal")}}
+        dismissButton={if(!r540Prefetch)TextButton(enabled=!stopPending,onClick={ModuleInstallOperations.cancel()}){Text("İptal")}}
     )
     actionDialog?.let { id ->
         val active=busy && installTarget==id
@@ -884,7 +886,7 @@ internal object ModuleInstallOperations {
             title={Text(OfflineModules.spec(id).title)},
             text={Text(event?.detail?.ifBlank{null} ?: "Kurulum işlemi")},
             confirmButton={TextButton(onClick={actionDialog=null}){Text("Kapat")}},
-            dismissButton={if(active) Row {
+            dismissButton={if(active && !r540Prefetch) Row {
                 TextButton(enabled=!stopPending,onClick={ModuleInstallOperations.pause();actionDialog=null}){Text("Duraklat")}
                 TextButton(enabled=!stopPending,onClick={ModuleInstallOperations.cancel();actionDialog=null}){Text("İptal")}
             }})
@@ -933,7 +935,6 @@ internal object ModuleInstallOperations {
                         val done=r540OfflineProgress
                         if(done==null)LinearProgressIndicator(modifier=Modifier.fillMaxWidth())
                         else LinearProgressIndicator(progress={(done/10f).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth())
-                        OutlinedButton(enabled=!stopPending,onClick={ModuleInstallOperations.cancel()},modifier=Modifier.fillMaxWidth()){Text("Durdur")}
                     } else {
                         Button(enabled=recovered && inspectionComplete && !busy && !preparing && !prefetchBusy && !recoveryBusy && chosen==null && !r540Inspecting,
                             onClick={

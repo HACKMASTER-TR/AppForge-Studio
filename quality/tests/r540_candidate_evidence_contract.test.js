@@ -68,3 +68,17 @@ test('Rust Android offline matrix stages pinned target in a fresh private compil
  assert.match(helper,/if prefix.exists\(\)/);
  assert.match(helper,/verify_native_target\(prefix,target\)/);
 });
+
+test('R540 unified operation exposes no manual stop or pause and rejects stale manual callbacks',()=>{
+ const screen=read('../OfflineBuildPackScreen.kt');
+ const branch=screen.slice(screen.indexOf('item(key="r540-archive-delta")'),screen.indexOf('items(OfflineModules.all'));
+ assert.ok(branch.length>0);
+ assert.match(branch,/LinearProgressIndicator/);
+ assert.doesNotMatch(branch,/ModuleInstallOperations\.(cancel|pause)\(|Text\("Durdur"\)/);
+ assert.match(screen,/fun cancel\(\)\{if\(r540Prefetch.value \|\| offlineToken!=null\)return;pauseRequested=false;downloadControl.requestCancel\(\)/);
+ assert.match(screen,/fun pause\(\)\{if\(r540Prefetch.value \|\| offlineToken!=null\)return;pauseRequested=true;downloadControl.requestPause\(\)/);
+ assert.match(screen,/dismissButton=\{if\(!r540Prefetch\)TextButton/);
+ assert.match(screen,/dismissButton=\{if\(active && !r540Prefetch\) Row/);
+ assert.match(screen,/fun serviceStopped\(\)\{if\(offlineToken!=null\)return;pauseRequested=true;job\?\.cancel\(\)\}/);
+ assert.match(screen,/offlineStopReason=reason[\s\S]*?job\?\.cancel\(\)/);
+});

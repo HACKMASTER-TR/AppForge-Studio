@@ -1,5 +1,5 @@
-name: R540 unified v179 unsigned candidate (not installable)
-# v179 Rust Android target preparation parity with normal project route.
+name: R540 unified v180 unsigned candidate (not installable)
+# v180 remove unified R540 manual stop UI and guard stale callbacks.
 on:
   push:
     branches: [candidate/r539-unified-stable-engines]
@@ -87,7 +87,7 @@ jobs:
           test "${#apks[@]}" -eq 1
           APK="${apks[0]}"
           "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$APK" > "$RUNNER_TEMP/r540-badging"
-          grep -F "package: name='com.appforge.studio' versionCode='705' versionName='v179'" "$RUNNER_TEMP/r540-badging"
+          grep -F "package: name='com.appforge.studio' versionCode='706' versionName='v180'" "$RUNNER_TEMP/r540-badging"
           grep -Fx "targetSdkVersion:'37'" "$RUNNER_TEMP/r540-badging"
           if "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$APK" >/dev/null 2>&1; then
             echo R540_UNEXPECTED_SIGNED_APK=BLOCKED
@@ -109,13 +109,13 @@ jobs:
           print("R540_APK_NATIVE_BYTES=PASS")
           PY
           mkdir -p r540-unified
-          cp "$APK" r540-unified/AppForgeStudio-v179-R540-UNSIGNED.apk
+          cp "$APK" r540-unified/AppForgeStudio-v180-R540-UNSIGNED.apk
           (cd r540-unified && sha256sum *.apk > SHA256SUMS)
-          printf 'SOURCE=%s\nPACKAGE=com.appforge.studio\nVERSION_CODE=705\nVERSION_NAME=v179\nAPK_SIGNED=NO\nPHYSICAL_ACCEPTANCE=NOT_RUN\nSOURCE_LICENSE_CLOSURE=NOT_VERIFIED\nPRODUCTION_ACTIVATION=NO\n' "$GITHUB_SHA" > r540-unified/ACCEPTANCE.txt
+          printf 'SOURCE=%s\nPACKAGE=com.appforge.studio\nVERSION_CODE=706\nVERSION_NAME=v180\nAPK_SIGNED=NO\nPHYSICAL_ACCEPTANCE=NOT_RUN\nSOURCE_LICENSE_CLOSURE=NOT_VERIFIED\nPRODUCTION_ACTIVATION=NO\n' "$GITHUB_SHA" > r540-unified/ACCEPTANCE.txt
           echo R540_UNIFIED_UNSIGNED_APK=PASS_NOT_INSTALLABLE
       - uses: actions/upload-artifact@v4
         with:
-          name: r540-unified-v179-unsigned
+          name: r540-unified-v180-unsigned
           path: r540-unified/
           retention-days: 14
           if-no-files-found: error
