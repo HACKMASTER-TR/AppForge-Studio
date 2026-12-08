@@ -355,9 +355,10 @@ class MainActivity : android.app.Activity() {
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             window.setDecorFitsSystemWindows(false)
             view.setOnApplyWindowInsetsListener { v, insets ->
-                val a = insets.getInsets(android.view.WindowInsets.Type.systemBars() or
-                    android.view.WindowInsets.Type.displayCutout() or android.view.WindowInsets.Type.ime())
-                v.setPadding(a.left, a.top, a.right, a.bottom)
+                val a = insets.getInsetsIgnoringVisibility(android.view.WindowInsets.Type.systemBars() or
+                    android.view.WindowInsets.Type.displayCutout())
+                val ime = insets.getInsets(android.view.WindowInsets.Type.ime())
+                v.setPadding(maxOf(a.left, ime.left), maxOf(a.top, ime.top), maxOf(a.right, ime.right), maxOf(a.bottom, ime.bottom))
                 insets
             }
         }

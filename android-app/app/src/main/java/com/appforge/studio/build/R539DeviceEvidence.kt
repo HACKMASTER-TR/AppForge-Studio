@@ -83,7 +83,7 @@ internal object R539DeviceEvidence {
 
                 fixture(OfflineModuleId.FAST_HTML) { work ->
                     val page = File(work, "index.html").apply {
-                        writeText("<!doctype html><title>R539</title><p>APPFORGE_R539_HTML_42</p>")
+                        writeText("<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'><title>R541 Safe Area</title><style>html,body{margin:0;background:#07101F;color:#FFFFFF;font:16px sans-serif}main{box-sizing:border-box;min-height:100vh;display:flex;flex-direction:column;justify-content:space-between;text-align:center}header,footer{padding:12px;background:#174A63;color:#FFFFFF}p{margin:16px 8px;font-weight:bold}input{margin:8px;padding:8px;max-width:80%}</style></head><body><main><header>SAFE AREA TOP</header><section><p>APPFORGE_R539_HTML_42</p><input aria-label='Keyboard test' placeholder='Klavye testi'></section><footer>SAFE AREA BOTTOM</footer></main></body></html>")
                     }
                     val output = FastHtmlApkPackager.build(app, ProjectDraft(
                         appName = "AppForge R539 HTML",

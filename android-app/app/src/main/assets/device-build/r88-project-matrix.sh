@@ -157,9 +157,10 @@ const code = `
       window.setDecorFitsSystemWindows(false)
       val root = findViewById<android.view.View>(android.R.id.content)
       root.setOnApplyWindowInsetsListener { v, insets ->
-        val safe = insets.getInsets(android.view.WindowInsets.Type.systemBars() or
-          android.view.WindowInsets.Type.displayCutout() or android.view.WindowInsets.Type.ime())
-        v.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+        val safe = insets.getInsetsIgnoringVisibility(android.view.WindowInsets.Type.systemBars() or
+            android.view.WindowInsets.Type.displayCutout())
+        val ime = insets.getInsets(android.view.WindowInsets.Type.ime())
+        v.setPadding(maxOf(safe.left, ime.left), maxOf(safe.top, ime.top), maxOf(safe.right, ime.right), maxOf(safe.bottom, ime.bottom))
         insets
       }
       root.post { root.requestApplyInsets() }

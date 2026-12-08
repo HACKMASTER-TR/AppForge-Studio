@@ -10,9 +10,11 @@ public final class MainActivity extends android.app.Activity {
             getWindow().setDecorFitsSystemWindows(false);
             final int l=text.getPaddingLeft(), t=text.getPaddingTop(), r=text.getPaddingRight(), b=text.getPaddingBottom();
             text.setOnApplyWindowInsetsListener((view,insets)->{
-                android.graphics.Insets safe=insets.getInsets(android.view.WindowInsets.Type.systemBars()
-                    | android.view.WindowInsets.Type.displayCutout() | android.view.WindowInsets.Type.ime());
-                view.setPadding(l+safe.left,t+safe.top,r+safe.right,b+safe.bottom);
+                android.graphics.Insets safe=insets.getInsetsIgnoringVisibility(android.view.WindowInsets.Type.systemBars()
+                    | android.view.WindowInsets.Type.displayCutout());
+                android.graphics.Insets ime=insets.getInsets(android.view.WindowInsets.Type.ime());
+                view.setPadding(l+Math.max(safe.left,ime.left),t+Math.max(safe.top,ime.top),
+                    r+Math.max(safe.right,ime.right),b+Math.max(safe.bottom,ime.bottom));
                 return insets;
             });
         }

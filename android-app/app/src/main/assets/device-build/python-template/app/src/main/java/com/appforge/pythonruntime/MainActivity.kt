@@ -90,22 +90,15 @@ class MainActivity : Activity() {
                     Build.VERSION_CODES.R
             ) {
                 val bars =
-                    insets.getInsets(
-                        WindowInsets.Type.systemBars() or
-                            WindowInsets.Type.displayCutout() or WindowInsets.Type.ime()
+                    insets.getInsetsIgnoringVisibility(
+                        WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
                     )
+                val ime = insets.getInsets(WindowInsets.Type.ime())
 
-                left =
-                    bars.left
-
-                top =
-                    bars.top
-
-                right =
-                    bars.right
-
-                bottom =
-                    bars.bottom
+                left = maxOf(bars.left, ime.left)
+                top = maxOf(bars.top, ime.top)
+                right = maxOf(bars.right, ime.right)
+                bottom = maxOf(bars.bottom, ime.bottom)
             } else {
                 @Suppress(
                     "DEPRECATION"

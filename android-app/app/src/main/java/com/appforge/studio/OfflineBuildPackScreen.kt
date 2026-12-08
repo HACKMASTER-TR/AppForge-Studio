@@ -496,12 +496,12 @@ internal object ModuleInstallOperations {
                         try{
                             val source=java.io.File(workspace,"source").apply{check(mkdir())}
                             val page=java.io.File(source,"index.html").apply{
-                                writeText("<!doctype html><title>R539</title><p>APPFORGE_R539_HTML_42</p>")
+                                writeText("<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'><title>R541 Safe Area</title><style>html,body{margin:0;background:#07101F;color:#FFFFFF;font:16px sans-serif}main{box-sizing:border-box;min-height:100vh;display:flex;flex-direction:column;justify-content:space-between;text-align:center}header,footer{padding:12px;background:#174A63;color:#FFFFFF}p{margin:16px 8px;font-weight:bold}input{margin:8px;padding:8px;max-width:80%}</style></head><body><main><header>SAFE AREA TOP</header><section><p>APPFORGE_R539_HTML_42</p><input aria-label='Keyboard test' placeholder='Klavye testi'></section><footer>SAFE AREA BOTTOM</footer></main></body></html>")
                             }
                             // A minimal valid empty WASM module selects the existing
                             // HTTPS asset route; the tested HTML bytes stay identical.
                             if(route=="https")java.io.File(source,"route.wasm").writeBytes(byteArrayOf(0,97,115,109,1,0,0,0))
-                            val packageId="com.appforge.r541.htmlprobe186"+route
+                            val packageId="com.appforge.r541.htmlprobe187"+route
                             val draft=ProjectDraft(appName="R541 HTML "+route,
                                 packageName=packageId,importedFolder=source.path,startPage=page.path)
                             val apk=FastHtmlApkPackager.build(app,draft,java.io.File(workspace,"build"))
@@ -1064,7 +1064,7 @@ internal object ModuleInstallOperations {
                     if(r541Status.isNotBlank() && !busy)Text(r541Status,style=MaterialTheme.typography.bodySmall)
                     if(!busy)for(route in listOf("file","https"))OutlinedButton(enabled=!r541HtmlBusy && !r541Exporting && !preparing && r541HtmlRoute==null,onClick={
                         r541HtmlRoute=route
-                        r541HtmlSave.launch("R541-FastHTML-v186-"+route+"-"+java.util.UUID.randomUUID().toString().take(8)+".apk")
+                        r541HtmlSave.launch("R541-FastHTML-v187-"+route+"-"+java.util.UUID.randomUUID().toString().take(8)+".apk")
                     },modifier=Modifier.fillMaxWidth()){Text("R541 Fast HTML "+route.uppercase()+" teşhisi")}
                     if(r541HtmlBusy)LinearProgressIndicator(modifier=Modifier.fillMaxWidth())
                     if(r541HtmlStatus.isNotBlank() && !busy)Text(r541HtmlStatus,style=MaterialTheme.typography.bodySmall)

@@ -3203,16 +3203,16 @@ public final class FastActivity extends Activity {
                         Build.VERSION_CODES.R
                 ) {
                     android.graphics.Insets bars =
-                        insets.getInsets(
+                        insets.getInsetsIgnoringVisibility(
                             android.view.WindowInsets.Type.systemBars()
                             | android.view.WindowInsets.Type.displayCutout()
-                            | android.view.WindowInsets.Type.ime()
                         );
+                    android.graphics.Insets ime = insets.getInsets(android.view.WindowInsets.Type.ime());
 
-                    left = bars.left;
-                    top = bars.top;
-                    right = bars.right;
-                    bottom = bars.bottom;
+                    left = Math.max(bars.left, ime.left);
+                    top = Math.max(bars.top, ime.top);
+                    right = Math.max(bars.right, ime.right);
+                    bottom = Math.max(bars.bottom, ime.bottom);
                 } else {
                     left =
                         insets.getSystemWindowInsetLeft();

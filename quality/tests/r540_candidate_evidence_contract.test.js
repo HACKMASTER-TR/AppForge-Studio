@@ -98,7 +98,7 @@ test('R541 opt-in fixed artifacts are copied before cleanup and published only a
  assert.doesNotMatch(screen,/READ_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE/);
 });
 
-test('R541 targeted HTML probe preserves fixture bytes and legacy origin while using canonical file URL',()=>{
+test('R541 targeted HTML probe preserves matching route fixture bytes and legacy origin while using canonical file URL',()=>{
  const screen=read('../OfflineBuildPackScreen.kt');
  const template=readFileSync(new URL('../../android-app/html-apk-template/src/main/java/com/appforge/htmlstub/TinyHtmlActivity.java',import.meta.url),'utf8');
  assert.match(template,/new java\.net\.URI\("file", "", localPath, null, null\)\.toASCIIString\(\)/);
@@ -107,7 +107,7 @@ test('R541 targeted HTML probe preserves fixture bytes and legacy origin while u
  assert.match(template,/setAllowUniversalAccessFromFileURLs\(false\)/);
  const probe=screen.slice(screen.indexOf('val r541HtmlSave='),screen.indexOf('val preparing by ProjectDependencyPreparation'));
  assert.match(probe,/APPFORGE_R539_HTML_42/);
- assert.match(probe,/val packageId="com.appforge.r541.htmlprobe186"\+route/);
+ assert.match(probe,/val packageId="com.appforge.r541.htmlprobe187"\+route/);
  assert.match(probe,/if\(route=="https"\)java\.io\.File\(source,"route.wasm"\)/);
  assert.match(probe,/packageName=packageId/);
  assert.match(probe,/FastHtmlApkPackager.build/);
@@ -119,8 +119,8 @@ test('R541 targeted HTML probe preserves fixture bytes and legacy origin while u
 
 test('R541 runtime trace is limited to fixed diagnostic packages and reports no visual PASS',()=>{
  const template=readFileSync(new URL('../../android-app/html-apk-template/src/main/java/com/appforge/htmlstub/TinyHtmlActivity.java',import.meta.url),'utf8');
- assert.match(template,/"com.appforge.r541.htmlprobe186file".equals\(getPackageName\(\)\)/);
- assert.match(template,/"com.appforge.r541.htmlprobe186https".equals\(getPackageName\(\)\)/);
+ assert.match(template,/"com.appforge.r541.htmlprobe187file".equals\(getPackageName\(\)\)/);
+ assert.match(template,/"com.appforge.r541.htmlprobe187https".equals\(getPackageName\(\)\)/);
  assert.match(template,/if \(r541Probe\) getWindow\(\).getDecorView\(\).postDelayed\(this::r541Inspect, 8000\)/);
  assert.match(template,/CALLBACK_TIMEOUT/);
  assert.match(template,/PAGE_ERROR=/);
@@ -139,7 +139,7 @@ test('R541 native startup gate precedes WebView and focused diagnostics do not r
  const probe=screen.slice(screen.indexOf('val r541HtmlSave='),screen.indexOf('val preparing by ProjectDependencyPreparation'));
  assert.doesNotMatch(probe,/allNetworks|R541_HTML_NETWORK_ON/);
  assert.match(probe,/OFFLINE_ACCEPTANCE=NOT_RUN/);
- assert.match(screen,/R541-FastHTML-v186-"\+route\+"-"\+java.util.UUID.randomUUID/);
+ assert.match(screen,/R541-FastHTML-v187-"\+route\+"-"\+java.util.UUID.randomUUID/);
 });
 
 test('R541 fixed probes preserve checkpoints on disk and offer isolated minimal WebView',()=>{
@@ -159,7 +159,9 @@ test('R541 owned Android surfaces use system bar, cutout and IME safe areas with
  assert.match(template,/attachWebContent\(false,0xffffffff\)/);
  assert.match(template,/attachWebContent\(config.optBoolean\("fullscreen",false\)/);
  assert.match(template,/if \(!fullscreen\) types \|= android.view.WindowInsets.Type.systemBars\(\)/);
- assert.match(template,/view.setPadding\(safe.left,safe.top,safe.right,safe.bottom\)/);
+ assert.match(template,/view.setPadding\(left,top,right,bottom\)/);
+ assert.match(template,/getInsetsIgnoringVisibility\(types\)/);
+ assert.match(template,/getInsets\(android.view.WindowInsets.Type.ime\(\)\)/);
  assert.match(template,/controller.show\(android.view.WindowInsets.Type.systemBars\(\)\)/);
  const assets='../../android-app/app/src/main/assets/device-build/';
  for(const p of ['FastActivity.java','python-template/app/src/main/java/com/appforge/pythonruntime/MainActivity.kt','prepare-offline-pack.sh','r88-project-matrix.sh']){
@@ -172,4 +174,17 @@ test('R541 owned Android surfaces use system bar, cutout and IME safe areas with
  assert.match(android,/android.intent.category.LAUNCHER/);
  const expo=readFileSync(new URL(assets+'r88-project-matrix.sh',import.meta.url),'utf8');
  assert.match(expo,/com\/appforge\/r88offline\/MainActivity.kt/);
+});
+
+test('R541 visible fixed fixture has matching explicit contrast and top/bottom witnesses',()=>{
+ const screen=read('../OfflineBuildPackScreen.kt'), evidence=read('R539DeviceEvidence.kt');
+ const fixture=s=>s.match(/writeText\("([^"\n]*SAFE AREA TOP[^"\n]*)"\)/)[1];
+ assert.equal(fixture(screen),fixture(evidence));
+ for(const value of ['background:#07101F','color:#FFFFFF','SAFE AREA TOP','SAFE AREA BOTTOM','APPFORGE_R539_HTML_42','Klavye testi'])assert.ok(fixture(screen).includes(value));
+ const base='../../android-app/app/src/main/assets/device-build/';
+ for(const path of ['FastActivity.java','python-template/app/src/main/java/com/appforge/pythonruntime/MainActivity.kt','prepare-offline-pack.sh','r88-project-matrix.sh']){
+  const source=readFileSync(new URL(base+path,import.meta.url),'utf8');
+  assert.match(source,/getInsetsIgnoringVisibility\(/);
+  assert.match(source,/getInsets\([^;\n]*Type.ime\(\)/);
+ }
 });

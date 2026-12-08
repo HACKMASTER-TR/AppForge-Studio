@@ -70,11 +70,16 @@ public final class TinyHtmlActivity extends Activity {
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(false);
             root.setOnApplyWindowInsetsListener((view,insets) -> {
-                int types=android.view.WindowInsets.Type.displayCutout() | android.view.WindowInsets.Type.ime();
+                int types=android.view.WindowInsets.Type.displayCutout();
                 if (!fullscreen) types |= android.view.WindowInsets.Type.systemBars();
-                android.graphics.Insets safe=insets.getInsets(types);
-                view.setPadding(safe.left,safe.top,safe.right,safe.bottom);
-                r541Event("SAFE_AREA="+safe.left+","+safe.top+","+safe.right+","+safe.bottom);
+                // Keep normal-mode bounds stable when system bars are transiently
+                // hidden. IME must be queried separately using visible insets.
+                android.graphics.Insets bars=insets.getInsetsIgnoringVisibility(types);
+                android.graphics.Insets ime=insets.getInsets(android.view.WindowInsets.Type.ime());
+                int left=Math.max(bars.left,ime.left), top=Math.max(bars.top,ime.top);
+                int right=Math.max(bars.right,ime.right), bottom=Math.max(bars.bottom,ime.bottom);
+                view.setPadding(left,top,right,bottom);
+                r541Event("SAFE_AREA="+left+","+top+","+right+","+bottom);
                 return insets;
             });
         }
@@ -354,8 +359,8 @@ public final class TinyHtmlActivity extends Activity {
     }
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        r541Probe = "com.appforge.r541.htmlprobe186file".equals(getPackageName())
-            || "com.appforge.r541.htmlprobe186https".equals(getPackageName());
+        r541Probe = "com.appforge.r541.htmlprobe187file".equals(getPackageName())
+            || "com.appforge.r541.htmlprobe187https".equals(getPackageName());
         if (r541Probe) {
             // Native first frame and explicit gate BEFORE any WebView construction.
             android.widget.TextView nativeScreen = new android.widget.TextView(this);
