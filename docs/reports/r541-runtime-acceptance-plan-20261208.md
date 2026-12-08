@@ -1,0 +1,42 @@
+# R541 runtime acceptance and stable closure plan
+
+2026-12-08. Baseline: [v180 operator evidence](r541-v180-physical-build-evidence-20261208.md). Candidate roots must remain immutable and unselected. No ADB, uninstall, data deletion, force reseal or direct activation. Windows execution last. Retain original package/signature. All ten engines remain one unified candidate.
+
+## Confirmed blocker
+
+R539DeviceEvidence.kt deletes each temporary fixture workspace in finally. R88ProjectMatrix.kt hashes files inside the build callback and returns a row; R87PersistentContent.projectEvidenceCopy deletes the workspace in finally. Therefore the v180 report is retained but the 13 generated binary/text files are not retained by this code path. No attempt to recover deleted files or read private app storage from Termux. Existing FileProvider exposes only cache/apk-installer; do not broaden to all app files. The old physical acceptance shell tool requires ADB and does not meet current operator requirements.
+
+## Gate 1: fixed artifact handoff (implementation pending)
+
+Add explicit opt-in candidate-only output export with fresh attempt ID, per-engine allowlisted filenames and bounds, streaming hash/size check, copy before workspace cleanup, atomic publication of complete output manifest, and explicit Android Storage Access Framework export. Never archive toolchain roots, user projects, credentials or logs outside the fixed allowlist. Remove incomplete owned temporary exports, preserve earlier completed exports. Bind each exported artifact to exact candidate ID, installed Studio APK digest and input hash set. Reverify before and after testing; no activation authority. Changing the APK invalidates old full-matrix acceptance for the new APK; do not silently combine old and new reports. Support an explicitly labeled diagnostic targeted run if needed, without marking it a full matrix. No routine module reinstallation. Keep the R540 no-manual-stop policy and system cancellation protections.
+
+## Gate 2: real target execution
+
+| Engine | Output | Required witness |
+|---|---|---|
+| FAST_HTML | APK | Android installer and displayed APPFORGE_R539_HTML_42 |
+| LINUX_RUNTIME | TXT | Fixed shell already executed in v180; rebind output hash and exact APPFORGE_R539_LINUX_42; interactive dispatch separate |
+| NODE_WEB | HTML | Open exported page offline and verify expected fixture DOM |
+| ANDROID_CORE | APK + AAB | Review fixture launcher/expected behavior; if not launchable add a fixed launchable fixture; install APK without ADB; AAB structure/derived APK execution separately |
+| PYTHON_ANDROID | APK + AAB | Launch fixed Android fixture and prove actual Python invocation; packaging alone not enough |
+| EXPO_REACT_NATIVE | APK + AAB | Offline Android launch, visible R88 42; Hermes and native runtime witnesses separately |
+| RUST | WASM | Instantiate exact exported WASM in offline runtime and assert answer() == 42 |
+| RUST_ANDROID_NDK | SO | Android JNI harness on ARM64/API>=26 invokes exact hashed SO and asserts answer 42; no direct SO launch |
+| WINDOWS_PORTABLE | EXE | Windows host offline launch of fixed HTML marker, close and relaunch |
+| WINDOWS_NATIVE | EXE | Windows x64 offline launch and actual exit code 0 |
+
+Use explicit operator action for Android installs and Windows launches. APKs must be verified and signed as needed; distinct fixture package IDs or documented collision-safe handling, never uninstall the Studio app. AAB is not directly executable. Record actual artifact digest, target model/OS/ABI, expected/actual result and PASS/FAIL/NOT_RUN for each engine. Do not infer execution from ZIP or ELF inspection. No execution claimed yet.
+
+## Gate 3: stable dependencies and licensing
+
+The R539 audit explicitly distinguishes current pins from newer upstream observations. Its source lists Android NDK r27b, Gradle 9.3.1, Expo 54 / RN 0.81.5, inherited gensync beta and other unresolved compatibility dependencies. These are historical source observations, not a fresh upstream audit. Obtain exact installed and resolved inventories, verify upstream stable releases and compatible versions, reject beta/RC/nightly per operator rule, record source/license closure for each redistributed component. No blanket latest-stable assertion from a 10/10 build report. Any dependency changes require new sealed candidate and full acceptance.
+
+## Gate 4: production dispatch and activation
+
+R540MigrationStage.reviewBuildEvidence verifies a matching diagnostic but explicitly is not an activation credential. R540SelectionStore implements guarded pointer select/rollback, not sufficient authorization or proof of normal build routing. Implement and test production dispatch against the exact approved candidate, atomic activation and rollback, preservation of user data and previous engines, failure recovery. No production activation until all gates pass.
+
+## Gate 5: performance
+
+Separate clone/restore, pre/post input hash, shell, packaging and end-to-end timing. Baseline total 4238495 ms; input verification 501774 + 481477 ms; Expo shell 361630 ms vs fixture 1865308 ms. Optimize only verified unchanged inputs; never skip seal checks. Measure cold/repeated runs and actual storage, not free-space delta as installation size.
+
+Current state: baseline evidence recorded; artifact handoff design documented; implementation and physical execution NOT_RUN; stable/license closure NOT_VERIFIED; activation NOT_AUTHORIZED.

@@ -413,3 +413,7 @@ User physical v178 matrix 2026-12-08 09:16 local finished without cancellation, 
 ## v180 unified operation manual stop removal
 
 User v179 matrix report 2026-12-08 10:33 local canceled after475236ms, USER_CANCEL, BUILD_LINUX_RUNTIME, FAST_HTML PASS 1/10. User explicitly requested complete removal of Durdur button. v180/706 removes R540 preparation/matrix stop button, hides manual cancel/pause dialogs for R540, guards manual cancel/pause entry points against stale callbacks during R540. Ordinary individual module controls, OS/service cancellation, network guards, diagnostics and original candidate remain unchanged. v179 Rust Android fixture correction retained, not yet device-tested. Added source-contract regression. No activation; CI/device verification pending.
+
+## v180 physical matrix PASS / R541 entry
+
+Operator report 2026-12-08 12:17 local: full ten-engine fixed offline build matrix PASS, 4238495ms, existing stage-d651951d-3fbb-4c2b-9905-9391b5792f75, all root digests match v178. See [extracted operator evidence](r541-v180-physical-build-evidence-20261208.md) and [R541 runtime acceptance plan](r541-runtime-acceptance-plan-20261208.md). Build only, no target execution, stable/license closure, normal dispatch or activation. Docs-only milestone; no APK or runtime change.
