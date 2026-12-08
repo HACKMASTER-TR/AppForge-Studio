@@ -321,7 +321,14 @@ EOF
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application
         android:allowBackup="false"
-        android:label="AppForge Offline Warmup" />
+        android:label="AppForge Offline Warmup">
+        <activity android:name=".MainActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
 </manifest>
 EOF
 
@@ -332,6 +339,31 @@ package com.appforge.offlinewarmup
 
 object KotlinProbe {
     fun verify(values: List<Int> = listOf(1, 2, 3)): Int = values.sum()
+}
+EOF
+
+    cat > "$PROJECT/app/src/main/kotlin/com/appforge/offlinewarmup/MainActivity.kt" <<'EOF'
+package com.appforge.offlinewarmup
+
+class MainActivity : android.app.Activity() {
+    override fun onCreate(state: android.os.Bundle?) {
+        super.onCreate(state)
+        val view = android.widget.TextView(this).apply {
+            gravity = android.view.Gravity.CENTER
+            text = "APPFORGE_ANDROID_KOTLIN_" + KotlinProbe.verify(listOf(6, 36))
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            window.setDecorFitsSystemWindows(false)
+            view.setOnApplyWindowInsetsListener { v, insets ->
+                val a = insets.getInsets(android.view.WindowInsets.Type.systemBars() or
+                    android.view.WindowInsets.Type.displayCutout() or android.view.WindowInsets.Type.ime())
+                v.setPadding(a.left, a.top, a.right, a.bottom)
+                insets
+            }
+        }
+        setContentView(view)
+        view.post { view.requestApplyInsets() }
+    }
 }
 EOF
 

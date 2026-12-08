@@ -61,6 +61,27 @@ public final class TinyHtmlActivity extends Activity {
             out.getFD().sync();
         } catch (Exception ignored) { }
     }
+    // APPFORGE_SAFE_AREA_V186: Android 15+ enforces edge-to-edge.
+    // Fit the actual WebView viewport, not just its CSS or background.
+    private void attachWebContent(boolean fullscreen, int background) {
+        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
+        root.setBackgroundColor(background);
+        root.addView(web, new android.widget.FrameLayout.LayoutParams(-1,-1));
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(false);
+            root.setOnApplyWindowInsetsListener((view,insets) -> {
+                int types=android.view.WindowInsets.Type.displayCutout() | android.view.WindowInsets.Type.ime();
+                if (!fullscreen) types |= android.view.WindowInsets.Type.systemBars();
+                android.graphics.Insets safe=insets.getInsets(types);
+                view.setPadding(safe.left,safe.top,safe.right,safe.bottom);
+                r541Event("SAFE_AREA="+safe.left+","+safe.top+","+safe.right+","+safe.bottom);
+                return insets;
+            });
+        }
+        setContentView(root);
+        root.postDelayed(root::requestApplyInsets,0);
+    }
+
     private void r541Minimal() {
         r541Event("TEST=MINIMAL");
         try {
@@ -80,11 +101,15 @@ public final class TinyHtmlActivity extends Activity {
                 @SuppressWarnings("deprecation") public void onReceivedError(WebView v,int code,String description,String url){r541Event("MINIMAL_ERROR="+code);}
             });
             r541Event("MINIMAL_SET_CONTENT=BEGIN");
-            setContentView(web);
+            attachWebContent(false,0xffffffff);
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                android.view.WindowInsetsController controller=getWindow().getInsetsController();
+                if (controller!=null) controller.show(android.view.WindowInsets.Type.systemBars());
+            }
             r541Event("MINIMAL_SET_CONTENT=PASS");
             getWindow().getDecorView().postDelayed(this::r541Inspect,8000);
             r541Event("MINIMAL_LOAD_DATA=BEGIN");
-            web.loadDataWithBaseURL(null,"<!doctype html><html><body style='background:white;color:black'><p>APPFORGE_R539_HTML_42</p></body></html>","text/html","UTF-8",null);
+            web.loadDataWithBaseURL(null,"<!doctype html><html><body style='background:white;color:black'><main style='min-height:90vh;display:flex;align-items:center;justify-content:center'><p>APPFORGE_R539_HTML_42</p></main></body></html>","text/html","UTF-8",null);
             r541Event("MINIMAL_LOAD_DATA=RETURNED");
         } catch (RuntimeException | LinkageError error) {
             r541Event("MINIMAL_EXCEPTION="+error.getClass().getSimpleName());
@@ -229,6 +254,13 @@ public final class TinyHtmlActivity extends Activity {
         setRequestedOrientation("portrait".equals(orientation) ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT :
             "landscape".equals(orientation) ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE :
             android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+        if (!config.optBoolean("fullscreen", false)) {
+            getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                android.view.WindowInsetsController controller=getWindow().getInsetsController();
+                if (controller!=null) controller.show(android.view.WindowInsets.Type.systemBars());
+            } else getWindow().getDecorView().setSystemUiVisibility(0);
+        }
         if (config.optBoolean("fullscreen", false)) {
             if (android.os.Build.VERSION.SDK_INT >= 30) {
                 android.view.WindowInsetsController controller = getWindow().getInsetsController();
@@ -322,8 +354,8 @@ public final class TinyHtmlActivity extends Activity {
     }
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        r541Probe = "com.appforge.r541.htmlprobe185file".equals(getPackageName())
-            || "com.appforge.r541.htmlprobe185https".equals(getPackageName());
+        r541Probe = "com.appforge.r541.htmlprobe186file".equals(getPackageName())
+            || "com.appforge.r541.htmlprobe186https".equals(getPackageName());
         if (r541Probe) {
             // Native first frame and explicit gate BEFORE any WebView construction.
             android.widget.TextView nativeScreen = new android.widget.TextView(this);
@@ -453,12 +485,12 @@ public final class TinyHtmlActivity extends Activity {
                 return true;
             }
         });
-        r541Event("SET_CONTENT=BEGIN");
-        setContentView(web);
-        r541Event("SET_CONTENT=PASS");
-        if (r541Probe) getWindow().getDecorView().postDelayed(this::r541Inspect, 8000);
         try {
             config = new JSONObject(new String(readAsset("appforge-html-config.json"), StandardCharsets.UTF_8));
+            r541Event("SET_CONTENT=BEGIN");
+            attachWebContent(config.optBoolean("fullscreen",false),android.graphics.Color.parseColor(config.optString("backgroundColor","#07101F")));
+            r541Event("SET_CONTENT=PASS");
+            if (r541Probe) getWindow().getDecorView().postDelayed(this::r541Inspect, 8000);
             r541Event("CONFIG=READ");
             if (r541Probe) {
                 r541Event("MODE="+config.optString("mode"));
@@ -562,6 +594,7 @@ public final class TinyHtmlActivity extends Activity {
             r541Event("START_PAGE=RETURNED");
         } catch (Exception error) {
             r541Event("INIT_ERROR="+error.getClass().getSimpleName());
+            if(web.getParent()==null)attachWebContent(false,0xffffffff);
             dismissSplash();
             web.loadDataWithBaseURL(null, "<html><body>Unable to open this project.</body></html>", "text/html", "UTF-8", null);
         }

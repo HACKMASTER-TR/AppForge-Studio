@@ -3173,6 +3173,8 @@ public final class FastActivity extends Activity {
             return;
         }
 
+        // Before API30 the normal window decor already fits system bars.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return;
         final int baseLeft =
             content.getPaddingLeft();
         final int baseTop =
@@ -3203,6 +3205,8 @@ public final class FastActivity extends Activity {
                     android.graphics.Insets bars =
                         insets.getInsets(
                             android.view.WindowInsets.Type.systemBars()
+                            | android.view.WindowInsets.Type.displayCutout()
+                            | android.view.WindowInsets.Type.ime()
                         );
 
                     left = bars.left;

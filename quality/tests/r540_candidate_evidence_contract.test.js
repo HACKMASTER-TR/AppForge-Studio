@@ -107,7 +107,7 @@ test('R541 targeted HTML probe preserves fixture bytes and legacy origin while u
  assert.match(template,/setAllowUniversalAccessFromFileURLs\(false\)/);
  const probe=screen.slice(screen.indexOf('val r541HtmlSave='),screen.indexOf('val preparing by ProjectDependencyPreparation'));
  assert.match(probe,/APPFORGE_R539_HTML_42/);
- assert.match(probe,/val packageId="com.appforge.r541.htmlprobe185"\+route/);
+ assert.match(probe,/val packageId="com.appforge.r541.htmlprobe186"\+route/);
  assert.match(probe,/if\(route=="https"\)java\.io\.File\(source,"route.wasm"\)/);
  assert.match(probe,/packageName=packageId/);
  assert.match(probe,/FastHtmlApkPackager.build/);
@@ -119,8 +119,8 @@ test('R541 targeted HTML probe preserves fixture bytes and legacy origin while u
 
 test('R541 runtime trace is limited to fixed diagnostic packages and reports no visual PASS',()=>{
  const template=readFileSync(new URL('../../android-app/html-apk-template/src/main/java/com/appforge/htmlstub/TinyHtmlActivity.java',import.meta.url),'utf8');
- assert.match(template,/"com.appforge.r541.htmlprobe185file".equals\(getPackageName\(\)\)/);
- assert.match(template,/"com.appforge.r541.htmlprobe185https".equals\(getPackageName\(\)\)/);
+ assert.match(template,/"com.appforge.r541.htmlprobe186file".equals\(getPackageName\(\)\)/);
+ assert.match(template,/"com.appforge.r541.htmlprobe186https".equals\(getPackageName\(\)\)/);
  assert.match(template,/if \(r541Probe\) getWindow\(\).getDecorView\(\).postDelayed\(this::r541Inspect, 8000\)/);
  assert.match(template,/CALLBACK_TIMEOUT/);
  assert.match(template,/PAGE_ERROR=/);
@@ -139,7 +139,7 @@ test('R541 native startup gate precedes WebView and focused diagnostics do not r
  const probe=screen.slice(screen.indexOf('val r541HtmlSave='),screen.indexOf('val preparing by ProjectDependencyPreparation'));
  assert.doesNotMatch(probe,/allNetworks|R541_HTML_NETWORK_ON/);
  assert.match(probe,/OFFLINE_ACCEPTANCE=NOT_RUN/);
- assert.match(screen,/R541-FastHTML-v185-"\+route\+"-"\+java.util.UUID.randomUUID/);
+ assert.match(screen,/R541-FastHTML-v186-"\+route\+"-"\+java.util.UUID.randomUUID/);
 });
 
 test('R541 fixed probes preserve checkpoints on disk and offer isolated minimal WebView',()=>{
@@ -152,4 +152,24 @@ test('R541 fixed probes preserve checkpoints on disk and offer isolated minimal 
  assert.match(template,/MINIMAL_WEBVIEW_CONSTRUCTOR=BEGIN[\s\S]*?new WebView\(this\)[\s\S]*?MINIMAL_WEBVIEW_CONSTRUCTOR=PASS/);
  assert.match(template,/MINIMAL_LOAD_DATA=BEGIN[\s\S]*?loadDataWithBaseURL\(null,[\s\S]*?MINIMAL_LOAD_DATA=RETURNED/);
  assert.match(template,/DOM_RESULT=/);
+});
+
+test('R541 owned Android surfaces use system bar, cutout and IME safe areas without altering user source',()=>{
+ const template=readFileSync(new URL('../../android-app/html-apk-template/src/main/java/com/appforge/htmlstub/TinyHtmlActivity.java',import.meta.url),'utf8');
+ assert.match(template,/attachWebContent\(false,0xffffffff\)/);
+ assert.match(template,/attachWebContent\(config.optBoolean\("fullscreen",false\)/);
+ assert.match(template,/if \(!fullscreen\) types \|= android.view.WindowInsets.Type.systemBars\(\)/);
+ assert.match(template,/view.setPadding\(safe.left,safe.top,safe.right,safe.bottom\)/);
+ assert.match(template,/controller.show\(android.view.WindowInsets.Type.systemBars\(\)\)/);
+ const assets='../../android-app/app/src/main/assets/device-build/';
+ for(const p of ['FastActivity.java','python-template/app/src/main/java/com/appforge/pythonruntime/MainActivity.kt','prepare-offline-pack.sh','r88-project-matrix.sh']){
+  const source=readFileSync(new URL(assets+p,import.meta.url),'utf8');
+  assert.match(source,/displayCutout\(\)/);
+  assert.match(source,/ime\(\)/);
+ }
+ const android=readFileSync(new URL(assets+'prepare-offline-pack.sh',import.meta.url),'utf8');
+ assert.match(android,/APPFORGE_ANDROID_KOTLIN_/);
+ assert.match(android,/android.intent.category.LAUNCHER/);
+ const expo=readFileSync(new URL(assets+'r88-project-matrix.sh',import.meta.url),'utf8');
+ assert.match(expo,/com\/appforge\/r88offline\/MainActivity.kt/);
 });

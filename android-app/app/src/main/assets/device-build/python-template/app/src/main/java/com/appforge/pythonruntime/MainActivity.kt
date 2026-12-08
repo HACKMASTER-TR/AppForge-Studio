@@ -74,6 +74,8 @@ class MainActivity : Activity() {
          * system bars unless the runtime applies safe-area insets.
          * Keep this template dependency-free: use platform WindowInsets.
          */
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        window.setDecorFitsSystemWindows(false)
         root.setOnApplyWindowInsetsListener {
             view,
             insets ->
@@ -89,7 +91,8 @@ class MainActivity : Activity() {
             ) {
                 val bars =
                     insets.getInsets(
-                        WindowInsets.Type.systemBars()
+                        WindowInsets.Type.systemBars() or
+                            WindowInsets.Type.displayCutout() or WindowInsets.Type.ime()
                     )
 
                 left =
@@ -137,6 +140,7 @@ class MainActivity : Activity() {
             )
 
             insets
+        }
         }
 
         setContentView(

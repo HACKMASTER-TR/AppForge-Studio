@@ -501,7 +501,7 @@ internal object ModuleInstallOperations {
                             // A minimal valid empty WASM module selects the existing
                             // HTTPS asset route; the tested HTML bytes stay identical.
                             if(route=="https")java.io.File(source,"route.wasm").writeBytes(byteArrayOf(0,97,115,109,1,0,0,0))
-                            val packageId="com.appforge.r541.htmlprobe185"+route
+                            val packageId="com.appforge.r541.htmlprobe186"+route
                             val draft=ProjectDraft(appName="R541 HTML "+route,
                                 packageName=packageId,importedFolder=source.path,startPage=page.path)
                             val apk=FastHtmlApkPackager.build(app,draft,java.io.File(workspace,"build"))
@@ -1064,7 +1064,7 @@ internal object ModuleInstallOperations {
                     if(r541Status.isNotBlank() && !busy)Text(r541Status,style=MaterialTheme.typography.bodySmall)
                     if(!busy)for(route in listOf("file","https"))OutlinedButton(enabled=!r541HtmlBusy && !r541Exporting && !preparing && r541HtmlRoute==null,onClick={
                         r541HtmlRoute=route
-                        r541HtmlSave.launch("R541-FastHTML-v185-"+route+"-"+java.util.UUID.randomUUID().toString().take(8)+".apk")
+                        r541HtmlSave.launch("R541-FastHTML-v186-"+route+"-"+java.util.UUID.randomUUID().toString().take(8)+".apk")
                     },modifier=Modifier.fillMaxWidth()){Text("R541 Fast HTML "+route.uppercase()+" teşhisi")}
                     if(r541HtmlBusy)LinearProgressIndicator(modifier=Modifier.fillMaxWidth())
                     if(r541HtmlStatus.isNotBlank() && !busy)Text(r541HtmlStatus,style=MaterialTheme.typography.bodySmall)

@@ -143,6 +143,30 @@ case "$MODULE" in
    /bin/sh /workspace/runtime/build-expo.sh
    export ANDROID_HOME="$ROOT/expo-sdk-36" ANDROID_SDK_ROOT="$ROOT/expo-sdk-36" NODE_ENV=production
    project=/workspace/source/android
+   # Fixed fixture only. Do not patch imported React Native projects or add
+   # unpinned JS dependencies to the sealed offline graph.
+   "$ROOT/node-26.14.0/bin/node" - "$project/app/src/main/java/com/appforge/r88offline/MainActivity.kt" <<'R541_EXPO_SAFE_AREA'
+const fs = require('fs');
+const file = process.argv[2];
+const source = fs.readFileSync(file,'utf8');
+const anchor = 'AppForgeExpoRuntimeProbe.mark(this, "MAIN_ACTIVITY_ONCREATE_RETURN")';
+if (source.split(anchor).length !== 2) throw new Error('R541 Expo fixture activity anchor missing');
+const code = `
+    // APPFORGE_SAFE_AREA_V186
+    if (android.os.Build.VERSION.SDK_INT >= 30) {
+      window.setDecorFitsSystemWindows(false)
+      val root = findViewById<android.view.View>(android.R.id.content)
+      root.setOnApplyWindowInsetsListener { v, insets ->
+        val safe = insets.getInsets(android.view.WindowInsets.Type.systemBars() or
+          android.view.WindowInsets.Type.displayCutout() or android.view.WindowInsets.Type.ime())
+        v.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+        insets
+      }
+      root.post { root.requestApplyInsets() }
+    }
+`;
+fs.writeFileSync(file,source.replace(anchor,anchor+'\n'+code));
+R541_EXPO_SAFE_AREA
    printf 'sdk.dir=%s\n' "$ANDROID_HOME" > "$project/local.properties"
    # Match normal project dispatch, and repeat as a CLI property so
    # a generated gradle.properties cannot select a Maven host executable.
