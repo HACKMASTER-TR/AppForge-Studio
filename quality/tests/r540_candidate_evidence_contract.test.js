@@ -97,3 +97,20 @@ test('R541 opt-in fixed artifacts are copied before cleanup and published only a
  assert.match(screen,/require\(result==readback\)/);
  assert.doesNotMatch(screen,/READ_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE/);
 });
+
+test('R541 targeted HTML probe preserves fixture bytes and legacy origin while using canonical file URL',()=>{
+ const screen=read('../OfflineBuildPackScreen.kt');
+ const template=readFileSync(new URL('../../android-app/html-apk-template/src/main/java/com/appforge/htmlstub/TinyHtmlActivity.java',import.meta.url),'utf8');
+ assert.match(template,/new java\.net\.URI\("file", "", localPath, null, null\)\.toASCIIString\(\)/);
+ assert.match(template,/setAllowFileAccess\(false\)/);
+ assert.match(template,/setAllowFileAccessFromFileURLs\(false\)/);
+ assert.match(template,/setAllowUniversalAccessFromFileURLs\(false\)/);
+ const probe=screen.slice(screen.indexOf('val r541HtmlSave='),screen.indexOf('val preparing by ProjectDependencyPreparation'));
+ assert.match(probe,/APPFORGE_R539_HTML_42/);
+ assert.match(probe,/packageName="com.appforge.r541.htmlfixture"/);
+ assert.match(probe,/FastHtmlApkPackager.build/);
+ assert.match(probe,/require\(hash==copied && copied==readback\)/);
+ assert.match(probe,/RUNTIME=NOT_RUN/);
+ assert.match(probe,/finally\{workspace.deleteRecursively\(\)\}/);
+ assert.doesNotMatch(probe,/startR540Offline|startR540Prefetch|installSelected/);
+});

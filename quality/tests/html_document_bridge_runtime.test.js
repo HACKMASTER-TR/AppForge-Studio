@@ -171,7 +171,8 @@ public class TinyHarness {
    TinyHtmlActivity app=new TinyHtmlActivity();app.onCreate(null);
    java.lang.reflect.Field f=TinyHtmlActivity.class.getDeclaredField("web");f.setAccessible(true);WebView web=(WebView)f.get(app);
    // Exactly the legacy file namespace and entry path: no HTTPS redirect or storage migration.
-   check(web.url.equals(new android.net.Uri.Builder().scheme("file").path("/android_asset/site/"+entry).build().toString()));
+   check(web.url.equals(new java.net.URI("file","","/android_asset/site/"+entry,null,null).toASCIIString()));
+   check(web.url.startsWith("file:///android_asset/site/"));
    check(web.settings.dom && !web.settings.file && !web.settings.fileCross && !web.settings.universal);
    check(web.bridge instanceof TinyHtmlActivity.LocalDocuments);
    web.client.onPageStarted(web,web.url,null);web.client.onPageFinished(web,web.url);check(web.script.contains("AppForgeDocuments"));

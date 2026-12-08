@@ -474,6 +474,53 @@ internal object ModuleInstallOperations {
             }
         }
     }
+    var r541HtmlBusy by remember{mutableStateOf(false)}
+    var r541HtmlStatus by remember{mutableStateOf("")}
+    val r541HtmlSave=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.android.package-archive")){uri->
+        if(uri!=null && !busy && !r541HtmlBusy){
+            r541HtmlBusy=true
+            scope.launch{
+                try{
+                    val report=withContext(Dispatchers.IO){
+                        val job=currentCoroutineContext()
+                        val app=context.applicationContext
+                        val networks=requireNotNull(app.getSystemService(android.net.ConnectivityManager::class.java))
+                        fun checkOffline(){job.ensureActive();require(networks.allNetworks.isEmpty()){"R541_HTML_NETWORK_ON"}}
+                        checkOffline()
+                        val parent=RecoveryPathAnchor.checkedAndroidPath(app.cacheDir)
+                        val workspace=java.nio.file.Files.createTempDirectory(parent.toPath(),"r541-html-").toFile()
+                        try{
+                            val source=java.io.File(workspace,"source").apply{check(mkdir())}
+                            val page=java.io.File(source,"index.html").apply{
+                                writeText("<!doctype html><title>R539</title><p>APPFORGE_R539_HTML_42</p>")
+                            }
+                            val draft=ProjectDraft(appName="AppForge R541 HTML",
+                                packageName="com.appforge.r541.htmlfixture",importedFolder=source.path,startPage=page.path)
+                            val apk=FastHtmlApkPackager.build(app,draft,java.io.File(workspace,"build"))
+                            checkOffline()
+                            val hash=VerifiedModuleDownload.sha(apk)
+                            val resolver=context.contentResolver
+                            val copied=requireNotNull(resolver.openOutputStream(uri,"w")).use{out->
+                                R541ArtifactExport.copy(apk,out){checkOffline()}
+                            }
+                            val readback=requireNotNull(resolver.openInputStream(uri)).use{input->
+                                R541ArtifactExport.digest(input,apk.length()){checkOffline()}
+                            }
+                            require(hash==copied && copied==readback){"R541_HTML_EXPORT_HASH"}
+                            "R541_HTML_PROBE=BUILD_EXPORT_PASS\nPACKAGE=com.appforge.r541.htmlfixture\nAPK_SHA256="+hash+"\nAPK_BYTES="+apk.length()+"\nRUNTIME=NOT_RUN\nACTIVATION=NO"
+                        }finally{workspace.deleteRecursively()}
+                    }
+                    r541HtmlStatus=report
+                    runCatching{
+                        val clipboard=requireNotNull(context.getSystemService(android.content.ClipboardManager::class.java))
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("R541 HTML",report))
+                    }
+                }catch(e:CancellationException){throw e}
+                 catch(e:Exception){r541HtmlStatus="R541_HTML_PROBE=FAIL • "+(if(e.message=="R541_HTML_NETWORK_ON")"Ağları kapatın" else e.javaClass.simpleName)+" • Hedefteki eksik dosyayı kullanmayın."}
+                finally{r541HtmlBusy=false}
+            }
+        }
+    }
     val preparing by ProjectDependencyPreparation.busy.collectAsState()
     var networkPolicy by remember{mutableStateOf(DownloadNetwork.policy)}
     var confirmAnyNetwork by remember{mutableStateOf(false)}
@@ -1007,6 +1054,11 @@ internal object ModuleInstallOperations {
                     },modifier=Modifier.fillMaxWidth()){Text("R541 test ZIP dosyasını dışarı aktar")}
                     if(!busy && r541Latest!=null)Text(requireNotNull(r541Latest),style=MaterialTheme.typography.bodySmall)
                     if(r541Status.isNotBlank() && !busy)Text(r541Status,style=MaterialTheme.typography.bodySmall)
+                    if(!busy)OutlinedButton(enabled=!r541HtmlBusy && !r541Exporting && !preparing,onClick={
+                        r541HtmlSave.launch("R541-FastHTML-v182.apk")
+                    },modifier=Modifier.fillMaxWidth()){Text("R541 Fast HTML tek motor testi")}
+                    if(r541HtmlBusy)LinearProgressIndicator(modifier=Modifier.fillMaxWidth())
+                    if(r541HtmlStatus.isNotBlank() && !busy)Text(r541HtmlStatus,style=MaterialTheme.typography.bodySmall)
                 }
             }
             items(OfflineModules.all,key={it.id.name}) { module ->

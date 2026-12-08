@@ -48,3 +48,7 @@ Opt-in checkbox retains exact fixed artifacts before disposable workspace cleanu
 ## v181 physical export acceptance
 
 See [operator evidence](r541-v181-physical-export-evidence-20261208.md). 10/10 build and operator-reported destination ZIP readback PASS; independent ZIP verification and target execution pending. Android Core fixture has no launcher and requires separate runtime fixture. No new APK or motor changes.
+
+## v182 targeted Fast HTML runtime diagnosis
+
+Operator Termux: 13/13 SHA PASS, Linux fixed shell output matches, WASM execution returned 42. Fast HTML launched to blank dark screen; duration not established. Extracted APK config and HTML exact: LOCAL/index.html, localHttpsAssets=false, backgroundColor #07101F, splash=true, LAN false, JS true, offline cache true, expected marker present, digest matches. Source legacy Uri.Builder omits authority; canonical file:///android_asset/ is documented Android asset path; physical causality not proven. Change only legacy file URI construction to explicit empty authority (no security relaxation, no global HTTPS origin switch). Preserve fixture HTML/default settings; add focused debug-only SAF APK export with distinct package, exact hash/readback, offline checks, cleanup. No full matrix rerun for this targeted probe, no production authorization; eventual new APK/template input binding requires full revalidation. No other motor or root changes. CI and physical confirmation pending.

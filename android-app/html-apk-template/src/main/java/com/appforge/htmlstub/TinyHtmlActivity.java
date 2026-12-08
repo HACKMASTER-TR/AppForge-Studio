@@ -450,7 +450,10 @@ public final class TinyHtmlActivity extends Activity {
                     web.loadUrl(AppForgeLocalAssets.entryUrl(entry));
                 } else {
                     String localPath = "/android_asset/site/" + entry;
-                    web.loadUrl(new Uri.Builder().scheme("file").path(localPath).build().toString());
+                    // Explicit empty authority yields canonical file:///android_asset/.
+                    // Uri.Builder without authority may produce file:/ instead.
+                    // Keep the legacy origin and all file-access restrictions unchanged.
+                    web.loadUrl(new java.net.URI("file", "", localPath, null, null).toASCIIString());
                 }
             } else {
                 throw new IllegalArgumentException("Unknown source type");
