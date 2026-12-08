@@ -1,0 +1,57 @@
+name: R541 standalone JNI crash diagnostic
+on:
+  push:
+    branches: [candidate/r539-unified-stable-engines]
+    paths:
+      - '.github/workflows/r541-jni-diagnostic.yml'
+      - 'diagnostics/r541-jni/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.repository == 'HACKMASTER-TR/AppForge-Studio' && github.ref == 'refs/heads/candidate/r539-unified-stable-engines'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Compile independent Java diagnostic shell
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+          "$SDKMANAGER" --channel=3 'platforms;android-37.0' 'build-tools;36.0.0'
+          BT="$ANDROID_HOME/build-tools/36.0.0"
+          PLATFORM="$ANDROID_HOME/platforms/android-37.0/android.jar"
+          SRC=diagnostics/r541-jni
+          mkdir -p "$RUNNER_TEMP/jni-classes" "$RUNNER_TEMP/jni-dex" r541-jni
+          javac --release 8 -cp "$PLATFORM" -d "$RUNNER_TEMP/jni-classes" $(find "$SRC/java" -name '*.java')
+          "$BT/d8" --min-api 26 --lib "$PLATFORM" --output "$RUNNER_TEMP/jni-dex" $(find "$RUNNER_TEMP/jni-classes" -name '*.class')
+          "$BT/aapt2" link -I "$PLATFORM" --manifest "$SRC/AndroidManifest.xml" -o "$RUNNER_TEMP/jni-res.apk"
+          python3 - "$RUNNER_TEMP/jni-res.apk" "$RUNNER_TEMP/jni-dex/classes.dex" <<'PY'
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z,zipfile.ZipFile("r541-jni/R541-JNI-Diagnostic-TEMPLATE.apk","w") as out:
+              for n in z.namelist():out.writestr(n,z.read(n))
+              out.write(sys.argv[2],"classes.dex")
+          PY
+          "$BT/aapt2" dump badging r541-jni/R541-JNI-Diagnostic-TEMPLATE.apk | tee "$RUNNER_TEMP/jni-badging"
+          grep -F "package: name='com.appforge.r541.jnidiag'" "$RUNNER_TEMP/jni-badging"
+          grep -Fx "targetSdkVersion:'37'" "$RUNNER_TEMP/jni-badging"
+          ! grep -F 'android.permission.INTERNET' "$RUNNER_TEMP/jni-badging"
+          cp "$SRC/pack.py" r541-jni/pack.py
+          python3 -m py_compile r541-jni/pack.py
+          rm -rf r541-jni/__pycache__
+          printf 'SOURCE=%s\nPACKAGE=com.appforge.r541.jnidiag\nTEMPLATE_ONLY=YES\nPHYSICAL_EXECUTION=NOT_RUN\nACTIVATION=NO\n' "$GITHUB_SHA" > r541-jni/ACCEPTANCE.txt
+          (cd r541-jni && sha256sum R541-JNI-Diagnostic-TEMPLATE.apk pack.py ACCEPTANCE.txt > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r541-jni-diagnostic-template
+          path: r541-jni/
+          if-no-files-found: error
+          retention-days: 14

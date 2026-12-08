@@ -1,0 +1,59 @@
+package com.appforge.r541.jnidiag;
+import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.graphics.Color;
+import android.os.Build;
+import android.view.WindowInsets;
+import android.widget.*;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+
+final class Trace {
+    private static File file(Context c){return new File(c.getFilesDir(),"jni-trace.txt");}
+    static void reset(Context c) throws IOException {
+        try(FileOutputStream o=new FileOutputStream(file(c),false)){o.getFD().sync();}
+    }
+    static synchronized void put(Context c,String line) {
+        try(FileOutputStream o=new FileOutputStream(file(c),true)){
+            o.write((line+"\n").getBytes(StandardCharsets.UTF_8));o.getFD().sync();
+        }catch(IOException e){throw new IllegalStateException("TRACE_WRITE_FAILED",e);}
+    }
+    static String read(Context c) {
+        try(FileInputStream i=new FileInputStream(file(c))){
+            return new String(i.readNBytes(32768),StandardCharsets.UTF_8);
+        }catch(FileNotFoundException e){return "TRACE=NOT_STARTED\n";}
+         catch(IOException e){return "TRACE_READ=FAIL\n";}
+    }
+    static String failure(Throwable t){
+        StringWriter w=new StringWriter();t.printStackTrace(new PrintWriter(w));
+        String s=w.toString();return s.substring(0,Math.min(s.length(),4000));
+    }
+    static void copy(Activity a,String s){
+        ClipboardManager c=a.getSystemService(ClipboardManager.class);
+        if(c!=null)c.setPrimaryClip(ClipData.newPlainText("R541 JNI",s));
+    }
+    static LinearLayout screen(Activity a){
+        LinearLayout l=new LinearLayout(a);l.setOrientation(LinearLayout.VERTICAL);l.setBackgroundColor(Color.BLACK);
+        int pad=(int)(16*a.getResources().getDisplayMetrics().density);
+        l.setPadding(pad,pad,pad,pad);
+        if(Build.VERSION.SDK_INT>=30){
+            a.getWindow().setDecorFitsSystemWindows(false);
+            l.setOnApplyWindowInsetsListener((v,i)->{
+                android.graphics.Insets bars=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+                v.setPadding(pad+bars.left,pad+bars.top,pad+bars.right,pad+bars.bottom);return i;
+            });
+        }
+        a.setContentView(l);l.post(l::requestApplyInsets);return l;
+    }
+    static Button button(Activity a,LinearLayout l,String title,Runnable action){
+        Button b=new Button(a);b.setText(title);b.setOnClickListener(v->action.run());
+        l.addView(b,new LinearLayout.LayoutParams(-1,-2));return b;
+    }
+    static TextView text(Activity a,LinearLayout l){
+        ScrollView scroll=new ScrollView(a);TextView t=new TextView(a);t.setTextColor(Color.WHITE);
+        t.setTextSize(15);t.setTextIsSelectable(true);scroll.addView(t);
+        l.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));return t;
+    }
+}
