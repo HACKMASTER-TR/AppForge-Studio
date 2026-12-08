@@ -157,7 +157,7 @@ stubs['android/widget/FrameLayout.java']='package android.widget;public class Fr
 stubs['android/graphics/Insets.java']='package android.graphics;public class Insets {public int left,top,right,bottom;public Insets(int l,int t,int r,int b){left=l;top=t;right=r;bottom=b;}}';
 stubs['android/view/View.java']=stubs['android/view/View.java'].replace('public class View {','public class View {public int left,top,right,bottom;public OnApplyWindowInsetsListener listener;public interface OnApplyWindowInsetsListener{WindowInsets onApplyWindowInsets(View v,WindowInsets i);}public void setOnApplyWindowInsetsListener(OnApplyWindowInsetsListener l){listener=l;}public void setPadding(int l,int t,int r,int b){left=l;top=t;right=r;bottom=b;}public void requestApplyInsets(){}');
 stubs['android/view/WindowInsets.java']='package android.view;public class WindowInsets {public int mask,stableMask,keyboard,gesture=40;public android.graphics.Insets getInsets(int m){mask=m;return new android.graphics.Insets(0,0,0,keyboard);}public android.graphics.Insets getInsetsIgnoringVisibility(int m){if((m&8)!=0)throw new IllegalArgumentException("IME");stableMask=m;return new android.graphics.Insets(3,(m&1)!=0?24:6,5,Math.max((m&2)!=0?32:0,(m&16)!=0?gesture:0));}public static class Type{public static int systemBars(){return 3;}public static int displayCutout(){return 4;}public static int ime(){return 8;}public static int mandatorySystemGestures(){return 16;}}}';
-stubs['android/view/Window.java']=stubs['android/view/Window.java'].replace('public class Window {','public class Window {public boolean decorFits=true;public void setDecorFitsSystemWindows(boolean b){decorFits=b;}');
+stubs['android/view/Window.java']=stubs['android/view/Window.java'].replace('public class Window {','public class Window {public int softInputMode;public void setSoftInputMode(int mode){softInputMode=mode;}public boolean decorFits=true;public void setDecorFitsSystemWindows(boolean b){decorFits=b;}');
 stubs['android/view/WindowManager.java']=stubs['android/view/WindowManager.java'].replace('class LayoutParams {','class LayoutParams {public static final int SOFT_INPUT_ADJUST_RESIZE=16;');
 stubs['android/view/WindowInsetsController.java']=stubs['android/view/WindowInsetsController.java'].replace('public int hidden,behavior;','public int hidden,behavior,shown;public void show(int v){shown=v;}');
 stubs['android/view/Gravity.java']=stubs['android/view/Gravity.java'].replace('public class Gravity {','public class Gravity {public static final int BOTTOM=80;');
@@ -192,6 +192,7 @@ public class TinyHarness {
     android.view.View safe=app.root.children.get(0);
     android.view.WindowInsets insets=new android.view.WindowInsets();
     check(!app.window.decorFits && safe.listener!=null);
+    check(app.window.softInputMode==android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
     safe.listener.onApplyWindowInsets(safe,insets);
     check(insets.stableMask==23 && insets.mask==8 && safe.top==24 && safe.bottom==40);
     insets.keyboard=300;
@@ -241,9 +242,10 @@ public class TinyHarness {
    if(sdk>=30){
     android.view.WindowInsets insets=new android.view.WindowInsets();
     check(!app.window.decorFits && safe.listener!=null);
+    check(app.window.softInputMode==android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
     safe.listener.onApplyWindowInsets(safe,insets);
     check(insets.stableMask==4 && insets.mask==8 && safe.top==6 && safe.bottom==0);
-   }else check(safe.listener==null);
+   }else {check(safe.listener==null);check(app.window.softInputMode==0);}
    check(app.root.children.size()==2);android.widget.TextView splash=(android.widget.TextView)app.root.children.get(1);
    check(splash.text.equals("Starting")&&splash.background==0x123456);
    splash.delayed.run();check(app.root.children.size()==1);splash.delayed.run();check(app.root.children.size()==1);

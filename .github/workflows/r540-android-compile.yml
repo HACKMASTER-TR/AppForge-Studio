@@ -1,4 +1,5 @@
 name: R540 compile and regression (no APK)
+# v191: rerun compile and regression at the corrected HTML host-stub commit.
 on:
   push:
     branches: [candidate/r539-unified-stable-engines]
