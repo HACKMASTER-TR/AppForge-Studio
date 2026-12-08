@@ -99,7 +99,7 @@ internal object R88ProjectMatrix {
         }
         return stage+"_"+kind
     }
-    suspend fun run(app:Context,canceled:()->Unit={},selected:Set<OfflineModuleId> = R76AptStorageReview.owners.toSet(),nativeOnly:Boolean=false,strictOffline:Boolean=false,migrationStage:R540MigrationStage?=null,progress:(Int,Int)->Unit={_,_->}):String {
+    suspend fun run(app:Context,canceled:()->Unit={},selected:Set<OfflineModuleId> = R76AptStorageReview.owners.toSet(),nativeOnly:Boolean=false,strictOffline:Boolean=false,migrationStage:R540MigrationStage?=null,onStage:(OfflineModuleId)->Unit={},onResult:(OfflineModuleId,String)->Unit={_,_->},progress:(Int,Int)->Unit={_,_->}):String {
         require(migrationStage==null || (strictOffline && !nativeOnly))
         val log=StringBuilder("AppForge R88 — offline project matrix\n")
         val before=app.noBackupFilesDir.usableSpace
@@ -108,6 +108,7 @@ internal object R88ProjectMatrix {
         require(!nativeOnly || selected==setOf(OfflineModuleId.EXPO_REACT_NATIVE))
         val targets=R76AptStorageReview.owners.filter{it in selected}
         for((i,id) in targets.withIndex()) {
+            onStage(id)
             canceled()
             log.appendLine("BEGIN="+id.name)
             val started=System.nanoTime()
@@ -209,6 +210,7 @@ internal object R88ProjectMatrix {
                 log.appendLine(id.name+(if(nativeOnly)" NATIVE=FAIL" else " PROJECT=FAIL")+" TYPE="+e.javaClass.simpleName+" REASON="+safe)
             }
             log.appendLine("R99_FIXTURE_ELAPSED_MS="+id.name+" "+((System.nanoTime()-started)/1_000_000L))
+            log.lineSequence().lastOrNull{it.startsWith(id.name+" PROJECT=")}?.let{onResult(id,it)}
             progress(i+1,targets.size)
         }
         val packed=if(migrationStage==null)R76AptStorageReview.owners.count{R87PersistentContent.packedAvailable(app,it)} else 0

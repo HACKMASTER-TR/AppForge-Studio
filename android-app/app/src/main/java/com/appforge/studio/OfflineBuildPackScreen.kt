@@ -58,6 +58,14 @@ internal object ModuleInstallOperations {
         android.util.Log.e("AppForgeR540",r540Evidence.value)
 
     }
+    @Volatile private var offlineToken:String?=null
+    @Volatile private var offlineStopReason="UNREPORTED"
+    internal fun ownsOffline(token:String):Boolean = offlineToken==token && busy.value
+    @Synchronized internal fun offlineServiceStopped(token:String,reason:String){
+        if(!ownsOffline(token))return
+        offlineStopReason=reason
+        job?.cancel()
+    }
     private var job:Job?=null
     private val elapsedTracker=ModuleElapsedTracker()
     private var journal:ModuleOperationJournal?=null
@@ -290,21 +298,34 @@ internal object ModuleInstallOperations {
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Synchronized fun startR540Offline(context:android.content.Context,stageId:String) {
         if(busy.value || !BuildConfig.DEBUG || !android.os.Build.SUPPORTED_ABIS.contains("arm64-v8a"))return
         val app=context.applicationContext
         val timing=R540OperationTiming("OFFLINE_MATRIX",android.os.SystemClock::elapsedRealtime)
         r540Timing=timing
         startedAt.value=android.os.SystemClock.elapsedRealtime()
-        timing.step("OFFLINE_MATRIX")
+        timing.step("OFFLINE_SERVICE")
         installTarget.value=null;completedInstall.value=null;diagnosticOperation.value=null
         activeProgress.value=null;busy.value=true;r540Prefetch.value=true;r540OfflineProgress.value=0
         r540Result.value="";r540Evidence.value="";r540PendingClipboard.value=null;pauseRequested=false;downloadControl=DownloadControl();stopPending.value=false
-        job=scope.launch {
+        val token=java.util.UUID.randomUUID().toString()
+        offlineToken=token
+        offlineStopReason="UNREPORTED"
+        val partial=linkedMapOf<String,String>()
+        var current="INPUT_VERIFY"
+        try {R540OfflineService.start(app,token)} catch(e:RuntimeException){
+            offlineToken=null;busy.value=false;r540Prefetch.value=false;r540OfflineProgress.value=null
+            r540Failure(app,"OFFLINE_SERVICE",null,e);return
+        }
+        job=scope.launch(start=CoroutineStart.ATOMIC) {
             try {
                 val stage=R540MigrationStage.reopen(app,stageId)
-                val report=stage.verifyOffline(app){done,_->
-                    downloadControl.checkpoint()
+                val report=stage.verifyOffline(app,onStage={name->
+                    current=name
+                    timing.step(name)
+                    r540Result.value="Çevrimdışı kabul • "+name+" • "+partial.size+"/10"
+                },onResult={id,row->partial[id.name]=row},checkpoint={downloadControl.checkpoint()}){done,_->
                     r540OfflineProgress.value=done
                 }
                 publishR540Report(report)
@@ -314,11 +335,26 @@ internal object ModuleInstallOperations {
                     " • Hedef cihazda çıktı çalıştırma yapılmadı; etkinleştirme yok."
             } catch(e:CancellationException) {
                 r540Result.value="Çevrimdışı kabul durduruldu; aday korundu."
-                publishR540Report("R540_BUILD_MATRIX=CANCELED\nR540_STAGE="+stageId+"\nPRODUCTION_ACTIVATION=NO")
+                val reason=when(downloadControl.request){
+                    DownloadControl.Request.CANCEL->"USER_CANCEL"
+                    DownloadControl.Request.PAUSE->"USER_PAUSE"
+                    else->if(offlineStopReason!="UNREPORTED")offlineStopReason
+                        else if(e is TimeoutCancellationException)"COROUTINE_TIMEOUT" else "UNCLASSIFIED_CANCELLATION"
+                }
+                publishR540Report(buildString{
+                    appendLine("R540_BUILD_MATRIX=CANCELED")
+                    appendLine("R540_STAGE="+stageId)
+                    appendLine("R540_CANCEL_REASON="+reason)
+                    appendLine("R540_LAST_STEP="+current)
+                    appendLine("R540_PARTIAL_RESULTS="+partial.size+"/10")
+                    partial.values.forEach{appendLine(it)}
+                    appendLine("PRODUCTION_ACTIVATION=NO")
+                })
             } catch(e:Exception) {
-                r540Failure(context,"OFFLINE_MATRIX",activeProgress.value,e)
+                r540Failure(context,current,activeProgress.value,e)
             } finally {
-                activeProgress.value=null;r540Prefetch.value=false;r540OfflineProgress.value=null;busy.value=false;stopPending.value=false
+                busy.value=false;offlineToken=null
+                activeProgress.value=null;r540Prefetch.value=false;r540OfflineProgress.value=null;stopPending.value=false
             }
         }
     }
@@ -347,7 +383,7 @@ internal object ModuleInstallOperations {
             finally{activeProgress.value=null;busy.value=false}
         }
     }
-    @Synchronized fun serviceStopped(){pauseRequested=true;job?.cancel()}
+    @Synchronized fun serviceStopped(){if(offlineToken!=null)return;pauseRequested=true;job?.cancel()}
     @Synchronized fun cancel(){pauseRequested=false;downloadControl.requestCancel();showStopPending()}
     private fun showStopPending(){
         stopPending.value=true

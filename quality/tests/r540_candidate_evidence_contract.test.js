@@ -17,7 +17,7 @@ test('candidate matrix cannot claim activation or use a caller supplied report',
   assert.ok(s.includes('R540_ACTIVATION=NOT_AUTHORIZED'));
   assert.ok(s.includes('PHYSICAL_ARTIFACT_EXECUTION=NOT_RUN'));
   const m=read('R540MigrationStage.kt');
-  assert.ok(m.includes('R539DeviceEvidence.runCandidate(context,this,progress)'));
+  assert.ok(m.includes('R539DeviceEvidence.runCandidate(context,this,progress,onStage,onResult,checkpoint)'));
   assert.ok(m.includes('StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING'));
   assert.ok(m.includes('RuntimeFileClone.sync(parent,true)'));
 });
@@ -37,4 +37,17 @@ test('R540 fixed project evidence is bound to exact immutable inputs before and 
  assert.match(stage,/R540BuildEvidenceBinding.requireMatchingDiagnostic/);
  const review=stage.slice(stage.indexOf('internal fun reviewBuildEvidence'),stage.indexOf('internal fun recordEvidence'));
  assert.doesNotMatch(review,/\.select\(|\.rollback\(|\.write\(/);
+});
+
+test('offline matrix service owns only its own operation and partial reports cannot authorize activation',()=>{
+ const screen=read('../OfflineBuildPackScreen.kt');
+ const service=read('../R540OfflineService.kt');
+ assert.ok(screen.includes('if(offlineToken!=null)return;pauseRequested=true;job?.cancel()'));
+ assert.ok(screen.includes('if(!ownsOffline(token))return'));
+ assert.ok(screen.includes('R540_CANCEL_REASON='));
+ assert.ok(screen.includes('R540_PARTIAL_RESULTS='));
+ assert.ok(service.includes('FOREGROUND_SERVICE_TYPE_SPECIAL_USE'));
+ assert.ok(service.includes('PARTIAL_WAKE_LOCK'));
+ assert.ok(service.includes('offlineServiceStopped'));
+ assert.ok(read('R539DeviceEvidence.kt').includes('checkpoint()'));
 });

@@ -1,0 +1,77 @@
+package com.appforge.studio
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.IBinder
+import android.os.PowerManager
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.*
+
+/** Explicit offline diagnostic only. No network, boot restart or activation authority. */
+class R540OfflineService:Service() {
+    private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main)
+    private var owner:String?=null
+    private var monitor:Job?=null
+    private var wake:PowerManager.WakeLock?=null
+    override fun onBind(intent:Intent?):IBinder?=null
+    override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int {
+        val token=intent?.getStringExtra("token")
+        if(token==null || !ModuleInstallOperations.ownsOffline(token)){
+            if(owner==null)stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        owner=token
+        val manager=getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(NotificationChannel(CHANNEL,"Çevrimdışı kabul",NotificationManager.IMPORTANCE_LOW))
+        fun notification():android.app.Notification {
+            val open=PendingIntent.getActivity(this,0,Intent(this,MainActivity::class.java),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            val done=ModuleInstallOperations.r540OfflineProgress.value?:0
+            return NotificationCompat.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.stat_sys_download)
+                .setContentTitle("AppForge • çevrimdışı kabul")
+                .setContentText(ModuleInstallOperations.r540Result.value.take(160).ifBlank{"Aday doğrulanıyor"})
+                .setProgress(10,done,false).setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).build()
+        }
+        try {
+            ServiceCompat.startForeground(this,ID,notification(),ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            wake?.let{if(it.isHeld)it.release()}
+            wake=getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"AppForge:R540Offline").apply{
+                setReferenceCounted(false);acquire(6*60*60*1000L)
+            }
+        }catch(e:RuntimeException){
+            ModuleInstallOperations.offlineServiceStopped(token,"OFFLINE_SERVICE_START_FAILED")
+            stopSelf(startId);return START_NOT_STICKY
+        }
+        monitor?.cancel()
+        monitor=scope.launch {
+            while(ModuleInstallOperations.ownsOffline(token)){
+                runCatching{manager.notify(ID,notification())}
+                delay(1000)
+            }
+            if(owner==token){
+                owner=null
+                wake?.let{if(it.isHeld)it.release()};wake=null
+                stopForeground(STOP_FOREGROUND_REMOVE);stopSelf(startId)
+            }
+        }
+        return START_NOT_STICKY
+    }
+    override fun onDestroy(){
+        owner?.let{ModuleInstallOperations.offlineServiceStopped(it,"OFFLINE_SERVICE_DESTROYED")}
+        wake?.let{if(it.isHeld)it.release()};wake=null
+        scope.cancel();super.onDestroy()
+    }
+    companion object {
+        private const val CHANNEL="appforge-r540-offline"
+        private const val ID=7315
+        internal fun start(context:Context,token:String){
+            ContextCompat.startForegroundService(context,Intent(context,R540OfflineService::class.java).putExtra("token",token))
+        }
+    }
+}

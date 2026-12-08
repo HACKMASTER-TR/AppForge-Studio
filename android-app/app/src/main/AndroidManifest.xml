@@ -61,6 +61,12 @@
             android:name=".ProPurchasesActivity"
             android:exported="false" />
 
+        <service android:name=".R540OfflineService" android:exported="false"
+            android:stopWithTask="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Explicit user-started offline compiler and sealed runtime diagnostic acceptance" />
+        </service>
+
         <service android:name=".ModuleDownloadService" android:exported="false"
             android:stopWithTask="false" android:foregroundServiceType="dataSync" />
 

@@ -19,10 +19,12 @@ import kotlinx.coroutines.ensureActive
 internal object R539DeviceEvidence {
     suspend fun run(context: Context, progress: (Int, Int) -> Unit): String = runInternal(context,null,progress)
 
-    internal suspend fun runCandidate(context:Context,stage:R540MigrationStage,progress:(Int,Int)->Unit):String =
-        runInternal(context,stage,progress)
+    internal suspend fun runCandidate(context:Context,stage:R540MigrationStage,progress:(Int,Int)->Unit,
+        onStage:(String)->Unit={},onResult:(OfflineModuleId,String)->Unit={_,_->},checkpoint:()->Unit={}):String =
+        runInternal(context,stage,progress,onStage,onResult,checkpoint)
 
-    private suspend fun runInternal(context:Context,migrationStage:R540MigrationStage?,progress:(Int,Int)->Unit):String {
+    private suspend fun runInternal(context:Context,migrationStage:R540MigrationStage?,progress:(Int,Int)->Unit,
+        onStage:(String)->Unit={},onResult:(OfflineModuleId,String)->Unit={_,_->},checkpoint:()->Unit={}):String {
         check(BuildConfig.DEBUG)
         val app = context.applicationContext
         val networks = requireNotNull(app.getSystemService(ConnectivityManager::class.java))
@@ -33,6 +35,7 @@ internal object R539DeviceEvidence {
         val job = currentCoroutineContext()
         fun checkOffline() {
             job.ensureActive()
+            checkpoint()
             check(!reconnected.get() && networks.allNetworks.isEmpty()) {
                 "Ağları kapatıp testi yeniden başlatın."
             }
@@ -43,11 +46,13 @@ internal object R539DeviceEvidence {
             checkOffline()
             return BuildModuleUsage.mutationLease().use {
                 migrationStage?.requireUnselected(app)
+                onStage("INPUT_VERIFY")
                 val inputs=migrationStage?.evidenceInputs(app,::checkOffline)
                 val results = StringBuilder(if(migrationStage==null) "APPFORGE_R539_OFFLINE_EVIDENCE_V1\n" else "APPFORGE_R540_CANDIDATE_EVIDENCE_V1\n")
                 if(migrationStage!=null)results.appendLine("R540_STAGE="+migrationStage.checkedHome(app).name)
                 var completed = 0
                 suspend fun fixture(id: OfflineModuleId, build: suspend (File) -> File) {
+                    onStage("BUILD_"+id.name)
                     checkOffline()
                     val workspace = File(app.cacheDir, "r539-evidence-${UUID.randomUUID()}")
                     val start = System.nanoTime()
@@ -68,6 +73,7 @@ internal object R539DeviceEvidence {
                     } finally {
                         workspace.deleteRecursively()
                     }
+                    results.lineSequence().lastOrNull{it.startsWith(id.name+" PROJECT=")}?.let{onResult(id,it)}
                     results.appendLine("R99_FIXTURE_ELAPSED_MS=${id.name} ${(System.nanoTime()-start)/1_000_000}")
                     progress(++completed, 10)
                 }
@@ -127,7 +133,7 @@ internal object R539DeviceEvidence {
                     output
                 }
 
-                results.append(R88ProjectMatrix.run(app, canceled = ::checkOffline, strictOffline = true,migrationStage=migrationStage) { count, _ ->
+                results.append(R88ProjectMatrix.run(app, canceled = ::checkOffline, strictOffline = true,migrationStage=migrationStage,onStage={onStage("BUILD_"+it.name)},onResult=onResult) { count, _ ->
                     progress(completed + count, 10)
                 })
                 checkOffline()
@@ -137,6 +143,7 @@ internal object R539DeviceEvidence {
                         .map{it.substringBefore(' ')}.toList()
                     val expected=R540MigrationStage.order.map{it.name}.toSet()
                     results.appendLine("R540_BUILD_MATRIX="+(if(passed.size==10 && passed.toSet()==expected)"PASS" else "FAIL"))
+                    onStage("FINAL_INPUT_VERIFY")
                     val after=migrationStage.evidenceInputs(app,::checkOffline)
                     require(inputs==after){"R540_EVIDENCE_INPUTS_CHANGED"}
                     R540BuildEvidenceBinding.lines(after).forEach{results.appendLine(it)}
