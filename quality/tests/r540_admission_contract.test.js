@@ -193,7 +193,14 @@ test('R540 terminal preparation and matrix results queue automatic clipboard cop
  assert.match(canceled,/appendLine\("R540_LAST_STEP="\+current\)/);
  assert.match(canceled,/partial.values.forEach\{appendLine\(it\)\}/);
  assert.match(canceled,/appendLine\("PRODUCTION_ACTIVATION=NO"\)/);
- assert.match(s,/val report=stage.verifyOffline[\s\S]*?publishR540Report\(report\)/);
+ assert.match(offline,/val report=if\(integrationOnly\)R539DeviceEvidence.runIntegrationOnly[\s\S]*?else stage.verifyOffline[\s\S]*?publishR540Report\(report\)/);
+ const normal=offline.slice(offline.indexOf('else stage.verifyOffline'),offline.indexOf('publishR540Report(report)'));
+ const focused=offline.slice(offline.indexOf('val report=if(integrationOnly)'),offline.indexOf('else stage.verifyOffline'));
+ for(const branch of [normal,focused]){
+   assert.match(branch,/timing.step\(name\)/);
+   assert.match(branch,/checkpoint=\{downloadControl.checkpoint\(\)\}/);
+   assert.match(branch,/r540OfflineProgress.value=done/);
+ }
  assert.match(s,/if\(busy \|\| !clipboardFocused \|\| !clipboardView.hasWindowFocus\(\)\)return@LaunchedEffect/);
  assert.match(s,/r540PendingClipboard.compareAndSet\(item,null\)/);
  assert.match(s,/Otomatik kopyalama başarısız/);
@@ -231,7 +238,7 @@ test('R540 every terminal clipboard report includes monotonic attempt duration a
  const s=readFileSync(new URL('../../android-app/app/src/main/java/com/appforge/studio/OfflineBuildPackScreen.kt',import.meta.url),'utf8');
  assert.match(s,/val report=r540Timing\?\.decorate\(rawReport\)/);
  assert.match(s,/R540OperationTiming\("PREPARATION",android.os.SystemClock::elapsedRealtime\)/);
- assert.match(s,/R540OperationTiming\("OFFLINE_MATRIX",android.os.SystemClock::elapsedRealtime\)/);
+ assert.match(s,/R540OperationTiming\(if\(integrationOnly\)"TARGETED_INTEGRATION" else "OFFLINE_MATRIX",android.os.SystemClock::elapsedRealtime\)/);
  assert.match(s,/fun advance\(next:String\)\{timing.step\(next\);stage=next\}/);
  assert.match(s,/onStep=\{advance\(it\)\}/);
  const timing=read('R540OperationTiming.kt');
