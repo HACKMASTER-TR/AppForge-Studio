@@ -107,7 +107,7 @@ test('R541 targeted HTML probe preserves fixture bytes and legacy origin while u
  assert.match(template,/setAllowUniversalAccessFromFileURLs\(false\)/);
  const probe=screen.slice(screen.indexOf('val r541HtmlSave='),screen.indexOf('val preparing by ProjectDependencyPreparation'));
  assert.match(probe,/APPFORGE_R539_HTML_42/);
- assert.match(probe,/val packageId="com.appforge.r541.htmlprobe183"\+route/);
+ assert.match(probe,/val packageId="com.appforge.r541.htmlprobe184"\+route/);
  assert.match(probe,/if\(route=="https"\)java\.io\.File\(source,"route.wasm"\)/);
  assert.match(probe,/packageName=packageId/);
  assert.match(probe,/FastHtmlApkPackager.build/);
@@ -119,12 +119,25 @@ test('R541 targeted HTML probe preserves fixture bytes and legacy origin while u
 
 test('R541 runtime trace is limited to fixed diagnostic packages and reports no visual PASS',()=>{
  const template=readFileSync(new URL('../../android-app/html-apk-template/src/main/java/com/appforge/htmlstub/TinyHtmlActivity.java',import.meta.url),'utf8');
- assert.match(template,/"com.appforge.r541.htmlprobe183file".equals\(getPackageName\(\)\)/);
- assert.match(template,/"com.appforge.r541.htmlprobe183https".equals\(getPackageName\(\)\)/);
- assert.match(template,/if \(r541Probe\) web.postDelayed\(this::r541Inspect, 8000\)/);
+ assert.match(template,/"com.appforge.r541.htmlprobe184file".equals\(getPackageName\(\)\)/);
+ assert.match(template,/"com.appforge.r541.htmlprobe184https".equals\(getPackageName\(\)\)/);
+ assert.match(template,/if \(r541Probe\) getWindow\(\).getDecorView\(\).postDelayed\(this::r541Inspect, 8000\)/);
  assert.match(template,/CALLBACK_TIMEOUT/);
  assert.match(template,/PAGE_ERROR=/);
  assert.match(template,/PAGE_COMMIT_VISIBLE=/);
  assert.match(template,/APPFORGE_R539_HTML_42/);
  assert.match(template,/RUNTIME_VISUAL=NOT_VERIFIED/);
+});
+
+test('R541 native startup gate precedes WebView and focused diagnostics do not require airplane mode',()=>{
+ const screen=read('../OfflineBuildPackScreen.kt');
+ const template=readFileSync(new URL('../../android-app/html-apk-template/src/main/java/com/appforge/htmlstub/TinyHtmlActivity.java',import.meta.url),'utf8');
+ assert.match(template,/R541 NATIVE START PASS/);
+ assert.match(template,/setContentView\(nativeScreen\)[\s\S]*?setPositiveButton\("WebView'i başlat"[\s\S]*?initializeHtml\(state\)/);
+ assert.match(template,/WEBVIEW_CONSTRUCTOR=BEGIN[\s\S]*?new WebView\(this\)[\s\S]*?WEBVIEW_CONSTRUCTOR=PASS/);
+ assert.match(template,/WEBVIEW_INIT_ERROR=/);
+ const probe=screen.slice(screen.indexOf('val r541HtmlSave='),screen.indexOf('val preparing by ProjectDependencyPreparation'));
+ assert.doesNotMatch(probe,/allNetworks|R541_HTML_NETWORK_ON/);
+ assert.match(probe,/OFFLINE_ACCEPTANCE=NOT_RUN/);
+ assert.match(screen,/R541-FastHTML-v184-"\+route\+"-"\+java.util.UUID.randomUUID/);
 });

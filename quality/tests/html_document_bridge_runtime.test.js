@@ -166,6 +166,14 @@ import android.webkit.*; import org.json.JSONObject;
 public class TinyHarness {
  static void check(boolean b){if(!b)throw new AssertionError();}
  public static void main(String[] args) throws Exception {
+  TinyHtmlActivity nativeProbe=new TinyHtmlActivity();
+  nativeProbe.pkg="com.appforge.r541.htmlprobe184file";
+  nativeProbe.onCreate(null);
+  java.lang.reflect.Field nativeWeb=TinyHtmlActivity.class.getDeclaredField("web");nativeWeb.setAccessible(true);
+  check(nativeWeb.get(nativeProbe)==null);
+  check(nativeProbe.root.children.size()==1);
+  check(((android.widget.TextView)nativeProbe.root.children.get(0)).text.contains("R541 NATIVE START PASS"));
+  check(android.app.AlertDialog.last!=null && android.app.AlertDialog.last.yes!=null);
   for(String entry:new String[]{"index.html","nested/service records.html"}) {
    android.content.res.AssetManager.config=new JSONObject().put("mode","LOCAL").put("entry",entry).put("downloads",true).put("nativeBridge",true).put("shareBridge",true).toString().getBytes("UTF-8");
    TinyHtmlActivity app=new TinyHtmlActivity();app.onCreate(null);

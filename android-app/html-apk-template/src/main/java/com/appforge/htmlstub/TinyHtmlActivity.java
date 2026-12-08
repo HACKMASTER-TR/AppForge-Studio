@@ -45,20 +45,20 @@ public final class TinyHtmlActivity extends Activity {
         if (r541Probe && r541Trace.length() < 1800) r541Trace.append(value).append('\n');
     }
     private void r541Show(String dom) {
-        if (!r541Probe || r541Reported || web == null) return;
+        if (!r541Probe || r541Reported) return;
         r541Reported = true;
         dismissSplash();
         String report = "R541_HTML_RUNTIME_DIAGNOSTIC_V1\nPACKAGE=" + getPackageName()
-            + "\n" + r541Trace + "WEB_URL=" + web.getUrl() + "\nDOM=" + dom
+            + "\n" + r541Trace + "WEB_URL=" + (web == null ? "NOT_CREATED" : web.getUrl()) + "\nDOM=" + dom
             + "\nRUNTIME_VISUAL=NOT_VERIFIED\nACTIVATION=NO";
         new android.app.AlertDialog.Builder(this).setTitle("R541 WebView teşhisi").setMessage(report)
             .setPositiveButton("Kapat", (dialog, which) -> {}).show();
     }
     private void r541Inspect() {
-        if (!r541Probe || web == null) return;
-        // The fallback is independent of the JavaScript callback: renderer
-        // failure or a missing DOM must still give a native diagnostic.
-        web.postDelayed(() -> r541Show("CALLBACK_TIMEOUT"), 3000);
+        if (!r541Probe) return;
+        if (web == null) { r541Show("WEBVIEW_NOT_CREATED"); return; }
+        // Native decor, not the WebView, owns the diagnostic timeout.
+        getWindow().getDecorView().postDelayed(() -> r541Show("CALLBACK_TIMEOUT"), 3000);
         try {
             web.evaluateJavascript("(function(){var b=document.body,p=document.querySelector('p');return JSON.stringify({ready:document.readyState,title:document.title,marker:!!b&&b.textContent.indexOf('APPFORGE_R539_HTML_42')>=0,bodyColor:b?getComputedStyle(b).color:null,bodyBg:b?getComputedStyle(b).backgroundColor:null,pWidth:p?p.getBoundingClientRect().width:0,pHeight:p?p.getBoundingClientRect().height:0,viewport:[innerWidth,innerHeight]})})()", value -> r541Show(value == null ? "NULL" : value));
         } catch (RuntimeException error) { r541Show("EVAL_"+error.getClass().getSimpleName()); }
@@ -274,15 +274,45 @@ public final class TinyHtmlActivity extends Activity {
     }
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        r541Probe = "com.appforge.r541.htmlprobe183file".equals(getPackageName())
-            || "com.appforge.r541.htmlprobe183https".equals(getPackageName());
+        r541Probe = "com.appforge.r541.htmlprobe184file".equals(getPackageName())
+            || "com.appforge.r541.htmlprobe184https".equals(getPackageName());
         r541Event("ACTIVITY=CREATED");
+        if (r541Probe) {
+            // Native first frame and explicit gate BEFORE any WebView construction.
+            android.widget.TextView nativeScreen = new android.widget.TextView(this);
+            nativeScreen.setBackgroundColor(0xffffffff);
+            nativeScreen.setTextColor(0xff000000);
+            nativeScreen.setGravity(android.view.Gravity.CENTER);
+            nativeScreen.setText("R541 NATIVE START PASS\n"+getPackageName()+"\nWebView henüz oluşturulmadı.");
+            setContentView(nativeScreen);
+            r541Event("NATIVE_CONTENT=SET");
+            new android.app.AlertDialog.Builder(this).setTitle("R541 NATIVE START PASS")
+                .setMessage(getPackageName()+"\nWebView henüz oluşturulmadı.")
+                .setPositiveButton("WebView'i başlat", (dialog, which) -> {
+                    r541Event("WEBVIEW_START_REQUESTED");
+                    try {
+                        initializeHtml(state);
+                        if (foreground && documents != null) documents.resume();
+                        if (foreground && connectivity != null) connectivity.start();
+                    } catch (RuntimeException | LinkageError error) {
+                        r541Event("WEBVIEW_INIT_ERROR="+error.getClass().getSimpleName());
+                        r541Show("INIT_FAILED");
+                    }
+                }).show();
+            return;
+        }
+        initializeHtml(state);
+    }
+
+    private void initializeHtml(Bundle state) {
         lanAttempted = state != null && state.getBoolean("appforge.lanAttempted", false);
         scannerPermissionRequested = state != null && state.getBoolean("appforge.scannerPermissionRequested", false);
         notificationPermissionRequested = state != null && state.getBoolean("appforge.notificationPermissionRequested", false);
         multipleFiles = state != null && state.getBoolean("appforge.multipleFiles", false);
         selection.restoreOutstanding(state != null && state.getBoolean("appforge.pickerOutstanding", false));
+        r541Event("WEBVIEW_CONSTRUCTOR=BEGIN");
         web = new WebView(this);
+        r541Event("WEBVIEW_CONSTRUCTOR=PASS");
         // The system WebView already runs CSS and JavaScript; no Node/runtime download.
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
@@ -369,7 +399,7 @@ public final class TinyHtmlActivity extends Activity {
             }
         });
         setContentView(web);
-        if (r541Probe) web.postDelayed(this::r541Inspect, 8000);
+        if (r541Probe) getWindow().getDecorView().postDelayed(this::r541Inspect, 8000);
         try {
             config = new JSONObject(new String(readAsset("appforge-html-config.json"), StandardCharsets.UTF_8));
             r541Event("CONFIG=READ");

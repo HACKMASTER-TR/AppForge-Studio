@@ -487,9 +487,10 @@ internal object ModuleInstallOperations {
                     val report=withContext(Dispatchers.IO){
                         val job=currentCoroutineContext()
                         val app=context.applicationContext
-                        val networks=requireNotNull(app.getSystemService(android.net.ConnectivityManager::class.java))
-                        fun checkOffline(){job.ensureActive();require(networks.allNetworks.isEmpty()){"R541_HTML_NETWORK_ON"}}
-                        checkOffline()
+                        // Diagnostic-only build from fixed local bytes: network
+                        // state is not an acceptance criterion here.
+                        fun checkProbe(){job.ensureActive()}
+                        checkProbe()
                         val parent=RecoveryPathAnchor.checkedAndroidPath(app.cacheDir)
                         val workspace=java.nio.file.Files.createTempDirectory(parent.toPath(),"r541-html-").toFile()
                         try{
@@ -500,21 +501,21 @@ internal object ModuleInstallOperations {
                             // A minimal valid empty WASM module selects the existing
                             // HTTPS asset route; the tested HTML bytes stay identical.
                             if(route=="https")java.io.File(source,"route.wasm").writeBytes(byteArrayOf(0,97,115,109,1,0,0,0))
-                            val packageId="com.appforge.r541.htmlprobe183"+route
+                            val packageId="com.appforge.r541.htmlprobe184"+route
                             val draft=ProjectDraft(appName="R541 HTML "+route,
                                 packageName=packageId,importedFolder=source.path,startPage=page.path)
                             val apk=FastHtmlApkPackager.build(app,draft,java.io.File(workspace,"build"))
-                            checkOffline()
+                            checkProbe()
                             val hash=VerifiedModuleDownload.sha(apk)
                             val resolver=context.contentResolver
                             val copied=requireNotNull(resolver.openOutputStream(uri,"w")).use{out->
-                                R541ArtifactExport.copy(apk,out){checkOffline()}
+                                R541ArtifactExport.copy(apk,out){checkProbe()}
                             }
                             val readback=requireNotNull(resolver.openInputStream(uri)).use{input->
-                                R541ArtifactExport.digest(input,apk.length()){checkOffline()}
+                                R541ArtifactExport.digest(input,apk.length()){checkProbe()}
                             }
                             require(hash==copied && copied==readback){"R541_HTML_EXPORT_HASH"}
-                            "R541_HTML_PROBE=BUILD_EXPORT_PASS\nROUTE="+route+"\nPACKAGE="+packageId+"\nAPK_SHA256="+hash+"\nAPK_BYTES="+apk.length()+"\nRUNTIME=NOT_RUN\nACTIVATION=NO"
+                            "R541_HTML_PROBE=BUILD_EXPORT_PASS\nOFFLINE_ACCEPTANCE=NOT_RUN\nROUTE="+route+"\nPACKAGE="+packageId+"\nAPK_SHA256="+hash+"\nAPK_BYTES="+apk.length()+"\nRUNTIME=NOT_RUN\nACTIVATION=NO"
                         }finally{workspace.deleteRecursively()}
                     }
                     r541HtmlStatus=report
@@ -523,7 +524,7 @@ internal object ModuleInstallOperations {
                         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("R541 HTML",report))
                     }
                 }catch(e:CancellationException){throw e}
-                 catch(e:Exception){r541HtmlStatus="R541_HTML_PROBE=FAIL • "+(if(e.message=="R541_HTML_NETWORK_ON")"Ağları kapatın" else e.javaClass.simpleName)+" • Hedefteki eksik dosyayı kullanmayın."}
+                 catch(e:Exception){r541HtmlStatus="R541_HTML_PROBE=FAIL • "+e.javaClass.simpleName+" • Hedefteki eksik dosyayı kullanmayın."}
                 finally{r541HtmlBusy=false}
             }
         }
@@ -1063,7 +1064,7 @@ internal object ModuleInstallOperations {
                     if(r541Status.isNotBlank() && !busy)Text(r541Status,style=MaterialTheme.typography.bodySmall)
                     if(!busy)for(route in listOf("file","https"))OutlinedButton(enabled=!r541HtmlBusy && !r541Exporting && !preparing && r541HtmlRoute==null,onClick={
                         r541HtmlRoute=route
-                        r541HtmlSave.launch("R541-FastHTML-v183-"+route+".apk")
+                        r541HtmlSave.launch("R541-FastHTML-v184-"+route+"-"+java.util.UUID.randomUUID().toString().take(8)+".apk")
                     },modifier=Modifier.fillMaxWidth()){Text("R541 Fast HTML "+route.uppercase()+" teşhisi")}
                     if(r541HtmlBusy)LinearProgressIndicator(modifier=Modifier.fillMaxWidth())
                     if(r541HtmlStatus.isNotBlank() && !busy)Text(r541HtmlStatus,style=MaterialTheme.typography.bodySmall)
