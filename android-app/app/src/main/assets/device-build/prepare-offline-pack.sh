@@ -350,6 +350,9 @@ class MainActivity : android.app.Activity() {
         super.onCreate(state)
         val view = android.widget.TextView(this).apply {
             gravity = android.view.Gravity.CENTER
+            setTextColor(android.graphics.Color.WHITE)
+            setBackgroundColor(android.graphics.Color.rgb(7,16,31))
+            textSize = 22f
             text = "APPFORGE_ANDROID_KOTLIN_" + KotlinProbe.verify(listOf(6, 36))
         }
         if (android.os.Build.VERSION.SDK_INT >= 30) {

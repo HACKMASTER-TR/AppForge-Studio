@@ -188,3 +188,18 @@ test('R541 visible fixed fixture has matching explicit contrast and top/bottom w
   assert.match(source,/getInsets\([^;\n]*Type.ime\(\)/);
  }
 });
+
+test('R541 fixed Expo and Portable fixtures explicitly display visible content without changing user projects',()=>{
+ const evidence=read('R539DeviceEvidence.kt');
+ const base='../../android-app/app/src/main/assets/device-build/';
+ const expo=readFileSync(new URL(base+'r88-project-matrix.sh',import.meta.url),'utf8');
+ const fixed=expo.split("<<'R541_EXPO_FIXTURE'\n")[1].split('\nR541_EXPO_FIXTURE')[0];
+ for(const s of ['backgroundColor: "#07101F"','color: "#FFFFFF"','SAFE AREA TOP','SAFE AREA BOTTOM','R88 {6 * 7}','TextInput','hidden={false}'])assert.ok(fixed.includes(s));
+ assert.match(expo,/R541_SAFE_AREA=/);
+ assert.match(expo,/SOFT_INPUT_ADJUST_RESIZE/);
+ const win=evidence.match(/File\(site, "index.html"\).writeText\("([^"\n]+)"\)/)[1];
+ for(const s of ['background:#07101F','color:#FFFFFF','WINDOWS PORTABLE TOP','WINDOWS PORTABLE BOTTOM','APPFORGE_R539_PORTABLE_42'])assert.ok(win.includes(s));
+ const core=readFileSync(new URL(base+'prepare-offline-pack.sh',import.meta.url),'utf8');
+ assert.match(core,/setTextColor\(android.graphics.Color.WHITE\)/);
+ assert.match(core,/APPFORGE_ANDROID_KOTLIN_.*KotlinProbe.verify/);
+});

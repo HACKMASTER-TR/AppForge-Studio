@@ -132,7 +132,29 @@ case "$MODULE" in
    cp /workspace/runtime/r88-expo-package.json /workspace/source/package.json
    cp /workspace/runtime/r88-expo-package-lock.json /workspace/source/package-lock.json
    printf '%s\n' '{"expo":{"name":"R88 Offline","slug":"r88-offline","version":"1.0.0","newArchEnabled":false,"android":{"package":"com.appforge.r88offline"}}}' > /workspace/source/app.json
-   printf '%s\n' 'import React from "react";import {Text,View} from "react-native";export default function App(){return <View><Text>R88 42</Text></View>}' > /workspace/source/App.js
+   cat > /workspace/source/App.js <<'R541_EXPO_FIXTURE'
+import React from "react";
+import {StatusBar, Text, TextInput, View, StyleSheet} from "react-native";
+const styles = StyleSheet.create({
+  root: {flex: 1, backgroundColor: "#07101F", justifyContent: "space-between"},
+  edge: {backgroundColor: "#174A63", padding: 12, alignItems: "center"},
+  center: {alignItems: "center", padding: 12},
+  text: {color: "#FFFFFF", fontSize: 16},
+  answer: {color: "#FFFFFF", fontSize: 22, fontWeight: "bold"},
+  input: {backgroundColor: "#FFFFFF", color: "#111111", marginTop: 12, padding: 12, width: "80%"}
+});
+export default function App() {
+  return <View style={styles.root}>
+    <StatusBar hidden={false} barStyle="light-content" />
+    <View style={styles.edge}><Text style={styles.text}>SAFE AREA TOP</Text></View>
+    <View style={styles.center}>
+      <Text style={styles.answer}>R88 {6 * 7}</Text>
+      <TextInput style={styles.input} placeholder="Klavye testi" placeholderTextColor="#555555" />
+    </View>
+    <View style={styles.edge}><Text style={styles.text}>SAFE AREA BOTTOM</Text></View>
+  </View>;
+}
+R541_EXPO_FIXTURE
    # Exact locked dependencies, strictly offline. Report the real missing
    # cache key if npm fails; never substitute packages or claim a false PASS.
    echo R88_STAGE=EXPO_LOCK_CACHE
@@ -153,14 +175,22 @@ const anchor = 'AppForgeExpoRuntimeProbe.mark(this, "MAIN_ACTIVITY_ONCREATE_RETU
 if (source.split(anchor).length !== 2) throw new Error('R541 Expo fixture activity anchor missing');
 const code = `
     // APPFORGE_SAFE_AREA_V186
+    window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
+    window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
     if (android.os.Build.VERSION.SDK_INT >= 30) {
       window.setDecorFitsSystemWindows(false)
+      window.insetsController?.show(android.view.WindowInsets.Type.systemBars())
       val root = findViewById<android.view.View>(android.R.id.content)
       root.setOnApplyWindowInsetsListener { v, insets ->
         val safe = insets.getInsetsIgnoringVisibility(android.view.WindowInsets.Type.systemBars() or
             android.view.WindowInsets.Type.displayCutout())
         val ime = insets.getInsets(android.view.WindowInsets.Type.ime())
-        v.setPadding(maxOf(safe.left, ime.left), maxOf(safe.top, ime.top), maxOf(safe.right, ime.right), maxOf(safe.bottom, ime.bottom))
+        val left=maxOf(safe.left, ime.left)
+        val top=maxOf(safe.top, ime.top)
+        val right=maxOf(safe.right, ime.right)
+        val bottom=maxOf(safe.bottom, ime.bottom)
+        v.setPadding(left, top, right, bottom)
+        AppForgeExpoRuntimeProbe.mark(this, "R541_SAFE_AREA="+left+","+top+","+right+","+bottom)
         insets
       }
       root.post { root.requestApplyInsets() }

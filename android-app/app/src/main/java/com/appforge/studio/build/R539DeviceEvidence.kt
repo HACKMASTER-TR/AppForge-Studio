@@ -122,7 +122,7 @@ internal object R539DeviceEvidence {
 
                 fixture(OfflineModuleId.WINDOWS_PORTABLE) { work ->
                     val site = File(work, "site").apply { check(mkdir()) }
-                    File(site, "index.html").writeText("<!doctype html><title>R539</title><p>APPFORGE_R539_PORTABLE_42</p>")
+                    File(site, "index.html").writeText("<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'><title>R541 Windows Portable</title><style>html,body{margin:0;background:#07101F;color:#FFFFFF;font:16px sans-serif}main{box-sizing:border-box;min-height:100vh;display:flex;flex-direction:column;justify-content:space-between;text-align:center}header,footer{padding:12px;background:#174A63;color:#FFFFFF}p{font-size:24px;font-weight:bold;margin:16px 8px}input{margin:8px;padding:8px;max-width:80%}</style></head><body><main><header>WINDOWS PORTABLE TOP</header><section><p>APPFORGE_R539_PORTABLE_42</p><input aria-label='Keyboard test' placeholder='Klavye testi'></section><footer>WINDOWS PORTABLE BOTTOM</footer></main></body></html>")
                     val output = File(work, "windows-portable.exe")
                     WindowsPortableExePackager.packageLocalSite(app, WindowsPortablePackageSpec(
                         appName = "AppForge R539 Windows",
