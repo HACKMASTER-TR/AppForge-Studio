@@ -238,7 +238,7 @@ test('R540 every terminal clipboard report includes monotonic attempt duration a
  const s=readFileSync(new URL('../../android-app/app/src/main/java/com/appforge/studio/OfflineBuildPackScreen.kt',import.meta.url),'utf8');
  assert.match(s,/val report=r540Timing\?\.decorate\(rawReport\)/);
  assert.match(s,/R540OperationTiming\("PREPARATION",android.os.SystemClock::elapsedRealtime\)/);
- assert.match(s,/R540OperationTiming\(if\(integrationOnly\)"TARGETED_INTEGRATION" else "OFFLINE_MATRIX",android.os.SystemClock::elapsedRealtime\)/);
+ assert.match(s,/R540OperationTiming\(if\(integrationOnly\)"TARGETED_INTEGRATION" else if\(pythonOnly\)"TARGETED_PYTHON" else "OFFLINE_MATRIX",android.os.SystemClock::elapsedRealtime\)/);
  assert.match(s,/fun advance\(next:String\)\{timing.step\(next\);stage=next\}/);
  assert.match(s,/onStep=\{advance\(it\)\}/);
  const timing=read('R540OperationTiming.kt');
@@ -290,4 +290,18 @@ test('External telemetry snapshots immutable timestamp keys and bounded nofollow
  assert.doesNotMatch(s,/sortedBy(?:Descending)?\{it.lastModified\(\)\}/);
  assert.match(s,/Files.newInputStream\(file.toPath\(\),LinkOption.NOFOLLOW_LINKS\)/);
  assert.match(s,/ByteArray\(2049\)/);
+});
+
+test('R541 Python-only UI uses the existing offline service and dedicated evidence path',()=>{
+ const s=readFileSync(new URL('../../android-app/app/src/main/java/com/appforge/studio/OfflineBuildPackScreen.kt',import.meta.url),'utf8');
+ const e=read('R539DeviceEvidence.kt');
+ const t=e.slice(e.indexOf('internal suspend fun runPythonOnly'),e.indexOf('internal suspend fun runIntegrationOnly'));
+ assert.match(s,/pythonOnly=true/);
+ assert.match(s,/else if\(pythonOnly\)R539DeviceEvidence.runPythonOnly/);
+ assert.match(t,/selected=setOf\(target\),strictOffline=true/);
+ assert.match(t,/val target=OfflineModuleId.PYTHON_ANDROID/);
+ assert.match(t,/before==after/);
+ assert.match(t,/R540_BUILD_MATRIX=NOT_RUN/);
+ assert.match(t,/R540_ACTIVATION=NOT_AUTHORIZED/);
+ assert.doesNotMatch(t,/recordEvidence\(|R540_BUILD_MATRIX=PASS|R541_INTEGRATION_BUILD=PASS/);
 });

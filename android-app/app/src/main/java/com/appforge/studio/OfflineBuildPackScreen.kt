@@ -299,10 +299,11 @@ internal object ModuleInstallOperations {
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    @Synchronized fun startR540Offline(context:android.content.Context,stageId:String,retainArtifacts:Boolean=false,integrationOnly:Boolean=false) {
+    @Synchronized fun startR540Offline(context:android.content.Context,stageId:String,retainArtifacts:Boolean=false,integrationOnly:Boolean=false,pythonOnly:Boolean=false) {
         if(busy.value || !BuildConfig.DEBUG || !android.os.Build.SUPPORTED_ABIS.contains("arm64-v8a"))return
         val app=context.applicationContext
-        val timing=R540OperationTiming(if(integrationOnly)"TARGETED_INTEGRATION" else "OFFLINE_MATRIX",android.os.SystemClock::elapsedRealtime)
+        require(!(integrationOnly && pythonOnly))
+        val timing=R540OperationTiming(if(integrationOnly)"TARGETED_INTEGRATION" else if(pythonOnly)"TARGETED_PYTHON" else "OFFLINE_MATRIX",android.os.SystemClock::elapsedRealtime)
         r540Timing=timing
         startedAt.value=android.os.SystemClock.elapsedRealtime()
         timing.step("OFFLINE_SERVICE")
@@ -325,6 +326,10 @@ internal object ModuleInstallOperations {
                     current=name;timing.step(name)
                     r540Result.value="Hedefli entegrasyon • "+name
                 },onResult={id,row->partial[id.name]=row},checkpoint={downloadControl.checkpoint()}){done,_->r540OfflineProgress.value=done}
+                else if(pythonOnly)R539DeviceEvidence.runPythonOnly(app,stage,onStage={name->
+                    current=name;timing.step(name)
+                    r540Result.value="Hedefli Python • "+name
+                },onResult={id,row->partial[id.name]=row},checkpoint={downloadControl.checkpoint()}){done,_->r540OfflineProgress.value=done}
                 else stage.verifyOffline(app,onStage={name->
                     current=name
                     timing.step(name)
@@ -337,6 +342,7 @@ internal object ModuleInstallOperations {
                 val matrix=report.lineSequence().any{it=="R540_BUILD_MATRIX=PASS"}
                 val integration=report.lineSequence().any{it=="R541_INTEGRATION_BUILD=PASS"}
                 r540Result.value=(if(integrationOnly)"Hedefli Node/JNI: "+(if(integration)"PASS" else "FAIL")+" • Tam matris yeniden çalışmadı" else
+                    if(pythonOnly)"Hedefli Python: "+(if(report.lineSequence().any{it=="R541_PYTHON_BUILD=PASS"})"PASS" else "FAIL")+" • Tam matris yeniden çalışmadı" else
                     "Çevrimdışı çıktı matrisi: "+passed+"/10 • "+(if(matrix)"PASS" else "FAIL")+" • Entegrasyon: "+(if(integration)"PASS" else "FAIL"))+
                     " • Hedef cihazda çıktı çalıştırma yapılmadı; etkinleştirme yok."
             } catch(e:CancellationException) {
@@ -1022,6 +1028,11 @@ internal object ModuleInstallOperations {
                 r540Confirm=false
                 ModuleInstallOperations.startR540Offline(context,id,retainArtifacts=true,integrationOnly=true)
             }){Text("Ağlar kapalı — yalnız Node/JNI testi")}
+            if(r540Selected!=null)TextButton(enabled=!busy && !preparing,onClick={
+                val id=requireNotNull(r540Selected)
+                r540Confirm=false
+                ModuleInstallOperations.startR540Offline(context,id,retainArtifacts=true,pythonOnly=true)
+            }){Text("Ağlar kapalı — yalnız Python testi")}
         }},
         confirmButton={TextButton(enabled=!busy && !preparing && r540SdkConsent && (r540Stages.isEmpty() || r540Selected!=null || r540Fresh),onClick={
             r540Confirm=false

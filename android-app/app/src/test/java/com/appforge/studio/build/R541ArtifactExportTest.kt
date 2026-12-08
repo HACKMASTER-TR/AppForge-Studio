@@ -100,6 +100,32 @@ class R541ArtifactExportTest {
             ZipFile(zip).use{assertEquals(6,it.size())}
         }
     }
+    @Test fun pythonArchiveIsSeparateAndCannotAuthorizeFullMatrix()=fixture{root,dir->
+        val id=OfflineModuleId.PYTHON_ANDROID
+        R541ArtifactExport(dir,stage,pythonOnly=true).use{export->
+            val apk=File(root,"r88-output.apk").apply{writeText("apk")}
+            val aab=File(root,"r539-output.aab").apply{writeText("aab")}
+            export.add(id,apk,apk.length(),sha(apk))
+            export.add(id,aab,aab.length(),sha(aab))
+            assertThrows(IllegalArgumentException::class.java){export.add(OfflineModuleId.ANDROID_CORE,apk,apk.length(),sha(apk))}
+            val report=buildString{
+                appendLine("APPFORGE_R541_TARGETED_PYTHON_V1")
+                appendLine("R540_STAGE="+stage)
+                appendLine("PYTHON_ANDROID PROJECT=PASS ARTIFACT="+apk.name+" BYTES="+apk.length()+" SHA256="+sha(apk)+" AAB_BYTES="+aab.length()+" AAB_SHA256="+sha(aab))
+                appendLine("R541_TARGET_ROOTS_UNCHANGED=PASS")
+                appendLine("R541_PYTHON_BUILD=PASS")
+                appendLine("R540_BUILD_MATRIX=NOT_RUN")
+                appendLine("PHYSICAL_ARTIFACT_EXECUTION=NOT_RUN")
+                appendLine("R540_ACTIVATION=NOT_AUTHORIZED")
+            }
+            assertThrows(IllegalArgumentException::class.java){export.publish(report.replace("R540_BUILD_MATRIX=NOT_RUN","R540_BUILD_MATRIX=PASS"))}
+            assertThrows(IllegalArgumentException::class.java){export.publish(report.replace("R541_PYTHON_BUILD=PASS","R541_INTEGRATION_BUILD=PASS"))}
+            val zip=export.publish(report)
+            assertTrue(zip.name.startsWith("R541-python-"))
+            assertEquals(zip,R541ArtifactExport.latest(root))
+            ZipFile(zip).use{assertEquals(4,it.size())}
+        }
+    }
     @Test fun integrationProofRequired()=fixture{root,dir->
         R541ArtifactExport(dir,stage).use{export->
             val report=fill(root,export).replace("R541_INTEGRATION_BUILD=PASS","R541_INTEGRATION_BUILD=FAIL")

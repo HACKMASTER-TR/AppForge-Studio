@@ -64,9 +64,33 @@ class MainActivity : Activity() {
                     )
                 )
 
-                addView(
-                    text
-                )
+                if (this@MainActivity.packageName == "com.appforge.r541.python192") {
+                    isFillViewport = true
+                    val panel = android.widget.LinearLayout(this@MainActivity).apply {
+                        orientation = android.widget.LinearLayout.VERTICAL
+                        fun edge(label: String) = TextView(this@MainActivity).apply {
+                            this.text = label
+                            setTextColor(Color.WHITE)
+                            setBackgroundColor(Color.rgb(23,74,99))
+                            gravity = Gravity.CENTER
+                            setPadding(16,16,16,16)
+                        }
+                        addView(edge("SAFE AREA TOP"))
+                        addView(text, android.widget.LinearLayout.LayoutParams(-1,0,1f))
+                        addView(android.widget.EditText(this@MainActivity).apply {
+                            hint = "Klavye testi"
+                            setSingleLine(true)
+                            setTextColor(Color.WHITE)
+                            setHintTextColor(Color.LTGRAY)
+                        }, android.widget.LinearLayout.LayoutParams(-1,-2))
+                        addView(edge("SAFE AREA BOTTOM"))
+                        isFocusableInTouchMode = true
+                        requestFocus()
+                    }
+                    addView(panel, android.widget.FrameLayout.LayoutParams(-1,-2))
+                } else {
+                    addView(text)
+                }
             }
 
         /*

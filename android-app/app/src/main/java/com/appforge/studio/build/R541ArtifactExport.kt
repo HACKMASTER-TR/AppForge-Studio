@@ -13,12 +13,12 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 /** Private, explicit diagnostic archive. Only fixed fixture outputs, no rootfs or user projects. */
-internal class R541ArtifactExport(private val root:File,private val stage:String,private val checkpoint:()->Unit={},private val targeted:Boolean=false):AutoCloseable {
+internal class R541ArtifactExport(private val root:File,private val stage:String,private val checkpoint:()->Unit={},private val targeted:Boolean=false,private val pythonOnly:Boolean=false):AutoCloseable {
     private data class Row(val bytes:Long,val sha:String)
     private val rows=linkedMapOf<String,Row>()
     private val attempt=UUID.randomUUID().toString()
-    private val target=File(root,(if(targeted)"R541-target-" else "R541-")+stage+"-"+attempt+".zip")
-    private val allowed=if(targeted)expected.filterKeys{it.startsWith("NODE_WEB/") || it.startsWith("RUST_ANDROID_NDK/")} else expected
+    private val target=File(root,(if(pythonOnly)"R541-python-" else if(targeted)"R541-target-" else "R541-")+stage+"-"+attempt+".zip")
+    private val allowed=if(pythonOnly)expected.filterKeys{it.startsWith("PYTHON_ANDROID/")} else if(targeted)expected.filterKeys{it.startsWith("NODE_WEB/") || it.startsWith("RUST_ANDROID_NDK/")} else expected
     private val temp:File
     private val raw:FileOutputStream
     private val zip:ZipOutputStream
@@ -26,6 +26,7 @@ internal class R541ArtifactExport(private val root:File,private val stage:String
     private var published=false
     private var total=0L
     init {
+        require(!(targeted && pythonOnly))
         require(stage.matches(stagePattern))
         RecoveryPathAnchor.check(root)
         require(root.isDirectory)
@@ -59,11 +60,12 @@ internal class R541ArtifactExport(private val root:File,private val stage:String
         check(!closed && !published)
         checkpoint()
         require(rows.keys==allowed.keys){"R541_EXPORT_INCOMPLETE"}
-        require(report.lineSequence().firstOrNull()==if(targeted)"APPFORGE_R541_TARGETED_INTEGRATION_V1" else "APPFORGE_R540_CANDIDATE_EVIDENCE_V1")
+        require(report.lineSequence().firstOrNull()==if(pythonOnly)"APPFORGE_R541_TARGETED_PYTHON_V1" else if(targeted)"APPFORGE_R541_TARGETED_INTEGRATION_V1" else "APPFORGE_R540_CANDIDATE_EVIDENCE_V1")
         require(report.lineSequence().count{it=="R540_STAGE="+stage}==1)
-        require(report.lineSequence().count{it=="R540_BUILD_MATRIX="+(if(targeted)"NOT_RUN" else "PASS")}==1)
-        if(targeted)require(report.lineSequence().count{it=="R541_TARGET_ROOTS_UNCHANGED=PASS"}==1)
-        require(report.lineSequence().count{it=="R541_INTEGRATION_BUILD=PASS"}==1)
+        require(report.lineSequence().count{it=="R540_BUILD_MATRIX="+(if(targeted || pythonOnly)"NOT_RUN" else "PASS")}==1)
+        if(targeted || pythonOnly)require(report.lineSequence().count{it=="R541_TARGET_ROOTS_UNCHANGED=PASS"}==1)
+        if(pythonOnly)require(report.lineSequence().count{it=="R541_PYTHON_BUILD=PASS"}==1 && report.lineSequence().none{it.startsWith("R541_INTEGRATION_BUILD=")})
+        else require(report.lineSequence().count{it=="R541_INTEGRATION_BUILD=PASS"}==1)
         require(report.lineSequence().count{it=="R540_ACTIVATION=NOT_AUTHORIZED"}==1)
         require(report.lineSequence().count{it=="PHYSICAL_ARTIFACT_EXECUTION=NOT_RUN"}==1)
         for((path,row) in rows){
@@ -95,7 +97,7 @@ internal class R541ArtifactExport(private val root:File,private val stage:String
         private const val MAX_FILE=1024L*1024*1024
         private const val MAX_TOTAL=4L*1024*1024*1024
         private val stagePattern=Regex("stage-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
-        private val namePattern=Regex("R541-(?:target-)?stage-[0-9a-f-]{36}-[0-9a-f-]{36}\\.zip")
+        private val namePattern=Regex("R541-(?:target-|python-)?stage-[0-9a-f-]{36}-[0-9a-f-]{36}\\.zip")
         private val hashPattern=Regex("[0-9a-f]{64}")
         private val expected=mapOf(
             "FAST_HTML/html-output.apk" to 1,"LINUX_RUNTIME/linux-runtime.txt" to 1,
