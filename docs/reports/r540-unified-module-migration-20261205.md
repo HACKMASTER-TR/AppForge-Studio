@@ -401,3 +401,7 @@ User reported v176/702 original local signature and signing PASS, OpenJDK25, sig
 ## v178 offline acceptance lifecycle isolation
 
 User v177 preparation PASS 2026-12-08 06:48 local; stage-d651951d-3fbb-4c2b-9905-9391b5792f75, archives10/10, elapsed7356877ms, Expo3357646ms, Rust Android NDK1824056ms, no activation. Offline matrix canceled spontaneously per user after2406124ms, no partial rows or cause. Source has unscoped download service stop and no dedicated offline service; actual trigger not proven. v178/704 adds explicit user-started separate specialUse foreground diagnostic service, token-bound stop, bounded wake lock, stale download service guard, per-stage timing, completed result rows and cancellation reason; partial rows never constitute full acceptance. Existing candidate inputs remain subject to full seals and new installed APK hash, no reprepare/activation implied. CI and device verification pending.
+
+### v178 source-contract CI correction
+
+Run47988074055 job147213299288 stopped at candidate source contracts: two stale literal assertions expected the former verifyOffline(app) signature and literal canceled report. Update assertions to require selected-stage reopen, progress/result/checkpoint callbacks, dedicated offline service, structured cancellation fields and no activation. No runtime code or version change; no tests disabled. Kotlin and APK stages had been skipped; replacement CI pending.

@@ -1,4 +1,5 @@
 name: R540 unified v178 unsigned candidate (not installable)
+# v178 source-contract alignment for structured cancellation and progress callbacks.
 on:
   push:
     branches: [candidate/r539-unified-stable-engines]

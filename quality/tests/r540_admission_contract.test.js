@@ -78,7 +78,11 @@ test('R540 module-center diagnostic preserves explicit stage choice and isolates
  assert.match(prep,/R540MigrationStage.prepareAll\(app,true,sdkConsent,downloadControl,resumeStageId,freshStageSnapshot=freshStageSnapshot,onStep=/);
  assert.doesNotMatch(prep,/\bpublish\(|completedInstall.value=selected/);
  const offline=s.slice(s.indexOf('fun startR540Offline('),s.indexOf('fun lifecycle('));
- assert.match(offline,/stage.verifyOffline\(app\)/);
+ assert.match(offline,/R540MigrationStage.reopen\(app,stageId\)/);
+ assert.match(offline,/stage.verifyOffline\(app,onStage=/);
+ assert.match(offline,/onResult=\{id,row->partial\[id.name\]=row\}/);
+ assert.match(offline,/checkpoint=\{downloadControl.checkpoint\(\)\}/);
+ assert.match(offline,/R540OfflineService.start\(app,token\)/);
  assert.match(offline,/R540_BUILD_MATRIX=PASS/);
  assert.doesNotMatch(offline,/\bpublish\(|R540SelectionStore|\.select\(/);
  assert.match(s,/RadioButton\(selected=r540Selected==id/);
@@ -181,7 +185,14 @@ test('R540 terminal preparation and matrix results queue automatic clipboard cop
  assert.match(s,/r540PendingClipboard.value=ClipboardReport\(clipboardSequence.incrementAndGet\(\),report\)/);
  assert.match(s,/publishR540Report\("R540_PREPARATION=PASS/);
  assert.match(s,/publishR540Report\("R540_PREPARATION=CANCELED/);
- assert.match(s,/publishR540Report\("R540_BUILD_MATRIX=CANCELED/);
+ const offline=s.slice(s.indexOf('fun startR540Offline('),s.indexOf('fun lifecycle('));
+ const canceled=offline.slice(offline.indexOf('catch(e:CancellationException)'),offline.indexOf('catch(e:Exception)'));
+ // The start-service catch is RuntimeException, so the first Exception catch here is the terminal failure branch.
+ assert.match(canceled,/publishR540Report\(buildString\{[\s\S]*?appendLine\("R540_BUILD_MATRIX=CANCELED"\)/);
+ assert.match(canceled,/appendLine\("R540_CANCEL_REASON="\+reason\)/);
+ assert.match(canceled,/appendLine\("R540_LAST_STEP="\+current\)/);
+ assert.match(canceled,/partial.values.forEach\{appendLine\(it\)\}/);
+ assert.match(canceled,/appendLine\("PRODUCTION_ACTIVATION=NO"\)/);
  assert.match(s,/val report=stage.verifyOffline[\s\S]*?publishR540Report\(report\)/);
  assert.match(s,/if\(busy \|\| !clipboardFocused \|\| !clipboardView.hasWindowFocus\(\)\)return@LaunchedEffect/);
  assert.match(s,/r540PendingClipboard.compareAndSet\(item,null\)/);
