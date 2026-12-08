@@ -37,6 +37,32 @@ public final class TinyHtmlActivity extends Activity {
     private android.view.View splash;
     private final AppForgeSelection<Uri> selection = new AppForgeSelection<>();
     private static final int PICK_FILES = 7201;
+    // Only the two fixed, separately installed diagnostic packages may expose
+    // this trace. Ordinary exported projects retain their existing behavior.
+    private boolean r541Probe, r541Reported;
+    private final StringBuilder r541Trace = new StringBuilder();
+    private void r541Event(String value) {
+        if (r541Probe && r541Trace.length() < 1800) r541Trace.append(value).append('\n');
+    }
+    private void r541Show(String dom) {
+        if (!r541Probe || r541Reported || web == null) return;
+        r541Reported = true;
+        dismissSplash();
+        String report = "R541_HTML_RUNTIME_DIAGNOSTIC_V1\nPACKAGE=" + getPackageName()
+            + "\n" + r541Trace + "WEB_URL=" + web.getUrl() + "\nDOM=" + dom
+            + "\nRUNTIME_VISUAL=NOT_VERIFIED\nACTIVATION=NO";
+        new android.app.AlertDialog.Builder(this).setTitle("R541 WebView teşhisi").setMessage(report)
+            .setPositiveButton("Kapat", (dialog, which) -> {}).show();
+    }
+    private void r541Inspect() {
+        if (!r541Probe || web == null) return;
+        // The fallback is independent of the JavaScript callback: renderer
+        // failure or a missing DOM must still give a native diagnostic.
+        web.postDelayed(() -> r541Show("CALLBACK_TIMEOUT"), 3000);
+        try {
+            web.evaluateJavascript("(function(){var b=document.body,p=document.querySelector('p');return JSON.stringify({ready:document.readyState,title:document.title,marker:!!b&&b.textContent.indexOf('APPFORGE_R539_HTML_42')>=0,bodyColor:b?getComputedStyle(b).color:null,bodyBg:b?getComputedStyle(b).backgroundColor:null,pWidth:p?p.getBoundingClientRect().width:0,pHeight:p?p.getBoundingClientRect().height:0,viewport:[innerWidth,innerHeight]})})()", value -> r541Show(value == null ? "NULL" : value));
+        } catch (RuntimeException error) { r541Show("EVAL_"+error.getClass().getSimpleName()); }
+    }
 
     private void dismissSplash() {
         if (splash != null) {
@@ -248,6 +274,9 @@ public final class TinyHtmlActivity extends Activity {
     }
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        r541Probe = "com.appforge.r541.htmlprobe183file".equals(getPackageName())
+            || "com.appforge.r541.htmlprobe183https".equals(getPackageName());
+        r541Event("ACTIVITY=CREATED");
         lanAttempted = state != null && state.getBoolean("appforge.lanAttempted", false);
         scannerPermissionRequested = state != null && state.getBoolean("appforge.scannerPermissionRequested", false);
         notificationPermissionRequested = state != null && state.getBoolean("appforge.notificationPermissionRequested", false);
@@ -272,6 +301,7 @@ public final class TinyHtmlActivity extends Activity {
                 return new AppForgeLocalAssets(getAssets(), localHttpsAssets() || documents == null ? null : documents.bootstrap()).intercept(request);
             }
             @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
+                r541Event("PAGE_STARTED="+url);
                 selection.cancel();
                 if (webPermissions != null) webPermissions.cancel();
                 if (location != null) location.cancel();
@@ -279,7 +309,16 @@ public final class TinyHtmlActivity extends Activity {
                 if (scanner != null) scanner.close();
                 if (documents != null) documents.pageStarted();
             }
+            // Main-frame errors are forwarded to this compatibility callback by
+            // WebViewClient on API 23+, unless its modern overload is overridden.
+            @SuppressWarnings("deprecation") public void onReceivedError(WebView view,int code,String description,String url) {
+                r541Event("PAGE_ERROR="+code);
+            }
+            public void onPageCommitVisible(WebView view,String url) {
+                r541Event("PAGE_COMMIT_VISIBLE="+url);
+            }
             @Override public void onPageFinished(WebView view, String url) {
+                r541Event("PAGE_FINISHED="+url);
                 if (documents != null) documents.pageFinished(url);
                 dismissSplash();
                 deliverDeepLink();
@@ -330,8 +369,17 @@ public final class TinyHtmlActivity extends Activity {
             }
         });
         setContentView(web);
+        if (r541Probe) web.postDelayed(this::r541Inspect, 8000);
         try {
             config = new JSONObject(new String(readAsset("appforge-html-config.json"), StandardCharsets.UTF_8));
+            r541Event("CONFIG=READ");
+            if (r541Probe) {
+                r541Event("MODE="+config.optString("mode"));
+                r541Event("ROUTE="+(localHttpsAssets()?"HTTPS_ASSET":"FILE_ASSET"));
+                try (InputStream probe=getAssets().open("site/index.html")) {
+                    r541Event("ASSET_OPEN="+(probe.read()>=0?"PASS":"EMPTY"));
+                } catch (Exception error) { r541Event("ASSET_OPEN="+error.getClass().getSimpleName()); }
+            }
             if (state == null) acceptDeepLink(getIntent());
             else pendingDeepLink = config.optBoolean("deepLinkEnabled", false) ? AppForgeDeepLink.accept(
                 state.getString("appforge.pendingDeepLink"), config.optString("deepLinkScheme"),
@@ -418,8 +466,10 @@ public final class TinyHtmlActivity extends Activity {
                 try { if(!isAllowedWebNavigation(url))throw new IllegalArgumentException("HTTP host blocked"); documents.enqueueHttp(url, agent, disposition, mime); }
                 catch (RuntimeException error) { android.widget.Toast.makeText(this,"Download unavailable",android.widget.Toast.LENGTH_SHORT).show(); }
             });
+            r541Event("CONFIGURE=PASS");
             startAfterLanPermission(false);
         } catch (Exception error) {
+            r541Event("INIT_ERROR="+error.getClass().getSimpleName());
             dismissSplash();
             web.loadDataWithBaseURL(null, "<html><body>Unable to open this project.</body></html>", "text/html", "UTF-8", null);
         }
@@ -447,18 +497,22 @@ public final class TinyHtmlActivity extends Activity {
                 }
                 if (localHttpsAssets()) {
                     // Same-origin fetch of packaged WASM without enabling file access.
+                    r541Event("LOAD_REQUEST="+AppForgeLocalAssets.entryUrl(entry));
                     web.loadUrl(AppForgeLocalAssets.entryUrl(entry));
                 } else {
                     String localPath = "/android_asset/site/" + entry;
                     // Explicit empty authority yields canonical file:///android_asset/.
                     // Uri.Builder without authority may produce file:/ instead.
                     // Keep the legacy origin and all file-access restrictions unchanged.
-                    web.loadUrl(new java.net.URI("file", "", localPath, null, null).toASCIIString());
+                    String assetUrl=new java.net.URI("file", "", localPath, null, null).toASCIIString();
+                    r541Event("LOAD_REQUEST="+assetUrl);
+                    web.loadUrl(assetUrl);
                 }
             } else {
                 throw new IllegalArgumentException("Unknown source type");
             }
         } catch (Exception error) {
+            r541Event("LOAD_ERROR="+error.getClass().getSimpleName());
             dismissSplash();
             web.loadDataWithBaseURL(null, "<html><body>Unable to open this project.</body></html>", "text/html", "UTF-8", null);
         }

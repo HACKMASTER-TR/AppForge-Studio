@@ -56,3 +56,7 @@ Operator Termux: 13/13 SHA PASS, Linux fixed shell output matches, WASM executio
 ### v182 CI harness correction
 
 Run 48045018877 job 147403843340 stopped in HTML bridge routing regression (javac, AppForgeLocalAssets.java:20). Existing Android Uri.Builder test double lacked authority(String); no APK compilation yet. Correct mock to preserve nullable authority and encode path, add assertions for actual HTTPS entry builder and no-authority file URI. Keep runtime patch and v182/708 unchanged; no test disabled. Replacement CI pending.
+
+## v183 diagnostic-only paired routes
+
+User v182 signed APK report 98515b82083be22cd12941e30e847f6d603bc3e52cfd9b44247c31c8781f2d82, original signature PASS; subsequent blank test screenshot (2026-12-08 14:12 local). Canonical file URL hypothesis did not resolve observed rendering; exact installed fixture hash and duration not supplied. v183 builds two fixed isolated packages, same HTML and defaults, file vs existing HTTPS asset routing (minimal valid empty WASM module only selects existing route). Native diagnostic dialog after 8 seconds with JS callback timeout, configuration, asset open, requested URL, main frame start/finish/error/commit events, DOM marker and computed style/viewport. No blanket route migration, no permission relaxation, no motor reinstall or activation. Native report does not establish visual PASS. No changes to nine other engines; existing v181 exported archive retained. CI and physical tests pending.

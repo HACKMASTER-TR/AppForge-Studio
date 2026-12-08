@@ -476,8 +476,11 @@ internal object ModuleInstallOperations {
     }
     var r541HtmlBusy by remember{mutableStateOf(false)}
     var r541HtmlStatus by remember{mutableStateOf("")}
+    var r541HtmlRoute by rememberSaveable{mutableStateOf<String?>(null)}
     val r541HtmlSave=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.android.package-archive")){uri->
-        if(uri!=null && !busy && !r541HtmlBusy){
+        val route=r541HtmlRoute
+        r541HtmlRoute=null
+        if(uri!=null && route in setOf("file","https") && !busy && !r541HtmlBusy){
             r541HtmlBusy=true
             scope.launch{
                 try{
@@ -494,8 +497,12 @@ internal object ModuleInstallOperations {
                             val page=java.io.File(source,"index.html").apply{
                                 writeText("<!doctype html><title>R539</title><p>APPFORGE_R539_HTML_42</p>")
                             }
-                            val draft=ProjectDraft(appName="AppForge R541 HTML",
-                                packageName="com.appforge.r541.htmlfixture",importedFolder=source.path,startPage=page.path)
+                            // A minimal valid empty WASM module selects the existing
+                            // HTTPS asset route; the tested HTML bytes stay identical.
+                            if(route=="https")java.io.File(source,"route.wasm").writeBytes(byteArrayOf(0,97,115,109,1,0,0,0))
+                            val packageId="com.appforge.r541.htmlprobe183"+route
+                            val draft=ProjectDraft(appName="R541 HTML "+route,
+                                packageName=packageId,importedFolder=source.path,startPage=page.path)
                             val apk=FastHtmlApkPackager.build(app,draft,java.io.File(workspace,"build"))
                             checkOffline()
                             val hash=VerifiedModuleDownload.sha(apk)
@@ -507,7 +514,7 @@ internal object ModuleInstallOperations {
                                 R541ArtifactExport.digest(input,apk.length()){checkOffline()}
                             }
                             require(hash==copied && copied==readback){"R541_HTML_EXPORT_HASH"}
-                            "R541_HTML_PROBE=BUILD_EXPORT_PASS\nPACKAGE=com.appforge.r541.htmlfixture\nAPK_SHA256="+hash+"\nAPK_BYTES="+apk.length()+"\nRUNTIME=NOT_RUN\nACTIVATION=NO"
+                            "R541_HTML_PROBE=BUILD_EXPORT_PASS\nROUTE="+route+"\nPACKAGE="+packageId+"\nAPK_SHA256="+hash+"\nAPK_BYTES="+apk.length()+"\nRUNTIME=NOT_RUN\nACTIVATION=NO"
                         }finally{workspace.deleteRecursively()}
                     }
                     r541HtmlStatus=report
@@ -1054,9 +1061,10 @@ internal object ModuleInstallOperations {
                     },modifier=Modifier.fillMaxWidth()){Text("R541 test ZIP dosyasını dışarı aktar")}
                     if(!busy && r541Latest!=null)Text(requireNotNull(r541Latest),style=MaterialTheme.typography.bodySmall)
                     if(r541Status.isNotBlank() && !busy)Text(r541Status,style=MaterialTheme.typography.bodySmall)
-                    if(!busy)OutlinedButton(enabled=!r541HtmlBusy && !r541Exporting && !preparing,onClick={
-                        r541HtmlSave.launch("R541-FastHTML-v182.apk")
-                    },modifier=Modifier.fillMaxWidth()){Text("R541 Fast HTML tek motor testi")}
+                    if(!busy)for(route in listOf("file","https"))OutlinedButton(enabled=!r541HtmlBusy && !r541Exporting && !preparing && r541HtmlRoute==null,onClick={
+                        r541HtmlRoute=route
+                        r541HtmlSave.launch("R541-FastHTML-v183-"+route+".apk")
+                    },modifier=Modifier.fillMaxWidth()){Text("R541 Fast HTML "+route.uppercase()+" teşhisi")}
                     if(r541HtmlBusy)LinearProgressIndicator(modifier=Modifier.fillMaxWidth())
                     if(r541HtmlStatus.isNotBlank() && !busy)Text(r541HtmlStatus,style=MaterialTheme.typography.bodySmall)
                 }

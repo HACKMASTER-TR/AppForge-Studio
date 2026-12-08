@@ -107,10 +107,24 @@ test('R541 targeted HTML probe preserves fixture bytes and legacy origin while u
  assert.match(template,/setAllowUniversalAccessFromFileURLs\(false\)/);
  const probe=screen.slice(screen.indexOf('val r541HtmlSave='),screen.indexOf('val preparing by ProjectDependencyPreparation'));
  assert.match(probe,/APPFORGE_R539_HTML_42/);
- assert.match(probe,/packageName="com.appforge.r541.htmlfixture"/);
+ assert.match(probe,/val packageId="com.appforge.r541.htmlprobe183"\+route/);
+ assert.match(probe,/if\(route=="https"\)java\.io\.File\(source,"route.wasm"\)/);
+ assert.match(probe,/packageName=packageId/);
  assert.match(probe,/FastHtmlApkPackager.build/);
  assert.match(probe,/require\(hash==copied && copied==readback\)/);
  assert.match(probe,/RUNTIME=NOT_RUN/);
  assert.match(probe,/finally\{workspace.deleteRecursively\(\)\}/);
  assert.doesNotMatch(probe,/startR540Offline|startR540Prefetch|installSelected/);
+});
+
+test('R541 runtime trace is limited to fixed diagnostic packages and reports no visual PASS',()=>{
+ const template=readFileSync(new URL('../../android-app/html-apk-template/src/main/java/com/appforge/htmlstub/TinyHtmlActivity.java',import.meta.url),'utf8');
+ assert.match(template,/"com.appforge.r541.htmlprobe183file".equals\(getPackageName\(\)\)/);
+ assert.match(template,/"com.appforge.r541.htmlprobe183https".equals\(getPackageName\(\)\)/);
+ assert.match(template,/if \(r541Probe\) web.postDelayed\(this::r541Inspect, 8000\)/);
+ assert.match(template,/CALLBACK_TIMEOUT/);
+ assert.match(template,/PAGE_ERROR=/);
+ assert.match(template,/PAGE_COMMIT_VISIBLE=/);
+ assert.match(template,/APPFORGE_R539_HTML_42/);
+ assert.match(template,/RUNTIME_VISUAL=NOT_VERIFIED/);
 });
