@@ -44,3 +44,7 @@ Current state: baseline evidence recorded; artifact handoff design documented; i
 ## v181 implementation
 
 Opt-in checkbox retains exact fixed artifacts before disposable workspace cleanup. Candidate-only private ZIP, per-engine allowlist, byte limits, SHA-256 matching report, complete 13 entries plus evidence and checksum list, final input revalidation, atomic publication, previous exports preserved. Android CreateDocument explicit export, destination readback SHA-256 check; failed external partial output is not accepted and private verified archive stays intact. No rootfs, project sources, credentials or activation. CI and device verification pending. Android/Windows execution harnesses are separate later gates.
+
+## v181 physical export acceptance
+
+See [operator evidence](r541-v181-physical-export-evidence-20261208.md). 10/10 build and operator-reported destination ZIP readback PASS; independent ZIP verification and target execution pending. Android Core fixture has no launcher and requires separate runtime fixture. No new APK or motor changes.
