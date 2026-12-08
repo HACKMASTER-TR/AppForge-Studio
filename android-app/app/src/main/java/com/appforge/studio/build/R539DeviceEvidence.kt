@@ -20,11 +20,11 @@ internal object R539DeviceEvidence {
     suspend fun run(context: Context, progress: (Int, Int) -> Unit): String = runInternal(context,null,progress)
 
     internal suspend fun runCandidate(context:Context,stage:R540MigrationStage,progress:(Int,Int)->Unit,
-        onStage:(String)->Unit={},onResult:(OfflineModuleId,String)->Unit={_,_->},checkpoint:()->Unit={}):String =
-        runInternal(context,stage,progress,onStage,onResult,checkpoint)
+        onStage:(String)->Unit={},onResult:(OfflineModuleId,String)->Unit={_,_->},checkpoint:()->Unit={},retainArtifacts:Boolean=false):String =
+        runInternal(context,stage,progress,onStage,onResult,checkpoint,retainArtifacts)
 
     private suspend fun runInternal(context:Context,migrationStage:R540MigrationStage?,progress:(Int,Int)->Unit,
-        onStage:(String)->Unit={},onResult:(OfflineModuleId,String)->Unit={_,_->},checkpoint:()->Unit={}):String {
+        onStage:(String)->Unit={},onResult:(OfflineModuleId,String)->Unit={_,_->},checkpoint:()->Unit={},retainArtifacts:Boolean=false):String {
         check(BuildConfig.DEBUG)
         val app = context.applicationContext
         val networks = requireNotNull(app.getSystemService(ConnectivityManager::class.java))
@@ -50,6 +50,8 @@ internal object R539DeviceEvidence {
                 val inputs=migrationStage?.evidenceInputs(app,::checkOffline)
                 val results = StringBuilder(if(migrationStage==null) "APPFORGE_R539_OFFLINE_EVIDENCE_V1\n" else "APPFORGE_R540_CANDIDATE_EVIDENCE_V1\n")
                 if(migrationStage!=null)results.appendLine("R540_STAGE="+migrationStage.checkedHome(app).name)
+                val export=if(retainArtifacts)R541ArtifactExport(R541ArtifactExport.directory(app.noBackupFilesDir),requireNotNull(migrationStage).checkedHome(app).name,::checkOffline) else null
+                try {
                 var completed = 0
                 suspend fun fixture(id: OfflineModuleId, build: suspend (File) -> File) {
                     onStage("BUILD_"+id.name)
@@ -62,6 +64,7 @@ internal object R539DeviceEvidence {
                         checkOffline()
                         require(artifact.isFile && artifact.length() > 0)
                         val hash = VerifiedModuleDownload.sha(artifact)
+                        export?.add(id,artifact,artifact.length(),hash)
                         results.appendLine("${id.name} PROJECT=PASS ARTIFACT=${artifact.name} BYTES=${artifact.length()} SHA256=$hash")
                     } catch (e: CancellationException) {
                         throw e
@@ -133,7 +136,7 @@ internal object R539DeviceEvidence {
                     output
                 }
 
-                results.append(R88ProjectMatrix.run(app, canceled = ::checkOffline, strictOffline = true,migrationStage=migrationStage,onStage={onStage("BUILD_"+it.name)},onResult=onResult) { count, _ ->
+                results.append(R88ProjectMatrix.run(app, canceled = ::checkOffline, strictOffline = true,migrationStage=migrationStage,onStage={onStage("BUILD_"+it.name)},onResult=onResult,onArtifact={id,file,size,sha->export?.add(id,file,size,sha)}) { count, _ ->
                     progress(completed + count, 10)
                 })
                 checkOffline()
@@ -151,8 +154,16 @@ internal object R539DeviceEvidence {
                     results.appendLine("R540_ACTIVATION=NOT_AUTHORIZED")
                     results.appendLine("APPFORGE_R540_CANDIDATE_EVIDENCE_END")
                     migrationStage.recordEvidence(app,results.toString())
+                    if(export!=null && passed.size==10 && passed.toSet()==expected){
+                        onStage("ARTIFACT_EXPORT")
+                        R540BuildEvidenceBinding.requireMatchingDiagnostic(results.toString(),migrationStage.checkedHome(app).name,after)
+                        val archive=export.publish(results.toString())
+                        val marker="APPFORGE_R540_CANDIDATE_EVIDENCE_END"
+                        results.insert(results.lastIndexOf(marker),"R541_EXPORT=READY\nR541_EXPORT_FILE="+archive.name+"\nR541_EXPORT_BYTES="+archive.length()+"\n")
+                    }
                 } else results.appendLine("APPFORGE_R539_OFFLINE_EVIDENCE_END")
                 results.toString()
+                } finally {export?.close()}
             }
         } finally {
             networks.unregisterNetworkCallback(callback)

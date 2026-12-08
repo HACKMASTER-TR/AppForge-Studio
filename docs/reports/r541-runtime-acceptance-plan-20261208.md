@@ -40,3 +40,7 @@ R540MigrationStage.reviewBuildEvidence verifies a matching diagnostic but explic
 Separate clone/restore, pre/post input hash, shell, packaging and end-to-end timing. Baseline total 4238495 ms; input verification 501774 + 481477 ms; Expo shell 361630 ms vs fixture 1865308 ms. Optimize only verified unchanged inputs; never skip seal checks. Measure cold/repeated runs and actual storage, not free-space delta as installation size.
 
 Current state: baseline evidence recorded; artifact handoff design documented; implementation and physical execution NOT_RUN; stable/license closure NOT_VERIFIED; activation NOT_AUTHORIZED.
+
+## v181 implementation
+
+Opt-in checkbox retains exact fixed artifacts before disposable workspace cleanup. Candidate-only private ZIP, per-engine allowlist, byte limits, SHA-256 matching report, complete 13 entries plus evidence and checksum list, final input revalidation, atomic publication, previous exports preserved. Android CreateDocument explicit export, destination readback SHA-256 check; failed external partial output is not accepted and private verified archive stays intact. No rootfs, project sources, credentials or activation. CI and device verification pending. Android/Windows execution harnesses are separate later gates.

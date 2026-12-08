@@ -17,7 +17,7 @@ test('candidate matrix cannot claim activation or use a caller supplied report',
   assert.ok(s.includes('R540_ACTIVATION=NOT_AUTHORIZED'));
   assert.ok(s.includes('PHYSICAL_ARTIFACT_EXECUTION=NOT_RUN'));
   const m=read('R540MigrationStage.kt');
-  assert.ok(m.includes('R539DeviceEvidence.runCandidate(context,this,progress,onStage,onResult,checkpoint)'));
+  assert.ok(m.includes('R539DeviceEvidence.runCandidate(context,this,progress,onStage,onResult,checkpoint,retainArtifacts)'));
   assert.ok(m.includes('StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING'));
   assert.ok(m.includes('RuntimeFileClone.sync(parent,true)'));
 });
@@ -81,4 +81,19 @@ test('R540 unified operation exposes no manual stop or pause and rejects stale m
  assert.match(screen,/dismissButton=\{if\(active && !r540Prefetch\) Row/);
  assert.match(screen,/fun serviceStopped\(\)\{if\(offlineToken!=null\)return;pauseRequested=true;job\?\.cancel\(\)\}/);
  assert.match(screen,/offlineStopReason=reason[\s\S]*?job\?\.cancel\(\)/);
+});
+
+test('R541 opt-in fixed artifacts are copied before cleanup and published only after full input revalidation',()=>{
+ const evidence=read('R539DeviceEvidence.kt'), matrix=read('R88ProjectMatrix.kt'), archive=read('R541ArtifactExport.kt'), screen=read('../OfflineBuildPackScreen.kt');
+ assert.match(evidence,/if\(retainArtifacts\)R541ArtifactExport/);
+ assert.match(evidence,/export\?\.add\(id,artifact,artifact.length\(\),hash\)[\s\S]*?workspace.deleteRecursively\(\)/);
+ assert.match(matrix,/onArtifact\(id,aab,size,sha\)/);
+ assert.match(matrix,/onArtifact\(id,file,size,sha\)/);
+ assert.match(evidence,/require\(inputs==after\)[\s\S]*?R540BuildEvidenceBinding.requireMatchingDiagnostic[\s\S]*?export.publish/);
+ assert.match(evidence,/finally \{export\?\.close\(\)\}/);
+ assert.match(archive,/StandardCopyOption.ATOMIC_MOVE/);
+ assert.match(archive,/require\(rows.keys==expected.keys\)/);
+ assert.match(screen,/ActivityResultContracts.CreateDocument\("application\/zip"\)/);
+ assert.match(screen,/require\(result==readback\)/);
+ assert.doesNotMatch(screen,/READ_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE/);
 });

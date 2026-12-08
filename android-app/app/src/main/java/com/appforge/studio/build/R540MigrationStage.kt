@@ -130,9 +130,9 @@ internal class R540MigrationStage private constructor(private val home:File) {
     }
 
     internal suspend fun verifyOffline(context:Context,onStage:(String)->Unit={},
-        onResult:(OfflineModuleId,String)->Unit={_,_->},checkpoint:()->Unit={},
+        onResult:(OfflineModuleId,String)->Unit={_,_->},checkpoint:()->Unit={},retainArtifacts:Boolean=false,
         progress:(Int,Int)->Unit={_,_->}):String =
-        R539DeviceEvidence.runCandidate(context,this,progress,onStage,onResult,checkpoint)
+        R539DeviceEvidence.runCandidate(context,this,progress,onStage,onResult,checkpoint,retainArtifacts)
 
     companion object {
         internal val order=listOf(OfflineModuleId.FAST_HTML,OfflineModuleId.LINUX_RUNTIME,

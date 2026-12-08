@@ -1,0 +1,86 @@
+package com.appforge.studio.build
+
+import java.io.File
+import java.nio.file.Files
+import java.security.MessageDigest
+import java.util.zip.ZipFile
+import org.junit.Assert.*
+import org.junit.Test
+
+class R541ArtifactExportTest {
+    private val stage="stage-00000000-0000-0000-0000-000000000001"
+    private val names=linkedMapOf(
+        OfflineModuleId.FAST_HTML to listOf("html-output.apk"),
+        OfflineModuleId.LINUX_RUNTIME to listOf("linux-runtime.txt"),
+        OfflineModuleId.WINDOWS_PORTABLE to listOf("windows-portable.exe"),
+        OfflineModuleId.ANDROID_CORE to listOf("r88-output.apk","r539-output.aab"),
+        OfflineModuleId.EXPO_REACT_NATIVE to listOf("r88-output.apk","r539-output.aab"),
+        OfflineModuleId.NODE_WEB to listOf("r88-output.html"),
+        OfflineModuleId.PYTHON_ANDROID to listOf("r88-output.apk","r539-output.aab"),
+        OfflineModuleId.RUST to listOf("r88-output.wasm"),
+        OfflineModuleId.RUST_ANDROID_NDK to listOf("r88-output.so"),
+        OfflineModuleId.WINDOWS_NATIVE to listOf("r88-output.exe"))
+    private fun sha(file:File)=MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString(""){"%02x".format(it.toInt() and 255)}
+    private fun fixture(action:(File,File)->Unit){
+        val root=Files.createTempDirectory("r541-test-").toFile().canonicalFile
+        try{action(root,R541ArtifactExport.directory(root))}finally{root.deleteRecursively()}
+    }
+    private fun fill(root:File,export:R541ArtifactExport):String=buildString{
+        appendLine("APPFORGE_R540_CANDIDATE_EVIDENCE_V1")
+        appendLine("R540_STAGE="+stage)
+        for((id,files) in names){
+            val dir=File(root,id.name).apply{mkdirs()}
+            val proofs=files.map{name->
+                val file=File(dir,name).apply{writeText(id.name+"/"+name)}
+                val digest=sha(file)
+                export.add(id,file,file.length(),digest)
+                if(name.endsWith(".aab"))"AAB_BYTES="+file.length()+" AAB_SHA256="+digest
+                else "ARTIFACT="+name+" BYTES="+file.length()+" SHA256="+digest
+            }
+            appendLine(id.name+" PROJECT=PASS "+proofs.joinToString(" "))
+        }
+        appendLine("R540_BUILD_MATRIX=PASS")
+        appendLine("PHYSICAL_ARTIFACT_EXECUTION=NOT_RUN")
+        appendLine("R540_ACTIVATION=NOT_AUTHORIZED")
+        appendLine("APPFORGE_R540_CANDIDATE_EVIDENCE_END")
+    }
+    @Test fun completeArchiveSurvivesCloseAndContainsExactAllowlist()=fixture{root,dir->
+        val archive=R541ArtifactExport(dir,stage).use{it.publish(fill(root,it))}
+        assertEquals(archive,R541ArtifactExport.latest(root))
+        ZipFile(archive).use{zip->
+            assertEquals(15,zip.size())
+            for((id,files) in names)for(name in files){
+                val entry=zip.getEntry(id.name+"/"+name)
+                assertEquals(id.name+"/"+name,zip.getInputStream(entry).bufferedReader().use{it.readText()})
+            }
+            assertTrue(zip.getInputStream(zip.getEntry("build-evidence.txt")).bufferedReader().use{it.readText()}.contains("R540_BUILD_MATRIX=PASS"))
+        }
+        val output=java.io.ByteArrayOutputStream()
+        val hash=R541ArtifactExport.copy(archive,output){}
+        assertEquals(hash,R541ArtifactExport.digest(output.toByteArray().inputStream(),archive.length()){})
+    }
+    @Test fun incompleteArchiveIsNeverPublished()=fixture{root,dir->
+        R541ArtifactExport(dir,stage).use{export->
+            assertThrows(IllegalArgumentException::class.java){export.publish("incomplete")}
+        }
+        assertNull(R541ArtifactExport.latest(root))
+        assertTrue(dir.listFiles().orEmpty().isEmpty())
+    }
+    @Test fun wrongHashAndUnexpectedFileFailClosed()=fixture{root,dir->
+        val file=File(root,"html-output.apk").apply{writeText("fixed")}
+        R541ArtifactExport(dir,stage).use{export->
+            assertThrows(IllegalArgumentException::class.java){export.add(OfflineModuleId.RUST,file,file.length(),sha(file))}
+            assertThrows(IllegalArgumentException::class.java){export.add(OfflineModuleId.FAST_HTML,file,file.length(),"0".repeat(64))}
+        }
+        assertTrue(dir.listFiles().orEmpty().isEmpty())
+    }
+    @Test fun reportMismatchNeverReplacesPreviousExport()=fixture{root,dir->
+        val prior=R541ArtifactExport(dir,stage).use{it.publish(fill(root,it))}
+        R541ArtifactExport(dir,stage).use{export->
+            val report=fill(root,export).replace("R540_BUILD_MATRIX=PASS","R540_BUILD_MATRIX=FAIL")
+            assertThrows(IllegalArgumentException::class.java){export.publish(report)}
+        }
+        assertEquals(prior,R541ArtifactExport.latest(root))
+        assertEquals(1,dir.listFiles().orEmpty().size)
+    }
+}

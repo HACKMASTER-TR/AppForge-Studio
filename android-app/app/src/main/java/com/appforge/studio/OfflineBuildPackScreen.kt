@@ -299,7 +299,7 @@ internal object ModuleInstallOperations {
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    @Synchronized fun startR540Offline(context:android.content.Context,stageId:String) {
+    @Synchronized fun startR540Offline(context:android.content.Context,stageId:String,retainArtifacts:Boolean=false) {
         if(busy.value || !BuildConfig.DEBUG || !android.os.Build.SUPPORTED_ABIS.contains("arm64-v8a"))return
         val app=context.applicationContext
         val timing=R540OperationTiming("OFFLINE_MATRIX",android.os.SystemClock::elapsedRealtime)
@@ -325,7 +325,7 @@ internal object ModuleInstallOperations {
                     current=name
                     timing.step(name)
                     r540Result.value="Çevrimdışı kabul • "+name+" • "+partial.size+"/10"
-                },onResult={id,row->partial[id.name]=row},checkpoint={downloadControl.checkpoint()}){done,_->
+                },onResult={id,row->partial[id.name]=row},checkpoint={downloadControl.checkpoint()},retainArtifacts=retainArtifacts){done,_->
                     r540OfflineProgress.value=done
                 }
                 publishR540Report(report)
@@ -437,6 +437,43 @@ internal object ModuleInstallOperations {
     var r540Fresh by remember{mutableStateOf(false)}
     var r540SdkConsent by remember{mutableStateOf(false)}
     var r540Inspecting by remember{mutableStateOf(false)}
+    var r541Retain by rememberSaveable{mutableStateOf(false)}
+    var r541Latest by remember{mutableStateOf<String?>(null)}
+    var r541Pending by rememberSaveable{mutableStateOf<String?>(null)}
+    var r541Exporting by remember{mutableStateOf(false)}
+    var r541Status by remember{mutableStateOf("")}
+    LaunchedEffect(busy){
+        if(!busy)r541Latest=withContext(Dispatchers.IO){
+            runCatching{R541ArtifactExport.latest(context.noBackupFilesDir)?.name}.getOrNull()
+        }
+    }
+    val r541Save=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")){uri->
+        val name=r541Pending
+        r541Pending=null
+        if(uri!=null && name!=null){
+            r541Exporting=true
+            scope.launch{
+                try{
+                    val hash=withContext(Dispatchers.IO){
+                        val job=currentCoroutineContext()
+                        val file=R541ArtifactExport.resolve(context.noBackupFilesDir,name)
+                        val resolver=context.contentResolver
+                        val result=requireNotNull(resolver.openOutputStream(uri,"w")).use{output->
+                            R541ArtifactExport.copy(file,output){job.ensureActive()}
+                        }
+                        val readback=requireNotNull(resolver.openInputStream(uri)).use{input->
+                            R541ArtifactExport.digest(input,file.length()){job.ensureActive()}
+                        }
+                        require(result==readback){"R541_EXPORT_READBACK_MISMATCH"}
+                        result
+                    }
+                    r541Status="ZIP doğrulandı • SHA256="+hash
+                }catch(e:CancellationException){throw e}
+                 catch(e:Exception){r541Status="ZIP aktarımı doğrulanamadı. Hedefteki eksik dosyayı kullanmayın; özel arşiv korundu."}
+                finally{r541Exporting=false}
+            }
+        }
+    }
     val preparing by ProjectDependencyPreparation.busy.collectAsState()
     var networkPolicy by remember{mutableStateOf(DownloadNetwork.policy)}
     var confirmAnyNetwork by remember{mutableStateOf(false)}
@@ -910,10 +947,14 @@ internal object ModuleInstallOperations {
             Row(verticalAlignment=Alignment.CenterVertically) {
                 Checkbox(r540SdkConsent,{r540SdkConsent=it});Text("Android SDK lisansını kabul ediyorum")
             }
+            if(r540Selected!=null)Row(verticalAlignment=Alignment.CenterVertically) {
+                Checkbox(r541Retain,{r541Retain=it})
+                Text("13 doğrulanmış test çıktısını ZIP olarak sakla")
+            }
             if(r540Selected!=null)TextButton(enabled=!busy && !preparing,onClick={
                 val id=requireNotNull(r540Selected)
                 r540Confirm=false
-                ModuleInstallOperations.startR540Offline(context,id)
+                ModuleInstallOperations.startR540Offline(context,id,r541Retain)
             }){Text("Ağlar kapalı — çevrimdışı kabul")}
         }},
         confirmButton={TextButton(enabled=!busy && !preparing && r540SdkConsent && (r540Stages.isEmpty() || r540Selected!=null || r540Fresh),onClick={
@@ -959,6 +1000,13 @@ internal object ModuleInstallOperations {
                         }.getOrElse{"Panoya kopyalanamadı."}
                     },modifier=Modifier.fillMaxWidth()){Text("R540 raporunu kopyala")}
                     if(r540ClipboardStatus.isNotBlank() && !r540Prefetch)Text(r540ClipboardStatus,style=MaterialTheme.typography.bodySmall)
+                    if(!busy && r541Latest!=null)OutlinedButton(enabled=!r541Exporting && r541Pending==null,onClick={
+                        val name=requireNotNull(r541Latest)
+                        r541Pending=name
+                        r541Save.launch(name)
+                    },modifier=Modifier.fillMaxWidth()){Text("R541 test ZIP dosyasını dışarı aktar")}
+                    if(!busy && r541Latest!=null)Text(requireNotNull(r541Latest),style=MaterialTheme.typography.bodySmall)
+                    if(r541Status.isNotBlank() && !busy)Text(r541Status,style=MaterialTheme.typography.bodySmall)
                 }
             }
             items(OfflineModules.all,key={it.id.name}) { module ->

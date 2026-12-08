@@ -99,7 +99,7 @@ internal object R88ProjectMatrix {
         }
         return stage+"_"+kind
     }
-    suspend fun run(app:Context,canceled:()->Unit={},selected:Set<OfflineModuleId> = R76AptStorageReview.owners.toSet(),nativeOnly:Boolean=false,strictOffline:Boolean=false,migrationStage:R540MigrationStage?=null,onStage:(OfflineModuleId)->Unit={},onResult:(OfflineModuleId,String)->Unit={_,_->},progress:(Int,Int)->Unit={_,_->}):String {
+    suspend fun run(app:Context,canceled:()->Unit={},selected:Set<OfflineModuleId> = R76AptStorageReview.owners.toSet(),nativeOnly:Boolean=false,strictOffline:Boolean=false,migrationStage:R540MigrationStage?=null,onStage:(OfflineModuleId)->Unit={},onResult:(OfflineModuleId,String)->Unit={_,_->},onArtifact:(OfflineModuleId,File,Long,String)->Unit={_,_,_,_->},progress:(Int,Int)->Unit={_,_->}):String {
         require(migrationStage==null || (strictOffline && !nativeOnly))
         val log=StringBuilder("AppForge R88 — offline project matrix\n")
         val before=app.noBackupFilesDir.usableSpace
@@ -192,9 +192,15 @@ internal object R88ProjectMatrix {
                             require(listOf("BundleConfig.pb", "base/manifest/AndroidManifest.xml", "base/dex/classes.dex")
                                 .all { zip.getEntry(it)?.size?.let { size -> size > 0 } == true }) { "R88_BUNDLE_INVALID" }
                         }
-                        " AAB_BYTES=${aab.length()} AAB_SHA256=${VerifiedModuleDownload.sha(aab)}"
+                        val size=aab.length()
+                        val sha=VerifiedModuleDownload.sha(aab)
+                        onArtifact(id,aab,size,sha)
+                        " AAB_BYTES=$size AAB_SHA256=$sha"
                     } else ""
-                    "ARTIFACT="+file.name+" BYTES="+file.length()+" SHA256="+VerifiedModuleDownload.sha(file) + bundle
+                    val size=file.length()
+                    val sha=VerifiedModuleDownload.sha(file)
+                    onArtifact(id,file,size,sha)
+                    "ARTIFACT="+file.name+" BYTES="+size+" SHA256="+sha + bundle
                 }
                 val row=if(strictOffline) {
                     R87PersistentContent.projectEvidenceCopy(app,id,canceled,timing={log.appendLine(it)},migrationStage=migrationStage,action=build)
