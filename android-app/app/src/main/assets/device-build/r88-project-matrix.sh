@@ -81,17 +81,17 @@ case "$MODULE" in
    test -n "$linker"
    test -x "$linker"
    echo R88_STAGE=RUST_ANDROID_TARGET
-   prefix="$ROOT/rust-1.100.1"
-   target="$prefix/lib/rustlib/aarch64-linux-android/lib"
-   find "$target" -maxdepth 1 -name 'libstd-*.rlib' -type f | grep -q . || {
-     echo 'R539_RUST_ANDROID_STD_MISSING: install through the module center' >&2
-     exit 42
-   }
+   # Same target preparation as module-functional-test and normal JNI project
+   # preparation: verified cached std into a fresh project-owned compiler.
+   # The sealed base compiler intentionally does not contain Android std.
+   prefix=/workspace/r88-rust-android-toolchain
+   /usr/bin/python3.12 -I -S /workspace/runtime/rust-android.py --prepare-target \
+       --prefix "$prefix" --base-prefix "$ROOT/rust-1.100.1" --cache "$ROOT/cache"
    echo R91_RUST_ANDROID_STD=PASS
    echo R88_STAGE=RUST_ANDROID_LINK
-   "$ROOT/rust-1.100.1/bin/rustc" --version
-   "$ROOT/rust-1.100.1/bin/rustc" --sysroot "$prefix" --print target-libdir --target aarch64-linux-android
-   "$ROOT/rust-1.100.1/bin/rustc" --sysroot "$prefix" --edition=2021 --crate-name r88_probe --crate-type cdylib --target aarch64-linux-android -C linker="$linker" -C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384 /tmp/r88-rust-android/lib.rs -o /tmp/r88-rust-android/libr88.so
+   "$prefix/bin/rustc" --version
+   "$prefix/bin/rustc" --sysroot "$prefix" --print target-libdir --target aarch64-linux-android
+   "$prefix/bin/rustc" --sysroot "$prefix" --edition=2021 --crate-name r88_probe --crate-type cdylib --target aarch64-linux-android -C linker="$linker" -C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384 /tmp/r88-rust-android/lib.rs -o /tmp/r88-rust-android/libr88.so
    echo R88_STAGE=RUST_ANDROID_ELF_VALIDATE
    /usr/bin/python3.12 -I -S -c 'import runpy,pathlib; m=runpy.run_path("/workspace/runtime/rust-android.py"); assert "Java_com_appforge_r88_Native_answer" in m["exports"](pathlib.Path("/tmp/r88-rust-android/libr88.so"))'
    cp /tmp/r88-rust-android/libr88.so /workspace/r88-output.so

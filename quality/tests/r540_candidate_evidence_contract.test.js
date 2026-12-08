@@ -51,3 +51,20 @@ test('offline matrix service owns only its own operation and partial reports can
  assert.ok(service.includes('offlineServiceStopped'));
  assert.ok(read('R539DeviceEvidence.kt').includes('checkpoint()'));
 });
+
+test('Rust Android offline matrix stages pinned target in a fresh private compiler like normal project preparation',()=>{
+ const script=readFileSync(new URL('../../android-app/app/src/main/assets/device-build/r88-project-matrix.sh',import.meta.url),'utf8');
+ const block=script.slice(script.indexOf('\n RUST_ANDROID_NDK)'),script.indexOf('\n WINDOWS_NATIVE)'));
+ assert.ok(block.length>0);
+ assert.match(block,/prefix=\/workspace\/r88-rust-android-toolchain/);
+ assert.match(block,/rust-android\.py --prepare-target \\\s*--prefix "\$prefix" --base-prefix "\$ROOT\/rust-1\.100\.1" --cache "\$ROOT\/cache"/);
+ assert.match(block,/"\$prefix\/bin\/rustc" --sysroot "\$prefix" --edition=2021[^\n]*--crate-type cdylib[^\n]*--target aarch64-linux-android/);
+ assert.match(block,/discover_linker/);
+ assert.match(block,/exports.*Java_com_appforge_r88_Native_answer|Java_com_appforge_r88_Native_answer.*exports/);
+ assert.match(block,/cp \/tmp\/r88-rust-android\/libr88\.so \/workspace\/r88-output\.so/);
+ assert.doesNotMatch(block,/find "\$target"|"\$ROOT\/rust-1\.100\.1\/bin\/rustc"|curl |wget |--base-prefix "\$prefix"/);
+ const helper=readFileSync(new URL('../../android-app/app/src/main/assets/device-build/rust-android.py',import.meta.url),'utf8');
+ assert.match(helper,/sha\(archive\)!=a\['sha256'\]/);
+ assert.match(helper,/if prefix.exists\(\)/);
+ assert.match(helper,/verify_native_target\(prefix,target\)/);
+});
