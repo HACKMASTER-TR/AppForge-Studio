@@ -167,7 +167,7 @@ public class TinyHarness {
  static void check(boolean b){if(!b)throw new AssertionError();}
  public static void main(String[] args) throws Exception {
   TinyHtmlActivity nativeProbe=new TinyHtmlActivity();
-  nativeProbe.pkg="com.appforge.r541.htmlprobe184file";
+  nativeProbe.pkg="com.appforge.r541.htmlprobe185file";
   nativeProbe.onCreate(null);
   java.lang.reflect.Field nativeWeb=TinyHtmlActivity.class.getDeclaredField("web");nativeWeb.setAccessible(true);
   check(nativeWeb.get(nativeProbe)==null);

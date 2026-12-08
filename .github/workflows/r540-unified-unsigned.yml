@@ -1,5 +1,5 @@
-name: R540 unified v184 unsigned candidate (not installable)
-# v184 native first-frame probe and online diagnostic allowance.
+name: R540 unified v185 unsigned candidate (not installable)
+# v185 durable fixed-probe checkpoints and isolated minimal WebView.
 on:
   push:
     branches: [candidate/r539-unified-stable-engines]
@@ -89,7 +89,7 @@ jobs:
           test "${#apks[@]}" -eq 1
           APK="${apks[0]}"
           "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$APK" > "$RUNNER_TEMP/r540-badging"
-          grep -F "package: name='com.appforge.studio' versionCode='710' versionName='v184'" "$RUNNER_TEMP/r540-badging"
+          grep -F "package: name='com.appforge.studio' versionCode='711' versionName='v185'" "$RUNNER_TEMP/r540-badging"
           grep -Fx "targetSdkVersion:'37'" "$RUNNER_TEMP/r540-badging"
           if "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$APK" >/dev/null 2>&1; then
             echo R540_UNEXPECTED_SIGNED_APK=BLOCKED
@@ -111,13 +111,13 @@ jobs:
           print("R540_APK_NATIVE_BYTES=PASS")
           PY
           mkdir -p r540-unified
-          cp "$APK" r540-unified/AppForgeStudio-v184-R540-UNSIGNED.apk
+          cp "$APK" r540-unified/AppForgeStudio-v185-R540-UNSIGNED.apk
           (cd r540-unified && sha256sum *.apk > SHA256SUMS)
-          printf 'SOURCE=%s\nPACKAGE=com.appforge.studio\nVERSION_CODE=710\nVERSION_NAME=v184\nAPK_SIGNED=NO\nPHYSICAL_ACCEPTANCE=NOT_RUN\nSOURCE_LICENSE_CLOSURE=NOT_VERIFIED\nPRODUCTION_ACTIVATION=NO\n' "$GITHUB_SHA" > r540-unified/ACCEPTANCE.txt
+          printf 'SOURCE=%s\nPACKAGE=com.appforge.studio\nVERSION_CODE=711\nVERSION_NAME=v185\nAPK_SIGNED=NO\nPHYSICAL_ACCEPTANCE=NOT_RUN\nSOURCE_LICENSE_CLOSURE=NOT_VERIFIED\nPRODUCTION_ACTIVATION=NO\n' "$GITHUB_SHA" > r540-unified/ACCEPTANCE.txt
           echo R540_UNIFIED_UNSIGNED_APK=PASS_NOT_INSTALLABLE
       - uses: actions/upload-artifact@v4
         with:
-          name: r540-unified-v184-unsigned
+          name: r540-unified-v185-unsigned
           path: r540-unified/
           retention-days: 14
           if-no-files-found: error
