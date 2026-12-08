@@ -72,6 +72,34 @@ class R541ArtifactExportTest {
         assertNull(R541ArtifactExport.latest(root))
         assertTrue(dir.listFiles().orEmpty().isEmpty())
     }
+    @Test fun targetedArchiveCannotClaimFullMatrix()=fixture{root,dir->
+        val owners=setOf(OfflineModuleId.NODE_WEB,OfflineModuleId.RUST_ANDROID_NDK)
+        R541ArtifactExport(dir,stage,targeted=true).use{export->
+            val report=buildString{
+                appendLine("APPFORGE_R541_TARGETED_INTEGRATION_V1")
+                appendLine("R540_STAGE="+stage)
+                for(id in owners){
+                    val folder=File(root,id.name).apply{mkdirs()}
+                    for(name in names.getValue(id)){
+                        val file=File(folder,name).apply{writeText(name)}
+                        val digest=sha(file)
+                        export.add(id,file,file.length(),digest)
+                        if(name.startsWith("r541-"))appendLine("R541_INTEGRATION_ARTIFACT="+id.name+"/"+name+" BYTES="+file.length()+" SHA256="+digest)
+                        else appendLine(id.name+" PROJECT=PASS ARTIFACT="+name+" BYTES="+file.length()+" SHA256="+digest)
+                    }
+                }
+                appendLine("R541_TARGET_ROOTS_UNCHANGED=PASS")
+                appendLine("R541_INTEGRATION_BUILD=PASS")
+                appendLine("R540_BUILD_MATRIX=NOT_RUN")
+                appendLine("PHYSICAL_ARTIFACT_EXECUTION=NOT_RUN")
+                appendLine("R540_ACTIVATION=NOT_AUTHORIZED")
+            }
+            assertThrows(IllegalArgumentException::class.java){export.publish(report.replace("R540_BUILD_MATRIX=NOT_RUN","R540_BUILD_MATRIX=PASS"))}
+            val zip=export.publish(report)
+            assertTrue(zip.name.startsWith("R541-target-"))
+            ZipFile(zip).use{assertEquals(6,it.size())}
+        }
+    }
     @Test fun integrationProofRequired()=fixture{root,dir->
         R541ArtifactExport(dir,stage).use{export->
             val report=fill(root,export).replace("R541_INTEGRATION_BUILD=PASS","R541_INTEGRATION_BUILD=FAIL")

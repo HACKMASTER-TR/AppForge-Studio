@@ -92,7 +92,7 @@ test('R541 opt-in fixed artifacts are copied before cleanup and published only a
  assert.match(evidence,/require\(inputs==after\)[\s\S]*?R540BuildEvidenceBinding.requireMatchingDiagnostic[\s\S]*?export.publish/);
  assert.match(evidence,/finally \{export\?\.close\(\);integrationRoot\?\.deleteRecursively\(\)\}/);
  assert.match(archive,/StandardCopyOption.ATOMIC_MOVE/);
- assert.match(archive,/require\(rows.keys==expected.keys\)/);
+ assert.match(archive,/require\(rows.keys==allowed.keys\)/);
  assert.match(screen,/ActivityResultContracts.CreateDocument\("application\/zip"\)/);
  assert.match(screen,/require\(result==readback\)/);
  assert.doesNotMatch(screen,/READ_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE/);
@@ -223,4 +223,19 @@ test('R541 Node and JNI integration uses exact fixed outputs and shared normal w
  assert.match(archive,/R541_INTEGRATION_BUILD=PASS/);
  assert.match(archive,/R541_INTEGRATION_ARTIFACT=/);
  assert.doesNotMatch(integration,/\.select\(|\.rollback\(|installSelected/);
+});
+
+test('R541 targeted retry normalizes only known Android alias and never publishes a full matrix',()=>{
+ const i=read('R541AndroidIntegration.kt'), e=read('R539DeviceEvidence.kt'), a=read('R541ArtifactExport.kt'), s=read('../OfflineBuildPackScreen.kt');
+ assert.match(i,/val privateRoot=RecoveryPathAnchor.checkedAndroidPath\(root\)/);
+ assert.match(i,/R541_INTEGRATION_INPUT_NODE/);
+ assert.match(i,/R541_INTEGRATION_INPUT_RUST/);
+ const t=e.slice(e.indexOf('internal suspend fun runIntegrationOnly'));
+ assert.match(t,/setOf\(OfflineModuleId.NODE_WEB,OfflineModuleId.RUST_ANDROID_NDK\)/);
+ assert.match(t,/selected=targets,strictOffline=true/);
+ assert.match(t,/before==after/);
+ assert.match(t,/R540_BUILD_MATRIX=NOT_RUN/);
+ assert.doesNotMatch(t,/recordEvidence\(|R540_BUILD_MATRIX=PASS/);
+ assert.match(a,/if\(targeted\)expected.filterKeys/);
+ assert.match(s,/integrationOnly=true/);
 });

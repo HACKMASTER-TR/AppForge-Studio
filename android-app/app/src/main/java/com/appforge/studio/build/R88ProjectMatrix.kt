@@ -223,7 +223,7 @@ internal object R88ProjectMatrix {
         if(migrationStage!=null)log.appendLine("R540_ACTIVE_PACKED_CATALOG_USED=NO")
         if(nativeOnly)log.appendLine("R159_NATIVE="+(if(passed==1 && packed==7)"PASS" else "FAIL")+" PACKED_AVAILABLE="+packed+"/7 FULL_MATRIX=NOT_RUN NPM=NOT_RUN GRADLE=NOT_RUN")
         else if(targets.size==7)log.appendLine("R88="+(if(passed==7 && (strictOffline || packed==7))"PASS" else "FAIL")+" PROJECTS="+passed+"/7 PACKED_AVAILABLE="+packed+"/7")
-        else log.appendLine("R129_TARGETED="+(if(passed==targets.size && packed==7)"PASS" else "FAIL")+" PROJECTS="+passed+"/"+targets.size+" PACKED_AVAILABLE="+packed+"/7 FULL_MATRIX=NOT_RUN")
+        else log.appendLine("R129_TARGETED="+(if(passed==targets.size && (strictOffline || packed==7))"PASS" else "FAIL")+" PROJECTS="+passed+"/"+targets.size+" PACKED_AVAILABLE="+packed+"/7 FULL_MATRIX=NOT_RUN")
         log.appendLine("FREE_BEFORE="+before+" FREE_AFTER="+app.noBackupFilesDir.usableSpace)
         log.appendLine("USER_PROJECTS=UNTOUCHED; AUTO_BUILD_DISPATCH=NOT_TESTED; TARGET_DEVICE_EXECUTION=NOT_TESTED; MAIN_PROMOTION=NO")
         return log.toString()

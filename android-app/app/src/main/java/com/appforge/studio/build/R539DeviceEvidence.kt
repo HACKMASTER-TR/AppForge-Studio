@@ -51,7 +51,7 @@ internal object R539DeviceEvidence {
                 val results = StringBuilder(if(migrationStage==null) "APPFORGE_R539_OFFLINE_EVIDENCE_V1\n" else "APPFORGE_R540_CANDIDATE_EVIDENCE_V1\n")
                 if(migrationStage!=null)results.appendLine("R540_STAGE="+migrationStage.checkedHome(app).name)
                 val export=if(retainArtifacts)R541ArtifactExport(R541ArtifactExport.directory(app.noBackupFilesDir),requireNotNull(migrationStage).checkedHome(app).name,::checkOffline) else null
-                val integrationRoot=if(migrationStage!=null)File(app.cacheDir,"r541-integration-"+UUID.randomUUID()) else null
+                val integrationRoot=if(migrationStage!=null)File(RecoveryPathAnchor.checkedAndroidPath(app.cacheDir),"r541-integration-"+UUID.randomUUID()) else null
                 try {
                 if(integrationRoot!=null)check(integrationRoot.mkdir())
                 var completed = 0
@@ -190,5 +190,87 @@ internal object R539DeviceEvidence {
         } finally {
             networks.unregisterNetworkCallback(callback)
         }
+    }
+
+    /** A separate, deliberately non-promotable checkpoint. Only rebuild two
+     * fixed inputs and the two Android probes; never overwrite full evidence. */
+    internal suspend fun runIntegrationOnly(context:Context,stage:R540MigrationStage,
+        onStage:(String)->Unit,onResult:(OfflineModuleId,String)->Unit,checkpoint:()->Unit,
+        progress:(Int,Int)->Unit):String {
+        check(BuildConfig.DEBUG)
+        val app=context.applicationContext
+        val networks=requireNotNull(app.getSystemService(ConnectivityManager::class.java))
+        val reconnected=AtomicBoolean(false)
+        val callback=object:ConnectivityManager.NetworkCallback(){
+            override fun onAvailable(network:Network){reconnected.set(true)}
+        }
+        val job=currentCoroutineContext()
+        fun offline(){
+            job.ensureActive();checkpoint()
+            check(!reconnected.get() && networks.allNetworks.isEmpty()){"R541_NETWORK_ON"}
+        }
+        networks.registerNetworkCallback(NetworkRequest.Builder().clearCapabilities().build(),callback)
+        try {
+            offline()
+            return BuildModuleUsage.mutationLease().use {
+                stage.requireUnselected(app)
+                val targets=setOf(OfflineModuleId.NODE_WEB,OfflineModuleId.RUST_ANDROID_NDK)
+                val owners=targets+OfflineModuleId.ANDROID_CORE
+                fun inputs():Map<String,String> {
+                    val roots=owners.associate{it.name to stage.stableDigest(app,it,::offline)}
+                    offline()
+                    return roots+("STUDIO_APK" to VerifiedModuleDownload.sha(File(app.applicationInfo.sourceDir)))
+                }
+                onStage("TARGET_INPUT_VERIFY")
+                val before=inputs()
+                val id=stage.checkedHome(app).name
+                val root=java.nio.file.Files.createTempDirectory(RecoveryPathAnchor.checkedAndroidPath(app.cacheDir).toPath(),"r541-target-").toFile()
+                try {
+                    R541ArtifactExport(R541ArtifactExport.directory(app.noBackupFilesDir),id,::offline,targeted=true).use exportScope@{export->
+                        val report=StringBuilder("APPFORGE_R541_TARGETED_INTEGRATION_V1\nR540_STAGE="+id+"\n")
+                        report.append(R88ProjectMatrix.run(app,canceled=::offline,selected=targets,strictOffline=true,
+                            migrationStage=stage,onStage={onStage("BUILD_"+it.name)},onResult=onResult,
+                            onArtifact={owner,file,size,sha->
+                                export.add(owner,file,size,sha)
+                                R541AndroidIntegration.capture(root,owner,file,size,sha,::offline)
+                            }){done,_->progress(done,10)})
+                        val passed=report.lineSequence().filter{it.matches(Regex("[A-Z_]+ PROJECT=PASS .+"))}.map{it.substringBefore(' ')}.toList()
+                        require(passed.size==2 && passed.toSet()==targets.map{it.name}.toSet()){"R541_TARGET_INPUT_BUILD"}
+                        onStage("ANDROID_INTEGRATION")
+                        val rows=try {
+                            R541AndroidIntegration.build(app,stage,root,::offline,
+                                log={report.appendLine(it)},onArtifact={owner,file,size,sha->export.add(owner,file,size,sha)})
+                        }catch(e:CancellationException){throw e}
+                         catch(e:Exception){
+                            offline()
+                            report.appendLine("R541_INTEGRATION_BUILD=FAIL")
+                            report.appendLine("R541_INTEGRATION_FAILURE="+e.javaClass.simpleName+" "+(e.message?.takeIf{it.matches(Regex("R541_[A-Z0-9_]+"))}?:"UNSPECIFIED"))
+                            report.appendLine("R540_BUILD_MATRIX=NOT_RUN")
+                            report.appendLine("PHYSICAL_ARTIFACT_EXECUTION=NOT_RUN")
+                            report.appendLine("R540_ACTIVATION=NOT_AUTHORIZED")
+                            return@exportScope report.toString()
+                        }
+                        rows.forEach{report.appendLine(it)}
+                        progress(8,10)
+                        onStage("TARGET_FINAL_INPUT_VERIFY")
+                        val after=inputs()
+                        require(before==after){"R541_TARGET_INPUT_CHANGED"}
+                        after.toSortedMap().forEach{(key,value)->report.appendLine("R541_TARGET_INPUT_"+key+"="+value)}
+                        report.appendLine("R541_TARGET_ROOTS_UNCHANGED=PASS")
+                        report.appendLine("R541_INTEGRATION_BUILD=PASS")
+                        report.appendLine("R540_BUILD_MATRIX=NOT_RUN")
+                        report.appendLine("PHYSICAL_ARTIFACT_EXECUTION=NOT_RUN")
+                        report.appendLine("R540_STABLE_CLOSURE=NOT_VERIFIED")
+                        report.appendLine("R540_ACTIVATION=NOT_AUTHORIZED")
+                        val archive=export.publish(report.toString())
+                        report.appendLine("R541_EXPORT=READY")
+                        report.appendLine("R541_EXPORT_FILE="+archive.name)
+                        report.appendLine("R541_EXPORT_BYTES="+archive.length())
+                        progress(10,10)
+                        report.toString()
+                    }
+                }finally{root.deleteRecursively()}
+            }
+        }finally{networks.unregisterNetworkCallback(callback)}
     }
 }

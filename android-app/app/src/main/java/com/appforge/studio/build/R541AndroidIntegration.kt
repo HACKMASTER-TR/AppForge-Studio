@@ -20,7 +20,7 @@ internal object R541AndroidIntegration {
         if(file.name!=name)return
         checkpoint()
         require(size in 1..16L*1024*1024 && file.length()==size){"R541_INTEGRATION_INPUT_SIZE"}
-        val dst=File(root,name)
+        val dst=RecoveryPathAnchor.checkedAndroidPath(File(root,name))
         require(!dst.exists())
         file.copyTo(dst)
         require(VerifiedModuleDownload.sha(dst)==sha){"R541_INTEGRATION_INPUT_HASH"}
@@ -28,9 +28,11 @@ internal object R541AndroidIntegration {
 
     suspend fun build(app:Context,stage:R540MigrationStage,root:File,checkpoint:()->Unit,
         log:(String)->Unit,onArtifact:(OfflineModuleId,File,Long,String)->Unit):List<String> {
-        val html=File(root,inputNames.getValue(nodeId))
-        val library=File(root,inputNames.getValue(rustId))
-        require(R88ProjectMatrix.validOutput(html,nodeId) && R88ProjectMatrix.validOutput(library,rustId)){"R541_INTEGRATION_INPUT"}
+        val privateRoot=RecoveryPathAnchor.checkedAndroidPath(root)
+        val html=RecoveryPathAnchor.checkedAndroidPath(File(privateRoot,inputNames.getValue(nodeId)))
+        val library=RecoveryPathAnchor.checkedAndroidPath(File(privateRoot,inputNames.getValue(rustId)))
+        require(R88ProjectMatrix.validOutput(html,nodeId)){"R541_INTEGRATION_INPUT_NODE"}
+        require(R88ProjectMatrix.validOutput(library,rustId)){"R541_INTEGRATION_INPUT_RUST"}
         val htmlHash=VerifiedModuleDownload.sha(html)
         val soHash=VerifiedModuleDownload.sha(library)
         return R87PersistentContent.projectEvidenceCopy(app,OfflineModuleId.ANDROID_CORE,checkpoint,
@@ -128,6 +130,8 @@ internal object R541AndroidIntegration {
               </application>
             </manifest>
         """.trimIndent())
+        val values=File(main,"res/values").apply{check(mkdirs())}
+        File(values,"strings.xml").writeText("""<resources><string name="r541_probe">R541 Rust JNI</string></resources>""")
         val jni=File(main,"jniLibs/arm64-v8a").apply{check(mkdirs())}
         library.copyTo(File(jni,"libr88.so"))
         val java=File(main,"java/com/appforge/r88").apply{check(mkdirs())}
