@@ -90,7 +90,7 @@ test('R541 opt-in fixed artifacts are copied before cleanup and published only a
  assert.match(matrix,/onArtifact\(id,aab,size,sha\)/);
  assert.match(matrix,/onArtifact\(id,file,size,sha\)/);
  assert.match(evidence,/require\(inputs==after\)[\s\S]*?R540BuildEvidenceBinding.requireMatchingDiagnostic[\s\S]*?export.publish/);
- assert.match(evidence,/finally \{export\?\.close\(\)\}/);
+ assert.match(evidence,/finally \{export\?\.close\(\);integrationRoot\?\.deleteRecursively\(\)\}/);
  assert.match(archive,/StandardCopyOption.ATOMIC_MOVE/);
  assert.match(archive,/require\(rows.keys==expected.keys\)/);
  assert.match(screen,/ActivityResultContracts.CreateDocument\("application\/zip"\)/);
@@ -202,4 +202,25 @@ test('R541 fixed Expo and Portable fixtures explicitly display visible content w
  const core=readFileSync(new URL(base+'prepare-offline-pack.sh',import.meta.url),'utf8');
  assert.match(core,/setTextColor\(android.graphics.Color.WHITE\)/);
  assert.match(core,/APPFORGE_ANDROID_KOTLIN_.*KotlinProbe.verify/);
+});
+
+test('R541 Node and JNI integration uses exact fixed outputs and shared normal wrapper generator',()=>{
+ const script=readFileSync(new URL('../../android-app/app/src/main/assets/device-build/r88-project-matrix.sh',import.meta.url),'utf8');
+ const node=script.split("<<'R541_NODE_FIXTURE'\n")[1].split('\nR541_NODE_FIXTURE')[0];
+ for(const token of ['APPFORGE_R88_NODE_','(6*7)','background:#07101F','color:#FFFFFF','SAFE AREA TOP','SAFE AREA BOTTOM','Klavye testi'])assert.ok(node.includes(token));
+ const source=read('DeviceBuildEngine.kt'), integration=read('R541AndroidIntegration.kt'), evidence=read('R539DeviceEvidence.kt'), archive=read('R541ArtifactExport.kt');
+ assert.match(source,/val project=prepareWebWrapperProject\(context,draft,workspace,siteRoot,nodeWebAssets,fastWebBuild,stages\)/);
+ assert.match(integration,/DeviceBuildEngine.prepareWebWrapperProject\(app,draft,workspace,site,/);
+ assert.match(integration,/nodeWebAssets=true,fastWebBuild=false/);
+ assert.match(integration,/System.loadLibrary\("r88"\)/);
+ assert.match(integration,/int answer=Native.answer\(\)/);
+ assert.match(integration,/keepDebugSymbols \+= "\*\*\/libr88.so"/);
+ assert.match(integration,/lib\/arm64-v8a\/libr88.so/);
+ assert.match(integration,/R541ArtifactExport.digest\(it,size,checkpoint\)\}==expected/);
+ assert.match(integration,/--offline --no-daemon/);
+ assert.match(integration,/migrationStage=stage/);
+ assert.match(evidence,/if\(export!=null && matrixPassed && integrationPassed\)/);
+ assert.match(archive,/R541_INTEGRATION_BUILD=PASS/);
+ assert.match(archive,/R541_INTEGRATION_ARTIFACT=/);
+ assert.doesNotMatch(integration,/\.select\(|\.rollback\(|installSelected/);
 });

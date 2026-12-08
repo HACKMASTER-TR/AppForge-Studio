@@ -51,7 +51,9 @@ internal object R539DeviceEvidence {
                 val results = StringBuilder(if(migrationStage==null) "APPFORGE_R539_OFFLINE_EVIDENCE_V1\n" else "APPFORGE_R540_CANDIDATE_EVIDENCE_V1\n")
                 if(migrationStage!=null)results.appendLine("R540_STAGE="+migrationStage.checkedHome(app).name)
                 val export=if(retainArtifacts)R541ArtifactExport(R541ArtifactExport.directory(app.noBackupFilesDir),requireNotNull(migrationStage).checkedHome(app).name,::checkOffline) else null
+                val integrationRoot=if(migrationStage!=null)File(app.cacheDir,"r541-integration-"+UUID.randomUUID()) else null
                 try {
+                if(integrationRoot!=null)check(integrationRoot.mkdir())
                 var completed = 0
                 suspend fun fixture(id: OfflineModuleId, build: suspend (File) -> File) {
                     onStage("BUILD_"+id.name)
@@ -136,7 +138,10 @@ internal object R539DeviceEvidence {
                     output
                 }
 
-                results.append(R88ProjectMatrix.run(app, canceled = ::checkOffline, strictOffline = true,migrationStage=migrationStage,onStage={onStage("BUILD_"+it.name)},onResult=onResult,onArtifact={id,file,size,sha->export?.add(id,file,size,sha)}) { count, _ ->
+                results.append(R88ProjectMatrix.run(app, canceled = ::checkOffline, strictOffline = true,migrationStage=migrationStage,onStage={onStage("BUILD_"+it.name)},onResult=onResult,onArtifact={id,file,size,sha->
+                    export?.add(id,file,size,sha)
+                    if(integrationRoot!=null)R541AndroidIntegration.capture(integrationRoot,id,file,size,sha,::checkOffline)
+                }) { count, _ ->
                     progress(completed + count, 10)
                 })
                 checkOffline()
@@ -145,7 +150,24 @@ internal object R539DeviceEvidence {
                     val passed=results.lineSequence().filter{it.matches(Regex("[A-Z_]+ PROJECT=PASS .+"))}
                         .map{it.substringBefore(' ')}.toList()
                     val expected=R540MigrationStage.order.map{it.name}.toSet()
-                    results.appendLine("R540_BUILD_MATRIX="+(if(passed.size==10 && passed.toSet()==expected)"PASS" else "FAIL"))
+                    val matrixPassed=passed.size==10 && passed.toSet()==expected
+                    results.appendLine("R540_BUILD_MATRIX="+(if(matrixPassed)"PASS" else "FAIL"))
+                    var integrationPassed=false
+                    if(matrixPassed) {
+                        onStage("ANDROID_INTEGRATION")
+                        try {
+                            val rows=R541AndroidIntegration.build(app,migrationStage,requireNotNull(integrationRoot),::checkOffline,
+                                log={results.appendLine(it)},onArtifact={id,file,size,sha->export?.add(id,file,size,sha)})
+                            rows.forEach{results.appendLine(it)}
+                            integrationPassed=true
+                        } catch(e:CancellationException){throw e}
+                          catch(e:Exception){
+                            checkOffline()
+                            val reason=e.message?.takeIf{it.matches(Regex("R541_[A-Z0-9_]+"))}?:"UNSPECIFIED"
+                            results.appendLine("R541_INTEGRATION_FAILURE="+e.javaClass.simpleName+" "+reason)
+                        }
+                    }
+                    results.appendLine("R541_INTEGRATION_BUILD="+(if(integrationPassed)"PASS" else if(matrixPassed)"FAIL" else "SKIPPED"))
                     onStage("FINAL_INPUT_VERIFY")
                     val after=migrationStage.evidenceInputs(app,::checkOffline)
                     require(inputs==after){"R540_EVIDENCE_INPUTS_CHANGED"}
@@ -154,7 +176,7 @@ internal object R539DeviceEvidence {
                     results.appendLine("R540_ACTIVATION=NOT_AUTHORIZED")
                     results.appendLine("APPFORGE_R540_CANDIDATE_EVIDENCE_END")
                     migrationStage.recordEvidence(app,results.toString())
-                    if(export!=null && passed.size==10 && passed.toSet()==expected){
+                    if(export!=null && matrixPassed && integrationPassed){
                         onStage("ARTIFACT_EXPORT")
                         R540BuildEvidenceBinding.requireMatchingDiagnostic(results.toString(),migrationStage.checkedHome(app).name,after)
                         val archive=export.publish(results.toString())
@@ -163,7 +185,7 @@ internal object R539DeviceEvidence {
                     }
                 } else results.appendLine("APPFORGE_R539_OFFLINE_EVIDENCE_END")
                 results.toString()
-                } finally {export?.close()}
+                } finally {export?.close();integrationRoot?.deleteRecursively()}
             }
         } finally {
             networks.unregisterNetworkCallback(callback)

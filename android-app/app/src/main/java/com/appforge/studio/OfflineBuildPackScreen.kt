@@ -1004,7 +1004,7 @@ internal object ModuleInstallOperations {
             }
             if(r540Selected!=null)Row(verticalAlignment=Alignment.CenterVertically) {
                 Checkbox(r541Retain,{r541Retain=it})
-                Text("13 doğrulanmış test çıktısını ZIP olarak sakla")
+                Text("15 doğrulanmış test çıktısını ZIP olarak sakla")
             }
             if(r540Selected!=null)TextButton(enabled=!busy && !preparing,onClick={
                 val id=requireNotNull(r540Selected)

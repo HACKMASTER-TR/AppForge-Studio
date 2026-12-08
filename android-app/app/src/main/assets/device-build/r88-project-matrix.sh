@@ -42,7 +42,12 @@ case "$MODULE" in
    mkdir /workspace/source
    cd /workspace/source
    printf '%s\n' '{"name":"r88-node","version":"1.0.0","private":true,"scripts":{"build":"node build.cjs"}}' > package.json
-   printf '%s\n' "const fs=require('fs'); fs.mkdirSync('dist',{recursive:true});fs.writeFileSync('dist/index.html','<!doctype html><html><body>APPFORGE_R88_NODE_'+(6*7)+'</body></html>');" > build.cjs
+   cat > build.cjs <<'R541_NODE_FIXTURE'
+const fs=require('fs');
+fs.mkdirSync('dist',{recursive:true});
+const marker='APPFORGE_R88_NODE_'+(6*7);
+fs.writeFileSync('dist/index.html','<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>R541 Node Web</title><style>html,body{margin:0;background:#07101F;color:#FFFFFF;font:16px sans-serif}main{box-sizing:border-box;min-height:100vh;display:flex;flex-direction:column;justify-content:space-between;text-align:center}header,footer{padding:12px;background:#174A63;color:#FFFFFF}p{margin:16px 8px;font-size:22px;font-weight:bold}input{margin:8px;padding:8px;max-width:80%}</style></head><body><main><header>SAFE AREA TOP</header><section><p>'+marker+'</p><input aria-label="Keyboard test" placeholder="Klavye testi"></section><footer>SAFE AREA BOTTOM</footer></main></body></html>');
+R541_NODE_FIXTURE
    echo R88_STAGE=NODE_BUILD
    /bin/sh /workspace/runtime/build-node.sh
    test "$(cat /workspace/.appforge-web-output)" = dist

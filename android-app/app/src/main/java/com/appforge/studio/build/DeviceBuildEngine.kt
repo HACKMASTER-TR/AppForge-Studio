@@ -1856,6 +1856,30 @@ object DeviceBuildEngine {
         fastWebBuild: Boolean = false
     ) {
         val stages = BuildStageTimings { state.logs.add(it) }
+        val project=prepareWebWrapperProject(context,draft,workspace,siteRoot,nodeWebAssets,fastWebBuild,stages)
+        state.logs.add("🤖 Android paketi cihazda oluşturuluyor.")
+        stages.measure(BuildStageTimings.Stage.PACKAGING) {
+            buildGradleProject(
+                context = context,
+                draft = draft,
+                project = project,
+                workspace = workspace,
+                rootfs = rootfs,
+                shell = shell,
+                state = state,
+                gradleVersion = "9.3.1",
+                useBuildCache =
+                    fastWebBuild
+            )
+        }
+    }
+
+    // Shared generator: normal Node/Web builds and fixed candidate-only integration
+    // use the same Java sources, config, manifest, resources and SDK properties.
+    internal fun prepareWebWrapperProject(
+        context:Context,draft:ProjectDraft,workspace:File,siteRoot:File?,
+        nodeWebAssets:Boolean,fastWebBuild:Boolean,stages:BuildStageTimings=BuildStageTimings()
+    ):File {
         WebviewProjectSettings.validate(draft)
         val project = File(workspace, "android-wrapper")
         project.deleteRecursively()
@@ -1958,21 +1982,12 @@ object DeviceBuildEngine {
                 fastWebBuild
         )
 
-        state.logs.add("🤖 Android paketi cihazda oluşturuluyor.")
-        stages.measure(BuildStageTimings.Stage.PACKAGING) {
-            buildGradleProject(
-                context = context,
-                draft = draft,
-                project = project,
-                workspace = workspace,
-                rootfs = rootfs,
-                shell = shell,
-                state = state,
-                gradleVersion = "9.3.1",
-                useBuildCache =
-                    fastWebBuild
-            )
-        }
+        return project
+    }
+
+    internal fun prepareR541JniScaffold(project:File) {
+        writeAndroidRootProject(project)
+        writeSdkFiles(project)
     }
 
     private fun buildAndroidProject(

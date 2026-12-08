@@ -61,11 +61,16 @@ internal class R541ArtifactExport(private val root:File,private val stage:String
         require(report.lineSequence().firstOrNull()=="APPFORGE_R540_CANDIDATE_EVIDENCE_V1")
         require(report.lineSequence().count{it=="R540_STAGE="+stage}==1)
         require(report.lineSequence().count{it=="R540_BUILD_MATRIX=PASS"}==1)
+        require(report.lineSequence().count{it=="R541_INTEGRATION_BUILD=PASS"}==1)
         require(report.lineSequence().count{it=="R540_ACTIVATION=NOT_AUTHORIZED"}==1)
         require(report.lineSequence().count{it=="PHYSICAL_ARTIFACT_EXECUTION=NOT_RUN"}==1)
         for((path,row) in rows){
             val owner=path.substringBefore('/')
             val file=path.substringAfter('/')
+            if(file in setOf("r541-node-android.apk","r541-rust-jni.apk")){
+                require(report.lineSequence().count{it=="R541_INTEGRATION_ARTIFACT="+path+" BYTES="+row.bytes+" SHA256="+row.sha}==1){"R541_EXPORT_REPORT_MISMATCH"}
+                continue
+            }
             val line=report.lineSequence().single{it.startsWith(owner+" PROJECT=PASS ")}
             val proof=if(file=="r539-output.aab")"AAB_BYTES="+row.bytes+" AAB_SHA256="+row.sha
                       else "ARTIFACT="+file+" BYTES="+row.bytes+" SHA256="+row.sha
@@ -95,9 +100,9 @@ internal class R541ArtifactExport(private val root:File,private val stage:String
             "WINDOWS_PORTABLE/windows-portable.exe" to 1,
             "ANDROID_CORE/r88-output.apk" to 1,"ANDROID_CORE/r539-output.aab" to 1,
             "EXPO_REACT_NATIVE/r88-output.apk" to 1,"EXPO_REACT_NATIVE/r539-output.aab" to 1,
-            "NODE_WEB/r88-output.html" to 1,
+            "NODE_WEB/r88-output.html" to 1,"NODE_WEB/r541-node-android.apk" to 1,
             "PYTHON_ANDROID/r88-output.apk" to 1,"PYTHON_ANDROID/r539-output.aab" to 1,
-            "RUST/r88-output.wasm" to 1,"RUST_ANDROID_NDK/r88-output.so" to 1,
+            "RUST/r88-output.wasm" to 1,"RUST_ANDROID_NDK/r88-output.so" to 1,"RUST_ANDROID_NDK/r541-rust-jni.apk" to 1,
             "WINDOWS_NATIVE/r88-output.exe" to 1)
         fun directory(noBackup:File):File {
             val parent=RecoveryPathAnchor.checkedAndroidPath(noBackup)

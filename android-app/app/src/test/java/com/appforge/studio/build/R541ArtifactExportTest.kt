@@ -15,10 +15,10 @@ class R541ArtifactExportTest {
         OfflineModuleId.WINDOWS_PORTABLE to listOf("windows-portable.exe"),
         OfflineModuleId.ANDROID_CORE to listOf("r88-output.apk","r539-output.aab"),
         OfflineModuleId.EXPO_REACT_NATIVE to listOf("r88-output.apk","r539-output.aab"),
-        OfflineModuleId.NODE_WEB to listOf("r88-output.html"),
+        OfflineModuleId.NODE_WEB to listOf("r88-output.html","r541-node-android.apk"),
         OfflineModuleId.PYTHON_ANDROID to listOf("r88-output.apk","r539-output.aab"),
         OfflineModuleId.RUST to listOf("r88-output.wasm"),
-        OfflineModuleId.RUST_ANDROID_NDK to listOf("r88-output.so"),
+        OfflineModuleId.RUST_ANDROID_NDK to listOf("r88-output.so","r541-rust-jni.apk"),
         OfflineModuleId.WINDOWS_NATIVE to listOf("r88-output.exe"))
     private fun sha(file:File)=MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString(""){"%02x".format(it.toInt() and 255)}
     private fun fixture(action:(File,File)->Unit){
@@ -30,16 +30,22 @@ class R541ArtifactExportTest {
         appendLine("R540_STAGE="+stage)
         for((id,files) in names){
             val dir=File(root,id.name).apply{mkdirs()}
-            val proofs=files.map{name->
+            val integration=mutableListOf<String>()
+            val proofs=files.mapNotNull{name->
                 val file=File(dir,name).apply{writeText(id.name+"/"+name)}
                 val digest=sha(file)
                 export.add(id,file,file.length(),digest)
-                if(name.endsWith(".aab"))"AAB_BYTES="+file.length()+" AAB_SHA256="+digest
+                if(name.startsWith("r541-")){
+                    integration.add("R541_INTEGRATION_ARTIFACT="+id.name+"/"+name+" BYTES="+file.length()+" SHA256="+digest)
+                    null
+                } else if(name.endsWith(".aab"))"AAB_BYTES="+file.length()+" AAB_SHA256="+digest
                 else "ARTIFACT="+name+" BYTES="+file.length()+" SHA256="+digest
             }
             appendLine(id.name+" PROJECT=PASS "+proofs.joinToString(" "))
+            integration.forEach{appendLine(it)}
         }
         appendLine("R540_BUILD_MATRIX=PASS")
+        appendLine("R541_INTEGRATION_BUILD=PASS")
         appendLine("PHYSICAL_ARTIFACT_EXECUTION=NOT_RUN")
         appendLine("R540_ACTIVATION=NOT_AUTHORIZED")
         appendLine("APPFORGE_R540_CANDIDATE_EVIDENCE_END")
@@ -48,7 +54,7 @@ class R541ArtifactExportTest {
         val archive=R541ArtifactExport(dir,stage).use{it.publish(fill(root,it))}
         assertEquals(archive,R541ArtifactExport.latest(root))
         ZipFile(archive).use{zip->
-            assertEquals(15,zip.size())
+            assertEquals(17,zip.size())
             for((id,files) in names)for(name in files){
                 val entry=zip.getEntry(id.name+"/"+name)
                 assertEquals(id.name+"/"+name,zip.getInputStream(entry).bufferedReader().use{it.readText()})
@@ -65,6 +71,22 @@ class R541ArtifactExportTest {
         }
         assertNull(R541ArtifactExport.latest(root))
         assertTrue(dir.listFiles().orEmpty().isEmpty())
+    }
+    @Test fun integrationProofRequired()=fixture{root,dir->
+        R541ArtifactExport(dir,stage).use{export->
+            val report=fill(root,export).replace("R541_INTEGRATION_BUILD=PASS","R541_INTEGRATION_BUILD=FAIL")
+            assertThrows(IllegalArgumentException::class.java){export.publish(report)}
+        }
+        assertNull(R541ArtifactExport.latest(root))
+    }
+    @Test fun integrationArtifactHashMustMatchReport()=fixture{root,dir->
+        R541ArtifactExport(dir,stage).use{export->
+            val report=fill(root,export).lineSequence().joinToString("\n"){
+                if(it.startsWith("R541_INTEGRATION_ARTIFACT=NODE_WEB/"))it.substringBefore("SHA256=")+"SHA256="+"0".repeat(64) else it
+            }
+            assertThrows(IllegalArgumentException::class.java){export.publish(report)}
+        }
+        assertNull(R541ArtifactExport.latest(root))
     }
     @Test fun wrongHashAndUnexpectedFileFailClosed()=fixture{root,dir->
         val file=File(root,"html-output.apk").apply{writeText("fixed")}
