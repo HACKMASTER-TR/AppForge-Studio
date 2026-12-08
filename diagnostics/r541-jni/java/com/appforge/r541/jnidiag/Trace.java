@@ -22,7 +22,10 @@ final class Trace {
     }
     static String read(Context c) {
         try(FileInputStream i=new FileInputStream(file(c))){
-            return new String(i.readNBytes(32768),StandardCharsets.UTF_8);
+            ByteArrayOutputStream out=new ByteArrayOutputStream();
+            byte[] buffer=new byte[2048];int n;
+            while(out.size()<32768 && (n=i.read(buffer,0,Math.min(buffer.length,32768-out.size())))!=-1)out.write(buffer,0,n);
+            return new String(out.toByteArray(),StandardCharsets.UTF_8);
         }catch(FileNotFoundException e){return "TRACE=NOT_STARTED\n";}
          catch(IOException e){return "TRACE_READ=FAIL\n";}
     }
