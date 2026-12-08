@@ -76,6 +76,8 @@ class MainActivity : Activity() {
          */
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
         window.setDecorFitsSystemWindows(false)
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        window.insetsController?.show(WindowInsets.Type.systemBars())
         root.setOnApplyWindowInsetsListener {
             view,
             insets ->
@@ -91,7 +93,7 @@ class MainActivity : Activity() {
             ) {
                 val bars =
                     insets.getInsetsIgnoringVisibility(
-                        WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+                        WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.mandatorySystemGestures()
                     )
                 val ime = insets.getInsets(WindowInsets.Type.ime())
 

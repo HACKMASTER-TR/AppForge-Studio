@@ -705,6 +705,7 @@ public final class FastActivity extends Activity {
             navigationBarColor
         );
 
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         applyAppForgeSystemBarMode();
     }
 
@@ -3158,32 +3159,11 @@ public final class FastActivity extends Activity {
             return;
         }
 
-        if (
-            config.optBoolean(
-                "fullscreen",
-                false
-            )
-        ) {
-            content.setPadding(
-                0,
-                0,
-                0,
-                0
-            );
-            return;
-        }
-
-        // Before API30 the normal window decor already fits system bars.
+        final boolean fullscreen=config.optBoolean("fullscreen",false);
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return;
-        final int baseLeft =
-            content.getPaddingLeft();
-        final int baseTop =
-            content.getPaddingTop();
-        final int baseRight =
-            content.getPaddingRight();
-        final int baseBottom =
-            content.getPaddingBottom();
-
+        // Owned content container: do not add already-applied inset padding.
+        // Background fills the actual reserved system-bar region.
+        content.setBackgroundColor(parseColor(config.optString("backgroundColor","#07101F"),Color.BLACK));
         content.setOnApplyWindowInsetsListener(
             (
                 view,
@@ -3202,11 +3182,10 @@ public final class FastActivity extends Activity {
                     Build.VERSION.SDK_INT >=
                         Build.VERSION_CODES.R
                 ) {
-                    android.graphics.Insets bars =
-                        insets.getInsetsIgnoringVisibility(
-                            android.view.WindowInsets.Type.systemBars()
-                            | android.view.WindowInsets.Type.displayCutout()
-                        );
+                    int types=android.view.WindowInsets.Type.displayCutout();
+                    if(!fullscreen)types|=android.view.WindowInsets.Type.systemBars()
+                        | android.view.WindowInsets.Type.mandatorySystemGestures();
+                    android.graphics.Insets bars = insets.getInsetsIgnoringVisibility(types);
                     android.graphics.Insets ime = insets.getInsets(android.view.WindowInsets.Type.ime());
 
                     left = Math.max(bars.left, ime.left);
@@ -3225,17 +3204,17 @@ public final class FastActivity extends Activity {
                 }
 
                 view.setPadding(
-                    baseLeft + left,
-                    baseTop + top,
-                    baseRight + right,
-                    baseBottom + bottom
+                    left,
+                    top,
+                    right,
+                    bottom
                 );
 
                 return insets;
             }
         );
 
-        content.requestApplyInsets();
+        content.post(content::requestApplyInsets);
     }
 
 }

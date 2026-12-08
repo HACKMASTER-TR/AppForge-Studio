@@ -69,9 +69,11 @@ public final class TinyHtmlActivity extends Activity {
         root.addView(web, new android.widget.FrameLayout.LayoutParams(-1,-1));
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(false);
+            getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
             root.setOnApplyWindowInsetsListener((view,insets) -> {
                 int types=android.view.WindowInsets.Type.displayCutout();
                 if (!fullscreen) types |= android.view.WindowInsets.Type.systemBars();
+                if (!fullscreen) types |= android.view.WindowInsets.Type.mandatorySystemGestures();
                 // Keep normal-mode bounds stable when system bars are transiently
                 // hidden. IME must be queried separately using visible insets.
                 android.graphics.Insets bars=insets.getInsetsIgnoringVisibility(types);

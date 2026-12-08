@@ -481,6 +481,7 @@ internal object RustProjectPolicy {
     fun verifyAndroidJniPackage(draft:ProjectDraft,kind:String,file:File) {
         if(sourceRoot(draft)==null || draft.sourceBuildEngine.trim().lowercase() !in setOf("android-gradle","android-ndk"))return
         val expected=requireAndroidJni(draft);val path=(if(kind=="aab")"base/" else "")+"lib/arm64-v8a/"+expected.name
+        if(kind=="apk")R541NativeZipLayout.verifyIfStored(file,path)
         java.util.zip.ZipFile(file).use { zip ->
             val nativePrefix=if(kind=="aab")"base/lib/" else "lib/"
             require(zip.entries().asSequence().filter{!it.isDirectory && it.name.startsWith(nativePrefix) && it.name.endsWith(".so")}.all{it.name.removePrefix(nativePrefix).substringBefore('/')=="arm64-v8a"}){"Rust JNI yalnız ARM64 için doğrulandı; Gradle abiFilters=arm64-v8a ile sınırlandırın"}

@@ -212,8 +212,12 @@ test('R541 Node and JNI integration uses exact fixed outputs and shared normal w
  assert.match(source,/val project=prepareWebWrapperProject\(context,draft,workspace,siteRoot,nodeWebAssets,fastWebBuild,stages\)/);
  assert.match(integration,/DeviceBuildEngine.prepareWebWrapperProject\(app,draft,workspace,site,/);
  assert.match(integration,/nodeWebAssets=true,fastWebBuild=false/);
- assert.match(integration,/System.loadLibrary\("r88"\)/);
- assert.match(integration,/int answer=Native.answer\(\)/);
+ const worker=readFileSync(new URL('../../android-app/app/src/main/assets/device-build/r541-jni/com/appforge/r541/jnidiag/WorkerActivity.java',import.meta.url),'utf8');
+ assert.match(worker,/System.loadLibrary\("r88"\)/);
+ assert.match(worker,/int answer=Native.answer\(\)/);
+ assert.match(integration,/android:process=":jni"/);
+ assert.match(integration,/useLegacyPackaging = false/);
+ assert.match(integration,/R541NativeZipLayout.requireAlignedStored/);
  assert.match(integration,/keepDebugSymbols \+= "\*\*\/libr88.so"/);
  assert.match(integration,/lib\/arm64-v8a\/libr88.so/);
  assert.match(integration,/R541ArtifactExport.digest\(it,size,checkpoint\)\}==expected/);
@@ -238,4 +242,16 @@ test('R541 targeted retry normalizes only known Android alias and never publishe
  assert.doesNotMatch(t,/recordEvidence\(|R540_BUILD_MATRIX=PASS/);
  assert.match(a,/if\(targeted\)expected.filterKeys/);
  assert.match(s,/integrationOnly=true/);
+});
+
+test('R541 owned wrappers reserve gesture and cutout insets without adding prior padding',()=>{
+ const base='../../android-app/app/src/main/assets/device-build/';
+ const normal=readFileSync(new URL(base+'FastActivity.java',import.meta.url),'utf8');
+ assert.match(normal,/mandatorySystemGestures\(\)/);
+ assert.match(normal,/SOFT_INPUT_ADJUST_RESIZE/);
+ assert.doesNotMatch(normal.slice(normal.indexOf('private void applyAppForgeSystemBarInsets()')),/baseBottom \+ bottom/);
+ const tiny=readFileSync(new URL('../../android-app/html-apk-template/src/main/java/com/appforge/htmlstub/TinyHtmlActivity.java',import.meta.url),'utf8');
+ assert.match(tiny,/mandatorySystemGestures\(\)/);
+ const policy=read('RustProjectPolicy.kt');
+ assert.match(policy,/if\(kind=="apk"\)R541NativeZipLayout.verifyIfStored/);
 });

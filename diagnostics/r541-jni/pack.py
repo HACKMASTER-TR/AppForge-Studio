@@ -15,8 +15,8 @@ def put(z,name,data,alignment):
     entry.compress_type=zipfile.ZIP_STORED
     offset=z.fp.tell()+30+len(name.encode("utf-8"))
     if offset%alignment:
-        padding=(-offset-4)%alignment
-        entry.extra=struct.pack("<HH",0xd935,padding)+bytes(padding)
+        padding=(-offset-6)%alignment
+        entry.extra=struct.pack("<HHH",0xd935,padding+2,alignment)+bytes(padding)
     z.writestr(entry,data)
 with zipfile.ZipFile(template) as z,zipfile.ZipFile(output,"x") as out:
     names=z.namelist()

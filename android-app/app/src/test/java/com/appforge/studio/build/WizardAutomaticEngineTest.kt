@@ -25,6 +25,15 @@ class WizardAutomaticEngineTest {
         assertTrue(result.billingEnabled)
         assertTrue(FeatureSupportMatrix.conflicts(result).isNotEmpty())
     }
+    @Test fun detectedNonHtmlEnginesRemainUnchanged(){
+        for(engine in listOf("node-web","android-gradle","android-ndk","python-android","expo","react-native","windows-native","universal-cross-platform")){
+            val draft=ProjectDraft(sourceBuildEngine=engine,sourceTechnology=engine,normalHtmlEngine=true)
+            val resolved=WizardAutomaticEngine.resolve(draft)
+            assertEquals(engine,resolved.sourceBuildEngine)
+            assertFalse(resolved.normalHtmlEngine)
+            assertEquals(draft.copy(normalHtmlEngine=false),resolved)
+        }
+    }
     @Test fun detectedExpoIsNeverOverridden(){
         val draft=ProjectDraft(sourceBuildEngine="expo",sourceTechnology="expo",normalHtmlEngine=true)
         val result=WizardAutomaticEngine.resolve(draft)

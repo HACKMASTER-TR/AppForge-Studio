@@ -43,8 +43,9 @@ final class Trace {
         l.setPadding(pad,pad,pad,pad);
         if(Build.VERSION.SDK_INT>=30){
             a.getWindow().setDecorFitsSystemWindows(false);
+            a.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
             l.setOnApplyWindowInsetsListener((v,i)->{
-                android.graphics.Insets bars=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+                android.graphics.Insets bars=i.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.mandatorySystemGestures());
                 v.setPadding(pad+bars.left,pad+bars.top,pad+bars.right,pad+bars.bottom);return i;
             });
         }

@@ -51,7 +51,7 @@ internal object R541AndroidIntegration {
             val nodeProject=DeviceBuildEngine.prepareWebWrapperProject(app,draft,workspace,site,
                 nodeWebAssets=true,fastWebBuild=false)
             val jniProject=File(workspace,"r541-rust-project")
-            prepareJni(jniProject,library)
+            prepareJni(app,jniProject,library)
             val shell=LinuxShellEngine(app,candidateTermux=true)
             val rows=mutableListOf<String>()
             for((id,project) in listOf(nodeId to nodeProject,rustId to jniProject)){
@@ -81,6 +81,7 @@ internal object R541AndroidIntegration {
                     val expected=if(id==nodeId)htmlHash else soHash
                     val size=if(id==nodeId)html.length() else library.length()
                     require(entry.size==size && z.getInputStream(entry).use{R541ArtifactExport.digest(it,size,checkpoint)}==expected){"R541_INTEGRATION_PAYLOAD"}
+                    if(id==rustId)R541NativeZipLayout.requireAlignedStored(dest,name)
                     if(id==nodeId) {
                         val config=requireNotNull(z.getEntry("assets/appforge-fast.json"))
                         require(config.size in 1..65536)
@@ -98,35 +99,39 @@ internal object R541AndroidIntegration {
         }
     }
 
-    private fun prepareJni(project:File,library:File) {
+    private fun prepareJni(app:Context,project:File,library:File) {
         DeviceBuildEngine.prepareR541JniScaffold(project)
         File(project,"app").mkdirs()
         File(project,"app/build.gradle.kts").writeText("""
             plugins { id("com.android.application") }
             android {
-                namespace = "com.appforge.r88"
+                namespace = "com.appforge.r541.jnidiag"
                 compileSdk = 37
                 defaultConfig {
-                    applicationId = "com.appforge.r541.rustjni189"
+                    applicationId = "com.appforge.r541.rustjni191"
                     minSdk = 26
                     targetSdk = 37
                     versionCode = 1
                     versionName = "1.0"
                     ndk { abiFilters += "arm64-v8a" }
                 }
-                packaging { jniLibs { keepDebugSymbols += "**/libr88.so" } }
+                packaging { jniLibs {
+                    useLegacyPackaging = false
+                    keepDebugSymbols += "**/libr88.so"
+                } }
             }
         """.trimIndent())
         val main=File(project,"app/src/main").apply{check(mkdirs())}
         File(main,"AndroidManifest.xml").writeText("""
             <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-              <application android:allowBackup="false" android:label="R541 Rust JNI" android:theme="@android:style/Theme.Material.NoActionBar">
-                <activity android:name="com.appforge.r88.MainActivity" android:exported="true">
+              <application android:allowBackup="false" android:label="R541 Rust JNI" android:theme="@android:style/Theme.Material.NoActionBar" android:extractNativeLibs="false">
+                <activity android:name="com.appforge.r541.jnidiag.MainActivity" android:exported="true">
                   <intent-filter>
                     <action android:name="android.intent.action.MAIN"/>
                     <category android:name="android.intent.category.LAUNCHER"/>
                   </intent-filter>
                 </activity>
+                <activity android:name="com.appforge.r541.jnidiag.WorkerActivity" android:exported="false" android:process=":jni"/>
               </application>
             </manifest>
         """.trimIndent())
@@ -134,46 +139,11 @@ internal object R541AndroidIntegration {
         File(values,"strings.xml").writeText("""<resources><string name="r541_probe">R541 Rust JNI</string></resources>""")
         val jni=File(main,"jniLibs/arm64-v8a").apply{check(mkdirs())}
         library.copyTo(File(jni,"libr88.so"))
-        val java=File(main,"java/com/appforge/r88").apply{check(mkdirs())}
-        File(java,"Native.java").writeText("""
-            package com.appforge.r88;
-            public final class Native {
-                public static native int answer();
-            }
-        """.trimIndent())
-        File(java,"MainActivity.java").writeText("""
-            package com.appforge.r88;
-            public final class MainActivity extends android.app.Activity {
-                @Override public void onCreate(android.os.Bundle state) {
-                    super.onCreate(state);
-                    android.widget.TextView view=new android.widget.TextView(this);
-                    view.setGravity(android.view.Gravity.CENTER);
-                    view.setTextSize(22);
-                    view.setTextColor(android.graphics.Color.WHITE);
-                    view.setBackgroundColor(0xff07101f);
-                    getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);
-                    if(android.os.Build.VERSION.SDK_INT>=30) {
-                        getWindow().setDecorFitsSystemWindows(false);
-                        android.view.WindowInsetsController controller=getWindow().getInsetsController();
-                        if(controller!=null)controller.show(android.view.WindowInsets.Type.systemBars());
-                        view.setOnApplyWindowInsetsListener((v,insets)->{
-                            android.graphics.Insets bars=insets.getInsetsIgnoringVisibility(android.view.WindowInsets.Type.systemBars()|android.view.WindowInsets.Type.displayCutout());
-                            android.graphics.Insets ime=insets.getInsets(android.view.WindowInsets.Type.ime());
-                            v.setPadding(Math.max(bars.left,ime.left),Math.max(bars.top,ime.top),Math.max(bars.right,ime.right),Math.max(bars.bottom,ime.bottom));
-                            return insets;
-                        });
-                    }
-                    setContentView(view);
-                    view.post(view::requestApplyInsets);
-                    try {
-                        System.loadLibrary("r88");
-                        int answer=Native.answer();
-                        view.setText("R541 RUST JNI\nNATIVE_RESULT="+answer+"\n"+(answer==42?"JNI_APP_INTEGRATION=PASS":"JNI_APP_INTEGRATION=FAIL"));
-                    } catch(LinkageError|RuntimeException failure) {
-                        view.setText("JNI_APP_INTEGRATION=FAIL\n"+failure.getClass().getSimpleName());
-                    }
-                }
-            }
-        """.trimIndent())
+        for(path in listOf("com/appforge/r88/Native.java","com/appforge/r541/jnidiag/Trace.java",
+            "com/appforge/r541/jnidiag/MainActivity.java","com/appforge/r541/jnidiag/WorkerActivity.java")){
+            val dest=File(main,"java/"+path)
+            require(dest.parentFile!!.isDirectory || dest.parentFile!!.mkdirs())
+            app.assets.open("device-build/r541-jni/"+path).use{input->dest.outputStream().use{input.copyTo(it)}}
+        }
     }
 }
