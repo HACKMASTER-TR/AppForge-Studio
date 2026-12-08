@@ -1,5 +1,5 @@
 name: R540 unified v182 unsigned candidate (not installable)
-# v182 canonical local HTML URL and focused physical probe.
+# v182 HTML routing regression: model Uri.Builder authority accurately.
 on:
   push:
     branches: [candidate/r539-unified-stable-engines]
