@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory=$true)][string]$Study,
     [Parameter(Mandatory=$true)][string]$Work,
-    [Parameter(Mandatory=$true)][string]$Evidence
+    [Parameter(Mandatory=$true)][string]$Evidence,
+    [switch]$PortableStudy
 )
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path "$PSScriptRoot/../..").Path
@@ -139,8 +140,81 @@ console.log("R543_CARRIER_PARSER=PASS");
     $report.localStorage='PASS'
     $report.indexedDb='PASS'
     $report.runtimeCleanup='PASS'
+    if ($PortableStudy) {
+        # A separately compiled framework launcher, no Electron Builder/Packager.
+        # The exact archive digest is compiled into its code.
+        $runtimeZip="$Work/runtime-bundle.zip"
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [IO.Compression.ZipFile]::CreateFromDirectory("$Work/electron",$runtimeZip,[IO.Compression.CompressionLevel]::Optimal,$false)
+        $runtimeSha=(Get-FileHash -Algorithm SHA256 $runtimeZip).Hash.ToLowerInvariant()
+        $pin="$Work/RuntimePin.cs"
+        "internal static class RuntimePin { internal const string Sha256 = ""$runtimeSha""; }" | Set-Content $pin -Encoding utf8
+        $compiler="$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+        if (-not (Test-Path $compiler)) { throw 'Framework compiler unavailable' }
+        $launcher="$Work/launcher.exe"
+        & $compiler /nologo /target:exe /platform:x64 /optimize+ "/out:$launcher" /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "$repo/windows-host/research/R543Launcher.cs" $pin
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path $launcher)) { throw 'Launcher compilation failed' }
+        $report.frameworkCompiler=(Get-Item $compiler).VersionInfo.FileVersion
+        $report.runtimeZipSha256=$runtimeSha
+        $report.launcherSha256=(Get-FileHash -Algorithm SHA256 $launcher).Hash.ToLowerInvariant()
+        $host="$Work/portable-base.exe"
+        Copy-Item $launcher $host
+        $stream=[IO.File]::Open($host,[IO.FileMode]::Append)
+        try {
+            $zipStream=[IO.File]::OpenRead($runtimeZip)
+            try { $zipStream.CopyTo($stream); $length=[BitConverter]::GetBytes([long]$zipStream.Length) }
+            finally { $zipStream.Dispose() }
+            if ([BitConverter]::IsLittleEndian) { [Array]::Reverse($length) }
+            $stream.Write($length,0,$length.Length)
+            $magic=[Text.Encoding]::ASCII.GetBytes('AFHOSTZIP01!')
+            $stream.Write($magic,0,$magic.Length)
+        } finally { $stream.Dispose() }
+        $report.baseHostSha256=(Get-FileHash -Algorithm SHA256 $host).Hash.ToLowerInvariant()
+        $report.baseHostBytes=(Get-Item $host).Length
+        $first="$Work/portable-first.exe"
+        Copy-Item $host $first
+        node "$app/scripts/append-smoke-payload.cjs" $first
+        if ($LASTEXITCODE -ne 0) { throw 'Portable payload append failed' }
+        node $parser $first
+        if ($LASTEXITCODE -ne 0) { throw 'Portable payload parser failed' }
+        New-Item -ItemType Directory "$Work/relocated" | Out-Null
+        $second="$Work/relocated/renamed.exe"
+        Copy-Item $first $second
+        # Use the actual launched EXE identity; no synthetic carrier override.
+        Remove-Item Env:PORTABLE_EXECUTABLE_FILE -ErrorAction SilentlyContinue
+        $env:LOCALAPPDATA="$Work/portable-localappdata"
+        New-Item -ItemType Directory $env:LOCALAPPDATA | Out-Null
+        $value='R543_PORTABLE_PERSISTENCE'
+        for ($n=1;$n -le 2;$n++) {
+            $candidate=@($first,$second)[$n-1]
+            $env:APPFORGE_HOST_SMOKE_FILE="$Evidence/portable-$n.json"
+            if ($n -eq 1) { $env:APPFORGE_HOST_SMOKE_WRITE_VALUE=$value }
+            else { Remove-Item Env:APPFORGE_HOST_SMOKE_WRITE_VALUE -ErrorAction SilentlyContinue }
+            $process=Start-Process -FilePath $candidate -WorkingDirectory (Split-Path $candidate) -PassThru -RedirectStandardOutput "$Evidence/portable-$n.stdout.log" -RedirectStandardError "$Evidence/portable-$n.stderr.log"
+            if (-not $process.WaitForExit(180000)) {
+                taskkill.exe /PID $process.Id /T /F 2>&1 | Out-File "$Evidence/portable-timeout-$n.log"
+                throw "Portable launch timeout $n"
+            }
+            if ($process.ExitCode -ne 0 -or -not (Test-Path $env:APPFORGE_HOST_SMOKE_FILE)) { throw "Portable exit $n code $($process.ExitCode)" }
+            $result=Get-Content $env:APPFORGE_HOST_SMOKE_FILE -Raw | ConvertFrom-Json
+            if ($result.payloadLoaded -ne $true -or $result.appId -ne 'com.appforge.windows.smoke' -or
+                $result.portableExecutableFile -ne $candidate -or $result.storageValue -ne $value -or
+                $result.smokeState.ready -ne $true -or [int]$result.smokeState.localStorageCount -ne $n -or
+                [int]$result.smokeState.indexedDbCount -ne $n) { throw "Portable persistence mismatch $n" }
+            if (Test-Path $result.runtimeRoot) { throw 'Payload cleanup failed' }
+            if (@(Get-ChildItem "$env:LOCALAPPDATA/AppForgeStudio" -Directory -Filter 'ResearchLauncher-*' -ErrorAction SilentlyContinue).Count -ne 0) { throw 'Launcher cleanup failed' }
+            if ($n -eq 1) { $portableData=$result.userDataPath }
+            elseif ($portableData -ne $result.userDataPath) { throw 'Relocation changed user data identity' }
+        }
+        $report.portableExe='UNSIGNED_RESEARCH_PASS'
+        $report.portableRelocation='PASS'
+        $report.portablePersistence='PASS'
+        $report.frameworkPrerequisite='DOTNET_FRAMEWORK_4_X'
+        $report.authenticode='NOT_SUPPORTED_IN_RESEARCH'
+        Write-Host 'R543_PORTABLE_RESEARCH=PASS ACTIVATION=NO'
+    }
     $report.status='PASS'
-    Write-Host 'R543_ASAR_DIRECTORY_HOST=PASS PORTABLE_EXE=NOT_IMPLEMENTED ACTIVATION=NO'
+    Write-Host "R543_ASAR_DIRECTORY_HOST=PASS PORTABLE_EXE=$($report.portableExe) ACTIVATION=NO"
 } catch {
     $report.error=$_.Exception.Message
     throw

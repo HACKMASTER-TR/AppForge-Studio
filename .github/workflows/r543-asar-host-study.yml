@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/r543-asar-host-study.yml'
       - 'quality/tools/r543-asar-host-study.ps1'
+      - 'windows-host/research/R543Launcher.cs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -32,7 +33,7 @@ jobs:
           if ((Get-FileHash -Algorithm SHA256 $lock).Hash.ToLowerInvariant() -ne '738555a7ec8af163647434dddd5ac99e8a9b4c2056f8703541957da490efed35') { throw "Lock hash mismatch" }
       - name: Verify ASAR app host, payload and two launches
         shell: pwsh
-        run: ./quality/tools/r543-asar-host-study.ps1 -Study "$env:RUNNER_TEMP/r543-locks/windows-asar-study" -Work "$env:RUNNER_TEMP/r543-asar-host" -Evidence "$pwd/r543-asar-evidence"
+        run: ./quality/tools/r543-asar-host-study.ps1 -Study "$env:RUNNER_TEMP/r543-locks/windows-asar-study" -Work "$env:RUNNER_TEMP/r543-asar-host" -Evidence "$pwd/r543-asar-evidence" -PortableStudy
       - uses: actions/upload-artifact@v4
         if: always()
         with:
