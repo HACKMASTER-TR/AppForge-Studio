@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Test native ARM64 distro clang against verified NDK r30 target resources.
+Never execute x86_64 executables from the NDK archive."""
+import importlib.util,json,pathlib,platform,shutil,stat,subprocess,sys,zipfile
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+spec=importlib.util.spec_from_file_location("archive",ROOT/"scripts/r543-archive-study.py")
+a=importlib.util.module_from_spec(spec);spec.loader.exec_module(a)
+def run(cmd,out,name,cwd):
+    p=subprocess.run(list(map(str,cmd)),cwd=cwd,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=180)
+    (out/(name+".log")).write_text(p.stdout)
+    if p.returncode:raise RuntimeError(name+" exit "+str(p.returncode)+": "+p.stdout[-1500:])
+    return p.stdout
+def extract(z,root):
+    prefix="android-ndk-r30/toolchains/llvm/prebuilt/linux-x86_64/"
+    for m in z.infolist():
+        if not m.filename.startswith(prefix):continue
+        rel=m.filename[len(prefix):]
+        if not (rel.startswith("sysroot/") or rel.startswith("lib/clang/")):continue
+        p=pathlib.PurePosixPath(rel)
+        if p.is_absolute() or ".." in p.parts or "\\" in rel or stat.S_ISLNK(m.external_attr>>16):raise ValueError("Unexpected target archive member")
+        dst=root.joinpath(*p.parts)
+        if m.is_dir():dst.mkdir(parents=True,exist_ok=True);continue
+        dst.parent.mkdir(parents=True,exist_ok=True)
+        with z.open(m) as src,dst.open("xb") as f:shutil.copyfileobj(src,f)
+def elf(path,out,name,work,symbol):
+    header=run(["readelf","-h",path],out,name+"-header",work)
+    seg=run(["readelf","-lW",path],out,name+"-segments",work)
+    sym=run(["readelf","--dyn-syms","--wide",path],out,name+"-symbols",work)
+    dynamic=run(["readelf","-dW",path],out,name+"-dynamic",work)
+    loads=[x.split() for x in seg.splitlines() if x.strip().startswith("LOAD ")]
+    if "AArch64" not in header or "DYN" not in header or not loads or any(int(x[-1],16)<16384 for x in loads) or symbol not in sym:raise ValueError("ELF validation")
+    if "(NEEDED)" not in dynamic or "libc.so" not in dynamic:raise ValueError("Android libc dependency absent")
+def main():
+    out=pathlib.Path(sys.argv[1]).resolve();out.mkdir()
+    work=out/"work";work.mkdir();report={"scope":"NATIVE_ARM64_HOST_NDK_R30_LINK_ONLY","activation":"NO","physicalAcceptance":"NOT_RUN","checks":{}}
+    try:
+        if platform.machine()!="aarch64":raise ValueError("ARM64 host required")
+        pin=next(x for x in json.loads((ROOT/"quality/acceptance/r539-upstream-archives.json").read_text())["archives"] if x["file"]=="android-ndk-r30-linux.zip")
+        report["archive"]=a.verify(pin,work,keep=True)
+        with zipfile.ZipFile(work/pin["file"]) as z:extract(z,work/"target")
+        (work/pin["file"]).unlink()
+        root=work/"target/sysroot"
+        resources=[p for p in (work/"target/lib/clang").iterdir() if (p/"include/stddef.h").is_file()]
+        if len(resources)!=1:raise ValueError("Ambiguous NDK compiler resource directory")
+        res=resources[0]
+        cc=shutil.which("clang-21");cxx=shutil.which("clang++-21");lld=shutil.which("ld.lld-21")
+        if not all((cc,cxx,lld)):raise ValueError("Native clang/clang++/lld 21 not available")
+        for name,exe in [("clang",cc),("clang++",cxx),("lld",lld)]:
+            with pathlib.Path(exe).open("rb") as f:
+                if a.machine(f.read(20))!="aarch64":raise ValueError("Native host ELF required")
+            report[name]=run([exe,"--version"],out,name+"-version",work).splitlines()[0]
+        report["targetResourceDir"]=res.name
+        common=["--target=aarch64-linux-android26","--sysroot="+str(root),"-resource-dir="+str(res),"--ld-path="+lld,"-shared","-fPIC","-Wl,-z,max-page-size=16384","-Wl,-z,common-page-size=16384","-Wl,--no-undefined"]
+        (work/"jni.c").write_text('#include <jni.h>\n#include <unistd.h>\nJNIEXPORT jint JNICALL Java_com_appforge_r543_Probe_value(JNIEnv *e,jclass c) { return getpid()>0?42:0; }\n')
+        (work/"exception.cpp").write_text('#include <stdexcept>\nextern "C" int appforge_cpp_42() { try { throw std::runtime_error("fixture"); } catch(const std::exception&) { return 42; } }\n')
+        for name,exe,source,symbol in [("jni",cc,"jni.c","Java_com_appforge_r543_Probe_value"),("cpp-exception",cxx,"exception.cpp","appforge_cpp_42")]:
+            try:
+                target=work/(name+".so")
+                run([exe,*common,work/source,"-o",target],out,name+"-link",work)
+                elf(target,out,name,work,symbol)
+                report["checks"][name]="PASS"
+            except Exception as e:report["checks"][name]={"status":"FAIL","error":str(e)}
+    except Exception as e:report["error"]=str(e)
+    finally:
+        shutil.rmtree(work)
+        (out/"report.json").write_text(json.dumps(report,indent=2));print(json.dumps(report),flush=True)
+    return 0 if len(report["checks"])==2 and all(x=="PASS" for x in report["checks"].values()) else 1
+if __name__=="__main__":raise SystemExit(main())

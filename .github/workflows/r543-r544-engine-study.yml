@@ -7,6 +7,7 @@ on:
       - 'scripts/r543-archive-study.py'
       - 'scripts/r543-host-compatibility.py'
       - 'scripts/r543-arm64-sdk-study.py'
+      - 'scripts/r543-arm64-ndk-study.py'
       - 'scripts/r543-expo-transform-study.cjs'
       - 'scripts/r544-storage-census.py'
       - 'quality/tests/test_r544_storage_census.py'
@@ -119,3 +120,26 @@ jobs:
           name: r543-arm64-sdk-evidence
           path: arm64-sdk-evidence/
           if-no-files-found: error
+  arm64-ndk:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify available distro compiler candidate
+        run: |
+          sudo apt-get update -qq
+          apt-cache policy clang-21 lld-21
+          sudo apt-get install -y --no-install-recommends clang-21 lld-21 binutils
+          dpkg-query -W clang-21 lld-21
+      - run: python3 scripts/r543-arm64-ndk-study.py arm64-ndk-evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r543-arm64-ndk-evidence
+          path: arm64-ndk-evidence/
+          if-no-files-found: warn
