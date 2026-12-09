@@ -48,6 +48,9 @@ object DeviceBuildEngine {
         @Volatile var packedNodeAndroidClone: Boolean = false,
         @Volatile var packedRustPythonClone: Boolean = false,
         @Volatile var r531PackedOwner: OfflineModuleId? = null,
+        val r542CandidateStage:String?=null,
+        @Volatile var r542Checkpoint:(()->Unit)?=null,
+        @Volatile var r542Handoff:Pair<File,R542WebHandoff.Proof>?=null,
         @Volatile var r527TaskCache: R527TaskCache.Session? = null,
         @Volatile var r528NativeCache: R527TaskCache.Session? = null,
         @Volatile var r528SourceSeal: String? = null,
@@ -77,7 +80,9 @@ object DeviceBuildEngine {
         projectZip: File?,
         preparationPermit:BuildModuleUsage.PreparationPermit?=null,
         preparationRoot:File?=null,
-        reservedBuildNo:Long?=null
+        reservedBuildNo:Long?=null,
+        candidateStageId:String?=null,
+        candidateApproved:Boolean=false
     ): DeviceBuildStart {
         val r522SubmittedNs = System.nanoTime()
         val effectiveDraft = if(preparationPermit!=null && preparationRoot!=null) draft
@@ -90,10 +95,14 @@ object DeviceBuildEngine {
             require(preparationPermit!=null && preparationRoot.isDirectory && preparationRoot.absoluteFile==preparationRoot.canonicalFile)
             require(preparationRoot.name.matches(Regex("\\.v3-stage-[0-9a-f-]{36}")) && preparationRoot.parentFile.canonicalFile==OfflineBuildPackManager.runtimeRootfs(context)?.parentFile?.canonicalFile)
         }
-        if(preparationRoot==null && !FastHtmlApkPolicy.isCandidate(effectiveDraft))OfflineBuildPackManager.recoverPending(context)
+        if(candidateStageId!=null){
+            require(com.appforge.studio.BuildConfig.DEBUG && candidateApproved &&
+                preparationPermit==null && preparationRoot==null && projectZip==null){"R542_EXPLICIT_DIAGNOSTIC_REQUIRED"}
+        }
+        if(candidateStageId==null && preparationRoot==null && !FastHtmlApkPolicy.isCandidate(effectiveDraft))OfflineBuildPackManager.recoverPending(context)
         val moduleLease=BuildModuleUsage.buildLease(preparationPermit)
         try {
-        OfflineBuildPackManager
+        if(candidateStageId==null)OfflineBuildPackManager
             .requireReadyForBuild(
                 context.applicationContext,
                 effectiveDraft
@@ -104,7 +113,7 @@ object DeviceBuildEngine {
             R501BuildIdentity.engineNumber(reservedBuildNo) {
                 AppForgeBuildNumberStore.next(context.applicationContext)
             }
-        val state = JobState(id = id, buildNo = buildNo,
+        val state = JobState(id = id, buildNo = buildNo,r542CandidateStage=candidateStageId,
             rustWorkflow = preparationPermit == null && RustProjectPolicy.hasRust(effectiveDraft),
             journal = if(preparationPermit==null) R516BuildJournal(context.applicationContext,id,buildNo) else null,
             expoDeadline = if (preparationPermit == null && effectiveSourceEngine(effectiveDraft) == "expo") R521ExpoDeadline(System.nanoTime()) else null)
@@ -120,6 +129,10 @@ object DeviceBuildEngine {
             try {
                 checkCancelled(state)
                 val app=context.applicationContext
+                if(candidateStageId!=null){
+                    runBlocking{runCandidateNormal(app,effectiveDraft,state,candidateStageId)}
+                    return@execute
+                }
                 val canUsePackedClone=preparationRoot==null && com.appforge.studio.BuildConfig.DEBUG &&
                     !FastHtmlApkPolicy.isCandidate(effectiveDraft)
                 val expoClone=canUsePackedClone && effectiveSourceEngine(effectiveDraft)=="expo" &&
@@ -314,6 +327,99 @@ object DeviceBuildEngine {
         }
         state.shellSessionId?.let { session -> state.shell?.cancel(session) }
         return true
+    }
+
+
+    /** Opt-in debug route only. Production start callers never pass a candidate ID.
+     * No selection pointer, active catalog, or original root is changed. */
+    private suspend fun runCandidateNormal(app:Context,draft:ProjectDraft,state:JobState,stageId:String){
+        validateCapabilities(draft)
+        require(draft.sourceMode==SourceMode.LOCAL && draft.signingMode==SigningMode.DEBUG &&
+            !RustProjectPolicy.hasRust(draft)){"R542_DIAGNOSTIC_SOURCE_SCOPE"}
+        val plan=R542CandidateExecution.plan(effectiveSourceEngine(draft),OfflineModules.forProject(draft))
+        if(OfflineModuleId.WINDOWS_PORTABLE in plan.bundled){
+            require(!WindowsPublisherSigningPolicy.signingRequested(app)){"R542_WINDOWS_SIGNING_UNVERIFIED"}
+            WindowsPortableHostStore.requireVerifiedHost(app)
+        }
+        val stage=R540MigrationStage.reopen(app,stageId)
+        stage.requireUnselected(app)
+        val networks=requireNotNull(app.getSystemService(ConnectivityManager::class.java))
+        val reconnected=java.util.concurrent.atomic.AtomicBoolean(false)
+        val callback=object:android.net.ConnectivityManager.NetworkCallback(){
+            override fun onAvailable(network:android.net.Network){
+                reconnected.set(true)
+                state.shellSessionId?.let{session->state.shell?.cancel(session)}
+            }
+        }
+        state.r542Checkpoint={
+            require(!reconnected.get() && networks.allNetworks.isEmpty()){"R542_NETWORK_ON"}
+        }
+        val checkpoint={checkCancelled(state)}
+        networks.registerNetworkCallback(android.net.NetworkRequest.Builder().clearCapabilities().build(),callback)
+        try{
+            checkpoint()
+            val scratch=java.nio.file.Files.createTempDirectory(
+                RecoveryPathAnchor.checkedAndroidPath(app.cacheDir).toPath(),"r542-normal-").toFile()
+            try{
+                val original=RecoveryPathAnchor.checkedAndroidPath(File(requireNotNull(draft.importedFolder)))
+                val originalSeal=R528SourceSeal.digest(original,checkpoint)
+                val snapshot=File(scratch,"source")
+                val copied=requireNotNull(R530SourceCopy.copyAndSeal(original,snapshot,checkpoint)){"R542_SOURCE_COPY_UNSUPPORTED"}
+                require(R528SourceSeal.digest(snapshot,checkpoint)==copied)
+                require(R528SourceSeal.digest(original,checkpoint)==originalSeal){"R542_SOURCE_CHANGED"}
+                val start=draft.startPage?.let{
+                    val path=RecoveryPathAnchor.checkedAndroidPath(File(it))
+                    require(path.toPath().startsWith(original.toPath())){"R542_START_PAGE"}
+                    File(snapshot,original.toPath().relativize(path.toPath()).toString()).path
+                }
+                val frozen=draft.copy(importedFolder=snapshot.path,startPage=start,allowDependencyDownloads=false)
+                if(effectiveSourceEngine(frozen)=="universal-cross-platform")
+                    R542UniversalTargets.validate(snapshot,requestedOutputs(frozen))
+                val frozenSeal=R528SourceSeal.digest(snapshot,checkpoint)
+                state.logs.add("R542_EXECUTION_OWNERS="+plan.owners.joinToString(","){it.name}+" ACTIVATION=NO")
+                R542CandidateExecution.sequential(plan,checkpoint,runProducer={owner->
+                    R87PersistentContent.projectEvidenceCopy(app,owner,checkpoint,timing={state.logs.add(it)},migrationStage=stage){clone,workspace->
+                        copyRuntimeAssets(app,File(workspace,"runtime"))
+                        requireNotNull(R530SourceCopy.copyAndSeal(snapshot,File(workspace,"source"),checkpoint))
+                        val shell=LinuxShellEngine(app,candidateTermux=true)
+                        state.shell=shell
+                        state.offline=true
+                        advanceProgress(state,15,"Node bağımsız ortamı")
+                        val site=compileNodeSite(frozen,workspace,clone,shell,state)
+                        val dest=File(scratch,"web-handoff")
+                        val proof=R542WebHandoff.capture(site,dest,checkpoint)
+                        state.r542Handoff=dest to proof
+                        state.logs.add("R542_WEB_HANDOFF_SHA256="+proof.digest()+" FILES="+proof.files.size)
+                    }
+                    state.logs.add("R542_PRODUCER_POSTCHECK=PASS OWNER="+owner.name)
+                },runConsumer={owner->
+                    R87PersistentContent.projectEvidenceCopy(app,owner,checkpoint,timing={state.logs.add(it)},migrationStage=stage){clone,_->
+                        runBuild(app,frozen,null,state,runtimeOverride=clone)
+                        require(state.status!="failed" && state.status!="cancelled"){"R542_NORMAL_BUILD_FAILED"}
+                        checkpoint()
+                    }
+                    state.logs.add("R542_CONSUMER_POSTCHECK=PASS OWNER="+owner.name)
+                })
+                require(R528SourceSeal.digest(snapshot,checkpoint)==frozenSeal &&
+                    R528SourceSeal.digest(original,checkpoint)==originalSeal){"R542_SOURCE_CHANGED"}
+                stage.requireUnselected(app)
+                if(OfflineModuleId.WINDOWS_PORTABLE in plan.bundled)
+                    WindowsPortableExePackager.verifyFinalArtifact(requireNotNull(state.exe))
+                checkpoint()
+                state.logs.add("R542_SOURCE_POSTCHECK=PASS")
+            }finally{
+                state.r542Handoff=null
+                state.shell=null;state.shellSessionId=null
+                val cleaned=R516WorkspaceCleanup.clean(app.cacheDir,state.id,listOfNotNull(state.apk,state.aab,state.exe))
+                check(scratch.deleteRecursively() && cleaned){"R542_WORKSPACE_CLEANUP_FAILED"}
+            }
+            checkpoint()
+            state.logs.add("R542_NORMAL_CANDIDATE=PASS ACTIVATION=NO")
+            state.complete("Aday normal derleme tamamlandı; mühürler ve geçici alan doğrulandı.")
+        }finally{
+            networks.unregisterNetworkCallback(callback)
+            state.r542Checkpoint=null
+        }
     }
 
     private fun runBuild(
@@ -567,6 +673,9 @@ object DeviceBuildEngine {
                     draft.iconUri.isNullOrBlank() && draft.firebaseConfigUri.isNullOrBlank()) {
                     state.r528SourceSeal=R530SourceCopy.copyAndSeal(sourceDir,target){checkCancelled(state)}
                 }
+                if(state.r542CandidateStage!=null){
+                    state.r528SourceSeal=requireNotNull(R530SourceCopy.copyAndSeal(sourceDir,target){checkCancelled(state)}){"R542_SOURCE_COPY_UNSUPPORTED"}
+                }
                 if(state.r528SourceSeal==null) {
                     check(sourceDir.copyRecursively(target, overwrite = true)) {
                         "Proje çalışma alanına kopyalanamadı."
@@ -602,7 +711,7 @@ object DeviceBuildEngine {
             advanceProgress(state, 12, "Araçlar hazırlanıyor")
             val shell =
                 LinuxShellEngine(
-                    context
+                    context,candidateTermux=state.r542CandidateStage!=null
                 )
             state.shell = shell
             advanceProgress(state, 15, "Toolchain hazırlanıyor")
@@ -639,7 +748,11 @@ object DeviceBuildEngine {
                 sourceEngine ==
                     "unknown"
 
-            if(state.packedExpoClone){
+            if(state.r542CandidateStage!=null){
+                require(runtimeOverride!=null && state.offline)
+                state.logs.add("R542_VERIFIED_CANDIDATE_CLONE=PASS")
+                advanceProgress(state,25,"Aday araçları doğrulandı")
+            } else if(state.packedExpoClone){
                 // Original sealed module was restored and fully verified by
                 // R87; never reinstall its tools in this cloned runtime.
                 require(sourceEngine=="expo" && runtimeOverride!=null)
@@ -848,7 +961,7 @@ object DeviceBuildEngine {
             }
 
             checkCancelled(state)
-            if(!state.packedExpoClone && !state.packedNodeAndroidClone && !state.packedRustPythonClone && state.r531PackedOwner==null)state.complete("✅ Hazır • Derleme tamamen cihaz üzerinde tamamlandı.")
+            if(state.r542CandidateStage==null && !state.packedExpoClone && !state.packedNodeAndroidClone && !state.packedRustPythonClone && state.r531PackedOwner==null)state.complete("✅ Hazır • Derleme tamamen cihaz üzerinde tamamlandı.")
         } catch (t: Throwable) {
             state.fail("❌ ${t.message ?: t.javaClass.simpleName}")
             // Android visibility fails closed for every route, including later Windows failure.
@@ -1794,18 +1907,11 @@ object DeviceBuildEngine {
         shell: LinuxShellEngine,
         state: JobState
     ) {
-        state.logs.add("📦 Node/Web bağımlılıkları hazırlanıyor.")
-        runShellBlocking(shell, rootfs, workspace, state, "APPFORGE_DEVICE_OFFLINE=${if (state.offline) 1 else 0} /bin/sh /workspace/runtime/build-node.sh", "node-web")
-
-        val relative = File(workspace, ".appforge-web-output").readText().trim()
-        require(relative.isNotBlank()) { "Web build çıktısı belirlenemedi." }
-
-        val site = File(File(workspace, "source"), relative).canonicalFile
-        require(site.isDirectory && File(site, "index.html").isFile) {
-            "Derlenmiş web index.html bulunamadı."
-        }
-
-        RustProjectPolicy.stageNodeWebPayload(draft,File(workspace,"source"),site)
+        val handoff=state.r542Handoff
+        val site=if(handoff!=null){
+            R542WebHandoff.verify(handoff.first,handoff.second){checkCancelled(state)}
+            handoff.first
+        }else compileNodeSite(draft,workspace,rootfs,shell,state)
         state.logs.add("✅ Web kaynakları derlendi.")
         state.progress = 55
 
@@ -1832,6 +1938,27 @@ object DeviceBuildEngine {
             siteRoot = site,
             state = state
         )
+        if(handoff!=null){
+            state.apk?.let{R542WebHandoff.verifyArchive(it,"assets/site/",handoff.second){checkCancelled(state)}}
+            state.aab?.let{R542WebHandoff.verifyArchive(it,"base/assets/site/",handoff.second){checkCancelled(state)}}
+            R542WebHandoff.verify(site,handoff.second){checkCancelled(state)}
+            state.logs.add("R542_ANDROID_WEB_PAYLOAD=PASS")
+        }
+    }
+
+    private fun compileNodeSite(draft:ProjectDraft,workspace:File,rootfs:File,shell:LinuxShellEngine,state:JobState):File {
+        state.logs.add("📦 Node/Web bağımlılıkları hazırlanıyor.")
+        val candidate=state.r542CandidateStage!=null
+        val source=File(workspace,"source")
+        if(candidate)require(File(source,"package-lock.json").isFile){"R542_NODE_LOCK_REQUIRED"}
+        val pin=if(candidate)"export PATH=/opt/appforge-device/node-26.14.0/bin:\$PATH; " else ""
+        runShellBlocking(shell,rootfs,workspace,state,pin+"APPFORGE_DEVICE_OFFLINE="+(if(state.offline)1 else 0)+" /bin/sh /workspace/runtime/build-node.sh","node-web")
+        val relative=File(workspace,".appforge-web-output").readText().trim()
+        require(relative.isNotBlank()){"Web build çıktısı belirlenemedi."}
+        val site=if(candidate)R542WebHandoff.resolveOutput(source,relative) else File(source,relative).canonicalFile
+        require(site.isDirectory && File(site,"index.html").isFile){"Derlenmiş web index.html bulunamadı."}
+        RustProjectPolicy.stageNodeWebPayload(draft,source,site)
+        return site
     }
 
     private fun resolveStaticWebRoot(draft: ProjectDraft, workspace: File): File? {
@@ -3254,6 +3381,7 @@ object DeviceBuildEngine {
 
     private fun checkCancelled(state: JobState) {
         check(!state.cancelled.get()) { "Derleme iptal edildi." }
+        state.r542Checkpoint?.invoke()
         state.expoDeadline?.requireRemaining(System.nanoTime(),state.packedExpoClone)
     }
 
