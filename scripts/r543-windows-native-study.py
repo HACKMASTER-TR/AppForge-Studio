@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build Windows x64 PE fixtures from byte-pinned existing MinGW and new host tools.
 Ephemeral Ubuntu CI only; does not upgrade MinGW headers to v14."""
-import hashlib,importlib.util,json,pathlib,platform,re,shutil,subprocess,sys,urllib.request,urllib.parse
+import hashlib,importlib.util,json,pathlib,platform,re,shutil,subprocess,sys,urllib.request,urllib.parse,urllib.error,time
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location("archive",ROOT/"scripts/r543-archive-study.py")
 a=importlib.util.module_from_spec(spec);spec.loader.exec_module(a)
@@ -17,19 +17,42 @@ def download(row,work):
     module,hostarch,pkg,version,arch,digest,size,url,*_=row
     if not re.fullmatch(r"[a-z0-9+.-]+",pkg) or not re.fullmatch("[a-f0-9]{64}",digest):raise ValueError("Package pin")
     if not url.startswith("https://snapshot.ubuntu.com/ubuntu/20261018T000000Z/pool/"):raise ValueError("Source origin")
-    size=int(size);target=work/(pkg+".deb");h=hashlib.sha256();n=0
-    with urllib.request.urlopen(url,timeout=90) as response,target.open("xb") as f:
-        if not response.geturl().startswith("https://snapshot.ubuntu.com/ubuntu/20261018T000000Z/pool/"):raise ValueError("Unexpected redirect")
-        while True:
-            data=response.read(1024*1024)
-            if not data:break
-            n+=len(data)
-            if n>size:raise ValueError("Package too large")
-            h.update(data);f.write(data)
-    if n!=size or h.hexdigest()!=digest:raise ValueError("Package digest mismatch "+pkg)
+    size=int(size);target=work/(pkg+".deb")
+    relative=url.split("/pool/",1)[1]
+    origins=[url,"https://ports.ubuntu.com/ubuntu-ports/pool/"+relative] if hostarch=="arm64" else [url,"https://archive.ubuntu.com/ubuntu/pool/"+relative]
+    if arch=="all":origins.append("https://archive.ubuntu.com/ubuntu/pool/"+relative)
+    def allowed(candidate):
+        p=urllib.parse.urlsplit(candidate)
+        return p.scheme=="https" and p.hostname in {"snapshot.ubuntu.com","ports.ubuntu.com","archive.ubuntu.com"} and p.port in (None,443) and not p.username and not p.password
+    class Redirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self,req,fp,code,msg,headers,newurl):
+            if not allowed(newurl):raise ValueError("Unexpected package redirect")
+            return super().redirect_request(req,fp,code,msg,headers,newurl)
+    errors=[];chosen=None
+    for origin in dict.fromkeys(origins):
+        for attempt in range(3):
+            h=hashlib.sha256();n=0
+            try:
+                with urllib.request.build_opener(Redirect()).open(origin,timeout=45) as response,target.open("xb") as f:
+                    if not allowed(response.geturl()):raise ValueError("Unexpected package source")
+                    while True:
+                        data=response.read(1024*1024)
+                        if not data:break
+                        n+=len(data)
+                        if n>size:raise ValueError("Package exceeds pin")
+                        h.update(data);f.write(data)
+                if n!=size or h.hexdigest()!=digest:raise ValueError("Package digest mismatch "+pkg)
+                chosen=origin;break
+            except (OSError,ValueError) as e:
+                target.unlink(missing_ok=True);errors.append({"origin":origin,"attempt":attempt+1,"error":str(e)})
+                print("PACKAGE_RETRY "+pkg+" "+str(e),flush=True)
+                if isinstance(e,ValueError) or getattr(e,"code",None) in (403,404):break
+                if attempt<2:time.sleep(2**attempt)
+        if chosen:break
+    if not chosen:raise RuntimeError("Exact pinned package unavailable "+pkg+" "+json.dumps(errors))
     for field,expected in (("Package",pkg),("Version",version),("Architecture",arch)):
         if subprocess.check_output(["dpkg-deb","-f",target,field],text=True).strip()!=expected:raise ValueError("Package identity "+pkg)
-    return target,{"package":pkg,"version":version,"arch":arch,"sha256":digest,"bytes":n}
+    return target,{"package":pkg,"version":version,"arch":arch,"sha256":digest,"bytes":n,"source":chosen,"priorErrors":errors}
 def main():
     out=pathlib.Path(sys.argv[1]).resolve();out.mkdir()
     work=out/"work";work.mkdir()

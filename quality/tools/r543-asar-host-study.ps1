@@ -367,6 +367,13 @@ console.log("R543_CARRIER_PARSER=PASS");
         $report.portablePersistence='PASS'
         $report.frameworkPrerequisite='DOTNET_FRAMEWORK_4_X'
         $report.signedPayloadLaunch='PASS'
+        # Export the exact UNSIGNED generic host only after all acceptance steps.
+        # Project packaging and icon mutation must precede any real signing.
+        $export=Join-Path $Evidence 'candidate-host'
+        New-Item -ItemType Directory $export | Out-Null
+        Copy-Item -LiteralPath $portableBase -Destination (Join-Path $export 'AppForge-R543-Host-UNSIGNED.exe')
+        if ((Get-FileHash (Join-Path $export 'AppForge-R543-Host-UNSIGNED.exe') -Algorithm SHA256).Hash.ToLowerInvariant() -ne $report.baseHostSha256) { throw 'Exported host hash mismatch' }
+        @{schema=1; revision='R543-ASAR-RESEARCH'; source=$report.source; bytes=$report.baseHostBytes; sha256=$report.baseHostSha256; runtimeZipSha256=$report.runtimeZipSha256; activation='NO'; signing='UNSIGNED_GENERIC_HOST'} | ConvertTo-Json | Set-Content (Join-Path $export 'host-receipt.json') -Encoding utf8
         Write-Host 'R543_PORTABLE_RESEARCH=PASS ACTIVATION=NO'
     }
     $report.status='PASS'

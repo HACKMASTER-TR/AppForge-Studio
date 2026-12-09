@@ -43,5 +43,14 @@ jobs:
         if: always()
         with:
           name: r543-asar-host-evidence
-          path: r543-asar-evidence/
+          path: |
+            r543-asar-evidence/
+            !r543-asar-evidence/candidate-host/**
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: r543-portable-candidate-host
+          path: r543-asar-evidence/candidate-host/
+          compression-level: 0
           if-no-files-found: error
