@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Test native ARM64 distro clang against verified NDK r30 target resources.
 Never execute x86_64 executables from the NDK archive."""
-import importlib.util,json,pathlib,platform,shutil,stat,subprocess,sys,zipfile
+import hashlib,importlib.util,json,pathlib,platform,shlex,shutil,stat,subprocess,sys,zipfile
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location("archive",ROOT/"scripts/r543-archive-study.py")
 a=importlib.util.module_from_spec(spec);spec.loader.exec_module(a)
@@ -50,13 +50,30 @@ def main():
                 if a.machine(f.read(20))!="aarch64":raise ValueError("Native host ELF required")
             report[name]=run([exe,"--version"],out,name+"-version",work).splitlines()[0]
         report["targetResourceDir"]=res.name
-        common=["--target=aarch64-linux-android26","--sysroot="+str(root),"-resource-dir="+str(res),"--ld-path="+lld,"-shared","-fPIC","-Wl,-z,max-page-size=16384","-Wl,-z,common-page-size=16384","-Wl,--no-undefined"]
+        builtins=res/"lib/linux/libclang_rt.builtins-aarch64-android.a"
+        unwind=res/"lib/linux/aarch64/libunwind.a"
+        for label,lib in (("compilerRt",builtins),("libunwind",unwind)):
+            if not lib.is_file() or lib.is_symlink():raise ValueError("Missing pinned target runtime: "+str(lib))
+            with lib.open("rb") as f:
+                if f.read(8)!=b"!<arch>\\n":raise ValueError("Invalid target runtime archive")
+            report[label]={"path":str(lib.relative_to(work/"target")),"sha256":hashlib.sha256(lib.read_bytes()).hexdigest()}
+        common=["--target=aarch64-linux-android26","--sysroot="+str(root),"-resource-dir="+str(res),"--ld-path="+lld,
+                "--rtlib=compiler-rt","--unwindlib=libunwind","-L"+str(unwind.parent),
+                "-shared","-fPIC","-Wl,-z,max-page-size=16384","-Wl,-z,common-page-size=16384","-Wl,--no-undefined"]
         (work/"jni.c").write_text('#include <jni.h>\n#include <unistd.h>\nJNIEXPORT jint JNICALL Java_com_appforge_r543_Probe_value(JNIEnv *e,jclass c) { return getpid()>0?42:0; }\n')
         (work/"exception.cpp").write_text('#include <stdexcept>\nextern "C" int appforge_cpp_42() { try { throw std::runtime_error("fixture"); } catch(const std::exception&) { return 42; } }\n')
         for name,exe,source,symbol in [("jni",cc,"jni.c","Java_com_appforge_r543_Probe_value"),("cpp-exception",cxx,"exception.cpp","appforge_cpp_42")]:
             try:
                 target=work/(name+".so")
-                run([exe,*common,work/source,"-o",target],out,name+"-link",work)
+                flags=common+(["-stdlib=libc++"] if name=="cpp-exception" else [])
+                driver=run([exe,*flags,"-###",work/source,"-o",target],out,name+"-driver",work)
+                link_lines=[line for line in driver.splitlines() if line.lstrip().startswith('"') and lld in line]
+                if len(link_lines)!=1:raise ValueError("Expected exact native LLD driver invocation")
+                args=shlex.split(link_lines[0])
+                if any(arg in ("-lgcc","-lgcc_s","-lstdc++") for arg in args):raise ValueError("Unexpected GNU target runtime")
+                if str(builtins) not in args:raise ValueError("Pinned Android compiler-rt not selected")
+                if not any(arg in ("-lunwind",str(unwind)) for arg in args):raise ValueError("Android unwind runtime not selected")
+                run([exe,*flags,work/source,"-o",target],out,name+"-link",work)
                 elf(target,out,name,work,symbol)
                 report["checks"][name]="PASS"
             except Exception as e:report["checks"][name]={"status":"FAIL","error":str(e)}
