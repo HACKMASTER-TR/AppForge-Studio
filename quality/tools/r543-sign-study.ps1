@@ -13,6 +13,19 @@ function Stage([string]$Name) {
     Add-Content -LiteralPath "$Evidence/stages.log" -Value $line
 }
 try {
+    if ($env:GITHUB_ACTIONS -ne 'true' -or $env:GITHUB_REPOSITORY -ne 'HACKMASTER-TR/AppForge-Studio' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
+        throw 'Disposable GitHub-hosted research runner required'
+    }
+    Stage 'CERT_PROVIDER_BEGIN'
+    Import-Module Microsoft.PowerShell.Security -ErrorAction Stop
+    Get-PSProvider -PSProvider Certificate -ErrorAction Stop | Format-List Name,ModuleName,Drives | Out-String | Write-Host
+    if (-not (Get-PSDrive -Name Cert -ErrorAction SilentlyContinue)) {
+        New-PSDrive -Name Cert -PSProvider Certificate -Root '\' -Scope Global -ErrorAction Stop | Out-Null
+    }
+    if (-not (Test-Path -LiteralPath 'Cert:\CurrentUser\My') -or -not (Test-Path -LiteralPath 'Cert:\CurrentUser\Root')) {
+        throw 'Current-user certificate stores unavailable'
+    }
+    Stage 'CERT_PROVIDER_PASS'
     Stage 'CERT_CREATE_BEGIN'
     $cert=New-SelfSignedCertificate -Type CodeSigningCert -Subject $subject -CertStoreLocation 'Cert:\CurrentUser\My' -NotAfter (Get-Date).AddDays(1) -Provider 'Microsoft Software Key Storage Provider' -KeyAlgorithm RSA -KeyLength 2048 -HashAlgorithm SHA256
     $thumb=$cert.Thumbprint
@@ -43,8 +56,14 @@ try {
 } finally {
     Stage 'CERT_CLEANUP_BEGIN'
     if ($thumb) {
-        Remove-Item -LiteralPath "Cert:\CurrentUser\Root\$thumb" -ErrorAction Stop
-        Remove-Item -LiteralPath "Cert:\CurrentUser\My\$thumb" -DeleteKey -ErrorAction Stop
+        $rootPath="Cert:\CurrentUser\Root\$thumb"
+        $personalPath="Cert:\CurrentUser\My\$thumb"
+        try {
+            if (Test-Path -LiteralPath $rootPath) { Remove-Item -LiteralPath $rootPath -ErrorAction Stop }
+        } finally {
+            if (Test-Path -LiteralPath $personalPath) { Remove-Item -LiteralPath $personalPath -DeleteKey -ErrorAction Stop }
+        }
+        if ((Test-Path -LiteralPath $rootPath) -or (Test-Path -LiteralPath $personalPath)) { throw 'Temporary certificate cleanup failed' }
     }
     Stage 'CERT_CLEANUP_PASS'
 }
