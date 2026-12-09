@@ -55,7 +55,8 @@ def main():
         for label,lib in (("compilerRt",builtins),("libunwind",unwind)):
             if not lib.is_file() or lib.is_symlink():raise ValueError("Missing pinned target runtime: "+str(lib))
             with lib.open("rb") as f:
-                if f.read(8)!=b"!<arch>\\n":raise ValueError("Invalid target runtime archive")
+                header=f.read(8)
+                if header!=bytes.fromhex("213c617263683e0a"):raise ValueError("Invalid target runtime archive "+label+" header="+header.hex())
             report[label]={"path":str(lib.relative_to(work/"target")),"sha256":hashlib.sha256(lib.read_bytes()).hexdigest()}
         common=["--target=aarch64-linux-android26","--sysroot="+str(root),"-resource-dir="+str(res),"--ld-path="+lld,
                 "--rtlib=compiler-rt","--unwindlib=libunwind","-L"+str(unwind.parent),
@@ -72,7 +73,8 @@ def main():
                 args=shlex.split(link_lines[0])
                 if any(arg in ("-lgcc","-lgcc_s","-lstdc++") for arg in args):raise ValueError("Unexpected GNU target runtime")
                 if str(builtins) not in args:raise ValueError("Pinned Android compiler-rt not selected")
-                if not any(arg in ("-lunwind",str(unwind)) for arg in args):raise ValueError("Android unwind runtime not selected")
+                if not any(arg in ("-lunwind","-l:libunwind.a",str(unwind)) for arg in args):raise ValueError("Android unwind runtime not selected")
+                if "-L"+str(unwind.parent) not in args and str(unwind) not in args:raise ValueError("Pinned unwind search path missing")
                 run([exe,*flags,work/source,"-o",target],out,name+"-link",work)
                 elf(target,out,name,work,symbol)
                 report["checks"][name]="PASS"
