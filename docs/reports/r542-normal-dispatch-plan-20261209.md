@@ -16,3 +16,7 @@ Pure shadow planner checks the exact existing module plan against a requested ow
 2. Approved-generation admission proof, signed complete closure, actual runtime route and candidate shell/clone lifetime, output held until original postcheck and cleanup; no silent fallback on failure.
 3. Normal import/build/execution tests with automatic routing for each supported source/output. Python normal template regression. No all-ten-current-APK acceptance inferred.
 4. Stable dependency/license inventory, measured clone optimization without dropping verification, single versioned R2 generation, final acceptance, explicit activation and rollback.
+
+## Second increment: bytes-only Node handoff
+
+Explicit NODE_WEB + ANDROID_CORE demand is now SPLIT_REQUIRED, not an implicit Expo owner. Added R542WebHandoff with bounded full directory inventory, streaming file copy and SHA-256, original and destination recheck, fresh atomic destination, symlink/path/extra/missing rejection, and exact APK/AAB web asset verification. The existing fixed R541 Node Android fixture uses the new transfer and verifies its APK site. Current fixed fixture contains only index.html; multi-file and AAB verification covered by new host tests, not device evidence. Normal Node execution, separate candidate root orchestration for arbitrary imports, and approved selection remain unwired. No release or APK version increment. CI pending.

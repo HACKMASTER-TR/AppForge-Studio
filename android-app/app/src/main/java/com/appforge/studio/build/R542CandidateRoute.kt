@@ -7,7 +7,7 @@ package com.appforge.studio.build
  * Bundled artifacts are independent of the guest root.
  */
 internal object R542CandidateRoute {
-    enum class Status { BUNDLED_ONLY, SINGLE_OWNER, BLOCKED }
+    enum class Status { BUNDLED_ONLY, SINGLE_OWNER, SPLIT_REQUIRED, BLOCKED }
     data class Plan(val status:Status,val owner:OfflineModuleId?,val required:Set<OfflineModuleId>,
         val bundled:Set<OfflineModuleId>,val reason:String) {
         fun witness():String = "R542_CANDIDATE_ROUTE="+status.name+
@@ -28,6 +28,10 @@ internal object R542CandidateRoute {
         if(OfflineModuleId.FAST_HTML in bundled && required.size!=1)return blocked("MIXED_FAST_HTML")
         if(guest.isEmpty())return Plan(Status.BUNDLED_ONLY,null,required,bundled,"NO_GUEST_OWNER")
         if(OfflineModuleId.LINUX_RUNTIME !in guest)return blocked("INCOMPLETE_LINUX_CLOSURE")
+        val nodeAndroid=ModuleIsolationV1.request(OfflineModuleId.NODE_WEB).dependencyOrder.toSet()+
+            ModuleIsolationV1.request(OfflineModuleId.ANDROID_CORE).dependencyOrder
+        if(engine=="node-web" && guest==nodeAndroid)
+            return Plan(Status.SPLIT_REQUIRED,null,required,bundled,"NODE_TO_ANDROID_HANDOFF")
         // Do not implicitly use Expo's larger root to satisfy Node+Android.
         // Only a requested owner, with all its dependencies present in this
         // exact plan, may be a candidate for later verified dispatch.

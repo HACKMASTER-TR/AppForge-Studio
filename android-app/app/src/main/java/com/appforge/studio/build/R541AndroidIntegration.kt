@@ -42,8 +42,13 @@ internal object R541AndroidIntegration {
             for(name in listOf("FastActivity.java","AppForgeLocalAssets.java","AppForgeShareProvider.java","AppForgeDocuments.java","AppForgePdfReader.java")){
                 app.assets.open("device-build/"+name).use{input->File(runtime,name).outputStream().use{input.copyTo(it)}}
             }
-            val site=File(workspace,"r541-node-site").apply{check(mkdir())}
-            html.copyTo(File(site,"index.html"))
+            val producer=File(workspace,"r541-node-input").apply{check(mkdir())}
+            html.copyTo(File(producer,"index.html"))
+            val site=File(workspace,"r541-node-site")
+            val webProof=R542WebHandoff.capture(producer,site,checkpoint)
+            require(webProof.files.getValue("index.html").sha256==htmlHash)
+            log("R542_WEB_HANDOFF_SHA256="+webProof.digest()+" FILES="+webProof.files.size)
+
             val draft=ProjectDraft(appName="R541 Node Android",packageName="com.appforge.r541.node189",
                 importedFolder=site.path,startPage=File(site,"index.html").path,
                 sourceBuildEngine="node-web",splashEnabled=false,fileUpload=false,downloads=false,
@@ -83,6 +88,8 @@ internal object R541AndroidIntegration {
                     require(entry.size==size && z.getInputStream(entry).use{R541ArtifactExport.digest(it,size,checkpoint)}==expected){"R541_INTEGRATION_PAYLOAD"}
                     if(id==rustId)R541NativeZipLayout.requireAlignedStored(dest,name)
                     if(id==nodeId) {
+                        R542WebHandoff.verify(site,webProof,checkpoint)
+                        R542WebHandoff.verifyArchive(dest,"assets/site/",webProof,checkpoint)
                         val config=requireNotNull(z.getEntry("assets/appforge-fast.json"))
                         require(config.size in 1..65536)
                         val parsed=JSONObject(z.getInputStream(config).bufferedReader().use{it.readText()})

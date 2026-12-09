@@ -28,9 +28,9 @@ class R542CandidateRouteTest {
     }
     @Test fun nodeAndroidCannotBorrowExpo(){
         val plan=route("node-web",OfflineModuleId.NODE_WEB,OfflineModuleId.ANDROID_CORE)
-        assertEquals(R542CandidateRoute.Status.BLOCKED,plan.status)
+        assertEquals(R542CandidateRoute.Status.SPLIT_REQUIRED,plan.status)
         assertNull(plan.owner)
-        assertEquals("NO_SINGLE_REQUESTED_OWNER",plan.reason)
+        assertEquals("NODE_TO_ANDROID_HANDOFF",plan.reason)
     }
     @Test fun nodePortableCanUseSeparateVerifiedHost(){
         val plan=route("node-web",OfflineModuleId.NODE_WEB,OfflineModuleId.WINDOWS_PORTABLE)
