@@ -26,3 +26,5 @@ Directory-host CI 48257309580 passed, including parser, both launches, LocalStor
 
 ## Portable research compiler correction
 Run 48268769526: directory host checks completed; legacy Framework csc failed with CS1504 for R543Launcher.cs and RuntimePin.cs before a launcher could be built. Both paths were assembled using mixed slash separators. Use literal existing-file native FullName, native absolute output and response paths, and quoted response-file entries; preserve compiler response evidence. Normalize actual and expected portable path comparisons to native absolute paths. No compatibility or security bypass. Portable execution remains unverified until new CI succeeds.
+
+Run 48286251912: compiler path fix passed C# compilation (execution reached base host assignment). PowerShell rejected `$host` because `$Host` is a read-only automatic variable. Rename the local file path variable throughout the study to `$portableBase`. No launcher or production source change. Portable execution still pending.

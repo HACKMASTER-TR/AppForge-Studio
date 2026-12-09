@@ -174,9 +174,9 @@ console.log("R543_CARRIER_PARSER=PASS");
         $report.frameworkCompiler=(Get-Item $compiler).VersionInfo.FileVersion
         $report.runtimeZipSha256=$runtimeSha
         $report.launcherSha256=(Get-FileHash -Algorithm SHA256 $launcher).Hash.ToLowerInvariant()
-        $host="$Work/portable-base.exe"
-        Copy-Item $launcher $host
-        $stream=[IO.File]::Open($host,[IO.FileMode]::Append)
+        $portableBase="$Work/portable-base.exe"
+        Copy-Item $launcher $portableBase
+        $stream=[IO.File]::Open($portableBase,[IO.FileMode]::Append)
         try {
             $zipStream=[IO.File]::OpenRead($runtimeZip)
             try { $zipStream.CopyTo($stream); $length=[BitConverter]::GetBytes([long]$zipStream.Length) }
@@ -186,10 +186,10 @@ console.log("R543_CARRIER_PARSER=PASS");
             $magic=[Text.Encoding]::ASCII.GetBytes('AFHOSTZIP01!')
             $stream.Write($magic,0,$magic.Length)
         } finally { $stream.Dispose() }
-        $report.baseHostSha256=(Get-FileHash -Algorithm SHA256 $host).Hash.ToLowerInvariant()
-        $report.baseHostBytes=(Get-Item $host).Length
+        $report.baseHostSha256=(Get-FileHash -Algorithm SHA256 $portableBase).Hash.ToLowerInvariant()
+        $report.baseHostBytes=(Get-Item $portableBase).Length
         $first="$Work/portable-first.exe"
-        Copy-Item $host $first
+        Copy-Item $portableBase $first
         node "$app/scripts/append-smoke-payload.cjs" $first
         if ($LASTEXITCODE -ne 0) { throw 'Portable payload append failed' }
         node $parser $first
