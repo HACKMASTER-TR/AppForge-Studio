@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/r543-r544-engine-study.yml'
       - 'scripts/r543-archive-study.py'
+      - 'scripts/r543-host-compatibility.py'
       - 'scripts/r543-expo-transform-study.cjs'
       - 'scripts/r544-storage-census.py'
       - 'quality/tests/test_r544_storage_census.py'
@@ -75,3 +76,24 @@ jobs:
         with:
           name: r544-storage-census-host
           path: storage-evidence/
+  host-compatibility:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 scripts/r543-host-compatibility.py host-evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r543-host-${{ matrix.os }}
+          path: host-evidence/
+          if-no-files-found: error

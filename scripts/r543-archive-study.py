@@ -40,10 +40,11 @@ def inspect(path):
                     with t.extractfile(i) as f: return f.read(20)
                 record(i.name,i.size,read)
     return {"entries":entries,"expandedBytes":expanded,"elf":binaries}
-def verify(row,out):
+def verify(row,out,keep=False):
     name=row["file"]; size=row["bytes"]; url=row["url"]
     if pathlib.PurePath(name).name!=name or not allowed(url) or not 0<size<=2*1024**3 or not re.fullmatch("[0-9a-f]{64}",row["sha256"]): raise ValueError("Invalid pin")
     target=out/name; h=hashlib.sha256(); legacy=hashlib.sha1(); total=0
+    verified=False
     try:
         opener=urllib.request.build_opener(RestrictedRedirect())
         with opener.open(urllib.request.Request(url,headers={"User-Agent":"AppForge-R543-Archive-Audit/1"}),timeout=60) as response,target.open("xb") as f:
@@ -56,9 +57,11 @@ def verify(row,out):
                 h.update(chunk); legacy.update(chunk); f.write(chunk)
         if total!=size or h.hexdigest()!=row["sha256"]: raise ValueError("Archive SHA256/size mismatch")
         if row.get("legacySha1") and legacy.hexdigest()!=row["legacySha1"]: raise ValueError("Publisher SHA1 mismatch")
-        return {"file":name,"sha256":h.hexdigest(),"bytes":total,"status":"ARCHIVE_VERIFIED",**inspect(target)}
+        result={"file":name,"sha256":h.hexdigest(),"bytes":total,"status":"ARCHIVE_VERIFIED",**inspect(target)}
+        verified=True
+        return result
     finally:
-        target.unlink(missing_ok=True)
+        if not (verified and keep): target.unlink(missing_ok=True)
 def main():
     ap=argparse.ArgumentParser(); ap.add_argument("--shard",type=int,required=True); ap.add_argument("--count",type=int,default=4); ap.add_argument("--out",type=pathlib.Path,required=True)
     a=ap.parse_args()
