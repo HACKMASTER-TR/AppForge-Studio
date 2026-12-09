@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""R543 compatibility lock studies. No lifecycle scripts, build, or activation."""
+import base64
+import hashlib
+import importlib.util
+import io
+import json
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import urllib.parse
+import urllib.request
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+SPEC = importlib.util.spec_from_file_location("audit", ROOT / "scripts/r543-stable-audit.py")
+audit = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(audit)
+
+def get(url, limit):
+    if not audit.registry_url(url):
+        raise ValueError("Unapproved registry URL")
+    req = urllib.request.Request(url, headers={"User-Agent":"AppForge-R543-Lock-Study/1"})
+    with urllib.request.urlopen(req, timeout=60) as response:
+        if not audit.registry_url(response.geturl()):
+            raise ValueError("Unapproved redirect")
+        data = response.read(limit+1)
+    if len(data)>limit:
+        raise ValueError("Registry object too large")
+    return data
+
+def expo_pair(version):
+    meta = json.loads(get("https://registry.npmjs.org/expo/"+version, 4*1024*1024))
+    if meta.get("name")!="expo" or meta.get("version")!=version or meta.get("deprecated"):
+        raise ValueError("Expo identity")
+    dist = meta["dist"]
+    data = get(dist["tarball"], 64*1024*1024)
+    digest = "sha512-"+base64.b64encode(hashlib.sha512(data).digest()).decode()
+    if digest!=dist["integrity"]:
+        raise ValueError("Expo archive SRI mismatch")
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
+        member=archive.getmember("package/bundledNativeModules.json")
+        if not member.isfile() or member.size>1024*1024:
+            raise ValueError("Expo bundled native modules invalid")
+        bundled=json.load(archive.extractfile(member))
+    result={"expo":version}
+    for name in ("react","react-native"):
+        v=bundled[name]
+        if audit.release_kind(v)!="STABLE_SEMVER":
+            raise ValueError("Expo does not declare exact stable pair: "+name+" "+v)
+        result[name]=v
+    return result, {"archiveSha256":hashlib.sha256(data).hexdigest(),"archiveSRI":digest,"bundledNativeModules":result}
+
+def summarize(lock):
+    rows=audit.npm_entries(lock)
+    return dict(entries=len(rows), prereleases=[r for r in rows if r["kind"]!="STABLE_SEMVER"],
+                invalidPins=[r for r in rows if not r["sourcePinValid"]],
+                missingLicense=[r for r in rows if not r["license"]],
+                sourceStable=all(r["kind"]=="STABLE_SEMVER" and r["sourcePinValid"] and r["license"] for r in rows))
+
+def study(root, name, deps, dev=None):
+    folder=root/name
+    folder.mkdir()
+    manifest={"name":"appforge-r543-"+name,"version":"1.0.0","private":True,
+              "dependencies":deps,"devDependencies":dev or {}}
+    (folder/"package.json").write_text(json.dumps(manifest,indent=2)+"\n")
+    env=os.environ.copy()
+    env.update(NPM_CONFIG_REGISTRY="https://registry.npmjs.org/",NPM_CONFIG_IGNORE_SCRIPTS="true",
+               NPM_CONFIG_AUDIT="false",NPM_CONFIG_FUND="false",NPM_CONFIG_USERCONFIG=str(root/"empty-npmrc"),
+               NPM_CONFIG_CACHE=str(root/"npm-cache"))
+    cmd=["npm","install","--package-lock-only","--ignore-scripts","--strict-peer-deps",
+         "--engine-strict","--no-audit","--no-fund","--registry=https://registry.npmjs.org/"]
+    proc=subprocess.run(cmd,cwd=folder,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
+                        text=True,timeout=600)
+    (folder/"resolution.log").write_text(proc.stdout)
+    result={"name":name,"manifest":manifest,"resolutionExit":proc.returncode,"activation":"NO"}
+    if proc.returncode:
+        result["status"]="RESOLUTION_FAILED"
+        return result
+    path=folder/"package-lock.json"
+    lock=json.loads(path.read_text())
+    for key,version in {**deps,**(dev or {})}.items():
+        if lock["packages"]["node_modules/"+key]["version"]!=version:
+            raise ValueError("Direct pin mismatch: "+key)
+    result.update(summarize(lock))
+    result["lockSha256"]=hashlib.sha256(path.read_bytes()).hexdigest()
+    result["status"]="STABLE_SOURCE_STUDY_ONLY" if result["sourceStable"] else "STABLE_GATE_BLOCKED"
+    return result
+
+def main():
+    if len(sys.argv)!=2:
+        raise SystemExit("usage: r543-lock-study.py OUTPUT")
+    root=pathlib.Path(sys.argv[1]).resolve()
+    if root.exists():
+        raise ValueError("Fresh study directory required")
+    root.mkdir(parents=True)
+    (root/"empty-npmrc").write_text("")
+    results=[]
+    provenance={}
+    try:
+        deps,provenance=expo_pair("58.1.2")
+        results.append(study(root,"expo58",deps))
+    except (OSError,ValueError,KeyError,subprocess.TimeoutExpired) as exc:
+        results.append({"name":"expo58","status":"STUDY_BLOCKED","reason":str(exc)})
+    for name,deps,dev in [
+        ("windows-current",{"adm-zip":"0.6.0"},{"electron":"43.4.1","electron-builder":"26.15.3"}),
+        ("windows-latest",{"adm-zip":"0.6.1"},{"electron":"45.6.2","electron-builder":"26.18.0"}),
+        ("windows-runtime-only",{"adm-zip":"0.6.1"},{}),
+    ]:
+        try:
+            results.append(study(root,name,deps,dev))
+        except (OSError,ValueError,KeyError,subprocess.TimeoutExpired) as exc:
+            results.append({"name":name,"status":"STUDY_BLOCKED","reason":str(exc)})
+    report={"source":subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip(),
+            "node":subprocess.check_output(["node","--version"],text=True).strip(),
+            "npm":subprocess.check_output(["npm","--version"],text=True).strip(),
+            "expoProvenance":provenance,"studies":results,"scope":"LOCK_RESOLUTION_ONLY",
+            "physicalAcceptance":"NOT_RUN","activation":"NO"}
+    (root/"report.json").write_text(json.dumps(report,indent=2)+"\n")
+    shutil.rmtree(root/"npm-cache",ignore_errors=True)
+    for r in results:
+        print(json.dumps({k:v for k,v in r.items() if k not in ("prereleases","invalidPins","missingLicense")}|{
+            "prereleases":[(p["name"],p["version"]) for p in r.get("prereleases",[])],
+            "invalidPins":len(r.get("invalidPins",[])),"missingLicense":len(r.get("missingLicense",[]))},sort_keys=True))
+    print("R543_LOCK_STUDY_COMPLETE=YES ACTIVATION=NO")
+    return 0
+
+if __name__=="__main__":
+    sys.exit(main())

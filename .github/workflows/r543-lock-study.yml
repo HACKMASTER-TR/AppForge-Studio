@@ -1,0 +1,35 @@
+name: R543 isolated compatibility lock study
+on:
+  push:
+    branches: [candidate/r539-unified-stable-engines]
+    paths:
+      - 'scripts/r543-lock-study.py'
+      - 'quality/tests/test_r543_lock_study.py'
+      - '.github/workflows/r543-lock-study.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  resolve:
+    if: github.repository == 'HACKMASTER-TR/AppForge-Studio' && github.ref == 'refs/heads/candidate/r539-unified-stable-engines'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.14.0'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Study unit tests
+        run: python3 -m unittest quality.tests.test_r543_lock_study -v
+      - name: Resolve fresh compatibility studies without lifecycle scripts
+        run: python3 scripts/r543-lock-study.py r543-study
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r543-lock-studies
+          path: r543-study/
+          if-no-files-found: error
