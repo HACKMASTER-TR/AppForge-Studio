@@ -1,0 +1,77 @@
+name: R543-R544 parallel engine verification
+on:
+  push:
+    branches: [candidate/r539-unified-stable-engines]
+    paths:
+      - '.github/workflows/r543-r544-engine-study.yml'
+      - 'scripts/r543-archive-study.py'
+      - 'scripts/r543-expo-transform-study.cjs'
+      - 'scripts/r544-storage-census.py'
+      - 'quality/tests/test_r544_storage_census.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  archives:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2,3]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 scripts/r543-archive-study.py --shard ${{ matrix.shard }} --out archive-evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r543-archive-shard-${{ matrix.shard }}
+          path: archive-evidence/
+          if-no-files-found: error
+  expo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.14.0'
+      - name: Exact previously resolved Expo lock
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 48255037244 --repo HACKMASTER-TR/AppForge-Studio --name r543-lock-studies --dir "$RUNNER_TEMP/locks"
+          cd "$RUNNER_TEMP/locks/expo58-matched-dom"
+          echo '20251c77d413232271fe9ee04ee00267ef666f22d58be0757f63121439b6de9e  package-lock.json' | sha256sum -c -
+          npm ci --ignore-scripts --strict-peer-deps --engine-strict --no-audit --no-fund --registry=https://registry.npmjs.org/
+          echo '20251c77d413232271fe9ee04ee00267ef666f22d58be0757f63121439b6de9e  package-lock.json' | sha256sum -c -
+      - name: Isolated Babel transform (not native admission)
+        run: |
+          mkdir -p expo-evidence
+          node scripts/r543-expo-transform-study.cjs "$RUNNER_TEMP/locks/expo58-matched-dom" expo-evidence/report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r543-expo-transform
+          path: expo-evidence/
+          if-no-files-found: warn
+  storage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest quality.tests.test_r544_storage_census -v
+      - run: |
+          mkdir -p storage-evidence
+          python3 scripts/r544-storage-census.py --root "source=$PWD/windows-host" --root "scripts=$PWD/scripts" > storage-evidence/report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r544-storage-census-host
+          path: storage-evidence/
