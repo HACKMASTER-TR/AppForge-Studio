@@ -117,6 +117,7 @@ internal static class Launcher {
             // Each invocation owns a fresh private work directory; no shared cache.
             root=Path.Combine(temp,"AppForgeStudio","ResearchLauncher-"+Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(root);
+            Console.WriteLine("R543_LAUNCH_ROOT="+root);
             string zip=Path.Combine(root,"runtime.zip");
             using(var input=new FileStream(self,FileMode.Open,FileAccess.Read,FileShare.Read)) {
                 long end=ProjectEnd(input);
@@ -141,7 +142,7 @@ internal static class Launcher {
             var info=new ProcessStartInfo(exe);
             info.UseShellExecute=false; info.WorkingDirectory=runtime;
             info.EnvironmentVariables["PORTABLE_EXECUTABLE_FILE"]=self;
-            using(var process=Process.Start(info)) { Require(process!=null,"Cannot start runtime"); process.WaitForExit(); return process.ExitCode; }
+            using(var process=Process.Start(info)) { Require(process!=null,"Cannot start runtime"); Console.WriteLine("R543_CHILD_PID="+process.Id); process.WaitForExit(); return process.ExitCode; }
         } catch(Exception e) { Console.Error.WriteLine("R543_LAUNCHER_ERROR="+e.Message); return 1; }
         finally {
             if(root!=null) {
@@ -150,6 +151,7 @@ internal static class Launcher {
                     catch(IOException) { System.Threading.Thread.Sleep(250); }
                     catch(UnauthorizedAccessException) { System.Threading.Thread.Sleep(250); }
                 }
+                if(Directory.Exists(root)) Console.Error.WriteLine("R543_LAUNCH_CLEANUP_FAILED="+root);
             }
         }
     }

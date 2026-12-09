@@ -7,6 +7,7 @@ on:
       - 'quality/tools/r543-asar-host-study.ps1'
       - 'quality/tools/r543-sign-study.ps1'
       - 'windows-host/research/R543Launcher.cs'
+      - 'quality/tools/r543-icon-fixture.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,6 +24,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '26.14.0'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Reuse exact reviewed ASAR lock
         shell: pwsh
         env:

@@ -156,6 +156,9 @@ console.log("R543_CARRIER_PARSER=PASS");
         $launcher=[IO.Path]::GetFullPath((Join-Path $Work 'launcher.exe'))
         $source=(Get-Item -LiteralPath (Join-Path $repo 'windows-host/research/R543Launcher.cs')).FullName
         $pin=(Get-Item -LiteralPath $pin).FullName
+        $icon=[IO.Path]::GetFullPath((Join-Path $Work 'launcher.ico'))
+        python "$repo/quality/tools/r543-icon-fixture.py" $icon
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path $icon)) { throw 'ICO fixture failed' }
         $response=[IO.Path]::GetFullPath((Join-Path $Work 'launcher.rsp'))
         @(
             '/nologo'
@@ -163,6 +166,7 @@ console.log("R543_CARRIER_PARSER=PASS");
             '/platform:x64'
             '/optimize+'
             ('/out:"'+$launcher+'"')
+            ('/win32icon:"'+$icon+'"')
             '/reference:System.IO.Compression.dll'
             '/reference:System.IO.Compression.FileSystem.dll'
             ('"'+$source+'"')
@@ -188,6 +192,16 @@ console.log("R543_CARRIER_PARSER=PASS");
         } finally { $stream.Dispose() }
         $report.baseHostSha256=(Get-FileHash -Algorithm SHA256 $portableBase).Hash.ToLowerInvariant()
         $report.baseHostBytes=(Get-Item $portableBase).Length
+        Add-Type -AssemblyName System.Drawing
+        $embedded=[System.Drawing.Icon]::ExtractAssociatedIcon($portableBase)
+        if (-not $embedded) { throw 'PE icon extraction failed' }
+        try {
+            $bitmap=$embedded.ToBitmap()
+            try { $bitmap.Save("$Evidence/embedded-icon.png",[System.Drawing.Imaging.ImageFormat]::Png) }
+            finally { $bitmap.Dispose() }
+        } finally { $embedded.Dispose() }
+        $report.iconResource='EMBEDDED_ICON_EXTRACTED'
+
         $first="$Work/portable-first.exe"
         Copy-Item $portableBase $first
         node "$app/scripts/append-smoke-payload.cjs" $first
@@ -259,11 +273,43 @@ console.log("R543_CARRIER_PARSER=PASS");
                 $result.smokeState.ready -ne $true -or [int]$result.smokeState.localStorageCount -ne $n -or
                 [int]$result.smokeState.indexedDbCount -ne $n) { throw "Portable persistence mismatch $n" }
             if (Test-Path $result.runtimeRoot) { throw 'Payload cleanup failed' }
+            $launchRoots=@(Get-Content "$Evidence/portable-$n.stdout.log" | Where-Object { $_ -like 'R543_LAUNCH_ROOT=*' })
+            if ($launchRoots.Count -ne 1) { throw 'Launcher root trace missing' }
+            $actualRoot=$launchRoots[0].Substring('R543_LAUNCH_ROOT='.Length)
+            if (Test-Path -LiteralPath $actualRoot) { throw "Actual launcher directory not cleaned: $actualRoot" }
+
             if (@(Get-ChildItem "$env:LOCALAPPDATA/AppForgeStudio" -Directory -Filter 'ResearchLauncher-*' -ErrorAction SilentlyContinue).Count -ne 0) { throw 'Launcher cleanup failed' }
             if ($n -eq 1) { $portableData=$result.userDataPath }
             elseif ($portableData -ne $result.userDataPath) { throw 'Relocation changed user data identity' }
         }
-        $report.portableExe='UNSIGNED_RESEARCH_PASS'
+        # Exercise two malformed copies without changing the verified source.
+        Remove-Item Env:APPFORGE_HOST_SMOKE_WRITE_VALUE -ErrorAction SilentlyContinue
+        foreach ($case in @('archive','footer')) {
+            $bad="$Work/corrupt-$case.exe"
+            Copy-Item $first $bad
+            $f=[IO.File]::Open($bad,[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite)
+            try {
+                if ($case -eq 'archive') { $f.Position=(Get-Item $launcher).Length+128 }
+                else { $f.Position=$f.Length-1 }
+                $position=$f.Position
+                $byte=$f.ReadByte()
+                if ($byte -lt 0) { throw 'Corruption fixture offset' }
+                $f.Position=$position
+                $f.WriteByte([byte]($byte -bxor 1))
+            } finally { $f.Dispose() }
+            $env:APPFORGE_HOST_SMOKE_FILE="$Evidence/rejected-$case.json"
+            $process=Start-Process -FilePath $bad -PassThru -RedirectStandardOutput "$Evidence/rejected-$case.stdout.log" -RedirectStandardError "$Evidence/rejected-$case.stderr.log"
+            if (-not $process.WaitForExit(120000)) { taskkill.exe /PID $process.Id /T /F | Out-Null; throw "Negative test timeout $case" }
+            if ($process.ExitCode -ne 1 -or (Test-Path $env:APPFORGE_HOST_SMOKE_FILE)) { throw "Negative test accepted $case" }
+            $expected=if ($case -eq 'archive') {'Runtime archive integrity'} else {'Project footer missing'}
+            if (-not (Select-String -Path "$Evidence/rejected-$case.stderr.log" -SimpleMatch $expected -Quiet)) { throw "Unexpected rejection $case" }
+            $launchRoots=@(Get-Content "$Evidence/rejected-$case.stdout.log" | Where-Object { $_ -like 'R543_LAUNCH_ROOT=*' })
+            if ($launchRoots.Count -ne 1 -or (Test-Path -LiteralPath ($launchRoots[0].Substring('R543_LAUNCH_ROOT='.Length)))) { throw 'Negative case cleanup failed' }
+            Remove-Item -LiteralPath $bad
+        }
+        $report.corruptArchive='REJECTED'
+        $report.corruptFooter='REJECTED'
+        $report.portableExe='SIGNED_AND_UNSIGNED_RESEARCH_PASS'
         $report.portableRelocation='PASS'
         $report.portablePersistence='PASS'
         $report.frameworkPrerequisite='DOTNET_FRAMEWORK_4_X'
