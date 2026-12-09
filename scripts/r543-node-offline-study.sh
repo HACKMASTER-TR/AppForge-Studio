@@ -56,13 +56,14 @@ run_case() {
  rm -rf node_modules dist
  rm -f /workspace/.appforge-web-output
  local start end
- start="$(date +%s%N)"
+ start="$(python3 -c 'import time; print(time.monotonic_ns())')"
  sudo unshare --net -- runuser -u "$(id -un)" -- env "PATH=$PATH" "HOME=$HOME" APPFORGE_DEVICE_OFFLINE=1 bash -euc '
-   test "$(ls /sys/class/net)" = lo
+   test "$(ip -o link show | wc -l)" -eq 1
+   ip -o link show | grep -Eq "^1: lo:"
    test "$(wc -l </proc/net/route)" -eq 1
    sh "$1"
  ' bash "$build" > "$out/$name.log" 2>&1
- end="$(date +%s%N)"
+ end="$(python3 -c 'import time; print(time.monotonic_ns())')"
  grep -Fx 'dist' /workspace/.appforge-web-output
  grep -F "APPFORGE_NODE_42 $expected" dist/index.html
  sha256sum -c "$out/lock.sha256"
