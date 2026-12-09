@@ -429,12 +429,13 @@ EOF
     write_gradle_properties \
       "$PROJECT"
 
-    # Only the targeted disposable fixture receives the test UI.
+    # Fixed Python diagnostic only. The regular Python template stays untouched.
     if [ "${APPFORGE_R541_PYTHON_PROBE:-0}" = 1 ]; then
-      sed -i 's/applicationId = "com.appforge.pythonruntime"/applicationId = "com.appforge.r541.python192"/' "$PROJECT/app/build.gradle.kts"
-      grep -F 'applicationId = "com.appforge.r541.python192"' "$PROJECT/app/build.gradle.kts"
-      sed -i 's/android:name="\.MainActivity"/android:name="com.appforge.pythonruntime.MainActivity"/' "$PROJECT/app/src/main/AndroidManifest.xml"
-      grep -F 'android:name="com.appforge.pythonruntime.MainActivity"' "$PROJECT/app/src/main/AndroidManifest.xml"
+      sed -i 's/applicationId = "com.appforge.pythonruntime"/applicationId = "com.appforge.r541.python193"/' "$PROJECT/app/build.gradle.kts"
+      grep -F 'applicationId = "com.appforge.r541.python193"' "$PROJECT/app/build.gradle.kts"
+      cp /workspace/runtime/r541-python/AndroidManifest.xml "$PROJECT/app/src/main/AndroidManifest.xml"
+      mkdir -p "$PROJECT/app/src/main/java/com/appforge/r541/pythondiag"
+      cp /workspace/runtime/r541-python/*.java "$PROJECT/app/src/main/java/com/appforge/r541/pythondiag/"
       cat > "$PROJECT/app/src/main/python/main.py" <<'R541_PYTHON'
 def main():
     return "APPFORGE_R541_PYTHON_" + str(6 * 7)

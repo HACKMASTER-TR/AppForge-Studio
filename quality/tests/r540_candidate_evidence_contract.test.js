@@ -255,3 +255,22 @@ test('R541 owned wrappers reserve gesture and cutout insets without adding prior
  const policy=read('RustProjectPolicy.kt');
  assert.match(policy,/if\(kind=="apk"\)R541NativeZipLayout.verifyIfStored/);
 });
+
+test('R541 Python probe isolates native runtime from launcher and records each call',()=>{
+ const base='../../android-app/app/src/main/assets/device-build/';
+ const get=p=>readFileSync(new URL(base+p,import.meta.url),'utf8');
+ const shell=get('prepare-offline-pack.sh'), manifest=get('r541-python/AndroidManifest.xml');
+ const main=get('r541-python/MainActivity.java'), worker=get('r541-python/WorkerActivity.java'), trace=get('r541-python/Trace.java');
+ assert.match(shell,/APPFORGE_R541_PYTHON_PROBE:-0/);
+ assert.match(shell,/com\.appforge\.r541\.python193/);
+ assert.match(manifest,/android:process=":python"/);
+ assert.doesNotMatch(main,/import com\.chaquo|Python\.start\(/);
+ assert.match(worker,/PYTHON_CLASS=BEGIN/);
+ assert.match(worker,/PYTHON_START=BEGIN/);
+ assert.match(worker,/PYTHON_MODULE=BEGIN/);
+ assert.match(worker,/PYTHON_CALL=BEGIN/);
+ assert.match(worker,/module\.callAttr\("run"\)/);
+ assert.match(trace,/getFD\(\)\.sync\(\)/);
+ assert.match(trace,/WindowInsets\.Type\.ime\(\)/);
+ assert.match(main,/getHistoricalProcessExitReasons/);
+});
