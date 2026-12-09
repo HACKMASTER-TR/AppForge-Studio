@@ -17,6 +17,19 @@ class R544AtomicOutputTest {
             assertEquals("new",target.readText());assertFalse(part.exists())
         }finally{root.deleteRecursively()}
     }
+    @Test fun cancellationAtPublicationBoundaryPreservesExistingExe(){
+        val root=Files.createTempDirectory("r544-cancel").toFile()
+        try{
+            val target=File(root,"existing.exe");target.writeText("existing")
+            val part=R544AtomicOutput.createPart(target);part.writeText("candidate")
+            val failure=runCatching{
+                R544AtomicOutput.publish(part,target){throw java.util.concurrent.CancellationException("cancelled")}
+            }.exceptionOrNull()
+            assertTrue(failure is java.util.concurrent.CancellationException)
+            assertEquals("existing",target.readText())
+            assertEquals("candidate",part.readText())
+        }finally{root.deleteRecursively()}
+    }
     @Test fun concurrentPartsAreIndependent(){
         val root=Files.createTempDirectory("r544-output").toFile()
         try{
