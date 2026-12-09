@@ -35,8 +35,8 @@ try {
     if (-not (Get-PSDrive -Name Cert -ErrorAction SilentlyContinue)) {
         New-PSDrive -Name Cert -PSProvider Certificate -Root '\' -Scope Global -ErrorAction Stop | Out-Null
     }
-    if (-not (Test-Path -LiteralPath 'Cert:\CurrentUser\My') -or -not (Test-Path -LiteralPath 'Cert:\CurrentUser\Root')) {
-        throw 'Current-user certificate stores unavailable'
+    if (-not (Test-Path -LiteralPath 'Cert:\CurrentUser\My') -or -not (Test-Path -LiteralPath 'Cert:\LocalMachine\Root')) {
+        throw 'Required certificate stores unavailable'
     }
     Stage 'CERT_PROVIDER_PASS'
     Stage 'CERT_CREATE_BEGIN'
@@ -47,7 +47,15 @@ try {
     $public=Join-Path $Evidence 'ci-test.cer'
     Export-Certificate -Cert $cert -FilePath $public | Out-Null
     Stage 'ROOT_IMPORT_BEGIN'
-    Import-Certificate -FilePath $public -CertStoreLocation 'Cert:\CurrentUser\Root' | Out-Null
+    # CurrentUser Root requires a consent UI; use the machine store ONLY
+    # in the already guarded disposable hosted runner, with exact cleanup.
+    $principal=New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+    if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Elevated hosted runner required for test trust' }
+    $rootPath="Cert:\LocalMachine\Root\$thumb"
+    if (Test-Path -LiteralPath $rootPath) { throw 'Unexpected preexisting test root' }
+    $certutil=Join-Path $env:WINDIR 'System32\certutil.exe'
+    & $certutil -addstore Root $public
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $rootPath)) { throw 'Test root import failed' }
     Stage 'ROOT_IMPORT_PASS'
     $sdk=Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
     $signTool=Get-ChildItem $sdk -Directory | Sort-Object Name -Descending | ForEach-Object { Join-Path $_.FullName 'x64\signtool.exe' } | Where-Object { Test-Path $_ } | Select-Object -First 1
@@ -69,7 +77,7 @@ try {
 } finally {
     Stage 'CERT_CLEANUP_BEGIN'
     if ($thumb) {
-        $rootPath="Cert:\CurrentUser\Root\$thumb"
+        $rootPath="Cert:\LocalMachine\Root\$thumb"
         $personalPath="Cert:\CurrentUser\My\$thumb"
         try {
             if (Test-Path -LiteralPath $rootPath) { Remove-Item -LiteralPath $rootPath -ErrorAction Stop }
