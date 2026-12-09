@@ -1,0 +1,31 @@
+name: R543 Node offline host research
+on:
+  push:
+    branches: [candidate/r539-unified-stable-engines]
+    paths:
+      - '.github/workflows/r543-node-offline-study.yml'
+      - 'scripts/r543-node-offline-study.sh'
+      - 'android-app/app/src/main/assets/device-build/build-node.sh'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  node-offline:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash -n scripts/r543-node-offline-study.sh
+      - run: bash scripts/r543-node-offline-study.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r543-node-offline-${{ matrix.os }}
+          path: node-evidence/
+          if-no-files-found: warn
