@@ -307,6 +307,59 @@ console.log("R543_CARRIER_PARSER=PASS");
             if ($launchRoots.Count -ne 1 -or (Test-Path -LiteralPath ($launchRoots[0].Substring('R543_LAUNCH_ROOT='.Length)))) { throw 'Negative case cleanup failed' }
             Remove-Item -LiteralPath $bad
         }
+        # Same appId must retain one Electron owner, including relocated EXEs.
+        $env:APPFORGE_HOST_SMOKE_EXIT='0'
+        $env:APPFORGE_HOST_SMOKE_FILE="$Evidence/concurrent-owner.json"
+        $owner=Start-Process -FilePath $first -PassThru -RedirectStandardOutput "$Evidence/concurrent-owner.stdout.log" -RedirectStandardError "$Evidence/concurrent-owner.stderr.log"
+        try {
+            $deadline=(Get-Date).AddSeconds(120)
+            while (-not (Test-Path $env:APPFORGE_HOST_SMOKE_FILE)) {
+                if ($owner.HasExited -or (Get-Date) -gt $deadline) { throw 'Concurrent owner did not initialize' }
+                Start-Sleep -Milliseconds 200
+            }
+            $ownerResult=Get-Content $env:APPFORGE_HOST_SMOKE_FILE -Raw | ConvertFrom-Json
+            if ($ownerResult.payloadLoaded -ne $true -or $ownerResult.storageValue -ne $value -or
+                [int]$ownerResult.smokeState.localStorageCount -ne 4 -or [int]$ownerResult.smokeState.indexedDbCount -ne 4) { throw 'Owner storage mismatch' }
+            $env:APPFORGE_HOST_SMOKE_EXIT='1'
+            $env:APPFORGE_HOST_SMOKE_FILE="$Evidence/concurrent-secondary.json"
+            $secondary=Start-Process -FilePath $second -PassThru -RedirectStandardOutput "$Evidence/concurrent-secondary.stdout.log" -RedirectStandardError "$Evidence/concurrent-secondary.stderr.log"
+            if (-not $secondary.WaitForExit(120000)) { taskkill.exe /PID $secondary.Id /T /F | Out-Null; throw 'Secondary timed out' }
+            if ($secondary.ExitCode -ne 0 -or (Test-Path $env:APPFORGE_HOST_SMOKE_FILE) -or $owner.HasExited) { throw 'Single-instance ownership failed' }
+            $secondaryRoots=@(Get-Content "$Evidence/concurrent-secondary.stdout.log" | Where-Object { $_ -like 'R543_LAUNCH_ROOT=*' })
+            if ($secondaryRoots.Count -ne 1 -or (Test-Path -LiteralPath ($secondaryRoots[0].Substring('R543_LAUNCH_ROOT='.Length)))) { throw 'Secondary extraction cleanup failed' }
+            $report.concurrentSameApp='PASS'
+            # Crash the Electron child tree, not an unrelated process or launcher.
+            # The owner has already flushed its real browser state.
+            Start-Sleep -Milliseconds 1000
+            $childLines=@(Get-Content "$Evidence/concurrent-owner.stdout.log" | Where-Object { $_ -like 'R543_CHILD_PID=*' })
+            if ($childLines.Count -ne 1) { throw 'Owner child identity missing' }
+            $childId=[int]$childLines[0].Substring('R543_CHILD_PID='.Length)
+            $child=Get-CimInstance Win32_Process -Filter "ProcessId=$childId"
+            if (-not $child -or $child.ParentProcessId -ne $owner.Id -or $child.Name -ne 'electron.exe') { throw 'Owner child identity mismatch' }
+            taskkill.exe /PID $childId /T /F | Out-Null
+            if ($LASTEXITCODE -ne 0 -or -not $owner.WaitForExit(120000)) { throw 'Crash test process cleanup failed' }
+            if ($owner.ExitCode -eq 0) { throw 'Forced child crash reported success' }
+            $ownerRoots=@(Get-Content "$Evidence/concurrent-owner.stdout.log" | Where-Object { $_ -like 'R543_LAUNCH_ROOT=*' })
+            if ($ownerRoots.Count -ne 1 -or (Test-Path -LiteralPath ($ownerRoots[0].Substring('R543_LAUNCH_ROOT='.Length)))) { throw 'Launcher failed to clean after child crash' }
+        } finally {
+            if (-not $owner.HasExited) { taskkill.exe /PID $owner.Id /T /F | Out-Null }
+        }
+        # Existing Electron payload materializer recreates its disposable site.
+        # Inject a marker into the known fixture-only root to prove stale recovery.
+        $staleRoot=$ownerResult.runtimeRoot
+        if (-not $staleRoot -or (Split-Path -Parent $staleRoot) -notlike '*AppForgePortableHost') { throw 'Unexpected fixture runtime root' }
+        New-Item -ItemType Directory -Force -Path $staleRoot | Out-Null
+        Set-Content -LiteralPath (Join-Path $staleRoot 'r543-stale-fixture.txt') -Value 'stale'
+        $env:APPFORGE_HOST_SMOKE_FILE="$Evidence/crash-recovery.json"
+        $recovered=Start-Process -FilePath $first -PassThru -RedirectStandardOutput "$Evidence/crash-recovery.stdout.log" -RedirectStandardError "$Evidence/crash-recovery.stderr.log"
+        if (-not $recovered.WaitForExit(120000)) { taskkill.exe /PID $recovered.Id /T /F | Out-Null; throw 'Recovery timed out' }
+        if ($recovered.ExitCode -ne 0 -or -not (Test-Path $env:APPFORGE_HOST_SMOKE_FILE)) { throw 'Recovery launch failed' }
+        $recovery=Get-Content $env:APPFORGE_HOST_SMOKE_FILE -Raw | ConvertFrom-Json
+        if ($recovery.payloadLoaded -ne $true -or $recovery.storageValue -ne $value -or
+            [int]$recovery.smokeState.localStorageCount -ne 5 -or [int]$recovery.smokeState.indexedDbCount -ne 5 -or
+            (Test-Path -LiteralPath $staleRoot)) { throw 'Crash recovery state mismatch' }
+        $report.electronChildCrashRecovery='PASS'
+        $report.outerLauncherCrashRecovery='NOT_TESTED'
         $report.corruptArchive='REJECTED'
         $report.corruptFooter='REJECTED'
         $report.portableExe='SIGNED_AND_UNSIGNED_RESEARCH_PASS'
