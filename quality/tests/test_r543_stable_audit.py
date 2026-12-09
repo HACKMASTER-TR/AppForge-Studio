@@ -28,6 +28,22 @@ class StableAuditTests(unittest.TestCase):
         self.assertEqual(row["kind"],"PRERELEASE")
         self.assertEqual(row["parentDeclarations"][0]["range"],"^1.0.0-beta.2")
         self.assertFalse(row["sourcePinValid"])
+    def test_release_choices_exclude_accidental_deprecated_release(self):
+        import base64
+        dist = {"integrity":"sha512-"+base64.b64encode(bytes(64)).decode(),
+                "tarball":"https://registry.npmjs.org/a/-/a.tgz"}
+        obj = {"dist-tags":{"latest":"0.88.2"},"versions":{
+            "0.88.2":{"dist":dist}, "0.89.0":{"dist":dist},
+            "1.0.0-beta.1":{"dist":dist},
+            "1000.0.0":{"dist":dist,"deprecated":"accidentally published"}}}
+        self.assertEqual(audit.release_choices(obj), ("1000.0.0","0.88.2","PUBLISHER_TAG"))
+        obj["dist-tags"]["latest"]="1.0.0-beta.1"
+        self.assertEqual(audit.release_choices(obj), ("1000.0.0","0.89.0","NONDEPRECATED_ALTERNATIVE"))
+        obj["versions"]={"1.0.0-beta.1":{"dist":dist}}
+        self.assertEqual(audit.release_choices(obj), (None,None,"NO_ELIGIBLE_STABLE"))
+    def test_release_choices_reject_unpinned_stable(self):
+        obj={"dist-tags":{"latest":"2.0.0"},"versions":{"2.0.0":{"dist":{}}}}
+        self.assertEqual(audit.release_choices(obj), ("2.0.0",None,"NO_ELIGIBLE_STABLE"))
     def test_real_repository_has_ten_modules_and_known_blockers(self):
         report = audit.audit("none")
         self.assertEqual(report["totals"]["modules"],10)
