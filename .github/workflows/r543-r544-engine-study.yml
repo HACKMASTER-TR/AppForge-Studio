@@ -143,13 +143,19 @@ jobs:
           echo 'deb [arch=arm64 signed-by=/usr/share/keyrings/appforge-r543-llvm.asc] https://apt.llvm.org/noble/ llvm-toolchain-noble-21 main' | sudo tee /etc/apt/sources.list.d/appforge-r543-llvm.list
           sudo apt-get -o Acquire::Retries=2 -o Acquire::https::Timeout=60 update
           apt-cache policy clang-21 lld-21 | tee arm64-compiler-evidence/policy.txt
+          # The exact version was observed in authenticated APT metadata in
+          # run 48393039207. Do not depend on trailing slash formatting.
+          version='1:21.1.8~++20251221032922+2078da43e25a-1~exp1~20251221153059.70'
           for pkg in clang-21 lld-21; do
-            apt-cache madison "$pkg" | grep 'https://apt.llvm.org/noble/' | tee -a arm64-compiler-evidence/versions.txt
+            apt-cache madison "$pkg" | tee -a arm64-compiler-evidence/versions.txt
+            apt-cache madison "$pkg" | awk -F'|' -v expected="$version" '
+              {gsub(/^[ \t]+|[ \t]+$/,"",$2)}
+              $2==expected && $3 ~ /https:\/\/apt\.llvm\.org\/noble([\/[:space:]]|$)/ && $3 ~ /llvm-toolchain-noble-21\/main/ && $3 ~ /arm64/ {found=1}
+              END{exit !found}'
           done
-          ccver=$(apt-cache madison clang-21 | awk -F'|' '/https:\/\/apt.llvm.org\/noble\//{gsub(/^[ \t]+|[ \t]+$/,"",$2);print $2;exit}')
-          ldver=$(apt-cache madison lld-21 | awk -F'|' '/https:\/\/apt.llvm.org\/noble\//{gsub(/^[ \t]+|[ \t]+$/,"",$2);print $2;exit}')
-          test -n "$ccver" && test -n "$ldver"
-          sudo apt-get install -y --no-install-recommends "clang-21=$ccver" "lld-21=$ldver" binutils
+          sudo apt-get install -y --no-install-recommends "clang-21=$version" "lld-21=$version" binutils
+          test "$(dpkg-query -W -f='${Version}' clang-21)" = "$version"
+          test "$(dpkg-query -W -f='${Version}' lld-21)" = "$version"
           dpkg-query -W clang-21 lld-21 libllvm21 | tee arm64-compiler-evidence/installed.txt
           sha256sum "$(readlink -f "$(command -v clang-21)")" "$(readlink -f "$(command -v ld.lld-21)")" | tee arm64-compiler-evidence/binaries.sha256
       - run: python3 scripts/r543-arm64-ndk-study.py arm64-ndk-evidence
