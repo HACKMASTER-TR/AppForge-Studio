@@ -90,6 +90,36 @@ def study(root, name, deps, dev=None):
     result["status"]="STABLE_SOURCE_STUDY_ONLY" if result["sourceStable"] else "STABLE_GATE_BLOCKED"
     return result
 
+def license_archive(root, name, version, expected_sri):
+    # Read bounded license/notice files without extracting or executing tar members.
+    meta=json.loads(get("https://registry.npmjs.org/"+urllib.parse.quote(name,safe="")+"/"+version,4*1024*1024))
+    if meta.get("name")!=name or meta.get("version")!=version or meta["dist"]["integrity"]!=expected_sri:
+        raise ValueError("License source pin mismatch")
+    data=get(meta["dist"]["tarball"],16*1024*1024)
+    if "sha512-"+base64.b64encode(hashlib.sha512(data).digest()).decode()!=expected_sri:
+        raise ValueError("License archive SRI mismatch")
+    out=root/"license-evidence"/(name+"-"+version)
+    out.mkdir(parents=True)
+    rows=[]
+    with tarfile.open(fileobj=io.BytesIO(data),mode="r:gz") as archive:
+        total=0
+        for member in archive:
+            total+=member.size
+            if total>64*1024*1024:
+                raise ValueError("Expanded archive bound")
+            base=pathlib.PurePosixPath(member.name).name
+            if not member.isfile() or not re.fullmatch(r"(?i)(licen[cs]e|copying|notice)([._-][a-z0-9]+)*",base):
+                continue
+            if member.size>256*1024 or len(rows)>=32:
+                raise ValueError("License file bound")
+            content=archive.extractfile(member).read()
+            target=out/("%02d-"%len(rows)+base)
+            target.write_bytes(content)
+            rows.append({"archivePath":member.name,"evidenceFile":target.name,"sha256":hashlib.sha256(content).hexdigest()})
+    return {"name":name,"version":version,"archiveSha256":hashlib.sha256(data).hexdigest(),
+            "integrity":expected_sri,"metadataLicense":meta.get("license"),"files":rows,
+            "status":"LICENSE_TEXT_REVIEW_REQUIRED" if rows else "LICENSE_TEXT_MISSING"}
+
 def main():
     if len(sys.argv)!=2:
         raise SystemExit("usage: r543-lock-study.py OUTPUT")
@@ -103,6 +133,15 @@ def main():
     try:
         deps,provenance=expo_pair("58.1.2")
         results.append(study(root,"expo58",deps))
+        # Expo's optional web peer auto-resolved React DOM 19.3.1, while
+        # its own bundled manifest specifies React 19.3.0. Match React DOM
+        # to that exact React version rather than disabling peer checks.
+        matched = dict(deps, **{"react-dom":deps["react"]})
+        results.append(study(root,"expo58-matched-dom",matched))
+        # Separate patch-pair experiment, not the official bundled baseline.
+        # RN 0.88.2 declares ^19.3.0, but real Expo acceptance is still needed.
+        patch = dict(deps, react="19.3.1", **{"react-dom":"19.3.1"})
+        results.append(study(root,"expo58-react-patch-pair",patch))
     except (OSError,ValueError,KeyError,subprocess.TimeoutExpired) as exc:
         results.append({"name":"expo58","status":"STUDY_BLOCKED","reason":str(exc)})
     for name,deps,dev in [
@@ -114,7 +153,15 @@ def main():
             results.append(study(root,name,deps,dev))
         except (OSError,ValueError,KeyError,subprocess.TimeoutExpired) as exc:
             results.append({"name":name,"status":"STUDY_BLOCKED","reason":str(exc)})
-    report={"source":subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip(),
+    license_results=[]
+    baseline=json.loads((ROOT/"examples/rust-expo-jsi/package-lock.json").read_text())
+    for name in ("qrcode-terminal","requireg"):
+        pin=baseline["packages"]["node_modules/"+name]
+        try:
+            license_results.append(license_archive(root,name,pin["version"],pin["integrity"]))
+        except (OSError,ValueError,KeyError,tarfile.TarError) as exc:
+            license_results.append({"name":name,"status":"UNVERIFIED","reason":str(exc)})
+    report={"licenseEvidence":license_results,"source":subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip(),
             "node":subprocess.check_output(["node","--version"],text=True).strip(),
             "npm":subprocess.check_output(["npm","--version"],text=True).strip(),
             "expoProvenance":provenance,"studies":results,"scope":"LOCK_RESOLUTION_ONLY",
@@ -125,6 +172,7 @@ def main():
         print(json.dumps({k:v for k,v in r.items() if k not in ("prereleases","invalidPins","missingLicense")}|{
             "prereleases":[(p["name"],p["version"]) for p in r.get("prereleases",[])],
             "invalidPins":len(r.get("invalidPins",[])),"missingLicense":len(r.get("missingLicense",[]))},sort_keys=True))
+    print("R543_LICENSE_EVIDENCE="+json.dumps(license_results,sort_keys=True))
     print("R543_LOCK_STUDY_COMPLETE=YES ACTIVATION=NO")
     return 0
 
