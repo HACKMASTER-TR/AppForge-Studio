@@ -25,6 +25,17 @@ class R544StoragePlanTest {
     @Test(expected=IllegalArgumentException::class) fun inconsistentInodeRejected(){
         R544StoragePlan.summarize(listOf(item(OfflineModuleId.NODE_WEB,"a","1"),item(OfflineModuleId.ANDROID_CORE,"b","1",1)))
     }
+    @Test fun mixedPolicyAliasesNeverCountedRegardlessOfInventoryOrder(){
+        val reviewed=item(OfflineModuleId.ANDROID_CORE,"a","1")
+        val unreviewed=item(OfflineModuleId.NODE_WEB,"b","1").copy(relative="home/user/project.zip")
+        val independent=item(OfflineModuleId.EXPO_REACT_NATIVE,"c","2")
+        val forward=R544StoragePlan.summarize(listOf(reviewed,unreviewed,independent))
+        val reverse=R544StoragePlan.summarize(listOf(independent,unreviewed,reviewed))
+        assertEquals(forward,reverse)
+        assertEquals(2*1048576L,forward.uniqueAllocated)
+        assertEquals(0L,forward.duplicateLogicalUpperBound)
+        assertEquals(0,forward.candidateGroups)
+    }
     @Test fun userProjectPathsNeverCountedAsCandidates(){
         val a=item(OfflineModuleId.ANDROID_CORE,"a","1").copy(relative="home/user/project.zip")
         val b=item(OfflineModuleId.NODE_WEB,"b","2").copy(relative="home/user/project.zip")
