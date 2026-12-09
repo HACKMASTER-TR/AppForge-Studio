@@ -81,10 +81,31 @@ try {
     # Synthetic carrier exercises exactly the existing payload reader.
     # It is NOT executable and is not the proposed portable launcher.
     $carrier="$Work/fixture-carrier.bin"
-    [IO.File]::WriteAllBytes($carrier,[byte[]]::new(64))
+    # The existing payload reader requires MZ even for a synthetic carrier.
+    # Keep e_lfanew zero: this is a parser fixture, not an actual PE.
+    $fixtureHeader=[byte[]]::new(64)
+    $fixtureHeader[0]=0x4d
+    $fixtureHeader[1]=0x5a
+    [IO.File]::WriteAllBytes($carrier,$fixtureHeader)
     node "$app/scripts/append-smoke-payload.cjs" $carrier
     if ($LASTEXITCODE -ne 0) { throw 'Payload fixture creation failed' }
+    $parser=Join-Path $app 'verify-carrier.cjs'
+    @'
+const { readPayloadMetadata } = require("./payload.cjs");
+const result = readPayloadMetadata(process.argv[2]);
+if (result.manifest.appId !== "com.appforge.windows.smoke" ||
+    result.manifest.sourceMode !== "LOCAL") {
+  throw new Error("Fixture payload identity mismatch");
+}
+console.log("R543_CARRIER_PARSER=PASS");
+'@ | Set-Content $parser -Encoding utf8
+    node $parser $carrier
+    if ($LASTEXITCODE -ne 0) { throw 'Carrier parser preflight failed' }
+    $report.carrierParser='PASS'
+    $report.carrierSha256=(Get-FileHash -Algorithm SHA256 $carrier).Hash.ToLowerInvariant()
     $env:PORTABLE_EXECUTABLE_FILE=$carrier
+    $env:ELECTRON_ENABLE_LOGGING='1'
+    $env:ELECTRON_ENABLE_STACK_DUMPING='1'
     $env:LOCALAPPDATA="$Work/localappdata"
     New-Item -ItemType Directory $env:LOCALAPPDATA | Out-Null
     $env:APPFORGE_HOST_SMOKE_EXIT='1'
@@ -93,9 +114,14 @@ try {
         $env:APPFORGE_HOST_SMOKE_FILE="$Evidence/smoke-$n.json"
         if ($n -eq 1) { $env:APPFORGE_HOST_SMOKE_WRITE_VALUE=$value }
         else { Remove-Item Env:APPFORGE_HOST_SMOKE_WRITE_VALUE -ErrorAction SilentlyContinue }
-        $process=Start-Process -FilePath $exe -PassThru
+        $process=Start-Process -FilePath $exe -WorkingDirectory "$Work/electron" -PassThru `
+            -RedirectStandardOutput "$Evidence/electron-$n.stdout.log" `
+            -RedirectStandardError "$Evidence/electron-$n.stderr.log"
+        $report.launchAttempt=$n
         if (-not $process.WaitForExit(90000)) {
-            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+            # Terminate only the research process tree, never unrelated hosts.
+            taskkill.exe /PID $process.Id /T /F 2>&1 | Out-File "$Evidence/timeout-$n.log"
+            $report.timeout=$n
             throw "Electron smoke timeout $n"
         }
         if ($process.ExitCode -ne 0 -or -not (Test-Path $env:APPFORGE_HOST_SMOKE_FILE)) { throw "Smoke exit $n" }
