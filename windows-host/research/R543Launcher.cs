@@ -1,4 +1,4 @@
-// R543 research launcher. Unsigned AppForge payloads only; not release admitted.
+// R543 research launcher. Signed footer compatibility is not signature trust; not release admitted.
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -69,6 +69,45 @@ internal static class Launcher {
         using(var stream=File.OpenRead(path)) using(var sha=SHA256.Create())
             return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","").ToLowerInvariant();
     }
+    static long ProjectEnd(FileStream input) {
+        long physical=input.Length;
+        Require(Equal(Read(input,0,2),new byte[]{0x4d,0x5a}),"MZ header");
+        long pe=BitConverter.ToUInt32(Read(input,0x3c,4),0);
+        Require(pe>=64 && pe<=physical-24,"PE offset");
+        Require(Equal(Read(input,pe,4),new byte[]{0x50,0x45,0,0}),"PE signature");
+        int size=BitConverter.ToUInt16(Read(input,pe+20,2),0);
+        long optional=pe+24;
+        Require(size>=2 && optional<=physical-size,"Optional header");
+        int magic=BitConverter.ToUInt16(Read(input,optional,2),0);
+        int directory=magic==0x20b?112:magic==0x10b?96:0;
+        Require(directory!=0 && size>=directory+40,"Security directory");
+        Require(BitConverter.ToUInt32(Read(input,optional+directory-4,4),0)>=5,"Directory count");
+        long offset=BitConverter.ToUInt32(Read(input,optional+directory+32,4),0);
+        long length=BitConverter.ToUInt32(Read(input,optional+directory+36,4),0);
+        long logical=physical;
+        int maxPad=0;
+        if(offset!=0 || length!=0) {
+            Require(offset>=optional+size && offset%8==0 && length>=8 && length==physical-offset,"Certificate table bounds");
+            long cursor=offset;
+            while(cursor<physical) {
+                Require(physical-cursor>=8,"Certificate record header");
+                long record=BitConverter.ToUInt32(Read(input,cursor,4),0);
+                Require(record>=8 && record<=physical-cursor,"Certificate record length");
+                long aligned=(record+7)&~7L;
+                Require(aligned<=physical-cursor,"Certificate record alignment");
+                cursor+=aligned;
+            }
+            logical=offset; maxPad=7;
+        }
+        for(int pad=0;pad<=maxPad;pad++) {
+            long end=logical-pad;
+            if(end<Footer.Length+8) continue;
+            bool zero=true;
+            if(pad>0) foreach(byte b in Read(input,end,pad)) if(b!=0) zero=false;
+            if(zero && Equal(Read(input,end-Footer.Length,Footer.Length),Footer)) return end;
+        }
+        throw new InvalidDataException("Project footer missing");
+    }
     static int Main() {
         string root=null;
         try {
@@ -80,8 +119,7 @@ internal static class Launcher {
             Directory.CreateDirectory(root);
             string zip=Path.Combine(root,"runtime.zip");
             using(var input=new FileStream(self,FileMode.Open,FileAccess.Read,FileShare.Read)) {
-                long end=input.Length;
-                Require(Equal(Read(input,end-Footer.Length,Footer.Length),Footer),"Unsigned project footer required");
+                long end=ProjectEnd(input);
                 long payload=BigLength(Read(input,end-Footer.Length-8,8));
                 Require(payload>=12 && payload<=512L*1024*1024,"Payload limit");
                 long payloadStart=end-Footer.Length-8-payload;

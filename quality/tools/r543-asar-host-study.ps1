@@ -197,13 +197,44 @@ console.log("R543_CARRIER_PARSER=PASS");
         New-Item -ItemType Directory "$Work/relocated" | Out-Null
         $second="$Work/relocated/renamed.exe"
         Copy-Item $first $second
+        # Sign only a disposable copy with a CI-only certificate; never use a
+        # production signing key or publish this certificate/EXE.
+        $signed="$Work/relocated/signed.exe"
+        Copy-Item $first $signed
+        $cert=$null
+        $thumb=$null
+        try {
+            $cert=New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=AppForge R543 CI $([Guid]::NewGuid())" -CertStoreLocation 'Cert:\CurrentUser\My' -NotAfter (Get-Date).AddDays(1)
+            $thumb=$cert.Thumbprint
+            $public="$Work/ci-test.cer"
+            Export-Certificate -Cert $cert -FilePath $public | Out-Null
+            Import-Certificate -FilePath $public -CertStoreLocation 'Cert:\CurrentUser\Root' | Out-Null
+            $sdk=Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
+            $signTool=Get-ChildItem $sdk -Directory | Sort-Object Name -Descending | ForEach-Object { Join-Path $_.FullName 'x64\signtool.exe' } | Where-Object { Test-Path $_ } | Select-Object -First 1
+            if (-not $signTool) { throw 'SignTool unavailable' }
+            & $signTool sign /fd SHA256 /sha1 $thumb /s My $signed
+            if ($LASTEXITCODE -ne 0) { throw 'CI signing failed' }
+            & $signTool verify /pa /v $signed
+            if ($LASTEXITCODE -ne 0) { throw 'CI signature verification failed' }
+            $signature=Get-AuthenticodeSignature -LiteralPath $signed
+            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -ne $thumb) { throw 'Signature identity mismatch' }
+            $report.authenticode='CI_TEST_SIGNATURE_VERIFIED'
+            $report.signedExeSha256=(Get-FileHash -Algorithm SHA256 $signed).Hash.ToLowerInvariant()
+            node $parser $signed
+            if ($LASTEXITCODE -ne 0) { throw 'Signed payload parser failed' }
+        } finally {
+            if ($thumb) {
+                Remove-Item -LiteralPath "Cert:\CurrentUser\Root\$thumb" -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath "Cert:\CurrentUser\My\$thumb" -DeleteKey -ErrorAction SilentlyContinue
+            }
+        }
         # Use the actual launched EXE identity; no synthetic carrier override.
         Remove-Item Env:PORTABLE_EXECUTABLE_FILE -ErrorAction SilentlyContinue
         $env:LOCALAPPDATA="$Work/portable-localappdata"
         New-Item -ItemType Directory $env:LOCALAPPDATA | Out-Null
         $value='R543_PORTABLE_PERSISTENCE'
-        for ($n=1;$n -le 2;$n++) {
-            $candidate=@($first,$second)[$n-1]
+        for ($n=1;$n -le 3;$n++) {
+            $candidate=@($first,$second,$signed)[$n-1]
             $env:APPFORGE_HOST_SMOKE_FILE="$Evidence/portable-$n.json"
             if ($n -eq 1) { $env:APPFORGE_HOST_SMOKE_WRITE_VALUE=$value }
             else { Remove-Item Env:APPFORGE_HOST_SMOKE_WRITE_VALUE -ErrorAction SilentlyContinue }
@@ -227,7 +258,7 @@ console.log("R543_CARRIER_PARSER=PASS");
         $report.portableRelocation='PASS'
         $report.portablePersistence='PASS'
         $report.frameworkPrerequisite='DOTNET_FRAMEWORK_4_X'
-        $report.authenticode='NOT_SUPPORTED_IN_RESEARCH'
+        $report.signedPayloadLaunch='PASS'
         Write-Host 'R543_PORTABLE_RESEARCH=PASS ACTIVATION=NO'
     }
     $report.status='PASS'
