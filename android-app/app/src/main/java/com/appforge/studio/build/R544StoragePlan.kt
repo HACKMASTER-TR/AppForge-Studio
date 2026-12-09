@@ -22,7 +22,11 @@ internal object R544StoragePlan {
         val byInode=items.groupBy{it.inode}
         require(byInode.values.all{v->v.all{it.logical==v.first().logical && it.digest==v.first().digest && it.allocated==v.first().allocated}})
         val unique=byInode.values.map{it.first()}
-        val groups=unique.filter{it.logical>=1024L*1024 && R259ReviewedTools.category(it.relative,it.digest,it.logical)!=null}
+        // An inode with mixed reviewed/unreviewed aliases is not eligible.
+        // Do not let inventory traversal order change the savings estimate.
+        val groups=byInode.values.filter{aliases->aliases.all{
+            it.logical>=1024L*1024 && R259ReviewedTools.category(it.relative,it.digest,it.logical)!=null
+        }}.map{it.first()}
             .groupBy{it.digest to it.logical}.values.filter{it.size>1}
         return Summary(items.fold(0L){a,b->Math.addExact(a,b.logical)},
             unique.filter{it.allocated>=0}.fold(0L){a,b->Math.addExact(a,b.allocated)},
