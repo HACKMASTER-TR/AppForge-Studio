@@ -4,6 +4,8 @@ import android.content.Context
 import com.appforge.studio.model.ProjectDraft
 import com.appforge.studio.model.SourceMode
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.BufferedOutputStream
@@ -207,7 +209,8 @@ internal object WindowsPortableExePackager {
                     expectedPayloadLength = payloadLength
                 )
 
-                R544AtomicOutput.publish(part,target)
+                val publicationJob = currentCoroutineContext()
+                R544AtomicOutput.publish(part,target) { publicationJob.ensureActive() }
                 pendingPart=null
 
                 require(
@@ -225,8 +228,11 @@ internal object WindowsPortableExePackager {
                 target
 
             } finally {
-                pendingPart?.let{java.nio.file.Files.deleteIfExists(it.toPath())}
-                temporaryRoot.deleteRecursively()
+                try {
+                    pendingPart?.let{java.nio.file.Files.deleteIfExists(it.toPath())}
+                } finally {
+                    temporaryRoot.deleteRecursively()
+                }
             }
         }
 
@@ -325,7 +331,8 @@ internal object WindowsPortableExePackager {
                 verifyPackagedExe(part, payloadLength)
                 verifyRustFinalArtifact(draft,part)
 
-                R544AtomicOutput.publish(part,target)
+                val publicationJob = currentCoroutineContext()
+                R544AtomicOutput.publish(part,target) { publicationJob.ensureActive() }
                 pendingPart=null
                 require(
                     target.isFile &&
@@ -335,8 +342,11 @@ internal object WindowsPortableExePackager {
                 onProgress("Windows EXE • gerçek proje cihaz üzerinde paketlendi.")
                 target
             } finally {
-                pendingPart?.let{java.nio.file.Files.deleteIfExists(it.toPath())}
-                temporaryRoot.deleteRecursively()
+                try {
+                    pendingPart?.let{java.nio.file.Files.deleteIfExists(it.toPath())}
+                } finally {
+                    temporaryRoot.deleteRecursively()
+                }
             }
         }
 
