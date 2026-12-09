@@ -61,6 +61,36 @@ class R540PathStableGenerationTest {
             assertFalse(File(root.parentFile,".v3-active-generation.json").exists())
         }
     }
+    @Test fun selectionCannotChangeDuringCandidateExecution()=fixture{family,_->
+        val a=stage(family,1);val b=stage(family,2)
+        val ar=R540SelectionStore.Ref(a.name,complete(a))
+        val br=R540SelectionStore.Ref(b.name,complete(b))
+        val pointer=R540SelectionStore(family)
+        val verify:(R540SelectionStore.Ref)->Unit={r->assertEquals(r.proofSha256,open(File(family,r.stage)).verifiedDigest())}
+        pointer.select(ar,0,true,verify)
+        val before=pointer.read()
+        RuntimeMutationLock.acquire(family).use{
+            assertThrows(IllegalArgumentException::class.java){pointer.select(br,before.revision,true,verify)}
+            assertThrows(IllegalArgumentException::class.java){pointer.rollback(before.revision,true,{})}
+            assertEquals(before,pointer.read())
+        }
+        assertThrows(IllegalStateException::class.java){
+            pointer.select(br,before.revision,true,verify,beforeRename={error("injected before selection rename")})
+        }
+        assertEquals(before,pointer.read())
+        assertThrows(IllegalArgumentException::class.java){pointer.select(br,0,true,verify)}
+        assertThrows(IllegalStateException::class.java){pointer.select(br,before.revision,false,verify)}
+        assertEquals(before,pointer.read())
+        assertEquals(br,pointer.select(br,before.revision,true,verify).current)
+        val after=pointer.read()
+        assertThrows(IllegalStateException::class.java){
+            pointer.rollback(after.revision,true,{verify(requireNotNull(it))},beforeRename={error("injected rollback")})
+        }
+        assertEquals(after,pointer.read())
+        assertEquals(ar,pointer.rollback(after.revision,true,{verify(requireNotNull(it))}).current)
+        assertEquals(ar.proofSha256,open(a).verifiedDigest())
+        assertEquals(br.proofSha256,open(b).verifiedDigest())
+    }
     @Test fun interruptedCandidateIsNotVerifiedOrAutomaticallyResumed()=fixture{family,_->
         val s=stage(family,1)
         begin(s).use{seed(it.root)}

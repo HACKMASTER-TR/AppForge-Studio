@@ -342,6 +342,10 @@ object DeviceBuildEngine {
             WindowsPortableHostStore.requireVerifiedHost(app)
         }
         val stage=R540MigrationStage.reopen(app,stageId)
+        val family=requireNotNull(stage.checkedHome(app).parentFile)
+        RuntimeMutationLock.acquire(family).use {
+        val selection=R540SelectionStore(family)
+        val initialSelection=selection.read()
         stage.requireUnselected(app)
         val networks=requireNotNull(app.getSystemService(ConnectivityManager::class.java))
         val reconnected=java.util.concurrent.atomic.AtomicBoolean(false)
@@ -414,11 +418,14 @@ object DeviceBuildEngine {
                 check(scratch.deleteRecursively() && cleaned){"R542_WORKSPACE_CLEANUP_FAILED"}
             }
             checkpoint()
+            require(selection.read()==initialSelection){"R542_SELECTION_CHANGED"}
+            state.logs.add("R542_SELECTION_UNCHANGED=PASS REVISION="+initialSelection.revision)
             state.logs.add("R542_NORMAL_CANDIDATE=PASS ACTIVATION=NO")
             state.complete("Aday normal derleme tamamlandı; mühürler ve geçici alan doğrulandı.")
         }finally{
             networks.unregisterNetworkCallback(callback)
             state.r542Checkpoint=null
+        }
         }
     }
 
