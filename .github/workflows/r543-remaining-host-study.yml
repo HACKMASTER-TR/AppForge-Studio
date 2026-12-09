@@ -1,0 +1,85 @@
+name: R543 remaining Android and Windows Native host studies
+on:
+  push:
+    branches: [candidate/r539-unified-stable-engines]
+    paths:
+      - '.github/workflows/r543-remaining-host-study.yml'
+      - 'scripts/r543-agp-kotlin-study.py'
+      - 'scripts/r543-windows-native-study.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android-kotlin:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [android, kotlin]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Existing SDK reference
+        if: matrix.lane == 'android'
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+          "$SDKMANAGER" --channel=3 'platforms;android-37.0'
+          if [ ! -e "$ANDROID_HOME/platforms/android-37" ]; then ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"; fi
+      - run: python3 scripts/r543-agp-kotlin-study.py evidence ${{ matrix.lane }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r543-${{ matrix.lane }}-evidence
+          path: evidence/
+          if-no-files-found: warn
+  windows-cross:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 scripts/r543-windows-native-study.py evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r543-windows-native-${{ matrix.os }}
+          path: evidence/
+          if-no-files-found: warn
+  windows-execute:
+    needs: windows-cross
+    runs-on: windows-2025
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: r543-windows-native-${{ matrix.os }}
+          path: evidence
+      - shell: pwsh
+        run: |
+          $r=Get-Content evidence/report.json -Raw | ConvertFrom-Json
+          if ($r.status -ne 'CROSS_BUILD_PASS' -or (Get-FileHash evidence/probe.exe -Algorithm SHA256).Hash.ToLowerInvariant() -ne $r.sha256) { throw 'EXE provenance' }
+          $value=& ./evidence/probe.exe
+          if ($LASTEXITCODE -ne 0 -or $value -ne 'APPFORGE_R543_WINDOWS_42') { throw 'Windows execution failed' }
+          Write-Host 'R543_WINDOWS_NATIVE_EXECUTION=PASS ACTIVATION=NO'
