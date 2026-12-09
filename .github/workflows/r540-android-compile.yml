@@ -47,13 +47,19 @@ jobs:
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
           "$SDKMANAGER" --channel=3 'platforms;android-37.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
           if [ ! -e "$ANDROID_HOME/platforms/android-37" ]; then ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"; fi
+      - name: Prepare verified Kotlin CI dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 quality/tools/v9_pinned_kotlin_compiler.py "$RUNNER_TEMP/r540-kotlin-maven"
+          python3 quality/tools/v549_r23_kotlin_bom.py "$RUNNER_TEMP/r540-kotlin-bom"
       - name: Kotlin and JVM regressions
         shell: bash
         run: |
           set -euo pipefail
           python3 scripts/generate-second-brain-snapshot.py
           python3 scripts/generate-second-brain-snapshot.py --check
-          gradle -p android-app :app:testDebugUnitTest :html-apk-template:testDebugUnitTest --no-daemon --max-workers=2 --no-configuration-cache --console=plain
+          gradle -p android-app :app:testDebugUnitTest :html-apk-template:testDebugUnitTest -PappforgePinnedKotlinCompilerRepo="$RUNNER_TEMP/r540-kotlin-maven" -PappforgeCIKotlinBomRepo="$RUNNER_TEMP/r540-kotlin-bom" -PappforgeCIMavenGcs=true --no-daemon --max-workers=2 --no-configuration-cache --console=plain
       - name: Exact physical candidate test totals
         shell: bash
         run: |
