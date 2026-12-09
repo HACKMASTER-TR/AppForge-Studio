@@ -1,0 +1,18 @@
+# R542 normal dispatch — first routing gate (2026-12-09)
+
+Baseline: 1584aaa09a2c988de22836d8d92f794076f15ed5. Prior fixed diagnostic physical results are not a normal project acceptance. Python's normal template is still not proven equivalent to its isolated v193 diagnostic.
+
+## Source findings
+- DeviceBuildEngine.start checks existing OfflineBuildPackManager readiness, then uses legacy/debug packed paths or preparation override. runBuild resolves normal root independently and constructs default LinuxShellEngine; neither consumes R540SelectionStore.
+- R540MigrationStage.rootForEvidence validates candidate receipts. R540SelectionStore persists selection metadata but is not an approval policy. Do not use offline-build-evidence.txt as activation authority.
+- OfflineModules.forProject and WizardAutomaticEngine already define capability and output-aware planning. Node+Android needs both NODE_WEB and ANDROID_CORE, whose independent closures do not cover each other; the EXPO_REACT_NATIVE owner has both dependencies but is not a requested owner. Do not borrow it implicitly. Windows Portable is a distinct verified host; universal projects need per-target routing. Python+Rust may need separate prepared artifacts, not a mixed root.
+- Rust and Linux standalone operations need their own real dispatch acceptance; normal APK path is not evidence for them.
+
+## Implemented
+Pure shadow planner checks the exact existing module plan against a requested owner's own dependency closure and distinguishes bundled-only, single-owner and blocked. Debug normal build log provides a non-authoritative witness before existing actual dispatch. No readiness expansion, selection, candidate root execution, package changes, installs, or production R2 writes. Tests cover all ten module IDs and mixed/error plans. CI pending; physical acceptance not run.
+
+## Next implementation gates
+1. Explicit per-target Node/Android handoff and universal orchestration, with immutable payload/verified roots and no cross-root tool borrowing.
+2. Approved-generation admission proof, signed complete closure, actual runtime route and candidate shell/clone lifetime, output held until original postcheck and cleanup; no silent fallback on failure.
+3. Normal import/build/execution tests with automatic routing for each supported source/output. Python normal template regression. No all-ten-current-APK acceptance inferred.
+4. Stable dependency/license inventory, measured clone optimization without dropping verification, single versioned R2 generation, final acceptance, explicit activation and rollback.

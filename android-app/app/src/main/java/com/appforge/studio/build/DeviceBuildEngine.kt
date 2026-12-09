@@ -343,6 +343,14 @@ object DeviceBuildEngine {
 
             RustProjectPolicy.requirePackageable(draft)
             validateCapabilities(draft)
+            // Shadow witness only: legacy readiness and real dispatch remain
+            // authoritative until candidate closure and activation are approved.
+            if(com.appforge.studio.BuildConfig.DEBUG && runtimeOverride==null) {
+                val route=runCatching {
+                    R542CandidateRoute.plan(effectiveSourceEngine(draft),OfflineModules.forProject(draft)).witness()
+                }.getOrDefault("R542_CANDIDATE_ROUTE=BLOCKED REASON=PLAN_UNAVAILABLE DISPATCH=SHADOW_ONLY ACTIVATION=NO")
+                state.logs.add(route)
+            }
             FastHtmlApkPolicy.normalRouteReasons(draft).takeIf { it.isNotEmpty() }?.let { reasons ->
                 state.logs.add("Normal Android engine required: " + reasons.joinToString("; "))
             }
