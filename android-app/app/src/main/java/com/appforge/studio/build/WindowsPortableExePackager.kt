@@ -137,6 +137,7 @@ internal object WindowsPortableExePackager {
                 "project.zip"
             )
 
+            var pendingPart:File?=null
             try {
                 createProjectZip(
                     siteRoot = spec.siteRoot,
@@ -172,12 +173,7 @@ internal object WindowsPortableExePackager {
 
                 parent.mkdirs()
 
-                val part = File(
-                    parent,
-                    "${target.name}.part"
-                )
-
-                part.delete()
+                val part = R544AtomicOutput.createPart(target).also{pendingPart=it}
 
                 onProgress(
                     "Windows EXE • doğrulanmış host kopyalanıyor..."
@@ -211,15 +207,8 @@ internal object WindowsPortableExePackager {
                     expectedPayloadLength = payloadLength
                 )
 
-                if (target.exists()) {
-                    require(target.delete()) {
-                        "Eski Windows EXE çıktısı silinemedi."
-                    }
-                }
-
-                require(part.renameTo(target)) {
-                    "Windows EXE final konuma taşınamadı."
-                }
+                R544AtomicOutput.publish(part,target)
+                pendingPart=null
 
                 require(
                     target.isFile &&
@@ -236,6 +225,7 @@ internal object WindowsPortableExePackager {
                 target
 
             } finally {
+                pendingPart?.let{java.nio.file.Files.deleteIfExists(it.toPath())}
                 temporaryRoot.deleteRecursively()
             }
         }
@@ -289,6 +279,8 @@ internal object WindowsPortableExePackager {
                 appContext.cacheDir,
                 "windows-project-packager/${UUID.randomUUID()}"
             ).apply { mkdirs() }
+            var pendingPart:File?=null
+            try {
             val projectZip = if (local) {
                 File(temporaryRoot, "project.zip").also {
                     createProjectZip(localSite!!, it)
@@ -296,7 +288,6 @@ internal object WindowsPortableExePackager {
                 }
             } else null
 
-            try {
                 val manifest = createProjectManifest(
                     draft,
                     if (local) "index.html" else ""
@@ -314,8 +305,7 @@ internal object WindowsPortableExePackager {
                 val parent = target.parentFile
                     ?: error("Windows EXE hedef klasörü bulunamadı.")
                 parent.mkdirs()
-                val part = File(parent, "${target.name}.part")
-                part.delete()
+                val part = R544AtomicOutput.createPart(target).also{pendingPart=it}
 
                 onProgress("Windows EXE • doğrulanmış host kopyalanıyor...")
                 copyHost(host, part)
@@ -335,12 +325,8 @@ internal object WindowsPortableExePackager {
                 verifyPackagedExe(part, payloadLength)
                 verifyRustFinalArtifact(draft,part)
 
-                if (target.exists()) {
-                    require(target.delete()) { "Eski Windows EXE çıktısı silinemedi." }
-                }
-                require(part.renameTo(target)) {
-                    "Windows EXE final konuma taşınamadı."
-                }
+                R544AtomicOutput.publish(part,target)
+                pendingPart=null
                 require(
                     target.isFile &&
                         target.length() > WindowsPortableHostStore.HOST_BYTES
@@ -349,6 +335,7 @@ internal object WindowsPortableExePackager {
                 onProgress("Windows EXE • gerçek proje cihaz üzerinde paketlendi.")
                 target
             } finally {
+                pendingPart?.let{java.nio.file.Files.deleteIfExists(it.toPath())}
                 temporaryRoot.deleteRecursively()
             }
         }

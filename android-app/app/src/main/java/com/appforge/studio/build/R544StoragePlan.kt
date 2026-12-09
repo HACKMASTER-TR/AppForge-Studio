@@ -4,7 +4,7 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.attribute.BasicFileAttributes
-import java.security.MessageDigest
+import android.content.Context
 
 /** R544 read-only planner over explicitly selected sealed owner inventories.
  * Never follows links, changes seals, deduplicates live inodes or removes files.
@@ -28,6 +28,58 @@ internal object R544StoragePlan {
             unique.filter{it.allocated>=0}.fold(0L){a,b->Math.addExact(a,b.allocated)},
             unique.count{it.allocated<0},groups.fold(0L){a,g->Math.addExact(a,Math.multiplyExact(g.first().logical,(g.size-1).toLong()))},groups.size)
     }
+    /** Explicitly requested diagnostic only; use the existing family lease
+     * and original stage seals. The stage may be selected or rollback, but
+     * neither can be modified by this read-only inspection. */
+    fun stageReport(context:Context,stageId:String,canceled:()->Unit={}):String {
+        check(com.appforge.studio.BuildConfig.DEBUG)
+        val stage=R540MigrationStage.reopen(context,stageId)
+        val home=stage.checkedHome(context)
+        return BuildModuleUsage.mutationLease().use {
+            RuntimeMutationLock.acquire(requireNotNull(home.parentFile)).use {
+                val selection=R540SelectionStore(home.parentFile!!).read()
+                val all=ArrayList<Item>()
+                val owners=linkedMapOf<OfflineModuleId,Summary>()
+                for(id in R540MigrationStage.order.filter{it !in setOf(OfflineModuleId.FAST_HTML,OfflineModuleId.WINDOWS_PORTABLE)}){
+                    canceled()
+                    val root=stage.rootForEvidence(context,id)
+                    val expected=stage.stableDigest(context,id,canceled)
+                    val store=RuntimeGenerationStore(root)
+                    val inventory=store.acceptanceInventory(canceled)
+                    require(store.treeDigest(inventory)==expected){"R544_STAGE_SEAL_CHANGED"}
+                    val protected=IsolatedModuleInstallerV3.protectedEvidencePaths(id).flatMap{rel->
+                        val f=File(root,rel).canonicalFile
+                        require(f.toPath().startsWith(root.toPath()))
+                        listOf(rel,f.relativeTo(root).invariantSeparatorsPath)
+                    }.toSet()
+                    val items=inspect(id,root,inventory,protected,canceled)
+                    all.addAll(items);require(all.size<=1000000)
+                    owners[id]=summarize(items)
+                    require(stage.stableDigest(context,id,canceled)==expected){"R544_STAGE_SEAL_CHANGED"}
+                }
+                require(R540SelectionStore(home.parentFile!!).read()==selection){"R544_SELECTION_CHANGED"}
+                val result=summarize(all)
+                buildString {
+                    appendLine("APPFORGE_R544_STORAGE_V1")
+                    appendLine("STAGE="+stageId)
+                    appendLine("SCOPE=UNPROTECTED_SEALED_ROOT_REGULAR_FILES")
+                    appendLine("OWNERS="+owners.size+"/8")
+                    for((id,v) in owners)appendLine("OWNER="+id.name+" LOGICAL="+v.logical+" ALLOCATED="+v.uniqueAllocated+" UNKNOWN="+v.unknownAllocated)
+                    appendLine("LOGICAL_BYTES="+result.logical)
+                    appendLine("KNOWN_ALLOCATED_BYTES="+result.uniqueAllocated)
+                    appendLine("UNKNOWN_ALLOCATED_INODES="+result.unknownAllocated)
+                    appendLine("DUPLICATE_LOGICAL_UPPER_BOUND="+result.duplicateLogicalUpperBound)
+                    appendLine("DUPLICATE_GROUPS="+result.candidateGroups)
+                    appendLine("REFLINK_SHARED_EXTENTS=NOT_MEASURED")
+                    appendLine("USER_DATA_MUTATION=NO")
+                    appendLine("ROOT_MUTATION=NO")
+                    appendLine("ACTIVATION=NO")
+                    appendLine("R544_STORAGE=PASS")
+                }
+            }
+        }
+    }
+
     /** Caller must hold family mutation lease and pass only already verified roots.
      * Every file is re-identified from the sealed inventory; no project storage. */
     fun inspect(owner:OfflineModuleId,root:File,inventory:Map<String,RuntimeGenerationStore.Entry>,

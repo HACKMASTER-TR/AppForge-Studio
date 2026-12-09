@@ -108,7 +108,11 @@ internal fun AppForgeStorageDetailsScreen(onBack:()->Unit) {
         R87PersistentPanel(onComplete={refresh++})
         HorizontalDivider()
         R88ProjectMatrixPanel(onComplete={refresh++})
-        if (com.appforge.studio.BuildConfig.DEBUG) R539DeviceEvidencePanel()
+        if (com.appforge.studio.BuildConfig.DEBUG) {
+            R539DeviceEvidencePanel()
+            HorizontalDivider()
+            R544StageStoragePanel()
+        }
         Text("Analiz salt okunurdur. Arşiv birleştirme yalnızca açık onayla, doğrulanmış host kopyaları üzerinde çalışır.",
             style=MaterialTheme.typography.bodySmall)
     }
@@ -854,4 +858,56 @@ private fun R539DeviceEvidencePanel() {
         }
     }
     if (message.isNotEmpty()) Text(message)
+}
+
+
+@Composable
+private fun R544StageStoragePanel() {
+    val context=LocalContext.current
+    var stages by remember { mutableStateOf<List<String>>(emptyList()) }
+    var selected by remember { mutableStateOf<String?>(null) }
+    var request by remember { mutableIntStateOf(0) }
+    var refresh by remember { mutableIntStateOf(0) }
+    var running by remember { mutableStateOf(false) }
+    var report by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(refresh) {
+        try {
+            stages=withContext(Dispatchers.IO){com.appforge.studio.build.R540MigrationStage.existingStageIds(context)}
+            if(selected !in stages)selected=null
+        } catch(e:CancellationException){throw e}
+          catch(e:Exception){report="R544_STORAGE=FAIL\nSTAGE_LIST_ERROR="+e.javaClass.simpleName}
+    }
+    LaunchedEffect(request) {
+        if(request<=0)return@LaunchedEffect
+        val id=selected?:return@LaunchedEffect
+        running=true;report=null
+        try {
+            report=withContext(Dispatchers.IO){
+                val job=currentCoroutineContext()
+                com.appforge.studio.build.R544StoragePlan.stageReport(context,id){job.ensureActive()}
+            }
+        } catch(e:CancellationException){throw e}
+          catch(e:Exception){report="R544_STORAGE=FAIL\nTYPE="+e.javaClass.simpleName+"\nREASON="+(e.message?.takeIf{it.matches(Regex("R[0-9]+_[A-Z0-9_]+"))}?:"UNSPECIFIED")}
+        finally {running=false}
+    }
+    Text("R544 • Aday motor depolama incelemesi",style=MaterialTheme.typography.titleMedium)
+    Text("Mühürlü 8 Linux kökünde salt okunur ölçüm. Tahmini tekrar boyutu, gerçek kazanım değildir; hiçbir dosya silinmez.",style=MaterialTheme.typography.bodySmall)
+    if(running){
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+        OutlinedButton(onClick={request=0}){Text("Durdur")}
+    }else{
+        OutlinedButton(onClick={refresh++}){Text("Adayları yenile")}
+        for(id in stages)Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+            RadioButton(selected==id,onClick={selected=id;report=null})
+            Text(id,style=MaterialTheme.typography.bodySmall)
+        }
+        Button(enabled=selected!=null,onClick={request++},modifier=Modifier.fillMaxWidth()){Text("Seçili adayı ölç")}
+    }
+    report?.let{value->
+        Text(value.lineSequence().lastOrNull{it.isNotBlank()}?:value,style=MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick={
+            context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(
+                android.content.ClipData.newPlainText("AppForge R544",value))
+        },modifier=Modifier.fillMaxWidth()){Text("R544 raporunu kopyala")}
+    }
 }
