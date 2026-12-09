@@ -35,6 +35,8 @@ pluginManagement {
                 )
                 content {
                     includeVersionByRegex("org[.]jetbrains[.]kotlin", ".*", "2[.]4[.]10")
+                    // The plugin marker has its own group, distinct from the implementation.
+                    includeVersion("org.jetbrains.kotlin.plugin.compose", "org.jetbrains.kotlin.plugin.compose.gradle.plugin", "2.4.10")
                 }
             }
         }
