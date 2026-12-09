@@ -151,8 +151,25 @@ console.log("R543_CARRIER_PARSER=PASS");
         "internal static class RuntimePin { internal const string Sha256 = ""$runtimeSha""; }" | Set-Content $pin -Encoding utf8
         $compiler="$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
         if (-not (Test-Path $compiler)) { throw 'Framework compiler unavailable' }
-        $launcher="$Work/launcher.exe"
-        & $compiler /nologo /target:exe /platform:x64 /optimize+ "/out:$launcher" /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "$repo/windows-host/research/R543Launcher.cs" $pin
+        # Legacy Framework csc parses forward slashes in mixed paths as switches.
+        # Resolve existing files to native absolute paths and use a response file.
+        $launcher=[IO.Path]::GetFullPath((Join-Path $Work 'launcher.exe'))
+        $source=(Get-Item -LiteralPath (Join-Path $repo 'windows-host/research/R543Launcher.cs')).FullName
+        $pin=(Get-Item -LiteralPath $pin).FullName
+        $response=[IO.Path]::GetFullPath((Join-Path $Work 'launcher.rsp'))
+        @(
+            '/nologo'
+            '/target:exe'
+            '/platform:x64'
+            '/optimize+'
+            ('/out:"'+$launcher+'"')
+            '/reference:System.IO.Compression.dll'
+            '/reference:System.IO.Compression.FileSystem.dll'
+            ('"'+$source+'"')
+            ('"'+$pin+'"')
+        ) | Set-Content -LiteralPath $response -Encoding utf8BOM
+        Copy-Item -LiteralPath $response -Destination "$Evidence/launcher.rsp"
+        & $compiler ('@'+$response)
         if ($LASTEXITCODE -ne 0 -or -not (Test-Path $launcher)) { throw 'Launcher compilation failed' }
         $report.frameworkCompiler=(Get-Item $compiler).VersionInfo.FileVersion
         $report.runtimeZipSha256=$runtimeSha
@@ -198,7 +215,7 @@ console.log("R543_CARRIER_PARSER=PASS");
             if ($process.ExitCode -ne 0 -or -not (Test-Path $env:APPFORGE_HOST_SMOKE_FILE)) { throw "Portable exit $n code $($process.ExitCode)" }
             $result=Get-Content $env:APPFORGE_HOST_SMOKE_FILE -Raw | ConvertFrom-Json
             if ($result.payloadLoaded -ne $true -or $result.appId -ne 'com.appforge.windows.smoke' -or
-                $result.portableExecutableFile -ne $candidate -or $result.storageValue -ne $value -or
+                [IO.Path]::GetFullPath($result.portableExecutableFile) -ne [IO.Path]::GetFullPath($candidate) -or $result.storageValue -ne $value -or
                 $result.smokeState.ready -ne $true -or [int]$result.smokeState.localStorageCount -ne $n -or
                 [int]$result.smokeState.indexedDbCount -ne $n) { throw "Portable persistence mismatch $n" }
             if (Test-Path $result.runtimeRoot) { throw 'Payload cleanup failed' }
