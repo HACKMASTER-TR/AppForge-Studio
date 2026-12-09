@@ -18,5 +18,23 @@ class LockStudyTests(unittest.TestCase):
         del item["license"]
         self.assertFalse(study.summarize(lock)["sourceStable"])
 
+    def test_alternative_pin_rejects_deprecated_and_prerelease(self):
+        from unittest.mock import patch
+        import json
+        meta={"name":"@electron/asar","version":"1.0.0","dist":{
+            "integrity":"sha512-"+base64.b64encode(bytes(64)).decode(),
+            "tarball":"https://registry.npmjs.org/@electron/asar/-/asar-1.0.0.tgz"}}
+        with patch.object(study,"get",return_value=json.dumps(meta).encode()):
+            self.assertEqual(study.stable_publisher_pin("@electron/asar")["version"],"1.0.0")
+        meta["deprecated"]="withdrawn"
+        with patch.object(study,"get",return_value=json.dumps(meta).encode()):
+            with self.assertRaises(ValueError):
+                study.stable_publisher_pin("@electron/asar")
+        del meta["deprecated"]
+        meta["version"]="2.0.0-rc.1"
+        with patch.object(study,"get",return_value=json.dumps(meta).encode()):
+            with self.assertRaises(ValueError):
+                study.stable_publisher_pin("@electron/asar")
+
 if __name__=="__main__":
     unittest.main()

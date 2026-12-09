@@ -54,6 +54,15 @@ def expo_pair(version):
         result[name]=v
     return result, {"archiveSha256":hashlib.sha256(data).hexdigest(),"archiveSRI":digest,"bundledNativeModules":result}
 
+def stable_publisher_pin(name):
+    meta=json.loads(get("https://registry.npmjs.org/"+urllib.parse.quote(name,safe="")+"/latest",4*1024*1024))
+    version=meta.get("version")
+    dist=meta.get("dist",{})
+    if (meta.get("name")!=name or audit.release_kind(version)!="STABLE_SEMVER" or meta.get("deprecated")
+            or not audit.integrity_ok(dist.get("integrity")) or not audit.registry_url(dist.get("tarball"))):
+        raise ValueError("No eligible stable publisher tag: "+name)
+    return {"name":name,"version":version,"integrity":dist["integrity"],"tarball":dist["tarball"]}
+
 def summarize(lock):
     rows=audit.npm_entries(lock)
     return dict(entries=len(rows), prereleases=[r for r in rows if r["kind"]!="STABLE_SEMVER"],
@@ -153,6 +162,17 @@ def main():
             results.append(study(root,name,deps,dev))
         except (OSError,ValueError,KeyError,subprocess.TimeoutExpired) as exc:
             results.append({"name":name,"status":"STUDY_BLOCKED","reason":str(exc)})
+    # Packager and ASAR are separate research lanes. Neither alone creates
+    # the AppForge single-file portable host or replaces its outer launcher.
+    alternative_pins={}
+    for name,tool in (("windows-packager-study","@electron/packager"),("windows-asar-study","@electron/asar")):
+        try:
+            pin=stable_publisher_pin(tool)
+            alternative_pins[tool]=pin
+            results.append(study(root,name,{"adm-zip":"0.6.1"},
+                                 {"electron":"45.6.2",tool:pin["version"]}))
+        except (OSError,ValueError,KeyError,subprocess.TimeoutExpired) as exc:
+            results.append({"name":name,"status":"STUDY_BLOCKED","reason":str(exc)})
     license_results=[]
     baseline=json.loads((ROOT/"examples/rust-expo-jsi/package-lock.json").read_text())
     for name in ("qrcode-terminal","requireg"):
@@ -161,7 +181,7 @@ def main():
             license_results.append(license_archive(root,name,pin["version"],pin["integrity"]))
         except (OSError,ValueError,KeyError,tarfile.TarError) as exc:
             license_results.append({"name":name,"status":"UNVERIFIED","reason":str(exc)})
-    report={"licenseEvidence":license_results,"source":subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip(),
+    report={"alternativePublisherPins":alternative_pins,"licenseEvidence":license_results,"source":subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip(),
             "node":subprocess.check_output(["node","--version"],text=True).strip(),
             "npm":subprocess.check_output(["npm","--version"],text=True).strip(),
             "expoProvenance":provenance,"studies":results,"scope":"LOCK_RESOLUTION_ONLY",
