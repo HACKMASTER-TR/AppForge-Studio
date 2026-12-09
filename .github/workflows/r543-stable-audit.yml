@@ -1,0 +1,36 @@
+name: R543 dependency source audit (no activation)
+on:
+  push:
+    branches: [candidate/r539-unified-stable-engines]
+    paths:
+      - 'scripts/r543-stable-audit.py'
+      - 'quality/tests/test_r543_stable_audit.py'
+      - '.github/workflows/r543-stable-audit.yml'
+      - '**/package-lock.json'
+      - '**/Cargo.lock'
+      - '**/gradle.lockfile'
+      - 'android-app/app/src/main/assets/device-build/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    if: github.repository == 'HACKMASTER-TR/AppForge-Studio' && github.ref == 'refs/heads/candidate/r539-unified-stable-engines'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Audit regression tests
+        run: python3 -m unittest quality.tests.test_r543_stable_audit -v
+      - name: Source and official npm registry inventory
+        run: python3 scripts/r543-stable-audit.py --upstream all --output r543-audit/inventory.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r543-source-inventory
+          path: r543-audit/inventory.json
+          if-no-files-found: error
