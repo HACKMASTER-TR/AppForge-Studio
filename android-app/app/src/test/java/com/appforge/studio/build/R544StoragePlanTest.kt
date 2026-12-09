@@ -36,6 +36,16 @@ class R544StoragePlanTest {
         assertEquals(0L,forward.duplicateLogicalUpperBound)
         assertEquals(0,forward.candidateGroups)
     }
+    @Test fun protectedInodeExcludedAcrossOwnerRoots(){
+        val evidence=item(OfflineModuleId.ANDROID_CORE,"evidence","1").copy(protectedEvidence=true)
+        val alias=item(OfflineModuleId.NODE_WEB,"alias","1")
+        val independent=item(OfflineModuleId.EXPO_REACT_NATIVE,"independent","2")
+        val all=R544StoragePlan.summarize(listOf(alias,independent,evidence))
+        assertEquals(1048576L,all.logical)
+        assertEquals(1048576L,all.uniqueAllocated)
+        assertEquals(0L,all.duplicateLogicalUpperBound)
+        assertEquals(0L,R544StoragePlan.summarize(listOf(alias),setOf("1")).logical)
+    }
     @Test fun userProjectPathsNeverCountedAsCandidates(){
         val a=item(OfflineModuleId.ANDROID_CORE,"a","1").copy(relative="home/user/project.zip")
         val b=item(OfflineModuleId.NODE_WEB,"b","2").copy(relative="home/user/project.zip")

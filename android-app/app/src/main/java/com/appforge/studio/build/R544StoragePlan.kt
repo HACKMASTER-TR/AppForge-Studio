@@ -11,15 +11,16 @@ import android.content.Context
  * Estimated savings are not measured filesystem usage. */
 internal object R544StoragePlan {
     data class Item(val owner:OfflineModuleId,val relative:String,val digest:String,
-        val logical:Long,val allocated:Long,val inode:String)
+        val logical:Long,val allocated:Long,val inode:String,val protectedEvidence:Boolean=false)
     data class Summary(val logical:Long,val uniqueAllocated:Long,val unknownAllocated:Int,
         val duplicateLogicalUpperBound:Long,val candidateGroups:Int)
-    fun summarize(items:List<Item>):Summary {
+    fun summarize(items:List<Item>,protectedInodes:Set<String> = items.filter{it.protectedEvidence}.map{it.inode}.toSet()):Summary {
         require(items.size<=1000000)
         require(items.all{it.logical>=0 && it.allocated>=-1 && it.inode.isNotBlank() &&
             it.digest.matches(Regex("[a-f0-9]{64}"))})
         require(items.map{it.owner to it.relative}.distinct().size==items.size)
-        val byInode=items.groupBy{it.inode}
+        val measured=items.filter{!it.protectedEvidence && it.inode !in protectedInodes}
+        val byInode=measured.groupBy{it.inode}
         require(byInode.values.all{v->v.all{it.logical==v.first().logical && it.digest==v.first().digest && it.allocated==v.first().allocated}})
         val unique=byInode.values.map{it.first()}
         // An inode with mixed reviewed/unreviewed aliases is not eligible.
@@ -28,7 +29,7 @@ internal object R544StoragePlan {
             it.logical>=1024L*1024 && R259ReviewedTools.category(it.relative,it.digest,it.logical)!=null
         }}.map{it.first()}
             .groupBy{it.digest to it.logical}.values.filter{it.size>1}
-        return Summary(items.fold(0L){a,b->Math.addExact(a,b.logical)},
+        return Summary(measured.fold(0L){a,b->Math.addExact(a,b.logical)},
             unique.filter{it.allocated>=0}.fold(0L){a,b->Math.addExact(a,b.allocated)},
             unique.count{it.allocated<0},groups.fold(0L){a,g->Math.addExact(a,Math.multiplyExact(g.first().logical,(g.size-1).toLong()))},groups.size)
     }
@@ -43,7 +44,7 @@ internal object R544StoragePlan {
             RuntimeMutationLock.acquire(requireNotNull(home.parentFile)).use {
                 val selection=R540SelectionStore(home.parentFile!!).read()
                 val all=ArrayList<Item>()
-                val owners=linkedMapOf<OfflineModuleId,Summary>()
+                val ownerIds=ArrayList<OfflineModuleId>()
                 for(id in R540MigrationStage.order.filter{it !in setOf(OfflineModuleId.FAST_HTML,OfflineModuleId.WINDOWS_PORTABLE)}){
                     canceled()
                     val root=stage.rootForEvidence(context,id)
@@ -58,15 +59,19 @@ internal object R544StoragePlan {
                     }.toSet()
                     val items=inspect(id,root,inventory,protected,canceled)
                     all.addAll(items);require(all.size<=1000000)
-                    owners[id]=summarize(items)
+                    ownerIds.add(id)
                     require(stage.stableDigest(context,id,canceled)==expected){"R544_STAGE_SEAL_CHANGED"}
                 }
                 require(R540SelectionStore(home.parentFile!!).read()==selection){"R544_SELECTION_CHANGED"}
-                val result=summarize(all)
+                val protectedInodes=all.filter{it.protectedEvidence}.map{it.inode}.toSet()
+                val owners=ownerIds.associateWith{id->summarize(all.filter{it.owner==id},protectedInodes)}
+                val result=summarize(all,protectedInodes)
                 buildString {
                     appendLine("APPFORGE_R544_STORAGE_V1")
                     appendLine("STAGE="+stageId)
                     appendLine("SCOPE=UNPROTECTED_SEALED_ROOT_REGULAR_FILES")
+                    appendLine("PROTECTED_INODES_EXCLUDED="+protectedInodes.size)
+                    appendLine("EXTERNAL_HARDLINKS=NOT_MEASURED")
                     appendLine("OWNERS="+owners.size+"/8")
                     for((id,v) in owners)appendLine("OWNER="+id.name+" LOGICAL="+v.logical+" ALLOCATED="+v.uniqueAllocated+" UNKNOWN="+v.unknownAllocated)
                     appendLine("LOGICAL_BYTES="+result.logical)
@@ -92,7 +97,7 @@ internal object R544StoragePlan {
         val result=ArrayList<Item>()
         for((relative,e) in inventory){
             canceled()
-            if(e.kind!="file" || relative in protected)continue
+            if(e.kind!="file")continue
             val f=File(root,relative)
             RecoveryPathAnchor.check(f)
             require(f.absoluteFile.toPath().normalize().startsWith(root.absoluteFile.toPath()))
@@ -100,7 +105,7 @@ internal object R544StoragePlan {
             require(attrs.isRegularFile && attrs.size()==e.size)
             val key=requireNotNull(attrs.fileKey()).toString()
             val allocated=RuntimeFileClone.allocatedBytes(f.path)
-            result.add(Item(owner,relative,e.digest,e.size,allocated,key))
+            result.add(Item(owner,relative,e.digest,e.size,allocated,key,relative in protected))
         }
         return result
     }
