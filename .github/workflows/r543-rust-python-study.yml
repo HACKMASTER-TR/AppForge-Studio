@@ -1,0 +1,90 @@
+name: R543 Rust and Python candidate verification
+on:
+  push:
+    branches: [candidate/r539-unified-stable-engines]
+    paths:
+      - '.github/workflows/r543-rust-python-study.yml'
+      - 'scripts/r543-arm64-ndk-study.py'
+      - 'scripts/r543_rust_target_study.py'
+      - 'scripts/r543-python-study.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  arm64-ndk:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify available distro compiler candidate
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          mkdir -p arm64-compiler-evidence
+          curl --fail --silent --show-error --location --proto '=https' --max-time 60 https://apt.llvm.org/llvm-snapshot.gpg.key -o "$RUNNER_TEMP/r543-llvm.asc"
+          gpg --batch --show-keys --with-colons "$RUNNER_TEMP/r543-llvm.asc" > arm64-compiler-evidence/key.txt
+          test "$(awk -F: '$1=="pub"{n++} END{print n}' arm64-compiler-evidence/key.txt)" = 1
+          test "$(awk -F: '$1=="fpr"{print $10;exit}' arm64-compiler-evidence/key.txt)" = 6084F3CF814B57C1CF12EFD515CF4D18AF4F7421
+          sudo install -m 0644 "$RUNNER_TEMP/r543-llvm.asc" /usr/share/keyrings/appforge-r543-llvm.asc
+          echo 'deb [arch=arm64 signed-by=/usr/share/keyrings/appforge-r543-llvm.asc] https://apt.llvm.org/noble/ llvm-toolchain-noble-21 main' | sudo tee /etc/apt/sources.list.d/appforge-r543-llvm.list
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::https::Timeout=60 update
+          apt-cache policy clang-21 lld-21 | tee arm64-compiler-evidence/policy.txt
+          # The exact version was observed in authenticated APT metadata in
+          # run 48393039207. Do not depend on trailing slash formatting.
+          version='1:21.1.8~++20251221032922+2078da43e25a-1~exp1~20251221153059.70'
+          for pkg in clang-21 lld-21; do
+            apt-cache madison "$pkg" | tee -a arm64-compiler-evidence/versions.txt
+            apt-cache madison "$pkg" | awk -F'|' -v expected="$version" '
+              {gsub(/^[ \t]+|[ \t]+$/,"",$2)}
+              $2==expected && $3 ~ /https:\/\/apt\.llvm\.org\/noble([\/[:space:]]|$)/ && $3 ~ /llvm-toolchain-noble-21\/main/ && $3 ~ /arm64/ {found=1}
+              END{exit !found}'
+          done
+          sudo apt-get install -y --no-install-recommends "clang-21=$version" "lld-21=$version" binutils
+          test "$(dpkg-query -W -f='${Version}' clang-21)" = "$version"
+          test "$(dpkg-query -W -f='${Version}' lld-21)" = "$version"
+          dpkg-query -W clang-21 lld-21 libllvm21 | tee arm64-compiler-evidence/installed.txt
+          sha256sum "$(readlink -f "$(command -v clang-21)")" "$(readlink -f "$(command -v ld.lld-21)")" | tee arm64-compiler-evidence/binaries.sha256
+      - run: python3 scripts/r543-arm64-ndk-study.py arm64-ndk-evidence --rust
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r543-arm64-ndk-rust-evidence
+          path: |
+            arm64-ndk-evidence/
+            arm64-compiler-evidence/
+          if-no-files-found: warn
+  python:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+      - name: Prepare existing SDK lane
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+          "$SDKMANAGER" --channel=3 'platforms;android-37.0'
+          if [ ! -e "$ANDROID_HOME/platforms/android-37" ]; then ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"; fi
+      - run: python3 scripts/r543-python-study.py python-evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r543-python-build-evidence
+          path: python-evidence/
+          if-no-files-found: warn

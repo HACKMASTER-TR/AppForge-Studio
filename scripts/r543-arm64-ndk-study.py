@@ -79,9 +79,29 @@ def main():
                 elf(target,out,name,work,symbol)
                 report["checks"][name]="PASS"
             except Exception as e:report["checks"][name]={"status":"FAIL","error":str(e)}
+        if "--rust" in sys.argv[2:]:
+            try:
+                import r543_rust_target_study as rust
+                rustc,version=rust.prepare(work,out)
+                report["rustVersion"]=version
+                # Rust passes its own Android linker flags; explicitly select
+                # the same pinned NDK compiler resources as the proven C route.
+                wrapper=work/"rust-linker.sh"
+                fixed=[cc,"--target=aarch64-linux-android26","--sysroot="+str(root),"-resource-dir="+str(res),"--ld-path="+lld,
+                       "--rtlib=compiler-rt","--unwindlib=libunwind","-L"+str(unwind.parent),
+                       "-Wl,-z,max-page-size=16384","-Wl,-z,common-page-size=16384","-Wl,--no-undefined"]
+                wrapper.write_text("#!/bin/sh\nexec "+shlex.join(fixed)+' "$@"\n');wrapper.chmod(0o700)
+                source=work/"rust_probe.rs"
+                source.write_text('#[no_mangle] pub extern "C" fn Java_com_appforge_r543_RustProbe_value() -> i32 {42}\n')
+                target=work/"rust-probe.so"
+                run([rustc,source,"--edition=2021","--crate-type=cdylib","--target=aarch64-linux-android","-C","linker="+str(wrapper),"-o",target],out,"rust-link",work)
+                elf(target,out,"rust",work,"Java_com_appforge_r543_RustProbe_value")
+                report["rustSoSha256"]=hashlib.sha256(target.read_bytes()).hexdigest()
+                report["checks"]["rust-jni"]="PASS"
+            except Exception as e:report["checks"]["rust-jni"]={"status":"FAIL","error":str(e)}
     except Exception as e:report["error"]=str(e)
     finally:
         shutil.rmtree(work)
         (out/"report.json").write_text(json.dumps(report,indent=2));print(json.dumps(report),flush=True)
-    return 0 if len(report["checks"])==2 and all(x=="PASS" for x in report["checks"].values()) else 1
+    return 0 if len(report["checks"])==(3 if "--rust" in sys.argv[2:] else 2) and all(x=="PASS" for x in report["checks"].values()) else 1
 if __name__=="__main__":raise SystemExit(main())
