@@ -132,14 +132,32 @@ jobs:
           python-version: '3.12'
       - name: Verify available distro compiler candidate
         run: |
-          sudo apt-get update -qq
-          apt-cache policy clang-21 lld-21
-          sudo apt-get install -y --no-install-recommends clang-21 lld-21 binutils
-          dpkg-query -W clang-21 lld-21
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          mkdir -p arm64-compiler-evidence
+          curl --fail --silent --show-error --location --proto '=https' --max-time 60 https://apt.llvm.org/llvm-snapshot.gpg.key -o "$RUNNER_TEMP/r543-llvm.asc"
+          gpg --batch --show-keys --with-colons "$RUNNER_TEMP/r543-llvm.asc" > arm64-compiler-evidence/key.txt
+          test "$(awk -F: '$1=="pub"{n++} END{print n}' arm64-compiler-evidence/key.txt)" = 1
+          test "$(awk -F: '$1=="fpr"{print $10;exit}' arm64-compiler-evidence/key.txt)" = 6084F3CF814B57C1CF12EFD515CF4D18AF4F7421
+          sudo install -m 0644 "$RUNNER_TEMP/r543-llvm.asc" /usr/share/keyrings/appforge-r543-llvm.asc
+          echo 'deb [arch=arm64 signed-by=/usr/share/keyrings/appforge-r543-llvm.asc] https://apt.llvm.org/noble/ llvm-toolchain-noble-21 main' | sudo tee /etc/apt/sources.list.d/appforge-r543-llvm.list
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::https::Timeout=60 update
+          apt-cache policy clang-21 lld-21 | tee arm64-compiler-evidence/policy.txt
+          for pkg in clang-21 lld-21; do
+            apt-cache madison "$pkg" | grep 'https://apt.llvm.org/noble/' | tee -a arm64-compiler-evidence/versions.txt
+          done
+          ccver=$(apt-cache madison clang-21 | awk -F'|' '/https:\/\/apt.llvm.org\/noble\//{gsub(/^[ \t]+|[ \t]+$/,"",$2);print $2;exit}')
+          ldver=$(apt-cache madison lld-21 | awk -F'|' '/https:\/\/apt.llvm.org\/noble\//{gsub(/^[ \t]+|[ \t]+$/,"",$2);print $2;exit}')
+          test -n "$ccver" && test -n "$ldver"
+          sudo apt-get install -y --no-install-recommends "clang-21=$ccver" "lld-21=$ldver" binutils
+          dpkg-query -W clang-21 lld-21 libllvm21 | tee arm64-compiler-evidence/installed.txt
+          sha256sum "$(readlink -f "$(command -v clang-21)")" "$(readlink -f "$(command -v ld.lld-21)")" | tee arm64-compiler-evidence/binaries.sha256
       - run: python3 scripts/r543-arm64-ndk-study.py arm64-ndk-evidence
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: r543-arm64-ndk-evidence
-          path: arm64-ndk-evidence/
+          path: |
+            arm64-ndk-evidence/
+            arm64-compiler-evidence/
           if-no-files-found: warn
