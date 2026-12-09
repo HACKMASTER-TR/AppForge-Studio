@@ -197,37 +197,33 @@ console.log("R543_CARRIER_PARSER=PASS");
         New-Item -ItemType Directory "$Work/relocated" | Out-Null
         $second="$Work/relocated/renamed.exe"
         Copy-Item $first $second
-        # Sign only a disposable copy with a CI-only certificate; never use a
-        # production signing key or publish this certificate/EXE.
-        $signed="$Work/relocated/signed.exe"
+        # Isolate certificate/signature work in a bounded Windows PowerShell
+        # process; capture exact stages even when a provider or verifier hangs.
+        $signed=[IO.Path]::GetFullPath((Join-Path $Work 'relocated/signed.exe'))
         Copy-Item $first $signed
-        $cert=$null
-        $thumb=$null
-        try {
-            $cert=New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=AppForge R543 CI $([Guid]::NewGuid())" -CertStoreLocation 'Cert:\CurrentUser\My' -NotAfter (Get-Date).AddDays(1)
-            $thumb=$cert.Thumbprint
-            $public="$Work/ci-test.cer"
-            Export-Certificate -Cert $cert -FilePath $public | Out-Null
-            Import-Certificate -FilePath $public -CertStoreLocation 'Cert:\CurrentUser\Root' | Out-Null
-            $sdk=Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
-            $signTool=Get-ChildItem $sdk -Directory | Sort-Object Name -Descending | ForEach-Object { Join-Path $_.FullName 'x64\signtool.exe' } | Where-Object { Test-Path $_ } | Select-Object -First 1
-            if (-not $signTool) { throw 'SignTool unavailable' }
-            & $signTool sign /fd SHA256 /sha1 $thumb /s My $signed
-            if ($LASTEXITCODE -ne 0) { throw 'CI signing failed' }
-            & $signTool verify /pa /v $signed
-            if ($LASTEXITCODE -ne 0) { throw 'CI signature verification failed' }
-            $signature=Get-AuthenticodeSignature -LiteralPath $signed
-            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -ne $thumb) { throw 'Signature identity mismatch' }
-            $report.authenticode='CI_TEST_SIGNATURE_VERIFIED'
-            $report.signedExeSha256=(Get-FileHash -Algorithm SHA256 $signed).Hash.ToLowerInvariant()
-            node $parser $signed
-            if ($LASTEXITCODE -ne 0) { throw 'Signed payload parser failed' }
-        } finally {
-            if ($thumb) {
-                Remove-Item -LiteralPath "Cert:\CurrentUser\Root\$thumb" -ErrorAction SilentlyContinue
-                Remove-Item -LiteralPath "Cert:\CurrentUser\My\$thumb" -DeleteKey -ErrorAction SilentlyContinue
-            }
+        $signEvidence=[IO.Path]::GetFullPath((Join-Path $Evidence 'signing'))
+        New-Item -ItemType Directory $signEvidence | Out-Null
+        $script=(Get-Item -LiteralPath (Join-Path $repo 'quality/tools/r543-sign-study.ps1')).FullName
+        $psExe=Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
+        $argsList=@('-NoLogo','-NoProfile','-NonInteractive','-File',('"'+$script+'"'),'-Target',('"'+$signed+'"'),'-Evidence',('"'+$signEvidence+'"'))
+        Write-Host 'R543_SIGN_WORKER_BEGIN'
+        $worker=Start-Process -FilePath $psExe -ArgumentList $argsList -PassThru -RedirectStandardOutput "$signEvidence/stdout.log" -RedirectStandardError "$signEvidence/stderr.log"
+        if (-not $worker.WaitForExit(180000)) {
+            taskkill.exe /PID $worker.Id /T /F 2>&1 | Out-File "$signEvidence/timeout.log"
+            $report.authenticode='WORKER_TIMEOUT'
+            if (Test-Path "$signEvidence/stages.log") { Get-Content "$signEvidence/stages.log" | Write-Host }
+            throw 'Signing worker exceeded 180s; isolated CI runner only'
         }
+        Get-Content "$signEvidence/stdout.log" | Write-Host
+        Get-Content "$signEvidence/stderr.log" | Write-Host
+        if ($worker.ExitCode -ne 0 -or -not (Test-Path "$signEvidence/signature.json")) { throw "Signing worker exit $($worker.ExitCode)" }
+        $proof=Get-Content "$signEvidence/signature.json" -Raw | ConvertFrom-Json
+        if ($proof.status -ne 'PASS' -or $proof.sha256 -ne (Get-FileHash -Algorithm SHA256 $signed).Hash.ToLowerInvariant()) { throw 'Signing proof mismatch' }
+        $report.authenticode='CI_TEST_SIGNATURE_VERIFIED'
+        $report.signedExeSha256=$proof.sha256
+        node $parser $signed
+        if ($LASTEXITCODE -ne 0) { throw 'Signed payload parser failed' }
+
         # Use the actual launched EXE identity; no synthetic carrier override.
         Remove-Item Env:PORTABLE_EXECUTABLE_FILE -ErrorAction SilentlyContinue
         $env:LOCALAPPDATA="$Work/portable-localappdata"
