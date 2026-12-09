@@ -17,7 +17,20 @@ try {
         throw 'Disposable GitHub-hosted research runner required'
     }
     Stage 'CERT_PROVIDER_BEGIN'
-    Import-Module Microsoft.PowerShell.Security -ErrorAction Stop
+    if ($PSVersionTable.PSEdition -ne 'Desktop' -or $PSVersionTable.PSVersion.Major -ne 5) { throw 'Windows PowerShell 5.1 required' }
+    $nativeModules=Join-Path $PSHOME 'Modules'
+    $env:PSModulePath=$nativeModules
+    $securityManifest=Join-Path $nativeModules 'Microsoft.PowerShell.Security\Microsoft.PowerShell.Security.psd1'
+    if (-not (Test-Path -LiteralPath $securityManifest)) { throw 'Native Security module manifest missing' }
+    Write-Host "PS_VERSION=$($PSVersionTable.PSVersion) PSHOME=$PSHOME MODULE_PATH=$env:PSModulePath"
+    $loaded=Get-Module -Name Microsoft.PowerShell.Security
+    if ($loaded -and -not $loaded.Path.StartsWith($nativeModules,[StringComparison]::OrdinalIgnoreCase)) {
+        throw "Unexpected Security module path: $($loaded.Path)"
+    }
+    if (-not $loaded) { Import-Module -Name $securityManifest -ErrorAction Stop }
+    $loaded=Get-Module -Name Microsoft.PowerShell.Security
+    if (-not $loaded -or -not $loaded.Path.StartsWith($nativeModules,[StringComparison]::OrdinalIgnoreCase)) { throw 'Native Security module identity not established' }
+    Write-Host "SECURITY_MODULE=$($loaded.Path)"
     Get-PSProvider -PSProvider Certificate -ErrorAction Stop | Format-List Name,ModuleName,Drives | Out-String | Write-Host
     if (-not (Get-PSDrive -Name Cert -ErrorAction SilentlyContinue)) {
         New-PSDrive -Name Cert -PSProvider Certificate -Root '\' -Scope Global -ErrorAction Stop | Out-Null

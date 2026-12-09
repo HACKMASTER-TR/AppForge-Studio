@@ -207,7 +207,20 @@ console.log("R543_CARRIER_PARSER=PASS");
         $psExe=Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
         $argsList=@('-NoLogo','-NoProfile','-NonInteractive','-File',('"'+$script+'"'),'-Target',('"'+$signed+'"'),'-Evidence',('"'+$signEvidence+'"'))
         Write-Host 'R543_SIGN_WORKER_BEGIN'
-        $worker=Start-Process -FilePath $psExe -ArgumentList $argsList -PassThru -RedirectStandardOutput "$signEvidence/stdout.log" -RedirectStandardError "$signEvidence/stderr.log"
+        # Start-Process can pass PS7 module paths unchanged to Desktop 5.1.
+        # Set only the Windows system module roots for this child; restore parent.
+        $previousModulePath=$env:PSModulePath
+        $previousModuleCache=$env:PSModuleAnalysisCachePath
+        $desktopModules=Join-Path (Split-Path -Parent $psExe) 'Modules'
+        $systemModules=Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\Modules'
+        $env:PSModulePath=(@($desktopModules,$systemModules) | Select-Object -Unique) -join ';'
+        $env:PSModuleAnalysisCachePath=Join-Path $Work 'desktop-module-cache'
+        try {
+            $worker=Start-Process -FilePath $psExe -ArgumentList $argsList -PassThru -RedirectStandardOutput "$signEvidence/stdout.log" -RedirectStandardError "$signEvidence/stderr.log"
+        } finally {
+            $env:PSModulePath=$previousModulePath
+            $env:PSModuleAnalysisCachePath=$previousModuleCache
+        }
         if (-not $worker.WaitForExit(180000)) {
             taskkill.exe /PID $worker.Id /T /F 2>&1 | Out-File "$signEvidence/timeout.log"
             $report.authenticode='WORKER_TIMEOUT'
