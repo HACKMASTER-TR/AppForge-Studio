@@ -153,6 +153,13 @@ def main():
                          "--source-execution-consent"]
                 report["cargoReplay"]={}
                 for phase in ("cold","repeat","changed"):
+                    if phase=="repeat":
+                        import runpy
+                        cache=runpy.run_path(str(ROOT/"scripts/r544-scoped-cache.py"))
+                        scope=hashlib.sha256((lock+"\0"+str(project)+"\0"+version+"\0"+hashlib.sha256((project/"src/lib.rs").read_bytes()).hexdigest()+"\0"+hashlib.sha256(wrapper.read_bytes()).hexdigest()).encode()).hexdigest()
+                        report["cargoCachePublish"]=cache["publish"](project/"target",work/"cargo-target-slot",scope)
+                        (project/"target").rename(work/"cargo-target-original")
+                        report["cargoCacheRestore"]=cache["restore"](work/"cargo-target-slot",project/"target",scope)
                     if phase=="changed":
                         f=project/"src/lib.rs"
                         original=f.read_text()

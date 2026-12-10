@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/r543-rust-python-study.yml'
       - 'scripts/r543-arm64-ndk-study.py'
+      - 'scripts/r544-scoped-cache.py'
+      - 'quality/tests/test_r544_scoped_cache.py'
       - 'scripts/r543-llvm21-closure.py'
       - 'scripts/r543-llvm21-baseline.py'
       - 'scripts/r543-read-baseline-r2.py'
@@ -87,7 +89,9 @@ jobs:
           print('R543_LLVM21_RUNTIME_COVERAGE=PASS')
           PY
       - name: Candidate linker contract regressions
-        run: python3 quality/tests/test_r543_ndk30_candidate.py
+        run: |
+          python3 quality/tests/test_r543_ndk30_candidate.py
+          python3 quality/tests/test_r544_scoped_cache.py
       - name: Authenticate and extract private LLVM 21 packages
         run: python3 scripts/r543-llvm21-closure.py llvm21-evidence "$RUNNER_TEMP/r543-private-llvm21"
       - name: Read exact eight Ubuntu and seven staged LLVM packages from R2 (no writes)

@@ -61,6 +61,16 @@ def main():
             lambda name,refresh:run(args+(["--refresh-dependencies"] if refresh else [])+tasks,project,env,out/(name+".log")),
             lambda name:(out/(name+".log")).read_text(),version)
         # Actual host template, no synthetic replacement activity or Python bridge.
+        # Snapshot exact Chaquopy Maven artifact group, not arbitrary Gradle
+        # metadata and not a claim of project wheel closure.
+        import runpy
+        cache=runpy.run_path(str(ROOT/"scripts/r544-scoped-cache.py"))
+        group=work/"gradle-home/caches/modules-2/files-2.1/com.chaquo.python"
+        scope=hashlib.sha256(json.dumps({"version":version,"template":original,"gradle":"9.3.1","jdk":"17","python":"3.12"},sort_keys=True).encode()).hexdigest()
+        slot=work/"chaquopy-cache-slot"
+        report["chaquopyCachePublish"]=cache["publish"](group,slot,scope)
+        group.rename(work/"chaquopy-cache-original")
+        report["chaquopyCacheRestore"]=cache["restore"](slot,group,scope)
         for phase in ("cold","repeat","changed"):
             if phase=="changed":
                 main=project/"app/src/main/python/main.py"

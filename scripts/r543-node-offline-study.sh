@@ -136,6 +136,11 @@ await writeFile('dist/index.html','<!doctype html><html><body>'+marker+'</body><
 EOF
 printf 'original\n' > source.txt
 run_case native-cold original
+# Snapshot only npm cache bytes, not executable node_modules or web output.
+scope="$(printf '%s\n' "$arch" "$version" "$npmVersion" "$(cut -d' ' -f1 "$lockProof")" | sha256sum | cut -d' ' -f1)"
+python3 "$repo/scripts/r544-scoped-cache.py" publish "$NPM_CONFIG_CACHE/_cacache" "$work/npm-cache-slot" "$scope" | tee "$out/npm-cache-publish.json"
+mv "$NPM_CONFIG_CACHE/_cacache" "$work/npm-cache-original"
+python3 "$repo/scripts/r544-scoped-cache.py" restore "$work/npm-cache-slot" "$NPM_CONFIG_CACHE/_cacache" "$scope" | tee "$out/npm-cache-restore.json"
 run_case native-repeat original
 cmp "$out/native-cold.sha256" "$out/native-repeat.sha256"
 printf 'changed\n' > source.txt

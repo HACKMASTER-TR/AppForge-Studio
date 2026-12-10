@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/r543-node-offline-study.yml'
       - 'scripts/r543-node-offline-study.sh'
+      - 'scripts/r544-scoped-cache.py'
+      - 'quality/tests/test_r544_scoped_cache.py'
       - 'android-app/app/src/main/assets/device-build/build-node.sh'
   workflow_dispatch:
 permissions:
@@ -21,6 +23,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - run: python3 quality/tests/test_r544_scoped_cache.py
       - run: bash -n scripts/r543-node-offline-study.sh
       - run: bash scripts/r543-node-offline-study.sh
       - uses: actions/upload-artifact@v4
