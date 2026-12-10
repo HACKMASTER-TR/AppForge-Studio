@@ -111,7 +111,8 @@
       "48608680748: real ARM64 HBC+map cache cold/repeat/changed/corrupt/bypass PASS, local New Architecture inventory PASS (not compatibility); 48608679990 1189 JVM tests PASS; 48608680079 readiness PASS",
       "48610463299: native ARM64 sccache clean-rebuild hit, bypass, Rust/C++ ownership fixture PASS, JSI_RUNTIME NOT_RUN; 48610463075 native APK/AAB and 16KiB PASS, configuration cache BLOCKED by five generated Node external process calls; 48610463125 readiness PASS",
       "48613735537 and 48613735319 PASS; 48613735619 source contracts 44/45, obsolete expected acceptance call count 7 vs actual 9; Kotlin tests NOT_RUN. Updated contract retains exact owner gate and explicitly checks Expo preflight, consent, warm/offline sequence and receipt before seal.",
-      "48614542585 45/45 source contracts and 1192/1192 JVM regression PASS; 48614542616 readiness/signature PASS, physical BLOCKED."
+      "48614542585 45/45 source contracts and 1192/1192 JVM regression PASS; 48614542616 readiness/signature PASS, physical BLOCKED.",
+      "48617434027/48617434015/48617433848/48617433869/48617434058 PASS: ARM64 native prebuild Gradle9.4.1, exact seven assets 4221362 bytes and tamper reject, 45/45 source and 1192/1192 JVM, signature PASS, Samsung native NOT_RUN."
     ]
   }
 }

@@ -377,6 +377,28 @@ def discover_linker(sdk):
         print('APPFORGE_R52_CRT_ABSOLUTE=NOT_VERIFIED',file=sys.stderr)
     raise ValueError('Verified Android ARM64 API26 NDK linker missing or incompatible with Linux host; no fallback')
 
+def select_linker(sdk,candidate=False):
+    """Only a caller with a verified candidate-generation lease may request r30.
+    Receipt bytes alone do not authenticate a root: Kotlin also checks the
+    signed extension and full generation seal before launching this route.
+    No fallback if the requested compiler fails.
+    """
+    if not candidate:
+        return discover_linker(sdk)
+    import platform
+    if platform.machine().lower() not in ('aarch64','arm64') or sdk!=pathlib.Path('/opt/appforge-device/android-sdk'):
+        raise ValueError('R545_NDK30_CANDIDATE_HOST_OR_SDK')
+    root=sdk.parent
+    marker=root/'isolated-v3/r545-ndk30-signature.txt'
+    expected='01a5c54d95b3c1f3a8f14d25b069c1cfa08dba5e5d184babd0f2729131fae99c\n'
+    if marker.resolve()!=marker or not marker.is_file() or marker.stat().st_size!=65 or marker.read_text()!=expected:
+        raise ValueError('R545_NDK30_CANDIDATE_RECEIPT_REQUIRED')
+    linker,proof=probe_r543_candidate(root/'r543-ndk30')
+    if not proof.get('hostExecution') or proof.get('target')!='aarch64-linux-android' or proof.get('minApi')!=26:
+        raise ValueError('R545_NDK30_CANDIDATE_PROBE_REQUIRED')
+    print('R545_NDK30_LINKER_SELECTED=PASS',file=sys.stderr,flush=True)
+    return linker
+
 def prepare(root,prefix,linker,vendor,export):
     builder=trusted('rust-project.py');builder['validate'](root);name=config(root)
     os.environ['RUSTFLAGS']='-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384'
@@ -394,13 +416,15 @@ def prepare(root,prefix,linker,vendor,export):
     return result
 
 if __name__=='__main__':
-    ap=argparse.ArgumentParser();ap.add_argument('project',nargs='?');ap.add_argument('--prefix',default='/opt/appforge-device/rust-1.100.1');ap.add_argument('--cache');ap.add_argument('--probe-linker',action='store_true');ap.add_argument('--base-prefix');ap.add_argument('--prepare-target',action='store_true');ap.add_argument('--check-project',action='store_true');ap.add_argument('--linker');ap.add_argument('--sdk',default='/opt/appforge-device/android-sdk');ap.add_argument('--vendor');ap.add_argument('--export',action='store_true');ap.add_argument('--source-execution-consent',action='store_true');a=ap.parse_args()
+    ap=argparse.ArgumentParser();ap.add_argument('project',nargs='?');ap.add_argument('--prefix',default='/opt/appforge-device/rust-1.100.1');ap.add_argument('--cache');ap.add_argument('--probe-linker',action='store_true');ap.add_argument('--r545-candidate',action='store_true');ap.add_argument('--base-prefix');ap.add_argument('--prepare-target',action='store_true');ap.add_argument('--check-project',action='store_true');ap.add_argument('--linker');ap.add_argument('--sdk',default='/opt/appforge-device/android-sdk');ap.add_argument('--vendor');ap.add_argument('--export',action='store_true');ap.add_argument('--source-execution-consent',action='store_true');a=ap.parse_args()
     prefix=pathlib.Path(a.prefix).absolute()
+    if a.r545_candidate and a.linker:
+        raise ValueError('R545_NDK30_EXPLICIT_LINKER_FORBIDDEN')
     if a.probe_linker:
-        linker=discover_linker(pathlib.Path(a.sdk));print(json.dumps(dict(linker=linker,**probe_linker(linker))))
+        linker=select_linker(pathlib.Path(a.sdk),a.r545_candidate);print(json.dumps(dict(linker=linker,**probe_linker(linker))))
     elif a.prepare_target:install_target(prefix,pathlib.Path(a.cache),pathlib.Path(a.base_prefix).absolute() if a.base_prefix else None);print('ANDROID_RUST_TARGET_STAGED_NOT_READY')
     elif a.check_project:
         root=pathlib.Path(a.project).absolute();trusted('rust-project.py')['validate'](root);config(root);print('EXPLICIT_JNI_PROJECT_VALIDATED_NO_CODE_EXECUTION')
     else:
         if not a.source_execution_consent:raise ValueError('Explicit source execution consent required')
-        root=pathlib.Path(a.project).absolute();print(json.dumps(prepare(root,prefix,a.linker or discover_linker(pathlib.Path(a.sdk)),pathlib.Path(a.vendor).absolute() if a.vendor else None,a.export)))
+        root=pathlib.Path(a.project).absolute();print(json.dumps(prepare(root,prefix,a.linker or select_linker(pathlib.Path(a.sdk),a.r545_candidate),pathlib.Path(a.vendor).absolute() if a.vendor else None,a.export)))

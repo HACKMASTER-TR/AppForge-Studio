@@ -82,7 +82,17 @@ R541_NODE_FIXTURE
    printf '%s\n' '#[no_mangle] pub extern "system" fn Java_com_appforge_r88_Native_answer(_: *mut core::ffi::c_void,_: *mut core::ffi::c_void)->i32{42}' > /tmp/r88-rust-android/lib.rs
    # Discover and functionally prove the production-pinned API26 linker before rustc.
    echo R88_STAGE=RUST_ANDROID_LINKER_PROBE
-   linker=$(/usr/bin/python3.12 -I -S -c 'import runpy,pathlib; m=runpy.run_path("/workspace/runtime/rust-android.py"); print(m["discover_linker"](pathlib.Path("/opt/appforge-device/android-sdk")))')
+   # Only the host-authorized, seal-verified candidate matrix sets this flag.
+   # discover_linker remains unchanged for legacy and installation probes.
+   case "${APPFORGE_R545_NDK30_CANDIDATE:-0}" in
+     0|1) ;;
+     *) exit 64 ;;
+   esac
+   linker=$(/usr/bin/python3.12 -I -S -c 'import runpy,pathlib,sys; m=runpy.run_path("/workspace/runtime/rust-android.py"); print(m["select_linker"](pathlib.Path("/opt/appforge-device/android-sdk"),sys.argv[1]=="1"))' "${APPFORGE_R545_NDK30_CANDIDATE:-0}")
+   if [ "${APPFORGE_R545_NDK30_CANDIDATE:-0}" = 1 ]; then
+     test "$linker" = "$ROOT/r543-ndk30/bin/aarch64-linux-android26-clang"
+     echo R545_NDK30_MATRIX_LINKER=PASS
+   fi
    test -n "$linker"
    test -x "$linker"
    echo R88_STAGE=RUST_ANDROID_TARGET

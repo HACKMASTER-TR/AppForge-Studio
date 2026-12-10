@@ -68,4 +68,21 @@ class AndroidRustTests(unittest.TestCase):
         prefix,target,directory=self.native_target_fixture()
         with mock.patch.object(subprocess,'check_output',return_value=str(directory)),mock.patch.object(subprocess,'run'):
             self.assertRaisesRegex(ValueError,'R470_STD_COMPILE_PROBE_MISSING',scope['verify_native_target'],prefix,target)
+    def test_r545_legacy_selection_preserved(self):
+        from unittest import mock
+        with mock.patch.dict(scope,{'discover_linker':mock.Mock(return_value='legacy'),'probe_r543_candidate':mock.Mock() }):
+            self.assertEqual(scope['select_linker'](self.root,False),'legacy')
+            scope['discover_linker'].assert_called_once_with(self.root)
+            scope['probe_r543_candidate'].assert_not_called()
+    def test_r545_candidate_rejects_foreign_sdk_without_fallback(self):
+        from unittest import mock
+        import platform
+        with mock.patch.object(platform,'machine',return_value='aarch64'),mock.patch.dict(scope,{'discover_linker':mock.Mock(),'probe_r543_candidate':mock.Mock()}):
+            self.assertRaisesRegex(ValueError,'HOST_OR_SDK',scope['select_linker'],self.root,True)
+            scope['discover_linker'].assert_not_called()
+            scope['probe_r543_candidate'].assert_not_called()
+    def test_r545_candidate_explicit_linker_override_rejected(self):
+        p=subprocess.run([sys.executable,'-I','-S',str(ASSETS/'rust-android.py'),'--probe-linker','--r545-candidate','--linker','/foreign'],capture_output=True,text=True)
+        self.assertNotEqual(p.returncode,0)
+        self.assertIn('R545_NDK30_EXPLICIT_LINKER_FORBIDDEN',p.stderr)
 if __name__=='__main__':unittest.main()

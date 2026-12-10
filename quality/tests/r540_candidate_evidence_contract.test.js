@@ -60,6 +60,13 @@ test('Rust Android offline matrix stages pinned target in a fresh private compil
  assert.match(block,/rust-android\.py --prepare-target \\\s*--prefix "\$prefix" --base-prefix "\$ROOT\/rust-1\.100\.1" --cache "\$ROOT\/cache"/);
  assert.match(block,/"\$prefix\/bin\/rustc" --sysroot "\$prefix" --edition=2021[^\n]*--crate-type cdylib[^\n]*--target aarch64-linux-android/);
  assert.match(block,/discover_linker/);
+ assert.match(block,/m\["select_linker"\]/);
+ assert.match(block,/APPFORGE_R545_NDK30_CANDIDATE/);
+ assert.match(block,/test "\$linker" = "\$ROOT\/r543-ndk30\/bin\/aarch64-linux-android26-clang"/);
+ const matrixSource=readFileSync(new URL('../../android-app/app/src/main/java/com/appforge/studio/build/R88ProjectMatrix.kt',import.meta.url),'utf8');
+ assert.match(matrixSource,/if\(migrationStage!=null\)R545Ndk30Install\.requireInstalled\(app,clone\)/);
+ assert.match(matrixSource,/APPFORGE_R545_NDK30_CANDIDATE="\+\(if\(migrationStage!=null && id==OfflineModuleId.RUST_ANDROID_NDK\)"1" else "0"\)/);
+ assert.match(matrixSource,/R545_NDK30_MATRIX_LINKER_REQUIRED/);
  assert.match(block,/exports.*Java_com_appforge_r88_Native_answer|Java_com_appforge_r88_Native_answer.*exports/);
  assert.match(block,/cp \/tmp\/r88-rust-android\/libr88\.so \/workspace\/r88-output\.so/);
  assert.doesNotMatch(block,/find "\$target"|"\$ROOT\/rust-1\.100\.1\/bin\/rustc"|curl |wget |--base-prefix "\$prefix"/);

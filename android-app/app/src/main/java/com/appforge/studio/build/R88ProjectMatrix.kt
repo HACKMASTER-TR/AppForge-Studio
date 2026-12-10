@@ -122,6 +122,7 @@ internal object R88ProjectMatrix {
                     val online=!strictOffline && !nativeOnly && id==OfflineModuleId.EXPO_REACT_NATIVE && DownloadNetwork.allowed() && runCatching{DownloadNetwork.requireExternalConsent()}.isSuccess
                     if(repair)log.appendLine("R91_REPAIR_NETWORK="+id.name+" "+(if(online)"ALLOWED_BY_POLICY" else "OFFLINE_ONLY"))
                     if(id==OfflineModuleId.RUST_ANDROID_NDK) {
+                        if(migrationStage!=null)R545Ndk30Install.requireInstalled(app,clone)
                         val local=if(migrationStage==null) R460RustAndroidTarget.find(app,RecoveryPathAnchor.checkedAndroidPath(clone))
                         else R455LocalArtifact.select(listOf(RecoveryPathAnchor.checkedAndroidPath(File(clone,R460RustAndroidTarget.RELATIVE))),R460RustAndroidTarget.SHA,R460RustAndroidTarget.MAX_BYTES)
                         requireNotNull(local){"R88_RUST_TARGET_MISSING"}
@@ -142,6 +143,7 @@ internal object R88ProjectMatrix {
                     val result=LinuxShellEngine(app,candidateTermux=migrationStage!=null).execute("r88-"+UUID.randomUUID(),clone,workspace,
                         (if(gradleSeed)"GRADLE_RO_DEP_CACHE=/workspace/r339-gradle-seed " else "")+"APPFORGE_R159_NATIVE_ONLY="+(if(nativeOnly)"1" else "0")+" APPFORGE_R159_SEED_BYTES="+(seed?.initialBytes?:0L)+
                         " APPFORGE_R539_BUNDLE="+(if(strictOffline)"1" else "0")+
+                        " APPFORGE_R545_NDK30_CANDIDATE="+(if(migrationStage!=null && id==OfflineModuleId.RUST_ANDROID_NDK)"1" else "0")+
                         " APPFORGE_R541_PYTHON_PROBE="+(if(strictOffline && migrationStage!=null && targets==listOf(OfflineModuleId.PYTHON_ANDROID))"1" else "0")+
                         " APPFORGE_R91_NETWORK="+(if(online)"1" else "0")+" /bin/sh /workspace/runtime/r88-project-matrix.sh "+id.name,
                         confirmed=true,timeoutMs=if(nativeOnly)180_000L else 3_600_000L)
@@ -176,6 +178,10 @@ internal object R88ProjectMatrix {
                     }
                     require(result.exitCode==0 && !result.timedOut){"R88_"+id.name+"_EXIT_"+result.exitCode+"_"+(if(result.timedOut)"TIMEOUT" else reason(result.output))}
                     val sentinel=if(nativeOnly)"R159_NATIVE_PASS:" else "R88_PROJECT_PASS:"
+                    if(migrationStage!=null && id==OfflineModuleId.RUST_ANDROID_NDK){
+                        require(result.output.lineSequence().count{it=="R545_NDK30_MATRIX_LINKER=PASS"}==1){"R545_NDK30_MATRIX_LINKER_REQUIRED"}
+                        log.appendLine("R545_NDK30_MATRIX_LINKER=PASS")
+                    }
                     require(result.output.lineSequence().count{it==sentinel+id.name}==1){"R88_MISSING_SENTINEL"}
                     val file=File(workspace,if(nativeOnly)"r159-native.so" else outputName(id))
                     require(validOutput(file,if(nativeOnly)OfflineModuleId.RUST_ANDROID_NDK else id)){"R88_ARTIFACT_INVALID"}
