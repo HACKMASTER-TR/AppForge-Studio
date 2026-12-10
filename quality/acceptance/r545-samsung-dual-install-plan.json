@@ -103,7 +103,8 @@
       "Run 48577050875: warm APK and AAB full artifact validation PASS; actual libhermesvm.so, ARM64 ELF, runtime factory, Hermes bytecode and Rust library verified; offline clean PASS but isolated Gradle startup failed because namespace has no active interfaces; runtime invocation remains NOT_RUN",
       "Run 48579203782: warm and offline native release APK/AAB inspection PASS, 282/282 executed both phases, 5m31s warm and 3m27s offline, loopback-only and local IPC verified; runtime invocation NOT_RUN",
       "Run 48579203687: exact NDK30 signature and plan contract PASS, physical gate BLOCKED, APK_BUILT=NO",
-      "Runs 48582339152, 48582338934, 48582338975, 48582339040 all PASS; exact candidate workspace npm cold/offline, original regression and signature verified"
+      "Runs 48582339152, 48582338934, 48582338975, 48582339040 all PASS; exact candidate workspace npm cold/offline, original regression and signature verified",
+      "Run 48583728774: ARM64 offline npm and Metro JS export PASS (591 modules); stock hermes-compiler Linux executable ELF x86-64 machine 62, exact SHA256 779ca1886d05cb2f6cda2e90d6ec5dfb0f69563a1734c9404c955009876a6f50, Hermes export FAIL. ARM64 compiler build and source provenance pending."
     ]
   }
 }

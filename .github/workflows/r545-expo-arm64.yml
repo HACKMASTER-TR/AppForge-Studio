@@ -10,10 +10,39 @@ permissions:
   contents: read
   actions: read
 jobs:
+  reference:
+    if: github.repository == 'HACKMASTER-TR/AppForge-Studio' && github.ref == 'refs/heads/candidate/r539-unified-stable-engines'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.14.0'
+      - name: Publisher x86-64 compiler bytecode reference
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p reference "$RUNNER_TEMP/project"
+          gh run download 48582339152 --repo HACKMASTER-TR/AppForge-Studio --name r545-expo-candidate-research-bundle --dir "$RUNNER_TEMP/bundle"
+          cp "$RUNNER_TEMP/bundle/package.json" "$RUNNER_TEMP/project/package.json"
+          node android-app/app/src/main/assets/device-build/r545-expo-admit.cjs prepare "$RUNNER_TEMP/bundle" "$RUNNER_TEMP/project"
+          cd "$RUNNER_TEMP/project"
+          npm ci --ignore-scripts --strict-peer-deps --engine-strict --no-audit --no-fund
+          node "$GITHUB_WORKSPACE/scripts/r545-expo-arm64-study.cjs" compiler-reference "$PWD" "$GITHUB_WORKSPACE/reference"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r545-hermes-x64-reference
+          path: reference/
+          if-no-files-found: error
   arm64:
+    needs: reference
     if: github.repository == 'HACKMASTER-TR/AppForge-Studio' && github.ref == 'refs/heads/candidate/r539-unified-stable-engines'
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 25
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -37,6 +66,39 @@ jobs:
           npm ci --cache "$RUNNER_TEMP/arm-npm-cache" --ignore-scripts --strict-peer-deps --engine-strict --no-audit --no-fund --registry=https://registry.npmjs.org/
           npm ls --all --json > "$GITHUB_WORKSPACE/arm-evidence/npm-tree.json"
           sha256sum -c "$RUNNER_TEMP/source.sha"
+      - uses: actions/download-artifact@v4
+        with:
+          name: r545-hermes-x64-reference
+          path: ${{ runner.temp }}/hermes-reference
+      - name: Build exact upstream Hermes release source for native ARM64
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/arm-project"
+          version="$(node -p 'require("./node_modules/hermes-compiler/package.json").version')"
+          test "$version" = "$(node -p 'require("./package-lock.json").packages["node_modules/hermes-compiler"].version')"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="hermes-v$version"
+          echo "R545_HERMES_RELEASE=$tag" | tee "$GITHUB_WORKSPACE/arm-evidence/hermes-release.txt"
+          git init "$RUNNER_TEMP/hermes-source"
+          git -C "$RUNNER_TEMP/hermes-source" remote add origin https://github.com/facebook/hermes.git
+          git -C "$RUNNER_TEMP/hermes-source" fetch --depth=1 --no-tags origin "refs/tags/$tag:refs/tags/$tag"
+          git -C "$RUNNER_TEMP/hermes-source" checkout --detach "refs/tags/$tag"
+          git -C "$RUNNER_TEMP/hermes-source" rev-parse HEAD | tee "$GITHUB_WORKSPACE/arm-evidence/hermes-source-commit.txt"
+          test "$version" = "$(node -p 'require(process.argv[1]).version' "$RUNNER_TEMP/hermes-source/npm/hermes-compiler/package.json")"
+          cp "$RUNNER_TEMP/hermes-source/LICENSE" "$GITHUB_WORKSPACE/arm-evidence/hermes-LICENSE"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends clang cmake ninja-build libreadline-dev
+          clang --version | tee "$GITHUB_WORKSPACE/arm-evidence/clang-version.txt"
+          cmake -S "$RUNNER_TEMP/hermes-source" -B "$RUNNER_TEMP/hermes-build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DHERMES_ENABLE_INTL=OFF 2>&1 | tee "$GITHUB_WORKSPACE/arm-evidence/hermes-configure.log"
+          cmake --build "$RUNNER_TEMP/hermes-build" --target hermesc hermes --parallel 2 2>&1 | tee "$GITHUB_WORKSPACE/arm-evidence/hermes-build.log"
+          test -x "$RUNNER_TEMP/hermes-build/bin/hermesc"
+          test -x "$RUNNER_TEMP/hermes-build/bin/hermes"
+          readelf -h "$RUNNER_TEMP/hermes-build/bin/hermesc" | tee "$GITHUB_WORKSPACE/arm-evidence/hermes-elf.txt"
+          "$RUNNER_TEMP/hermes-build/bin/hermesc" -version | tee "$GITHUB_WORKSPACE/arm-evidence/hermes-version.txt"
+          node "$GITHUB_WORKSPACE/scripts/r545-expo-arm64-study.cjs" compiler-compare "$RUNNER_TEMP/arm-project" "$RUNNER_TEMP/hermes-build/bin/hermesc" "$RUNNER_TEMP/hermes-reference" "$GITHUB_WORKSPACE/arm-evidence"
+          sha256sum "$RUNNER_TEMP/hermes-build/bin/hermesc" > "$GITHUB_WORKSPACE/arm-evidence/arm-compiler.sha256"
+          "$RUNNER_TEMP/hermes-build/bin/hermes" "$GITHUB_WORKSPACE/arm-evidence/arm-fixture.hbc" | tee "$GITHUB_WORKSPACE/arm-evidence/hermes-execution.txt"
+          grep -Fx 'R545_HERMES_42' "$GITHUB_WORKSPACE/arm-evidence/hermes-execution.txt"
       - name: ARM64 offline installation and actual Metro and Hermes invocation
         run: |
           set -euo pipefail
@@ -57,12 +119,14 @@ jobs:
             project="$1"; cache="$2"; script="$3"; out="$4"
             cd "$project"
             npm ci --offline --cache "$cache" --ignore-scripts --strict-peer-deps --engine-strict --no-audit --no-fund --registry=https://registry.npmjs.org/
+            node "$script" inventory "$project" "$out/hermes-host-original.json"
+            node "$script" install-compiler "$project" "$5" "$6"
             node "$script" inventory "$project" "$out/hermes-host.json"
             node node_modules/expo/bin/cli export --platform android --output-dir "$out/js" --no-bytecode --source-maps external --max-workers 2
             node "$script" verify "$out/js" JS
             node node_modules/expo/bin/cli export --platform android --output-dir "$out/hermes" --source-maps external --max-workers 2
             node "$script" verify "$out/hermes" HERMES
-          ' _ "$PWD" "$RUNNER_TEMP/arm-npm-cache" "$GITHUB_WORKSPACE/scripts/r545-expo-arm64-study.cjs" "$GITHUB_WORKSPACE/arm-evidence" 2>&1 | tee "$GITHUB_WORKSPACE/arm-evidence/offline.log"
+          ' _ "$PWD" "$RUNNER_TEMP/arm-npm-cache" "$GITHUB_WORKSPACE/scripts/r545-expo-arm64-study.cjs" "$GITHUB_WORKSPACE/arm-evidence" "$RUNNER_TEMP/hermes-build/bin/hermesc" "$GITHUB_WORKSPACE/arm-evidence/arm-compiler.sha256" 2>&1 | tee "$GITHUB_WORKSPACE/arm-evidence/offline.log"
           sha256sum -c "$RUNNER_TEMP/export-input.sha"
           echo R545_ARM64_EXPO_OFFLINE_HOST=PASS PHYSICAL=NOT_RUN ACTIVATION=NO
       - uses: actions/upload-artifact@v4
