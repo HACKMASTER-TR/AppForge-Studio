@@ -54,7 +54,7 @@ object DeviceBuildEngine {
         @Volatile var r544CandidateCacheIdentity:String?=null,
         @Volatile var r544CacheHome:File?=null,
         @Volatile var r544CacheScratch:File?=null,
-        val r544Pending=mutableListOf<R544ScopedDirectoryCache.Pending>(),
+        val r544Pending:MutableList<R544ScopedDirectoryCache.Pending> = mutableListOf(),
         @Volatile var r527TaskCache: R527TaskCache.Session? = null,
         @Volatile var r528NativeCache: R527TaskCache.Session? = null,
         @Volatile var r528SourceSeal: String? = null,
