@@ -3,7 +3,20 @@
 import argparse,json,os,pathlib,stat
 def census(paths):
     seen=set(); rows=[]; errors=[]
+    # Reject repeated or nested roots before counting: totals must not double
+    # count logical bytes or imply that overlapping roots are independent.
+    normalized=[]
+    labels=set()
     for name,path in paths:
+        p=pathlib.Path(path)
+        if not name or name in labels or not p.is_absolute() or p.is_symlink():
+            raise ValueError("Unique label and real absolute root required")
+        resolved=p.resolve(strict=True)
+        if resolved!=p or not resolved.is_dir():raise ValueError("Canonical directory required")
+        if any(resolved==old or resolved in old.parents or old in resolved.parents for _,old in normalized):
+            raise ValueError("Overlapping census roots")
+        labels.add(name);normalized.append((name,resolved))
+    for name,path in normalized:
         p=pathlib.Path(path)
         if not p.is_absolute(): raise ValueError("Absolute root required")
         root=p.lstat()

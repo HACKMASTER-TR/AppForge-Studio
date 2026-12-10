@@ -84,8 +84,32 @@ def main():
         (src/"CMakeLists.txt").write_text('cmake_minimum_required(VERSION 3.20)\nproject(r543_windows LANGUAGES CXX)\nadd_executable(probe main.cpp)\ntarget_compile_features(probe PRIVATE cxx_std_17)\ntarget_link_options(probe PRIVATE -static -static-libgcc -static-libstdc++)\n')
         (src/"main.cpp").write_text('#include <iostream>\n#include <thread>\n#include <stdexcept>\nint main(){int value=0;std::thread t([&]{try{throw std::runtime_error("probe");}catch(const std::exception&){value=42;}});t.join();std::cout<<"APPFORGE_R543_WINDOWS_"<<value<<"\\n";return value==42?0:1;}\n')
         run([cmake,"-S",src,"-B",work/"build","-G","Ninja","-DCMAKE_SYSTEM_NAME=Windows","-DCMAKE_CXX_COMPILER="+cxx,"-DCMAKE_MAKE_PROGRAM="+str(ninja)],work,out,"configure")
+        start=time.monotonic_ns()
         run([cmake,"--build",work/"build"],work,out,"build")
-        exe=work/"build/probe.exe";data=exe.read_bytes();pe=int.from_bytes(data[60:64],"little")
+        report["coldBuildMs"]=(time.monotonic_ns()-start)//1000000
+        exe=work/"build/probe.exe"
+        initial=hashlib.sha256(exe.read_bytes()).hexdigest()
+        mtime=exe.stat().st_mtime_ns
+        start=time.monotonic_ns()
+        repeat=run(["sudo","unshare","--net","--","runuser","-u",__import__("getpass").getuser(),"--",cmake,"--build",work/"build"],work,out,"offline-repeat")
+        report["repeatBuildMs"]=(time.monotonic_ns()-start)//1000000
+        if "no work to do" not in repeat.lower() or exe.stat().st_mtime_ns!=mtime or hashlib.sha256(exe.read_bytes()).hexdigest()!=initial:
+            raise ValueError("Unchanged native build unexpectedly rebuilt")
+        original=(src/"main.cpp").read_text()
+        changed=original.replace("value=42","value=43").replace("value==42","value==43")
+        if changed==original:raise ValueError("Fixture source unchanged")
+        (src/"main.cpp").write_text(changed)
+        start=time.monotonic_ns()
+        run(["sudo","unshare","--net","--","runuser","-u",__import__("getpass").getuser(),"--",cmake,"--build",work/"build"],work,out,"offline-changed")
+        report["changedBuildMs"]=(time.monotonic_ns()-start)//1000000
+        changed_digest=hashlib.sha256(exe.read_bytes()).hexdigest()
+        if changed_digest==initial:raise ValueError("Changed source did not rebuild")
+        shutil.copyfile(exe,out/"probe-changed.exe")
+        report["changedSha256"]=changed_digest
+        (src/"main.cpp").write_text(original)
+        run(["sudo","unshare","--net","--","runuser","-u",__import__("getpass").getuser(),"--",cmake,"--build",work/"build"],work,out,"offline-restore")
+        report["offlineRepeat"]="PASS";report["offlineChanged"]="PASS"
+        data=exe.read_bytes();pe=int.from_bytes(data[60:64],"little")
         if data[:2]!=b"MZ" or data[pe:pe+6]!=b"PE\x00\x00\x64\x86":raise ValueError("Windows x64 PE")
         imports=run(["x86_64-w64-mingw32-objdump","-p",exe],work,out,"pe-imports")
         if re.search(r"DLL Name:\s*(libwinpthread|libgcc|libstdc\+\+)",imports,re.I):raise ValueError("Dynamic compiler DLL required")

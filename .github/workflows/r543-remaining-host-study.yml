@@ -82,4 +82,9 @@ jobs:
           if ($r.status -ne 'CROSS_BUILD_PASS' -or (Get-FileHash evidence/probe.exe -Algorithm SHA256).Hash.ToLowerInvariant() -ne $r.sha256) { throw 'EXE provenance' }
           $value=& ./evidence/probe.exe
           if ($LASTEXITCODE -ne 0 -or $value -ne 'APPFORGE_R543_WINDOWS_42') { throw 'Windows execution failed' }
+          if ($r.offlineRepeat -ne 'PASS' -or $r.offlineChanged -ne 'PASS') { throw 'Missing offline rebuild proof' }
+          if ((Get-FileHash evidence/probe-changed.exe -Algorithm SHA256).Hash.ToLowerInvariant() -ne $r.changedSha256) { throw 'Changed EXE provenance' }
+          $changed=& ./evidence/probe-changed.exe
+          if ($LASTEXITCODE -ne 0 -or $changed -ne 'APPFORGE_R543_WINDOWS_43') { throw 'Changed Windows execution failed' }
+          Write-Host 'R545_WINDOWS_NATIVE_REPEAT_CHANGED=PASS ACTIVATION=NO'
           Write-Host 'R543_WINDOWS_NATIVE_EXECUTION=PASS ACTIVATION=NO'

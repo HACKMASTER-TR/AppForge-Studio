@@ -39,8 +39,18 @@ try {
     $report.lockEntries=$count
     Push-Location $Study
     try {
-        npm ci --ignore-scripts --strict-peer-deps --engine-strict --no-audit --no-fund --registry=https://registry.npmjs.org/
+        $cache=Join-Path $Work 'npm-cache'
+        $timer=[Diagnostics.Stopwatch]::StartNew()
+        npm ci --cache $cache --ignore-scripts --strict-peer-deps --engine-strict --no-audit --no-fund --registry=https://registry.npmjs.org/
         if ($LASTEXITCODE -ne 0) { throw 'npm ci failed' }
+        $report.npmColdMs=$timer.ElapsedMilliseconds
+        $timer.Restart()
+        npm ci --offline --cache $cache --ignore-scripts --strict-peer-deps --engine-strict --no-audit --no-fund --registry=https://registry.npmjs.org/
+        if ($LASTEXITCODE -ne 0) { throw 'Offline npm replay failed' }
+        $report.npmOfflineMs=$timer.ElapsedMilliseconds
+        npm ls --all --json | Set-Content (Join-Path $Evidence 'npm-tree.json') -Encoding utf8
+        if ($LASTEXITCODE -ne 0) { throw 'Offline npm graph mismatch' }
+        $report.npmOfflineReplay='PASS'
     } finally { Pop-Location }
     if ((Get-FileHash -Algorithm SHA256 $lockPath).Hash.ToLowerInvariant() -ne $hash) { throw 'Lock mutated' }
     $report.npmCi='PASS'

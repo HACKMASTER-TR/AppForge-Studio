@@ -13,3 +13,13 @@ class StorageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             a=pathlib.Path(tmp)/"a";a.mkdir();b=pathlib.Path(tmp)/"b";b.symlink_to(a)
             with self.assertRaises(ValueError):m.census([("bad",b)])
+
+    def test_duplicate_or_nested_roots_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a=pathlib.Path(tmp).resolve();b=a/"child";b.mkdir()
+            for roots in [[("a",a),("b",a)],[("a",a),("b",b)],[("b",b),("a",a)],[("same",a),("same",b)]]:
+                with self.assertRaises(ValueError):m.census(roots)
+    def test_indirect_symlink_root_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base=pathlib.Path(tmp).resolve();a=base/"a";a.mkdir();(a/"child").mkdir();link=base/"link";link.symlink_to(a)
+            with self.assertRaises(ValueError):m.census([("bad",link/"child")])
