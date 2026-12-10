@@ -61,10 +61,10 @@ run_case() {
  local status=0
  sudo unshare --net -- runuser -u "$(id -un)" -- env "PATH=$PATH" "HOME=$HOME" APPFORGE_DEVICE_OFFLINE=1 bash -euc '
    echo NETWORK_PREFLIGHT_BEGIN
-   python3 -c "import socket; names=sorted(name for _,name in socket.if_nameindex()); print(names,flush=True); assert names == [\x27lo\x27], names"
+   python3 -c "import socket; names=sorted(name for _,name in socket.if_nameindex()); print(names,flush=True); assert names == [\"lo\"], names"
    ip -4 route show table all
    ip -6 route show table all
-   python3 -c "from pathlib import Path; routes=Path(\x27/proc/net/route\x27).read_text().splitlines(); print(routes,flush=True); assert len(routes)==1, routes"
+   python3 -c "from pathlib import Path; routes=Path(\"/proc/net/route\").read_text().splitlines(); print(routes,flush=True); assert len(routes)==1, routes"
    echo NETWORK_PREFLIGHT_PASS
    cd /workspace/source
    node --version
