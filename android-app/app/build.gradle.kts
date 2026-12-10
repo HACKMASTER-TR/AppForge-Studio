@@ -1339,6 +1339,15 @@ if(r540TermuxInput!=null){
     android.sourceSets.getByName("main").assets.srcDir(File(r540TermuxInput,"assets"))
 }
 
+val r545PhysicalInput = providers.gradleProperty("appforgeR545PhysicalInputDir").orNull?.let { file(it) }
+if(r545PhysicalInput!=null){
+    require(appforgeR539UnifiedEngineCandidate && appforgeR539UnsignedLocal && r540TermuxInput!=null){"R545_PHYSICAL_PROFILE_REQUIRED"}
+    val root=File(r545PhysicalInput,"r545-expo-candidate")
+    require(root.isDirectory && !Files.isSymbolicLink(root.toPath())){"R545_EXPO_ASSETS_REQUIRED"}
+    require(File(root,"hermes/hermesc").isFile && appForgeSha256(File(root,"hermes/hermesc"))=="65ea56af989daf47db511db8070ff032cae9ef33b7a1d89f0a55462c2e0a643e")
+    require(File(root,"expo/package-lock.json").isFile && appForgeSha256(File(root,"expo/package-lock.json"))=="85159d872725b27e112e32dd51d4aacccb535e31135daf9eb74211dd1499b5d0")
+    android.sourceSets.getByName("debug").assets.srcDir(r545PhysicalInput)
+}
 android.sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/html-integrity/assets").get().asFile)
 tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach {
     dependsOn(generateFastHtmlIntegrity)
@@ -1373,8 +1382,8 @@ androidComponents {
         if (appforgeR31OriginalIdentity) {
             variant.outputs.forEach { output ->
                 if (appforgeR539UnifiedEngineCandidate) {
-                    output.versionCode.set(if(r540TermuxInput!=null)719 else 692)
-                    output.versionName.set(if(r540TermuxInput!=null)"v193" else "v166")
+                    output.versionCode.set(if(r545PhysicalInput!=null)720 else if(r540TermuxInput!=null)719 else 692)
+                    output.versionName.set(if(r545PhysicalInput!=null)"v194" else if(r540TermuxInput!=null)"v193" else "v166")
                 } else if (appforgeR309BuildCountCandidate) {
                     output.versionCode.set(683)
                     output.versionName.set("v157")
