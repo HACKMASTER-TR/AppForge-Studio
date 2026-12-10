@@ -16,5 +16,15 @@ test('R540 APK pins equal staged plan, remain non-installable and use separate b
  assert.doesNotMatch(s,/ModulePhase.READY|R540SelectionStore|deleteRecursively/);
  const t=read(prefix+'V9R2ObjectTransfer.kt');
  assert.match(t,/downloadBounded\(target,sha256,bytes,MAX_BYTES/);
- assert.match(t,/require\(maxObjectBytes in MAX_BYTES\.\.\(256L\*1024\*1024\)\)/);
+ assert.match(t,/const val MAX_BYTES = 128L \* 1024 \* 1024/);
+ assert.match(t,/require\(maxObjectBytes in 1L\.\.\(256L\*1024\*1024\)\)/);
+ assert.match(t,/require\(bytes in 1\.\.maxObjectBytes\)/);
+ assert.match(t,/VerifiedArtifactCache\.reuse\(target,sha256,bytes,maxObjectBytes\)/);
+ assert.match(t,/VerifiedModuleDownload\.sha\(partial\) != sha256/);
+ const ndk=read(prefix+'R545Ndk30Install.kt');
+ assert.match(ndk,/MAX_DEB=64L\*1024\*1024/);
+ assert.match(ndk,/V9R2ObjectTransfer\.downloadBounded\(file,sha,size,MAX_DEB,/);
+ const jvm=read('android-app/app/src/test/java/com/appforge/studio/build/V9R2ObjectTransferTest.kt');
+ assert.match(jvm,/fun ndk30NarrowBoundAllowsVerifiedTransferAndOfflineReuse\(/);
+ assert.match(jvm,/fun narrowerBoundRejectsOversizeAndInvalidLimitsBeforeNetwork\(/);
 });
