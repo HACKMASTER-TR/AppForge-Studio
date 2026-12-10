@@ -68,5 +68,23 @@ class LockStudyTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 study.matching_virtualized_lists(pair)
 
+    def test_gensync_inventory_excludes_beta_deprecated_and_incompatible_major(self):
+        from unittest.mock import patch
+        import json
+        def meta(v):
+            return {"name":"gensync","version":v,"dist":{
+                "integrity":"sha512-"+base64.b64encode(bytes(64)).decode(),
+                "tarball":"https://registry.npmjs.org/gensync/-/gensync-"+v+".tgz"}}
+        versions={v:meta(v) for v in ("1.0.0-beta.2","0.9.0","1.0.0","1.1.0","2.0.0")}
+        versions["1.1.0"]["deprecated"]="withdrawn"
+        payload={"name":"gensync","dist-tags":{"latest":"1.0.0-beta.2"},"versions":versions}
+        with patch.object(study,"get",return_value=json.dumps(payload).encode()):
+            result=study.gensync_stable_inventory()
+            self.assertEqual(result["status"],"STABLE_CANDIDATES_FOUND")
+            self.assertEqual([v["version"] for v in result["eligible"]],["1.0.0"])
+        del versions["1.0.0"]
+        with patch.object(study,"get",return_value=json.dumps(payload).encode()):
+            self.assertEqual(study.gensync_stable_inventory()["status"],"NO_ELIGIBLE_STABLE_1X")
+
 if __name__=="__main__":
     unittest.main()

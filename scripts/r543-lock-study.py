@@ -70,6 +70,31 @@ def summarize(lock):
                 missingLicense=[r for r in rows if not r["license"]],
                 sourceStable=all(r["kind"]=="STABLE_SEMVER" and r["sourcePinValid"] and r["license"] for r in rows))
 
+def gensync_stable_inventory():
+    # Babel's observed ^1.0.0-beta.2 accepts stable releases >=1.0.0,<2.0.0.
+    # Inspect the full publisher packument, not merely the latest dist-tag.
+    name="gensync"
+    raw=get("https://registry.npmjs.org/gensync",8*1024*1024)
+    packument=json.loads(raw)
+    if packument.get("name")!=name or not isinstance(packument.get("versions"),dict):
+        raise ValueError("Gensync publisher inventory identity")
+    stable=[]
+    eligible=[]
+    for version,meta in packument["versions"].items():
+        if audit.release_kind(version)!="STABLE_SEMVER":
+            continue
+        stable.append(version)
+        dist=meta.get("dist",{})
+        if (not version.startswith("1.") or meta.get("name")!=name or meta.get("version")!=version
+                or meta.get("deprecated") or not audit.integrity_ok(dist.get("integrity"))
+                or not audit.registry_url(dist.get("tarball"))):
+            continue
+        eligible.append({"name":name,"version":version,"integrity":dist["integrity"],"tarball":dist["tarball"]})
+    eligible.sort(key=lambda item:tuple(map(int,item["version"].split("."))),reverse=True)
+    return {"packumentSha256":hashlib.sha256(raw).hexdigest(),"publishedVersionCount":len(packument["versions"]),
+            "stableVersions":sorted(stable),"eligible":eligible,"observedRange":"^1.0.0-beta.2",
+            "status":"STABLE_CANDIDATES_FOUND" if eligible else "NO_ELIGIBLE_STABLE_1X"}
+
 def matching_virtualized_lists(pair):
     rn=pair["react-native"]
     name="@react-native/virtualized-lists"
@@ -191,6 +216,18 @@ def main():
             results.append(lane)
         except (OSError,ValueError,KeyError,subprocess.TimeoutExpired) as exc:
             results.append({"name":"expo58-gensync-publisher-stable","status":"STUDY_BLOCKED","reason":str(exc)})
+        try:
+            inventory=gensync_stable_inventory()
+            (root/"gensync-publisher-inventory.json").write_text(json.dumps(inventory,indent=2)+"\n")
+            result={"name":"expo58-gensync-full-publisher-inventory","status":inventory["status"],
+                    "publisherInventory":inventory,"activation":"NO"}
+            if inventory["eligible"]:
+                candidate=inventory["eligible"][0]
+                result=study(root,"expo58-gensync-full-publisher-inventory",matched,{"gensync":candidate["version"]})
+                result["publisherInventory"]=inventory
+            results.append(result)
+        except (OSError,ValueError,KeyError,subprocess.TimeoutExpired) as exc:
+            results.append({"name":"expo58-gensync-full-publisher-inventory","status":"STUDY_BLOCKED","reason":str(exc)})
         # Publisher-tag candidate only; no overrides or relaxed peer rules.
         # Nested Babel/gensync remains subject to the full closure scan.
         try:
