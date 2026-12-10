@@ -30,6 +30,22 @@ class V9R2ObjectTransferTest {
             body(File(dir,"cache/object"),bytes,VerifiedModuleDownload.sha(input))
         } finally {dir.deleteRecursively()}
     }
+    @Test fun ndk30NarrowBoundAllowsVerifiedTransferAndOfflineReuse()=fixture {target,bytes,sha->
+        val limit=64L*1024*1024
+        var opens=0
+        V9R2ObjectTransfer.downloadBounded(target,sha,bytes.size.toLong(),limit,open={opens++;Response(it,bytes)})
+        V9R2ObjectTransfer.downloadBounded(target,sha,bytes.size.toLong(),limit,open={error("cache must not open network")})
+        assertEquals(1,opens)
+        assertArrayEquals(bytes,target.readBytes())
+    }
+    @Test fun narrowerBoundRejectsOversizeAndInvalidLimitsBeforeNetwork()=fixture {target,bytes,sha->
+        for(limit in listOf(0L,-1L,bytes.size.toLong()-1,256L*1024*1024+1)) {
+            assertThrows(IllegalArgumentException::class.java) {
+                V9R2ObjectTransfer.downloadBounded(target,sha,bytes.size.toLong(),limit,open={error("invalid bound must not open network")})
+            }
+            assertFalse(target.exists())
+        }
+    }
     @Test fun verifiedCacheReinstallNeverOpensNetwork()=fixture {target,bytes,sha->
         V9R2ObjectTransfer.download(target,sha,bytes.size.toLong(),open={Response(it,bytes)})
         val before=target.lastModified()

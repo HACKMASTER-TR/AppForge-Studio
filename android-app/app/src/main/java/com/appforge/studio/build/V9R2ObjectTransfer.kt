@@ -50,7 +50,9 @@ internal object V9R2ObjectTransfer {
                  available: (File) -> Long = { it.usableSpace },
                  onNetwork: (Long, Long) -> Unit = { _, _ -> },
                  progress: (Long, Long) -> Unit = { _, _ -> }): File {
-        require(maxObjectBytes in MAX_BYTES..(256L*1024*1024))
+        // A scoped caller may narrow its maximum (e.g. signed NDK30 DEBs
+        // at 64 MiB); the legacy default and global ceiling remain unchanged.
+        require(maxObjectBytes in 1L..(256L*1024*1024))
         require(bytes in 1..maxObjectBytes)
         val url = URL(V9SignedR2CandidateDownload.urlForSha(sha256))
         RecoveryPathAnchor.check(target)
