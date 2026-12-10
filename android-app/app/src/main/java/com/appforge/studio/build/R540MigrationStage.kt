@@ -220,6 +220,8 @@ internal class R540MigrationStage private constructor(private val home:File) {
                 }
                 onStep("R545_NDK30_SIGNED_PREFLIGHT")
                 R545Ndk30Install.authorize(app)
+                onStep("R545_EXPO_DEBUG_ASSET_PREFLIGHT")
+                R545ExpoCandidateInputs.preflight(app){job.ensureActive();control.checkpoint()}
                 onStep("R545_ARCHIVE_CAS")
                 val compact=R70SharedArchives.migrateInstalled(app,canceled={job.ensureActive();control.checkpoint()})
                 onProgress(ModuleProgress(OfflineModuleId.LINUX_RUNTIME,java.util.UUID.randomUUID().toString(),ModulePhase.PREPARING,

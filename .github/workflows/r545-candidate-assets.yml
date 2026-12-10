@@ -1,0 +1,54 @@
+name: R545 verified Expo debug input preparation (no APK)
+on:
+  push:
+    branches: [candidate/r539-unified-stable-engines]
+    paths:
+      - '.github/workflows/r545-candidate-assets.yml'
+      - 'scripts/r545-prepare-expo-assets.py'
+      - 'android-app/app/src/main/java/com/appforge/studio/build/R545ExpoCandidateInputs.kt'
+      - 'android-app/app/src/main/assets/device-build/r545-expo-candidate-smoke.sh'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inputs:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.14.0'
+      - name: Acquire verified immutable input bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 48582339152 --repo HACKMASTER-TR/AppForge-Studio --name r545-expo-candidate-research-bundle --dir "$RUNNER_TEMP/expo"
+          gh run download 48601221265 --repo HACKMASTER-TR/AppForge-Studio --name r545-hermes-arm64-pinned-candidate --dir "$RUNNER_TEMP/hermes"
+          python3 scripts/r545-prepare-expo-assets.py "$RUNNER_TEMP/expo" "$RUNNER_TEMP/hermes" "$RUNNER_TEMP/r545-expo-candidate"
+          python3 - <<'PY'
+          import re,runpy,pathlib
+          pins=runpy.run_path("scripts/r545-prepare-expo-assets.py")["PINS"]
+          k=pathlib.Path("android-app/app/src/main/java/com/appforge/studio/build/R545ExpoCandidateInputs.kt").read_text()
+          actual={p:(int(n),h) for p,n,h in re.findall(r'Pin\("([^"]+)",(\d+)L,"([a-f0-9]{64})"\)',k)}
+          assert actual==pins
+          print("R545_ANDROID_ASSET_PINS_MATCH=PASS")
+          PY
+          sh -n android-app/app/src/main/assets/device-build/r545-expo-candidate-smoke.sh
+          node android-app/app/src/main/assets/device-build/r545-expo-admit.cjs inspect "$RUNNER_TEMP/r545-expo-candidate/expo"
+          node android-app/app/src/main/assets/device-build/r545-hermes-arm64-admit.cjs verify "$RUNNER_TEMP/r545-expo-candidate/hermes"
+      - name: Reject a same-size modified input
+        run: |
+          cp -a "$RUNNER_TEMP/hermes" "$RUNNER_TEMP/tampered"
+          python3 -c 'import pathlib,sys;p=pathlib.Path(sys.argv[1]);b=bytearray(p.read_bytes());b[100]^=1;p.write_bytes(b)' "$RUNNER_TEMP/tampered/hermesc"
+          if python3 scripts/r545-prepare-expo-assets.py "$RUNNER_TEMP/expo" "$RUNNER_TEMP/tampered" "$RUNNER_TEMP/rejected"; then exit 1; fi
+          test ! -e "$RUNNER_TEMP/rejected"
+          echo R545_ASSET_TAMPER_REJECTED=PASS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r545-verified-debug-expo-inputs
+          path: ${{ runner.temp }}/r545-expo-candidate/
+          if-no-files-found: error
