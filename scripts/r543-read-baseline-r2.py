@@ -24,11 +24,18 @@ def main():
     spec=importlib.util.spec_from_file_location("r540_stage",ROOT/"scripts/r540-stage-arm64.py")
     stage=importlib.util.module_from_spec(spec);spec.loader.exec_module(stage)
     receipts=[]
+    selected=[]
     for name in sorted(NAMES):
         matches=[r for r in rows if r[1:3]==["arm64",name]]
         identities={tuple(r[2:8]) for r in matches}
         check(len(identities)==1,"Ambiguous catalog identity "+name)
-        pkg,version,arch,digest,size,_=next(iter(identities))
+        selected.append(next(iter(identities))[:5])
+    pins=json.loads((ROOT/"quality/acceptance/r543-llvm21-arm64-package-study.json").read_text())
+    check(pins["productionEligible"] is False and pins["activation"]=="NO" and len(pins["packages"])==7,"LLVM candidate pin scope")
+    selected.extend((p["package"],p["version"],p["arch"],p["sha256"],p["bytes"]) for p in pins["packages"])
+    check(len(selected)==15 and len({p[3] for p in selected})==15,"Candidate package inventory")
+    for pkg,version,arch,digest,size in selected:
+        name=pkg
         size=int(size)
         check(re.fullmatch(r"[a-f0-9]{64}",digest) and 0<size<=128*1024*1024 and arch in ("arm64","all"),"Invalid pin")
         key=quote(f"objects/sha256/{digest[:2]}/{digest}",safe="")
@@ -46,5 +53,5 @@ def main():
         receipts.append({"package":pkg,"version":version,"arch":arch,"sha256":digest,"bytes":size})
         print("R543_R2_PRIVATE_READ="+name+" SHA256="+digest+" PASS",flush=True)
     (out/"receipt.json").write_text(json.dumps({"scope":"CI_GET_ONLY","packages":receipts,"activation":"NO"},indent=2))
-    print("R543_R2_PRIVATE_READ=8/8_PASS UPLOAD=NO ACTIVATION=NO",flush=True)
+    print("R543_R2_PRIVATE_READ=15/15_PASS UPLOAD=NO ACTIVATION=NO",flush=True)
 if __name__=="__main__":main()

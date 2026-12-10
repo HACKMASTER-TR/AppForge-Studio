@@ -63,7 +63,7 @@ def get_package(row,work,upstream_download):
         print("R543_R2_OBJECT_UNAVAILABLE "+row[2]+" HTTP="+str(e.code),flush=True)
         return upstream_download(row,work)
 
-def main(work,out,llvm,target):
+def main(work,out,llvm,target,assembled_system=None):
     root=work/"baseline-proof";root.mkdir()
     archive=root/"ubuntu.tar.gz"
     digest=hashlib.sha256();total=0
@@ -94,7 +94,8 @@ def main(work,out,llvm,target):
     check(hashlib.sha256(cat.read_bytes()).hexdigest()==CAT,"Catalog digest mismatch")
     rows=[line.split("\t") for line in cat.read_text().splitlines()]
     download=load_module(ROOT/"scripts/r543-windows-native-study.py").download
-    system=root/"private-system";system.mkdir()
+    system=assembled_system if assembled_system is not None else root/"private-system"
+    if assembled_system is None:system.mkdir()
     receipts=[]
     for name in sorted(COVERED):
         matches=[r for r in rows if r[1:3]==["arm64",name]]
@@ -115,7 +116,8 @@ def main(work,out,llvm,target):
             receipt={"package":pkg,"version":version,"arch":arch,"sha256":digest,"bytes":int(size),"source":"AUTHENTICATED_CI_R2_GET_REVERIFIED"}
         else:
             deb,receipt=get_package(matches[0],root,download)
-        run(["dpkg-deb","-x",deb,system]);deb.unlink()
+        if assembled_system is None:run(["dpkg-deb","-x",deb,system])
+        deb.unlink()
         receipts.append(receipt)
         report["privateSystemPackages"]=receipts
         (out/"baseline-report.json").write_text(json.dumps(report,indent=2))

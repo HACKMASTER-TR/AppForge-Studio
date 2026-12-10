@@ -37,16 +37,29 @@ def main():
         if platform.machine()!="aarch64":raise ValueError("ARM64 host required")
         pin=next(x for x in json.loads((ROOT/"quality/acceptance/r539-upstream-archives.json").read_text())["archives"] if x["file"]=="android-ndk-r30-linux.zip")
         report["archive"]=a.verify(pin,work,keep=True)
-        with zipfile.ZipFile(work/pin["file"]) as z:extract(z,work/"target")
+        import os
+        assembled=None
+        retained=os.environ.get("R543_BASELINE_DEBS")
+        if retained:
+            module_path=ROOT/"android-app/app/src/main/assets/device-build/r543-ndk30-candidate.py"
+            import runpy
+            assembled=work/"assembled"
+            receipt=runpy.run_path(str(module_path),run_name="candidate_assembly")["assemble"](pathlib.Path(retained),work/pin["file"],assembled)
+            report["candidateAssembly"]=receipt
+            (out/"candidate-assembly.json").write_text(json.dumps(receipt,indent=2))
+            target_root=assembled/"target"
+        else:
+            target_root=work/"target"
+            with zipfile.ZipFile(work/pin["file"]) as z:extract(z,target_root)
         (work/pin["file"]).unlink()
-        root=work/"target/sysroot"
-        resources=[p for p in (work/"target/lib/clang").iterdir() if (p/"include/stddef.h").is_file()]
+        root=target_root/"sysroot"
+        resources=[p for p in (target_root/"lib/clang").iterdir() if (p/"include/stddef.h").is_file()]
         if len(resources)!=1:raise ValueError("Ambiguous NDK compiler resource directory")
         res=resources[0]
         import os
         private=os.environ.get("R543_PRIVATE_LLVM_ROOT")
         if private:
-            prefix=pathlib.Path(private).resolve()
+            prefix=assembled/"llvm" if assembled else pathlib.Path(private).resolve()
             bindir=prefix/"usr/lib/llvm-21/bin"
             cc,cxx,lld=map(str,(bindir/"clang",bindir/"clang++",bindir/"ld.lld"))
             assert all(pathlib.Path(x).resolve().is_relative_to(prefix) for x in (cc,cxx,lld))
@@ -68,7 +81,7 @@ def main():
             with lib.open("rb") as f:
                 header=f.read(8)
                 if header!=bytes.fromhex("213c617263683e0a"):raise ValueError("Invalid target runtime archive "+label+" header="+header.hex())
-            report[label]={"path":str(lib.relative_to(work/"target")),"sha256":hashlib.sha256(lib.read_bytes()).hexdigest()}
+            report[label]={"path":str(lib.relative_to(target_root)),"sha256":hashlib.sha256(lib.read_bytes()).hexdigest()}
         common=["--target=aarch64-linux-android26","--sysroot="+str(root),"-resource-dir="+str(res),"--ld-path="+lld,
                 "--rtlib=compiler-rt","--unwindlib=libunwind","-L"+str(unwind.parent),
                 "-shared","-fPIC","-Wl,-z,max-page-size=16384","-Wl,-z,common-page-size=16384","-Wl,--no-undefined"]
@@ -167,7 +180,7 @@ def main():
                     import importlib.util
                     spec=importlib.util.spec_from_file_location("baseline",ROOT/"scripts/r543-llvm21-baseline.py")
                     baseline=importlib.util.module_from_spec(spec);spec.loader.exec_module(baseline)
-                    proof=baseline.main(work,out,pathlib.Path(private).resolve(),work/"target")
+                    proof=baseline.main(work,out,prefix,target_root,assembled/"system" if assembled else None)
                     elf(proof,out,"baseline-jni",work,"Java_com_appforge_r543_Baseline_value")
                     report["checks"]["baseline-container-jni"]="PASS"
 

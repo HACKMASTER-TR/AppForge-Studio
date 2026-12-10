@@ -8,6 +8,7 @@ on:
       - 'scripts/r543-llvm21-closure.py'
       - 'scripts/r543-llvm21-baseline.py'
       - 'scripts/r543-read-baseline-r2.py'
+      - 'android-app/app/src/main/assets/device-build/r543-ndk30-candidate.py'
       - 'scripts/r543-stage-llvm21.py'
       - 'quality/acceptance/r543-llvm21-arm64-package-study.json'
       - 'scripts/r543_rust_target_study.py'
@@ -85,7 +86,7 @@ jobs:
           PY
       - name: Authenticate and extract private LLVM 21 packages
         run: python3 scripts/r543-llvm21-closure.py llvm21-evidence "$RUNNER_TEMP/r543-private-llvm21"
-      - name: Read exact existing Ubuntu packages from R2 (no writes)
+      - name: Read exact eight Ubuntu and seven staged LLVM packages from R2 (no writes)
         if: github.repository == 'HACKMASTER-TR/AppForge-Studio' && github.ref == 'refs/heads/candidate/r539-unified-stable-engines'
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -96,6 +97,13 @@ jobs:
           export R543_PRIVATE_LLVM_ROOT="$RUNNER_TEMP/r543-private-llvm21"
           export R543_BASELINE_DEBS="$RUNNER_TEMP/r543-baseline-debs"
           python3 scripts/r543-arm64-ndk-study.py arm64-ndk-evidence --rust
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          r=json.loads(Path("arm64-ndk-evidence/candidate-assembly.json").read_text())
+          assert r["packageCount"]==15 and r["activation"]=="NO" and r["runtimeAdmission"]=="BLOCKED"
+          print("R543_LOCAL_CANDIDATE_ASSEMBLY=PASS")
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
