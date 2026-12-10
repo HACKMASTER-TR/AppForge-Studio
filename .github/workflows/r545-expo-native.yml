@@ -56,7 +56,19 @@ jobs:
         run: |
           rustup toolchain install 1.100.1 --profile minimal --target aarch64-linux-android
           rustc +1.100.1 --version | tee native-evidence/rust-version.txt
-          sdkmanager --install "platforms;android-37" "platforms;android-36" "build-tools;36.0.0" "cmake;3.22.1" "ndk;27.1.12297006"
+          # Use the actual SDK manager path, as in the successful R540 CI.
+          test -d "$ANDROID_HOME/cmdline-tools"
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+          test -n "$SDKMANAGER" && test -x "$SDKMANAGER"
+          "$SDKMANAGER" --version | tee native-evidence/sdkmanager-version.txt
+          "$SDKMANAGER" --channel=0 --install "platforms;android-37.0" "platforms;android-36" "build-tools;36.0.0" "cmake;3.22.1" "ndk;27.1.12297006"
+          test -s "$ANDROID_HOME/platforms/android-37.0/android.jar"
+          if [ ! -e "$ANDROID_HOME/platforms/android-37" ]; then ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"; fi
+          for pkg in platforms/android-37.0 platforms/android-36 build-tools/36.0.0 cmake/3.22.1 ndk/27.1.12297006; do
+            test -s "$ANDROID_HOME/$pkg/source.properties"
+            printf '\n%s\n' "$pkg" >> native-evidence/sdk-packages.txt
+            cat "$ANDROID_HOME/$pkg/source.properties" >> native-evidence/sdk-packages.txt
+          done
           ndk="$ANDROID_HOME/ndk/27.1.12297006"
           linker="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
           test -x "$linker"
