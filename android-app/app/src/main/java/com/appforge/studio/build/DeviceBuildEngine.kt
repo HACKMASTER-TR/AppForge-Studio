@@ -2269,6 +2269,11 @@ object DeviceBuildEngine {
         shell: LinuxShellEngine,
         state: JobState
     ) {
+        if(state.r542CandidateStage!=null){
+            val pythonVersion=R543PythonCandidate.version(rootfs)
+            R543PythonCandidate.prepareTemplate(File(workspace,"runtime"),pythonVersion)
+            state.logs.add("R543_PYTHON_CANDIDATE_VERSION="+pythonVersion)
+        }
         val template = File(workspace, "runtime/python-template")
         val project = File(workspace, "python-android")
         project.deleteRecursively()

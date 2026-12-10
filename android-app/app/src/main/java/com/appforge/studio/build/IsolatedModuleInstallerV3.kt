@@ -400,6 +400,8 @@ internal object IsolatedModuleInstallerV3 {
         check(workspace.mkdirs()) { "Cannot create owned acceptance workspace" }
         try {
             copyAssetTree(app, "device-build", File(workspace, "runtime"))
+            val candidatePython=migrationStage!=null && OfflineModuleId.PYTHON_ANDROID in installOrder
+            if(candidatePython) R543PythonCandidate.prepareTemplate(File(workspace,"runtime"),R543PythonCandidate.CANDIDATE)
             phase(target, ModulePhase.PREPARING, "Ayrı rootfs üzerinde tek kurulum işlemi hazırlanıyor.")
             val job = currentCoroutineContext()
             val canceled={job.ensureActive();control.checkpoint()}
@@ -569,6 +571,7 @@ internal object IsolatedModuleInstallerV3 {
                         "ISOLATED_LINUX_RUNTIME_PROBE_FAILED:" + result.output.takeLast(1000)
                     }
                 }
+                if(candidatePython) R543PythonCandidate.recordAccepted(staged)
                 val seal = File(staged, RECEIPT)
                 check(!seal.exists() && !Files.isSymbolicLink(seal.toPath()))
                 val versioned = pathsFor(request.dependencyOrder)
