@@ -6,6 +6,8 @@ on:
       - '.github/workflows/r543-rust-python-study.yml'
       - 'scripts/r543-arm64-ndk-study.py'
       - 'scripts/r543-llvm21-closure.py'
+      - 'scripts/r543-stage-llvm21.py'
+      - 'quality/acceptance/r543-llvm21-arm64-package-study.json'
       - 'scripts/r543_rust_target_study.py'
       - 'android-app/app/src/main/assets/device-build/rust-project.py'
       - 'android-app/app/src/main/assets/device-build/rust-layout.py'
@@ -63,6 +65,19 @@ jobs:
           module = runpy.run_path('android-app/app/src/main/assets/device-build/rust-project.py', run_name='appforge_ci_import_check')
           assert module['build'].__globals__['sys'].stderr is not None
           print('R543_CARGO_REPORTING_IMPORT=PASS')
+          PY
+      - name: Verify separate LLVM staging and runtime coverage plan
+        run: |
+          python3 scripts/r543-stage-llvm21.py
+          python3 -I -S - <<'PY'
+          import runpy
+          plan=runpy.run_path('scripts/r543-stage-llvm21.py',run_name='plan_test')['plan']()
+          assert len(plan['objects'])==7 and plan['bytes']==55053610
+          assert set(plan['catalogMissing'])=={'libffi8','libzstd1','libtinfo6','libmd0'}
+          assert len(plan['catalogCovered'])==9
+          assert plan['runtimeAdmission']=='BLOCKED'
+          assert not plan['productionEligible'] and not plan['installerManifest']
+          print('R543_LLVM21_RUNTIME_COVERAGE=PASS')
           PY
       - name: Authenticate and extract private LLVM 21 packages
         run: python3 scripts/r543-llvm21-closure.py llvm21-evidence "$RUNNER_TEMP/r543-private-llvm21"
