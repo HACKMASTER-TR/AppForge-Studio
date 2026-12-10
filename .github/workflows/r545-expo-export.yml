@@ -40,7 +40,7 @@ jobs:
           cd "$RUNNER_TEMP/derived"
           node node_modules/expo/bin/cli export --help > "$GITHUB_WORKSPACE/export-evidence/export-help.txt"
           grep -F -- '--no-bytecode' "$GITHUB_WORKSPACE/export-evidence/export-help.txt"
-          grep -F -- '--dump-sourcemap' "$GITHUB_WORKSPACE/export-evidence/export-help.txt"
+          grep -F -- '--source-maps' "$GITHUB_WORKSPACE/export-evidence/export-help.txt"
       - name: Offline network-isolated Metro and Hermes export
         run: |
           set -o pipefail
@@ -48,8 +48,8 @@ jobs:
           nodebin="$(command -v node)"
           export CI=1 EXPO_OFFLINE=1 EXPO_NO_TELEMETRY=1
           # Keep actual Node process unprivileged; do not relax namespace failure.
-          sudo unshare --net -- runuser -u "$(id -un)" -- env "PATH=$PATH" "HOME=$HOME" CI=1 EXPO_OFFLINE=1 EXPO_NO_TELEMETRY=1 "$nodebin" node_modules/expo/bin/cli export --platform android --output-dir "$RUNNER_TEMP/metro-js" --no-bytecode --dump-sourcemap --max-workers 2 2>&1 | tee "$GITHUB_WORKSPACE/export-evidence/metro.log"
-          sudo unshare --net -- runuser -u "$(id -un)" -- env "PATH=$PATH" "HOME=$HOME" CI=1 EXPO_OFFLINE=1 EXPO_NO_TELEMETRY=1 "$nodebin" node_modules/expo/bin/cli export --platform android --output-dir "$RUNNER_TEMP/metro-hermes" --dump-sourcemap --max-workers 2 2>&1 | tee "$GITHUB_WORKSPACE/export-evidence/hermes.log"
+          sudo unshare --net -- runuser -u "$(id -un)" -- env "PATH=$PATH" "HOME=$HOME" CI=1 EXPO_OFFLINE=1 EXPO_NO_TELEMETRY=1 "$nodebin" node_modules/expo/bin/cli export --platform android --output-dir "$RUNNER_TEMP/metro-js" --no-bytecode --source-maps external --max-workers 2 2>&1 | tee "$GITHUB_WORKSPACE/export-evidence/metro.log"
+          sudo unshare --net -- runuser -u "$(id -un)" -- env "PATH=$PATH" "HOME=$HOME" CI=1 EXPO_OFFLINE=1 EXPO_NO_TELEMETRY=1 "$nodebin" node_modules/expo/bin/cli export --platform android --output-dir "$RUNNER_TEMP/metro-hermes" --source-maps external --max-workers 2 2>&1 | tee "$GITHUB_WORKSPACE/export-evidence/hermes.log"
       - name: Validate real bundle bytes and upstream license evidence
         run: |
           python3 scripts/r545-expo-export-study.py verify "$RUNNER_TEMP/derived" "$RUNNER_TEMP/metro-js" "$RUNNER_TEMP/metro-hermes" export-evidence/report.json
