@@ -81,7 +81,7 @@
   "productionEligible": false,
   "physicalAcceptance": "NOT_RUN",
   "prePhysicalStatus": {
-    "hostRegression": "1184/1184 PASS at 618ca0cf6864f3e0f76d96b03541ba3e6e7b7e11 (run 48582338934)",
+    "hostRegression": "1189/1189 PASS at 3ed0352524218808ecea67c7a7ede1adaa23299a (48608679990)",
     "pending": [
       "Expo derived source and license admission plus native Gradle closure, runtime and device integration",
       "Signed NDK30 device acquisition and actual compiler route",
@@ -107,7 +107,8 @@
       "Run 48583728774: ARM64 offline npm and Metro JS export PASS (591 modules); stock hermes-compiler Linux executable ELF x86-64 machine 62, exact SHA256 779ca1886d05cb2f6cda2e90d6ec5dfb0f69563a1734c9404c955009876a6f50, Hermes export FAIL. ARM64 compiler build and source provenance pending.",
       "Run 48584361844: Hermes 260318099.0.5 source 9a115f15785851f4ff2747ebb090ddd066fc8ad2, ARM64 compiler ELF183 SHA256 65ea56af989daf47db511db8070ff032cae9ef33b7a1d89f0a55462c2e0a643e, HBC99 exact 320-byte comparator match, native VM R545_HERMES_42 and offline Metro/Hermes Android export PASS; PRoot NOT_RUN",
       "Run 48601221265 reproducible pinned ARM64 compiler and tamper rejection, offline export PASS; artifact 16432831290",
-      "Runs 48605084957/48605085139/48605084831/48605084877/48605085084 PASS: ARM64 glibc host smoke, 1184/1184 regression, 2085 Gradle files 946517165 bytes transferred to fresh home, offline 282/282 tasks in 4m44s, APK and AAB 17 ELF each 16KiB PASS and APK zipalign PASS; AAB BundleConfig and Samsung PRoot pending"
+      "Runs 48605084957/48605085139/48605084831/48605084877/48605085084 PASS: ARM64 glibc host smoke, 1184/1184 regression, 2085 Gradle files 946517165 bytes transferred to fresh home, offline 282/282 tasks in 4m44s, APK and AAB 17 ELF each 16KiB PASS and APK zipalign PASS; AAB BundleConfig and Samsung PRoot pending",
+      "48608680748: real ARM64 HBC+map cache cold/repeat/changed/corrupt/bypass PASS, local New Architecture inventory PASS (not compatibility); 48608679990 1189 JVM tests PASS; 48608680079 readiness PASS"
     ]
   }
 }

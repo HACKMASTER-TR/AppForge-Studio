@@ -142,6 +142,36 @@ jobs:
           python3 scripts/r545-check-16k.py "${apks[0]}" --zipalign "$ANDROID_HOME/build-tools/36.0.0/zipalign" --report native-evidence/apk-16k.json
           python3 scripts/r545-check-16k.py "${aabs[0]}" --report native-evidence/aab-16k.json
           echo R545_NATIVE_ELF_AND_APK_ZIP_ALIGNMENT=PASS AAB_CONFIG=PENDING PHYSICAL=NOT_RUN
+      - name: Strict configuration cache compatibility research
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/derived/android"
+          sudo unshare --net -- bash -c '
+            set -euo pipefail
+            ip link set lo up
+            test "$(ip -o link show | wc -l)" -eq 1
+            test -z "$(ip -4 route show table main)"
+            test -z "$(ip -6 route show table main)"
+            u="$1"; shift
+            exec runuser -u "$u" -- "$@"
+          ' _ "$(id -un)" env "PATH=$PATH" "HOME=$HOME" "JAVA_HOME=$JAVA_HOME" "ANDROID_HOME=$ANDROID_HOME" "ANDROID_SDK_ROOT=$ANDROID_HOME" "GRADLE_USER_HOME=$RUNNER_TEMP/gradle-restored" CI=1 EXPO_OFFLINE=1 EXPO_NO_TELEMETRY=1 bash -e -o pipefail -c '
+            out="$1"
+            args=(--offline --no-daemon --configuration-cache --configuration-cache-problems=fail -PreactNativeArchitectures=arm64-v8a :app:assembleRelease :app:bundleRelease)
+            if bash gradlew "${args[@]}" > "$out/config-first.log" 2>&1; then
+              cat "$out/config-first.log"
+              if bash gradlew "${args[@]}" > "$out/config-repeat.log" 2>&1 && grep -F "Reusing configuration cache." "$out/config-repeat.log"; then
+                cat "$out/config-repeat.log"
+                echo R546_CONFIGURATION_CACHE=PASS
+              else
+                cat "$out/config-repeat.log"
+                echo R546_CONFIGURATION_CACHE=BLOCKED
+              fi
+            else
+              cat "$out/config-first.log"
+              echo R546_CONFIGURATION_CACHE=BLOCKED
+            fi
+            echo R546_CONFIGURATION_CACHE_ACTIVATION=NO
+          ' _ "$GITHUB_WORKSPACE/native-evidence" | tee "$GITHUB_WORKSPACE/native-evidence/config-study.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
