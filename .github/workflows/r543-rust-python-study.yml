@@ -7,6 +7,8 @@ on:
       - 'scripts/r543-arm64-ndk-study.py'
       - 'scripts/r543_rust_target_study.py'
       - 'scripts/r543-python-study.py'
+      - 'scripts/r543-python-template-study.py'
+      - 'android-app/app/src/main/assets/device-build/python-template/**'
   workflow_dispatch:
 permissions:
   contents: read
@@ -87,4 +89,38 @@ jobs:
         with:
           name: r543-python-build-evidence
           path: python-evidence/
+          if-no-files-found: warn
+  python-real-template:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        chaquopy: ['17.0.0', '17.2.0']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+      - name: Prepare existing SDK lane
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+          "$SDKMANAGER" --channel=3 'platforms;android-37.0'
+          if [ ! -e "$ANDROID_HOME/platforms/android-37" ]; then ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"; fi
+      - run: python3 scripts/r543-python-template-study.py python-template-evidence ${{ matrix.chaquopy }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r543-python-template-${{ matrix.chaquopy }}
+          path: python-template-evidence/
           if-no-files-found: warn
