@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Standalone Chaquopy candidate build. Does not modify the active app/template."""
-import hashlib,json,os,pathlib,shutil,subprocess,sys,zipfile
+import hashlib,json,os,pathlib,shutil,subprocess,sys,zipfile,time
 def run(cmd,cwd,out,name,env):
     with (out/(name+".log")).open("w") as log:
         p=subprocess.run(cmd,cwd=cwd,env=env,stdout=log,stderr=subprocess.STDOUT,timeout=900)
-    if p.returncode:raise RuntimeError(name+" exit "+str(p.returncode))
+    if p.returncode:
+        detail=(out/(name+".log")).read_text()
+        print(detail[-12000:],flush=True)
+        raise RuntimeError(name+" exit "+str(p.returncode))
 def inspect(path,prefix):
     with zipfile.ZipFile(path) as z:
         names=set(z.namelist())
@@ -32,7 +35,19 @@ def main():
         (main/"python/probe.py").write_text('def run():\n    return "APPFORGE_R543_PYTHON_42"\n')
         env=os.environ.copy();env["GRADLE_USER_HOME"]=str(root/"gradle-home")
         args=["gradle","--no-daemon","--max-workers=2","--console=plain"]
-        run(args+["assembleRelease","bundleRelease"],root,out,"prepare",env)
+        for attempt in range(1,4):
+            name="prepare" if attempt==1 else "prepare-retry-"+str(attempt)
+            try:
+                run(args+(["--refresh-dependencies"] if attempt>1 else [])+["assembleRelease","bundleRelease"],root,out,name,env)
+                report["prepareAttempts"]=attempt
+                break
+            except RuntimeError:
+                detail=(out/(name+".log")).read_text()
+                missing="Plugin [id: 'com.chaquo.python', version: '17.2.0'" in detail and "was not found" in detail
+                unsafe=any(x in detail.lower() for x in ("checksum mismatch","hash mismatch","signature invalid","pkix","sslhandshakeexception","401 unauthorized","403 forbidden","404 not found","compilation error"))
+                if attempt==3 or not missing or unsafe:raise
+                print("R543_CHAQUOPY_MARKER_RESOLUTION_RETRY="+str(attempt),flush=True)
+                time.sleep(15*attempt)
         for phase in ("initial","offline"):
             if phase=="offline":
                 run(args+["--offline","clean","assembleRelease","bundleRelease"],root,out,"offline",env)

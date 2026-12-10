@@ -95,6 +95,12 @@ def main():
     require(len(selected)==len(NAMES) and {x["Package"] for x in selected}==NAMES,"LLVM exact package set unavailable")
     require(all(re.fullmatch(r"[a-f0-9]{64}",x["SHA256"]) and x["Size"].isdecimal() and int(x["Size"])>0 for x in selected),"Invalid signed package pin")
     require(sum(int(x["Size"]) for x in selected)<=MAX_TOTAL,"LLVM package budget exceeded")
+    pin_path=pathlib.Path(__file__).resolve().parents[1]/"quality/acceptance/r543-llvm21-arm64-package-study.json"
+    pins=json.loads(pin_path.read_text())
+    require(pins["productionEligible"] is False and pins["signer"]==FPR and pins["version"]==VERSION,"Research pin identity")
+    exact={(p["package"],p["version"],p["arch"],p["sha256"],p["bytes"]) for p in pins["packages"]}
+    observed={(p["Package"],p["Version"],p["Architecture"],p["SHA256"],int(p["Size"])) for p in selected}
+    require(observed==exact and len(exact)==len(NAMES),"LLVM exact retained pin drift")
     prefix.mkdir()
     receipts=[]
     for row in sorted(selected,key=lambda x:x["Package"]):

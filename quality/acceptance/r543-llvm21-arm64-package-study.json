@@ -1,0 +1,101 @@
+{
+  "schema": 1,
+  "productionEligible": false,
+  "sourceRun": 48522191916,
+  "sourceJob": 149067536234,
+  "signer": "6084F3CF814B57C1CF12EFD515CF4D18AF4F7421",
+  "releaseSha256": "fa4fa97f28931616a38b4c2828e646189e43912e3a227545e1e7d532b6fc3890",
+  "indexSha256": "6bc54dfbc6eec494ca31d77a9bc0ba64b6e7f7803f317809f1fcab4a07a2b455",
+  "indexBytes": 70561,
+  "version": "1:21.1.8~++20251221032922+2078da43e25a-1~exp1~20251221153059.70",
+  "packages": [
+    {
+      "package": "clang-21",
+      "version": "1:21.1.8~++20251221032922+2078da43e25a-1~exp1~20251221153059.70",
+      "arch": "arm64",
+      "bytes": 173210,
+      "sha256": "062cc8ce33ac7843e2f2003e81cbd910b15d253b1945120f213ab2b5a9c4ce8d",
+      "url": "https://apt.llvm.org/noble/pool/main/l/llvm-toolchain-21/clang-21_21.1.8~++20251221032922+2078da43e25a-1~exp1~20251221153059.70_arm64.deb",
+      "depends": "libc6 (>= 2.34), libclang-cpp21 (>= 1:21.1.8~++20251221032922+2078da43e25a), libgcc-s1 (>= 3.0), libllvm21 (= 1:21.1.8~++20251221032922+2078da43e25a-1~exp1~20251221153059.70), libstdc++6 (>= 11), libstdc++-13-dev, libgcc-13-dev, libobjc-13-dev, libclang-common-21-dev (= 1:21.1.8~++20251221032922+2078da43e25a-1~exp1~20251221153059.70), llvm-21-linker-tools (= 1:21.1.8~++20251221032922+2078da43e25a-1~exp1~20251221153059.70), libclang1-21 (= 1:21.1.8~++20251221032922+2078da43e25a-1~exp1~20251221153059.70), libc6-dev, binutils",
+      "preDepends": ""
+    },
+    {
+      "package": "libclang-common-21-dev",
+      "version": "1:21.1.8~++20251221032922+2078da43e25a-1~exp1~20251221153059.70",
+      "arch": "arm64",
+      "bytes": 800352,
+      "sha256": "541f4219ebe67121bc27d73a080d3edf3e941cd2a9d285bbac259757f3b55e11",
+      "url": "https://apt.llvm.org/noble/pool/main/l/llvm-toolchain-21/libclang-common-21-dev_21.1.8~++20251221032922+2078da43e25a-1~exp1~20251221153059.70_arm64.deb",
+      "depends": "",
+      "preDepends": ""
+    },
+    {
+      "package": "libclang-cpp21",
+      "version": "1:21.1.8~++20251221032922+2078da43e25a-1~exp1~20251221153059.70",
+      "arch": "arm64",
+      "bytes": 13619016,
+      "sha256": "b109f02d127e51a8a02a208984eadff5533bf7990e480e208cf71804a7e78384",
+      "url": "https://apt.llvm.org/noble/pool/main/l/llvm-toolchain-21/libclang-cpp21_21.1.8~++20251221032922+2078da43e25a-1~exp1~20251221153059.70_arm64.deb",
+      "depends": "libc6 (>= 2.38), libgcc-s1 (>= 3.0), libllvm21 (= 1:21.1.8~++20251221032922+2078da43e25a-1~exp1~20251221153059.70), libstdc++6 (>= 12)",
+      "preDepends": ""
+    },
+    {
+      "package": "libclang1-21",
+      "version": "1:21.1.8~++20251221032922+2078da43e25a-1~exp1~20251221153059.70",
+      "arch": "arm64",
+      "bytes": 8020426,
+      "sha256": "0e168b04880555f98dfdecb7f1c2b8902273af27c9c18de5cab11433ed513caa",
+      "url": "https://apt.llvm.org/noble/pool/main/l/llvm-toolchain-21/libclang1-21_21.1.8~++20251221032922+2078da43e25a-1~exp1~20251221153059.70_arm64.deb",
+      "depends": "libc6 (>= 2.38), libgcc-s1 (>= 3.0), libllvm21 (>= 1:21.1.8~++20251221032922+2078da43e25a), libstdc++6 (>= 11)",
+      "preDepends": ""
+    },
+    {
+      "package": "libllvm21",
+      "version": "1:21.1.8~++20251221032922+2078da43e25a-1~exp1~20251221153059.70",
+      "arch": "arm64",
+      "bytes": 29617544,
+      "sha256": "2bc992694becabaae59598eaaae5f3a88235b800606eeecb915da0cf4de3632e",
+      "url": "https://apt.llvm.org/noble/pool/main/l/llvm-toolchain-21/libllvm21_21.1.8~++20251221032922+2078da43e25a-1~exp1~20251221153059.70_arm64.deb",
+      "depends": "libc6 (>= 2.38), libedit2 (>= 2.11-20080614-0), libffi8 (>= 3.4), libgcc-s1 (>= 4.2), libstdc++6 (>= 12), libxml2 (>= 2.7.4), libzstd1 (>= 1.5.5), zlib1g (>= 1:1.2.0)",
+      "preDepends": ""
+    },
+    {
+      "package": "lld-21",
+      "version": "1:21.1.8~++20251221032922+2078da43e25a-1~exp1~20251221153059.70",
+      "arch": "arm64",
+      "bytes": 1516864,
+      "sha256": "15ec5a962446f904076c18b2d0b9f7fd3439f21248e4c30a12e00d34f37062cf",
+      "url": "https://apt.llvm.org/noble/pool/main/l/llvm-toolchain-21/lld-21_21.1.8~++20251221032922+2078da43e25a-1~exp1~20251221153059.70_arm64.deb",
+      "depends": "libc6 (>= 2.34), libgcc-s1 (>= 3.0), libllvm21 (= 1:21.1.8~++20251221032922+2078da43e25a-1~exp1~20251221153059.70), libstdc++6 (>= 12), libzstd1 (>= 1.5.5), zlib1g (>= 1:1.2.2)",
+      "preDepends": ""
+    },
+    {
+      "package": "llvm-21-linker-tools",
+      "version": "1:21.1.8~++20251221032922+2078da43e25a-1~exp1~20251221153059.70",
+      "arch": "arm64",
+      "bytes": 1306198,
+      "sha256": "ef774ba71917b8380320b5f79497646d50a3e1512bb73d13cbff38b15b82ea5d",
+      "url": "https://apt.llvm.org/noble/pool/main/l/llvm-toolchain-21/llvm-21-linker-tools_21.1.8~++20251221032922+2078da43e25a-1~exp1~20251221153059.70_arm64.deb",
+      "depends": "libc6 (>= 2.38), libgcc-s1 (>= 3.0), libllvm21 (>= 1:21.1.8~++20251221032922+2078da43e25a), libstdc++6 (>= 11)",
+      "preDepends": ""
+    }
+  ],
+  "bytes": 55053610,
+  "binaries": {
+    "clang": {
+      "sha256": "1237c84eedc56625e2d6e54cbd510c395dd1f4879b1d9431d5ec114086b9a183",
+      "version": "Ubuntu clang version 21.1.8 (++20251221032922+2078da43e25a-1~exp1~20251221153059.70)"
+    },
+    "clang++": {
+      "sha256": "1237c84eedc56625e2d6e54cbd510c395dd1f4879b1d9431d5ec114086b9a183",
+      "version": "Ubuntu clang version 21.1.8 (++20251221032922+2078da43e25a-1~exp1~20251221153059.70)"
+    },
+    "ld.lld": {
+      "sha256": "5073fc4c1c252ce1d97081b966aa8165f53f082cc708cce05c73d27928f4a67b",
+      "version": "Ubuntu LLD 21.1.8 (compatible with GNU linkers)"
+    }
+  },
+  "hostSystemDependencyClosure": "NOT_YET_ADMITTED_R2",
+  "physicalAcceptance": "NOT_RUN",
+  "activation": "NO"
+}
