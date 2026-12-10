@@ -57,12 +57,25 @@ run_case() {
  rm -f /workspace/.appforge-web-output
  local start end
  start="$(python3 -c 'import time; print(time.monotonic_ns())')"
+ printf 'NODE_CASE_BEGIN=%s\n' "$name"
+ local status=0
  sudo unshare --net -- runuser -u "$(id -un)" -- env "PATH=$PATH" "HOME=$HOME" APPFORGE_DEVICE_OFFLINE=1 bash -euc '
-   test "$(ip -o link show | wc -l)" -eq 1
-   ip -o link show | grep -Eq "^1: lo:"
-   test "$(wc -l </proc/net/route)" -eq 1
+   echo NETWORK_PREFLIGHT_BEGIN
+   python3 -c "import socket; names=sorted(name for _,name in socket.if_nameindex()); print(names,flush=True); assert names == [\x27lo\x27], names"
+   ip -4 route show table all
+   ip -6 route show table all
+   python3 -c "from pathlib import Path; routes=Path(\x27/proc/net/route\x27).read_text().splitlines(); print(routes,flush=True); assert len(routes)==1, routes"
+   echo NETWORK_PREFLIGHT_PASS
+   cd /workspace/source
+   node --version
+   npm --version
+   echo NODE_RECIPE_BEGIN
    sh "$1"
- ' bash "$build" > "$out/$name.log" 2>&1
+   echo NODE_RECIPE_PASS
+ ' bash "$build" > "$out/$name.log" 2>&1 || status=$?
+ cat "$out/$name.log"
+ printf 'NODE_CASE_EXIT=%s %s\n' "$name" "$status"
+ test "$status" -eq 0
  end="$(python3 -c 'import time; print(time.monotonic_ns())')"
  grep -Fx 'dist' /workspace/.appforge-web-output
  grep -F "APPFORGE_NODE_42 $expected" dist/index.html
