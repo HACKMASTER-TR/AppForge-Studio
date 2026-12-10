@@ -2,6 +2,7 @@ package com.appforge.studio.build
 
 import android.content.Context
 import com.appforge.studio.BuildConfig
+import com.appforge.studio.V9R2BundleReader
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption

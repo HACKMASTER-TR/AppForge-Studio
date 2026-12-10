@@ -35,7 +35,7 @@ internal object R545NodeTree {
     fun snapshot(tree:File,mirror:File,check:()->Unit={}){
         val root=RecoveryPathAnchor.checkedAndroidPath(tree)
         require(root.isDirectory && mirror.mkdir())
-        val data=File(mirror,"tree").apply{check(mkdir())}
+        val data=File(mirror,"tree").apply{require(mkdir())}
         val links=JSONObject();var total=0L;var count=0
         Files.walk(root.toPath()).use{stream->stream.iterator().forEachRemaining{p->
             check();require(++count<20000)
@@ -45,7 +45,12 @@ internal object R545NodeTree {
             if(Files.isSymbolicLink(p)){
                 val raw=Files.readSymbolicLink(p).toString()
                 linkTarget(root,p.toFile(),raw);links.put(relative,raw)
-            }else if(Files.isDirectory(p,nf))require(dest.mkdir())
+            }else if(Files.isDirectory(p,nf)){
+                require(dest.mkdir())
+                val mode=Files.getPosixFilePermissions(p,nf)
+                require(java.nio.file.attribute.PosixFilePermission.OWNER_WRITE in mode && java.nio.file.attribute.PosixFilePermission.OWNER_EXECUTE in mode)
+                Files.setPosixFilePermissions(dest.toPath(),mode)
+            }
             else{
                 require(Files.isRegularFile(p,nf))
                 total=Math.addExact(total,Files.size(p));require(total<=R544ScopedDirectoryCache.MAX_BYTES)

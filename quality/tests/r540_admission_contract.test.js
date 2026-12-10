@@ -101,7 +101,16 @@ test('R540 installer only admits the exact path-stable PREPARING root and has no
  assert.match(gate,/R540PathStableGeneration.open\(home,owner,arch\).requirePreparing\(\)/);
  assert.match(read('R540PathStableGeneration.kt'),/require\(read\(\).contentEquals\(bytes\("PREPARING",""\)\)\)/);
  const i=read('IsolatedModuleInstallerV3.kt');
- assert.equal(i.split('control,migrationStage=migrationStage,owner=target)').length-1,6);
+ assert.equal(i.split('control,migrationStage=migrationStage,owner=target)').length-1,7);
+ const ndkStart=i.indexOf('if(migrationStage!=null && target==OfflineModuleId.RUST_ANDROID_NDK){');
+ const ndk=i.slice(ndkStart,i.indexOf('if(candidatePython) R543PythonCandidate.recordAccepted(staged)',ndkStart));
+ assert.ok(ndkStart>=0);
+ assert.match(ndk,/R545Ndk30Install\.stageInputs\(app,workspace,canceled\)/);
+ assert.match(ndk,/job\.ensureActive\(\);control\.checkpoint\(\)/);
+ assert.match(ndk,/"APPFORGE_DEVICE_OFFLINE=1 "\+command,\{onProgress\(observed\(it\)\)\},control,migrationStage=migrationStage,owner=target\)/);
+ assert.ok(ndk.indexOf('R545Ndk30Install.record(staged,auth)')>ndk.indexOf('executeIsolatedForAcceptance'));
+ assert.ok(s.indexOf('R545Ndk30Install.authorize(app)')<s.indexOf('R545Ndk30Install.prefetch(app,control,onProgress)'));
+ assert.ok(s.indexOf('R545Ndk30Install.prefetch(app,control,onProgress)')<s.indexOf('val candidate=resume ?: create(app)'));
  const start=i.indexOf('if(migrationStage!=null && target==OfflineModuleId.ANDROID_CORE){');
  assert.ok(start>=0);
  const upgrade=i.slice(start,i.indexOf('if(candidatePython) R543PythonCandidate.recordAccepted(staged)',start));

@@ -8,7 +8,10 @@ ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 test "$(git branch --show-current)" = candidate/r539-unified-stable-engines
 test -z "$(git status --porcelain)"
-test "$(git remote get-url origin)" = https://github.com/HACKMASTER-TR/AppForge-Studio.git
+case "$(git remote get-url origin)" in
+ https://github.com/HACKMASTER-TR/AppForge-Studio.git|https://github.com/HACKMASTER-TR/AppForge-Studio|git@github.com:HACKMASTER-TR/AppForge-Studio.git) ;;
+ *) echo WRONG_ORIGIN; exit 1 ;;
+esac
 WORK="$(mktemp -d)"
 trap 'rm -rf -- "$WORK"' EXIT
 gh run download 48546064634 --repo HACKMASTER-TR/AppForge-Studio --name r543-ndk30-unsigned-signing-request --dir "$WORK/request"
