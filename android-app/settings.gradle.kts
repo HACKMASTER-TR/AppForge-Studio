@@ -37,6 +37,8 @@ pluginManagement {
                     includeVersionByRegex("org[.]jetbrains[.]kotlin", ".*", "2[.]4[.]10")
                     // The plugin marker has its own group, distinct from the implementation.
                     includeVersion("org.jetbrains.kotlin.plugin.compose", "org.jetbrains.kotlin.plugin.compose.gradle.plugin", "2.4.10")
+                    // R543: exact failing classpath coordinate (Central HTTP 429).
+                    includeVersion("org.apache.httpcomponents", "httpmime", "4.5.6")
                 }
             }
         }

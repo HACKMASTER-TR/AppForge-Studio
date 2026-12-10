@@ -31,6 +31,8 @@ jobs:
       - name: Targeted certificate recovery shell regression
         run: |
           sh -n android-app/app/src/main/assets/device-build/apt-snapshot-lock.sh
+          sh -n android-app/app/src/main/assets/device-build/r543-install-android-core.sh
+          sh -n android-app/app/src/main/assets/device-build/prepare-offline-pack.sh
           bash quality/tests/r540_ca_recovery_test.sh
           bash quality/tests/r540_node_catalog_test.sh
       - uses: actions/setup-java@v4
@@ -59,7 +61,25 @@ jobs:
           set -euo pipefail
           python3 scripts/generate-second-brain-snapshot.py
           python3 scripts/generate-second-brain-snapshot.py --check
-          gradle -p android-app :app:testDebugUnitTest :html-apk-template:testDebugUnitTest -PappforgePinnedKotlinCompilerRepo="$RUNNER_TEMP/r540-kotlin-maven" -PappforgeCIKotlinBomRepo="$RUNNER_TEMP/r540-kotlin-bom" -PappforgeCIMavenGcs=true --no-daemon --max-workers=2 --no-configuration-cache --console=plain
+          # Retry only an explicit Maven Central rate-limit response. Never
+          # retry a compilation, test, checksum or certificate failure.
+          log="$RUNNER_TEMP/r540-regression.log"
+          for attempt in 1 2 3; do
+            if gradle -p android-app :app:testDebugUnitTest :html-apk-template:testDebugUnitTest -PappforgePinnedKotlinCompilerRepo="$RUNNER_TEMP/r540-kotlin-maven" -PappforgeCIKotlinBomRepo="$RUNNER_TEMP/r540-kotlin-bom" -PappforgeCIMavenGcs=true --no-daemon --max-workers=2 --no-configuration-cache --console=plain 2>&1 | tee "$log"; then
+              break
+            else
+              result=${PIPESTATUS[0]}
+              if [ "$result" -eq 0 ]; then exit 1; fi
+            fi
+            if [ "$attempt" -eq 3 ] ||
+               ! grep -Eq 'repo\.maven\.apache\.org/maven2/' "$log" ||
+               ! grep -Eq 'Received status code 429|HTTP[^[:digit:]]+429' "$log" ||
+               grep -Eqi 'checksum mismatch|hash mismatch|signature invalid|PKIX|SSLHandshakeException|^e: |There were failing tests|Compilation error' "$log"; then
+              exit "$result"
+            fi
+            echo "R540_MAVEN_RATE_LIMIT_RETRY=$attempt"
+            sleep "$((attempt * 30))"
+          done
       - name: Exact physical candidate test totals
         shell: bash
         run: |
