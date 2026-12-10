@@ -1,0 +1,75 @@
+name: R546 bounded Hermes cache and New Architecture research
+on:
+  push:
+    branches: [candidate/r539-unified-stable-engines]
+    paths:
+      - '.github/workflows/r546-optimization-study.yml'
+      - 'scripts/r546-hermes-cache.py'
+      - 'scripts/r546-newarch-audit.cjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  arm64:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.14.0'
+      - name: Exact candidate and compiler acquisition
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/project" evidence
+          gh run download 48601221265 --repo HACKMASTER-TR/AppForge-Studio --name r545-hermes-arm64-pinned-candidate --dir "$RUNNER_TEMP/hermes"
+          gh run download 48582339152 --repo HACKMASTER-TR/AppForge-Studio --name r545-expo-candidate-research-bundle --dir "$RUNNER_TEMP/bundle"
+          cp "$RUNNER_TEMP/bundle/package.json" "$RUNNER_TEMP/project/package.json"
+          node android-app/app/src/main/assets/device-build/r545-expo-admit.cjs prepare "$RUNNER_TEMP/bundle" "$RUNNER_TEMP/project"
+          node android-app/app/src/main/assets/device-build/r545-hermes-arm64-admit.cjs verify "$RUNNER_TEMP/hermes"
+          chmod 700 "$RUNNER_TEMP/hermes/hermesc"
+          cd "$RUNNER_TEMP/project"
+          npm ci --ignore-scripts --strict-peer-deps --engine-strict --no-audit --no-fund
+      - name: Real network-isolated compiler cache and dependency audit
+        run: |
+          set -euo pipefail
+          sudo unshare --net -- bash -c '
+            set -euo pipefail
+            ip link set lo up
+            test "$(ip -o link show | wc -l)" -eq 1
+            test -z "$(ip -4 route show table main)"
+            test -z "$(ip -6 route show table main)"
+            u="$1"; shift
+            exec runuser -u "$u" -- "$@"
+          ' _ "$(id -un)" env "PATH=$PATH" bash -e -o pipefail -c '
+            w="$1"; t="$2"
+            node "$w/scripts/r546-newarch-audit.cjs" "$t/project" > "$w/evidence/newarch.json"
+            printf "%s\n" "function sum(a,b){return a+b;} print(\"R545_HERMES_\"+sum(19,23));" > "$t/input.js"
+            for mode in cold repeat; do
+              python3 "$w/scripts/r546-hermes-cache.py" "$t/hermes/hermesc" "$t/input.js" "$t/cache" "$t/$mode" > "$w/evidence/$mode.json"
+            done
+            printf "%s\n" "print(43);" > "$t/changed.js"
+            python3 "$w/scripts/r546-hermes-cache.py" "$t/hermes/hermesc" "$t/changed.js" "$t/cache" "$t/changed" > "$w/evidence/changed.json"
+            key=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))[\"key\"])" "$w/evidence/cold.json")
+            printf x >> "$t/cache/$key/output.hbc"
+            python3 "$w/scripts/r546-hermes-cache.py" "$t/hermes/hermesc" "$t/input.js" "$t/cache" "$t/repaired" > "$w/evidence/repaired.json"
+            python3 "$w/scripts/r546-hermes-cache.py" "$t/hermes/hermesc" "$t/input.js" "$t/cache" "$t/bypass" --bypass > "$w/evidence/bypass.json"
+            cmp "$t/cold/output.hbc" "$t/repeat/output.hbc"
+            cmp "$t/cold/output.hbc.map" "$t/repeat/output.hbc.map"
+            cmp "$t/cold/output.hbc" "$t/repaired/output.hbc"
+            cmp "$t/cold/output.hbc.map" "$t/repaired/output.hbc.map"
+            cmp "$t/cold/output.hbc" "$t/bypass/output.hbc"
+            python3 -c "import json,sys,pathlib; p=pathlib.Path(sys.argv[1]); expected={\"cold\":\"MISS\",\"repeat\":\"HIT\",\"changed\":\"MISS\",\"repaired\":\"MISS\",\"bypass\":\"BYPASS\"}; data={k:json.loads((p/(k+\".json\")).read_text()) for k in expected}; assert all(data[k][\"status\"]==v for k,v in expected.items()); assert data[\"cold\"][\"key\"]!=data[\"changed\"][\"key\"]; print(json.dumps(data))" "$w/evidence"
+            echo R546_HERMES_CACHE_REPLAY=PASS
+            echo R546_NEWARCH_LOCAL_INVENTORY=PASS COMPATIBILITY=NOT_ESTABLISHED
+          ' _ "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r546-optimization-evidence
+          path: evidence/
