@@ -1,0 +1,59 @@
+name: R545 exact Expo candidate admission bundle
+on:
+  push:
+    branches: [candidate/r539-unified-stable-engines]
+    paths:
+      - 'android-app/app/src/main/assets/device-build/r545-expo-admit.cjs'
+      - 'quality/tests/r545-expo-admit.test.cjs'
+      - '.github/workflows/r545-expo-admission.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  admission:
+    if: github.repository == 'HACKMASTER-TR/AppForge-Studio' && github.ref == 'refs/heads/candidate/r539-unified-stable-engines'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.14.0'
+      - name: Recreate exact source bundle and compare prior evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 48562962550 --repo HACKMASTER-TR/AppForge-Studio --name r543-lock-studies --dir "$RUNNER_TEMP/locks"
+          python3 scripts/r545-expo-derived-lock.py "$RUNNER_TEMP/locks/expo58-matched-dom" "$RUNNER_TEMP/bundle"
+          cp android-app/app/src/main/assets/device-build/r545-expo-admit.cjs "$RUNNER_TEMP/r545-expo-admit.cjs"
+          cp quality/tests/r545-expo-admit.test.cjs "$RUNNER_TEMP/r545-expo-admit.test.cjs"
+          node "$RUNNER_TEMP/r545-expo-admit.cjs" inspect "$RUNNER_TEMP/bundle"
+          node "$RUNNER_TEMP/r545-expo-admit.test.cjs" "$RUNNER_TEMP/bundle"
+      - name: Real isolated workspace npm install and offline replay
+        run: |
+          mkdir -p admission-evidence "$RUNNER_TEMP/disposable"
+          cp "$RUNNER_TEMP/bundle/package.json" "$RUNNER_TEMP/disposable/package.json"
+          node "$RUNNER_TEMP/r545-expo-admit.cjs" prepare "$RUNNER_TEMP/bundle" "$RUNNER_TEMP/disposable" | tee admission-evidence/receipt.json
+          cd "$RUNNER_TEMP/disposable"
+          sha256sum package.json package-lock.json vendor/*.tgz > "$RUNNER_TEMP/pre.sha"
+          npm ci --cache "$RUNNER_TEMP/cache" --ignore-scripts --strict-peer-deps --engine-strict --no-audit --no-fund --registry=https://registry.npmjs.org/
+          npm ci --offline --cache "$RUNNER_TEMP/cache" --ignore-scripts --strict-peer-deps --engine-strict --no-audit --no-fund --registry=https://registry.npmjs.org/
+          sha256sum -c "$RUNNER_TEMP/pre.sha"
+          npm ls --all --json > "$GITHUB_WORKSPACE/admission-evidence/npm-tree.json"
+          test ! -e node_modules/gensync
+          echo R545_EXACT_WORKSPACE_NPM_REPLAY=PASS ACTIVATION=NO
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: r545-expo-candidate-research-bundle
+          path: ${{ runner.temp }}/bundle/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r545-expo-admission-evidence
+          path: admission-evidence/
+          if-no-files-found: warn

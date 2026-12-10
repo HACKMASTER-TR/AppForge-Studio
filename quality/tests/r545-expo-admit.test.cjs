@@ -1,0 +1,30 @@
+"use strict";
+const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),assert=require("node:assert/strict"),crypto=require("node:crypto");
+const {inspect,prepare}=require("./r545-expo-admit.cjs");
+const source=path.resolve(process.argv[2]);
+const temp=fs.mkdtempSync(path.join(os.tmpdir(),"r545-admit-"));
+const raw=fs.readFileSync(path.join(source,"package.json"));
+const hash=p=>crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
+const lock=path.join(source,"package-lock.json"),before=hash(lock);
+const project=(name,edit=()=>{})=>{const p=path.join(temp,name);fs.mkdirSync(p);const m=JSON.parse(raw);edit(m);fs.writeFileSync(path.join(p,"package.json"),JSON.stringify(m));return p;};
+try{
+    assert.equal(inspect(source).registry.length,497);
+    const good=project("good",m=>{m.name="candidate-fixture";m.version="1.2.3";});
+    const manifest=hash(path.join(good,"package.json"));
+    const result=prepare(source,good);
+    assert.equal(result.prereleases,0);assert.equal(hash(path.join(good,"package.json")),manifest);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(good,"package-lock.json"))).packages[""].name,"candidate-fixture");
+    assert.throws(()=>prepare(source,good),/Existing candidate path/);
+    const bad=project("mismatch",m=>{m.dependencies.expo="54.0.22";});
+    assert.throws(()=>prepare(source,bad),/declaration mismatch/);
+    assert.ok(!fs.existsSync(path.join(bad,"vendor")));
+    const overridden=project("overrides",m=>{m.overrides={expo:"58.1.2"};});
+    assert.throws(()=>prepare(source,overridden),/Unsupported manifest field/);
+    const linked=project("linked");fs.symlinkSync(source,path.join(linked,"vendor"));
+    assert.throws(()=>prepare(source,linked),/Existing candidate path/);
+    const tampered=path.join(temp,"tampered");fs.cpSync(source,tampered,{recursive:true,filter:p=>!p.includes("node_modules")});
+    fs.appendFileSync(path.join(tampered,"package-lock.json")," ");
+    assert.throws(()=>inspect(tampered));
+    assert.equal(hash(lock),before);
+    console.log("R545_EXPO_EXACT_ADMISSION_FIXTURES=PASS ACTIVATION=NO");
+}finally{fs.rmSync(temp,{recursive:true,force:true});}
