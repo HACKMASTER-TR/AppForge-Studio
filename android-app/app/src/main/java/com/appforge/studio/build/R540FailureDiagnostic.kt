@@ -17,7 +17,7 @@ internal object R540FailureDiagnostic {
     internal fun commandLabel(command:String):String {
         val scripts=listOf("install-toolchain.sh","prepare-offline-pack.sh","install-node-module.sh",
             "install-rust-prerequisites.sh","install-rust-module.py","install-windows-native-toolchain.sh",
-            "r88-project-matrix.sh","module-functional-test.sh","expo-functional-test-r64.sh","isolated-physical-acceptance.sh")
+            "r545-expo-candidate-smoke.sh","r545-expo-native-candidate.sh","r88-project-matrix.sh","module-functional-test.sh","expo-functional-test-r64.sh","isolated-physical-acceptance.sh")
         return scripts.filter{command.contains("/workspace/runtime/"+it)}.joinToString("+").ifBlank{"OTHER"}
     }
 

@@ -62,6 +62,13 @@ internal object R545ExpoCandidateInputs {
             Files.newInputStream(file.toPath(),nf).use{checkStream(it,pin,check=check)}
         }
     }
+    internal fun requireInterruptedInputs(root:File,check:()->Unit={}){
+        verifyFiles(root,check)
+        for(relative in listOf(RECEIPT,NATIVE_RECEIPT,"opt/appforge-device/isolated-v3/receipt.json")){
+            val f=RecoveryPathAnchor.checkedAndroidPath(File(root,relative))
+            require(!Files.exists(f.toPath(),nf)){"R545_EXPO_RETRY_ALREADY_ATTESTED"}
+        }
+    }
     fun stage(app:Context,root:File,check:()->Unit={}){
         preflight(app,check)
         val base=prefix(root)

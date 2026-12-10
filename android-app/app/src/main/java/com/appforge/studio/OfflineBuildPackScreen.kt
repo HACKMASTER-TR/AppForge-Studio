@@ -245,7 +245,7 @@ internal object ModuleInstallOperations {
     }
 
     /** Explicit diagnostic only. Candidate events never enter active module receipts/journal. */
-    @Synchronized fun startR540Prefetch(context:android.content.Context,resumeStageId:String?,sdkConsent:Boolean,freshStageSnapshot:List<String>?=null) {
+    @Synchronized fun startR540Prefetch(context:android.content.Context,resumeStageId:String?,sdkConsent:Boolean,freshStageSnapshot:List<String>?=null,retryInterruptedExpo:Boolean=false) {
         if(busy.value || !BuildConfig.DEBUG || !sdkConsent || !android.os.Build.SUPPORTED_ABIS.contains("arm64-v8a")) {
             DownloadNetwork.restorePreference();return
         }
@@ -280,7 +280,7 @@ internal object ModuleInstallOperations {
                 val count=R540ArchivePrefetch.fetch(app,true,downloadControl,onStep={advance(it)}){done,_->r540Bytes.value=done}
                 require(count==10)
                 advance("UNIFIED_PREPARATION")
-                val candidate=R540MigrationStage.prepareAll(app,true,sdkConsent,downloadControl,resumeStageId,freshStageSnapshot=freshStageSnapshot,onStep={advance(it)}){event->
+                val candidate=R540MigrationStage.prepareAll(app,true,sdkConsent,downloadControl,resumeStageId,freshStageSnapshot=freshStageSnapshot,onStep={advance(it)},retryInterruptedExpo=retryInterruptedExpo){event->
                     // Never publish candidate READY to the active module journal.
                     activeProgress.value=if(event.phase==ModulePhase.READY)event.copy(phase=ModulePhase.VERIFYING) else event
                 }
@@ -447,6 +447,7 @@ internal object ModuleInstallOperations {
     var r540Stages by remember{mutableStateOf<List<String>>(emptyList())}
     var r540Selected by remember{mutableStateOf<String?>(null)}
     var r540Fresh by remember{mutableStateOf(false)}
+    var r545RetryExpo by remember{mutableStateOf(false)}
     var r540SdkConsent by remember{mutableStateOf(false)}
     var r540Inspecting by remember{mutableStateOf(false)}
     var r541Retain by rememberSaveable{mutableStateOf(false)}
@@ -1015,6 +1016,10 @@ internal object ModuleInstallOperations {
                 Checkbox(r540SdkConsent,{r540SdkConsent=it});Text("Android SDK lisansını kabul ediyorum")
             }
             if(r540Selected!=null)Row(verticalAlignment=Alignment.CenterVertically) {
+                Checkbox(r545RetryExpo,{r545RetryExpo=it})
+                Text("Yarım Expo58 adayını silmeden ayır ve yalnız başarısız motoru yeniden hazırla")
+            }
+            if(r540Selected!=null)Row(verticalAlignment=Alignment.CenterVertically) {
                 Checkbox(r541Retain,{r541Retain=it})
                 Text("15 doğrulanmış test çıktısını ZIP olarak sakla")
             }
@@ -1037,7 +1042,7 @@ internal object ModuleInstallOperations {
         confirmButton={TextButton(enabled=!busy && !preparing && r540SdkConsent && (r540Stages.isEmpty() || r540Selected!=null || r540Fresh),onClick={
             r540Confirm=false
             DownloadNetwork.allowMobileOnce()
-            ModuleInstallOperations.startR540Prefetch(context,r540Selected,r540SdkConsent,if(r540Fresh)r540Stages.toList() else null)
+            ModuleInstallOperations.startR540Prefetch(context,r540Selected,r540SdkConsent,if(r540Fresh)r540Stages.toList() else null,retryInterruptedExpo=r540Selected!=null && r545RetryExpo)
         }){Text(if(r540Fresh)"Yeni aday oluştur" else if(r540Stages.isEmpty())"Hazırla" else "Seçilen adayı sürdür")}},
         dismissButton={TextButton(onClick={r540Confirm=false}){Text("Vazgeç")}})
     val problem=journalError.ifBlank{detail}
@@ -1060,7 +1065,7 @@ internal object ModuleInstallOperations {
                                 scope.launch {
                                     try {
                                         r540Stages=withContext(Dispatchers.IO){R540MigrationStage.existingStageIds(context)}
-                                        r540Selected=null;r540Fresh=false;r540SdkConsent=false;r540Confirm=true
+                                        r540Selected=null;r540Fresh=false;r540SdkConsent=false;r545RetryExpo=false;r540Confirm=true
                                     } catch(e:Exception){detail="R540 aday listesi doğrulanamadı."}
                                     finally {r540Inspecting=false}
                                 }

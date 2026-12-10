@@ -1,4 +1,4 @@
-name: R545 unified v194 physical test candidate (unsigned)
+name: R545 unified v195 physical test candidate (unsigned)
 # One internal device acceptance APK; no production activation.
 on:
   push:
@@ -110,7 +110,7 @@ jobs:
           test "${#apks[@]}" -eq 1
           APK="${apks[0]}"
           "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$APK" > "$RUNNER_TEMP/r540-badging"
-          grep -F "package: name='com.appforge.studio' versionCode='720' versionName='v194'" "$RUNNER_TEMP/r540-badging"
+          grep -F "package: name='com.appforge.studio' versionCode='721' versionName='v195'" "$RUNNER_TEMP/r540-badging"
           grep -Fx "targetSdkVersion:'37'" "$RUNNER_TEMP/r540-badging"
           if "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$APK" >/dev/null 2>&1; then
             echo R540_UNEXPECTED_SIGNED_APK=BLOCKED
@@ -147,13 +147,13 @@ jobs:
           print("R545_APK_EXPO_AND_NDK_INPUTS=PASS")
           PY
           mkdir -p r545-unified
-          cp "$APK" r545-unified/AppForgeStudio-v194-R545-UNSIGNED.apk
+          cp "$APK" r545-unified/AppForgeStudio-v195-R545-UNSIGNED.apk
           (cd r545-unified && sha256sum *.apk > SHA256SUMS)
-          printf 'SOURCE=%s\nPACKAGE=com.appforge.studio\nVERSION_CODE=720\nVERSION_NAME=v194\nAPK_SIGNED=NO\nPHYSICAL_ACCEPTANCE=NOT_RUN\nSOURCE_LICENSE_CLOSURE=NOT_VERIFIED\nPRODUCTION_ACTIVATION=NO\n' "$GITHUB_SHA" > r545-unified/ACCEPTANCE.txt
+          printf 'SOURCE=%s\nPACKAGE=com.appforge.studio\nVERSION_CODE=721\nVERSION_NAME=v195\nAPK_SIGNED=NO\nPHYSICAL_ACCEPTANCE=NOT_RUN\nSOURCE_LICENSE_CLOSURE=NOT_VERIFIED\nPRODUCTION_ACTIVATION=NO\n' "$GITHUB_SHA" > r545-unified/ACCEPTANCE.txt
           echo R545_UNIFIED_UNSIGNED_APK=PASS_NOT_INSTALLABLE
       - uses: actions/upload-artifact@v4
         with:
-          name: r545-unified-v194-unsigned
+          name: r545-unified-v195-unsigned
           path: r545-unified/
           retention-days: 14
           if-no-files-found: error

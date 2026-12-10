@@ -508,7 +508,7 @@ internal object IsolatedModuleInstallerV3 {
                     // pinned application fixture and require the offline APK result.
                     // The fixed fixture can warm missing pinned caches only during
                     // this explicitly approved module installation, never a user build.
-                    if(id==OfflineModuleId.EXPO_REACT_NATIVE) {
+                    if(id==OfflineModuleId.EXPO_REACT_NATIVE && !(migrationStage!=null && target==OfflineModuleId.EXPO_REACT_NATIVE)) {
                         val allowWarmup=OfflineBuildPackManager.hasValidatedInternet(app)
                         if(allowWarmup)DownloadNetwork.requireExternalConsent()
                         onProgress(observed(ModuleProgress(id,operation,ModulePhase.PREPARING,
@@ -521,6 +521,9 @@ internal object IsolatedModuleInstallerV3 {
                             "OFFLINE_EXPO_APK_ACCEPTANCE_INVALID"
                         }
                     }
+                    if(id==OfflineModuleId.EXPO_REACT_NATIVE && migrationStage!=null && target==OfflineModuleId.EXPO_REACT_NATIVE)
+                        onProgress(observed(ModuleProgress(id,operation,ModulePhase.PREPARING,
+                            detail="R545: SDK54 tam APK testi tekrarlanmıyor; Expo58 gerçek çevrimdışı APK/AAB testi zorunlu.")))
                     // For standalone Node and Windows module installs, exercise
                     // the production build scripts as well as interpreter/compiler probes.
                     if(id==target && id in setOf(OfflineModuleId.NODE_WEB,OfflineModuleId.WINDOWS_NATIVE)) {

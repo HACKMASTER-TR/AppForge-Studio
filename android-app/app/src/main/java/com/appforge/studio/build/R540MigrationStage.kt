@@ -184,7 +184,9 @@ internal class R540MigrationStage private constructor(private val home:File) {
         suspend fun prepareAll(context:Context,userApproved:Boolean,sdkConsent:Boolean,
             control:DownloadControl=DownloadControl(),resumeStageId:String?=null,
             freshStageSnapshot:List<String>?=null,
+            retryInterruptedExpo:Boolean=false,
             onStep:(String)->Unit={},onProgress:(ModuleProgress)->Unit={}):R540MigrationStage {
+            require(!retryInterruptedExpo || (resumeStageId!=null && freshStageSnapshot==null)){"R545_EXPO_RETRY_EXPLICIT_RESUME_REQUIRED"}
             check(BuildConfig.DEBUG && userApproved && sdkConsent){"R540_EXPLICIT_CONSENT_REQUIRED"}
             require(order.size==10 && order.toSet()==OfflineModules.all.map{it.id}.toSet())
             val app=context.applicationContext
@@ -245,6 +247,17 @@ internal class R540MigrationStage private constructor(private val home:File) {
                         // Existing bundled/host versions only; no claim of latest-version acceptance.
                         require(OfflineBuildPackManager.moduleReady(app,id)){"R540_EXISTING_BUNDLED_OR_HOST_NOT_READY_"+id.name}
                     } else {
+                        // Existing complete owners are already fully seal-verified by ready().
+                        // No install, copy, or repeated compilation on a resumed stage.
+                        if(resume!=null && IsolatedModuleInstallerV3.ready(app,id,migrationStage=candidate)){
+                            onStep("REUSE_VERIFIED_"+id.name)
+                            continue
+                        }
+                        if(retryInterruptedExpo && id==OfflineModuleId.EXPO_REACT_NATIVE){
+                            onStep("R545_EXPO_PRESERVE_INTERRUPTED")
+                            R545ExpoRetry.preserveInterrupted(app,candidate){job.ensureActive();control.checkpoint()}
+                            onStep("INSTALL_"+id.name)
+                        }
                         IsolatedModuleInstallerV3.installSelected(app,id,sdkConsent,control,
                             migrationStage=candidate,onProgress=onProgress)
                         require(IsolatedModuleInstallerV3.ready(app,id,migrationStage=candidate)){"R540_CANDIDATE_NOT_READY_"+id.name}

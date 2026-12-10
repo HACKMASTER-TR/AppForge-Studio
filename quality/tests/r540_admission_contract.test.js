@@ -360,3 +360,26 @@ test('R541 Python-only UI uses the existing offline service and dedicated eviden
  assert.match(t,/R540_ACTIVATION=NOT_AUTHORIZED/);
  assert.doesNotMatch(t,/recordEvidence\(|R540_BUILD_MATRIX=PASS|R541_INTEGRATION_BUILD=PASS/);
 });
+
+test('R545 Expo retry only preserves an explicitly selected interrupted owner and keeps real native acceptance',()=>{
+ const m=read('R540MigrationStage.kt'),r=read('R545ExpoRetry.kt'),i=read('IsolatedModuleInstallerV3.kt'),p=read('R545ExpoCandidateInputs.kt');
+ const ui=readFileSync(new URL('../../android-app/app/src/main/java/com/appforge/studio/OfflineBuildPackScreen.kt',import.meta.url),'utf8');
+ const native=readFileSync(new URL('../../android-app/app/src/main/assets/device-build/r545-expo-native-candidate.sh',import.meta.url),'utf8');
+ assert.match(m,/!retryInterruptedExpo \|\| \(resumeStageId!=null && freshStageSnapshot==null\)/);
+ assert.match(m,/if\(resume!=null && IsolatedModuleInstallerV3\.ready\(app,id,migrationStage=candidate\)\)\{[\s\S]*?continue/);
+ assert.match(m,/if\(retryInterruptedExpo && id==OfflineModuleId.EXPO_REACT_NATIVE\)/);
+ assert.match(r,/RuntimeMutationLock.acquire/);
+ assert.match(r,/stage.requireUnselected/);
+ assert.match(r,/generation.requirePreparing\(\)/);
+ assert.match(r,/R545ExpoCandidateInputs.requireInterruptedInputs/);
+ assert.match(r,/Files.move\(base.toPath\(\),dst.toPath\(\),StandardCopyOption.ATOMIC_MOVE\)/);
+ assert.doesNotMatch(r,/deleteRecursively|REPLACE_EXISTING|\.delete\(/);
+ assert.match(p,/R545_EXPO_RETRY_ALREADY_ATTESTED/);
+ assert.match(ui,/retryInterruptedExpo=r540Selected!=null && r545RetryExpo/);
+ assert.match(i,/if\(id==OfflineModuleId.EXPO_REACT_NATIVE && !\(migrationStage!=null && target==OfflineModuleId.EXPO_REACT_NATIVE\)\)/);
+ assert.match(i,/R545ExpoCandidateInputs.recordNativeBuild\(staged\)/);
+ assert.match(native,/--init-script \/workspace\/runtime\/r199-expo-build-tools.init.gradle/);
+ assert.match(native,/R545_EXPO_BUILD_TOOLS_PREFLIGHT=PASS/);
+ assert.match(native,/--offline/);
+ assert.match(native,/:app:assembleRelease :app:bundleRelease/);
+});
