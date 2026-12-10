@@ -62,9 +62,12 @@ run_case() {
  sudo unshare --net -- runuser -u "$(id -un)" -- env "PATH=$PATH" "HOME=$HOME" APPFORGE_DEVICE_OFFLINE=1 bash -euc '
    echo NETWORK_PREFLIGHT_BEGIN
    python3 -c "import socket; names=sorted(name for _,name in socket.if_nameindex()); print(names,flush=True); assert names == [\"lo\"], names"
-   ip -4 route show table all
-   ip -6 route show table all
-   python3 -c "from pathlib import Path; routes=Path(\"/proc/net/route\").read_text().splitlines(); print(routes,flush=True); assert len(routes)==1, routes"
+   ipv4="$(ip -4 route show table all)"
+   ipv6="$(ip -6 route show table all)"
+   printf "IPV4_ROUTES=%s\nIPV6_ROUTES=%s\n" "$ipv4" "$ipv6"
+   test -z "$ipv4"
+   test -z "$ipv6"
+   python3 -c "from pathlib import Path; rows=Path(\"/proc/net/route\").read_text().splitlines(); print(rows,flush=True); assert not rows or (len(rows)==1 and rows[0].split()[0]==\"Iface\"), rows"
    echo NETWORK_PREFLIGHT_PASS
    cd /workspace/source
    node --version
