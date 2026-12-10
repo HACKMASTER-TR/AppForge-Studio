@@ -1,0 +1,61 @@
+name: R545 Expo Metro and Hermes host study
+on:
+  push:
+    branches: [candidate/r539-unified-stable-engines]
+    paths:
+      - 'scripts/r545-expo-export-study.py'
+      - '.github/workflows/r545-expo-export.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  export:
+    if: github.repository == 'HACKMASTER-TR/AppForge-Studio' && github.ref == 'refs/heads/candidate/r539-unified-stable-engines'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.14.0'
+      - name: Reconstruct exact verified derived closure
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 48562962550 --repo HACKMASTER-TR/AppForge-Studio --name r543-lock-studies --dir "$RUNNER_TEMP/locks"
+          python3 scripts/r545-expo-derived-lock.py "$RUNNER_TEMP/locks/expo58-matched-dom" "$RUNNER_TEMP/derived"
+          cd "$RUNNER_TEMP/derived"
+          echo '85159d872725b27e112e32dd51d4aacccb535e31135daf9eb74211dd1499b5d0  package-lock.json' | sha256sum -c -
+          echo 'ed4454118b4c9321fded5da82e7ace6adf7248e8b947eecb76cfcf5bfd8fbf5c  vendor/babel-core-7.29.17-appforge.1.tgz' | sha256sum -c -
+          npm ci --ignore-scripts --strict-peer-deps --engine-strict --no-audit --no-fund --registry=https://registry.npmjs.org/
+          npm ls --all --json > "$RUNNER_TEMP/tree.json"
+          test ! -e node_modules/gensync
+      - name: Android TSX fixture and exporter preflight
+        run: |
+          mkdir -p export-evidence
+          python3 scripts/r545-expo-export-study.py fixture "$RUNNER_TEMP/derived"
+          cd "$RUNNER_TEMP/derived"
+          node node_modules/expo/bin/cli export --help > "$GITHUB_WORKSPACE/export-evidence/export-help.txt"
+          grep -F -- '--no-bytecode' "$GITHUB_WORKSPACE/export-evidence/export-help.txt"
+          grep -F -- '--dump-sourcemap' "$GITHUB_WORKSPACE/export-evidence/export-help.txt"
+      - name: Offline network-isolated Metro and Hermes export
+        run: |
+          set -o pipefail
+          cd "$RUNNER_TEMP/derived"
+          nodebin="$(command -v node)"
+          export CI=1 EXPO_OFFLINE=1 EXPO_NO_TELEMETRY=1
+          # Keep actual Node process unprivileged; do not relax namespace failure.
+          sudo unshare --net -- runuser -u "$(id -un)" -- env "PATH=$PATH" "HOME=$HOME" CI=1 EXPO_OFFLINE=1 EXPO_NO_TELEMETRY=1 "$nodebin" node_modules/expo/bin/cli export --platform android --output-dir "$RUNNER_TEMP/metro-js" --no-bytecode --dump-sourcemap --max-workers 2 2>&1 | tee "$GITHUB_WORKSPACE/export-evidence/metro.log"
+          sudo unshare --net -- runuser -u "$(id -un)" -- env "PATH=$PATH" "HOME=$HOME" CI=1 EXPO_OFFLINE=1 EXPO_NO_TELEMETRY=1 "$nodebin" node_modules/expo/bin/cli export --platform android --output-dir "$RUNNER_TEMP/metro-hermes" --dump-sourcemap --max-workers 2 2>&1 | tee "$GITHUB_WORKSPACE/export-evidence/hermes.log"
+      - name: Validate real bundle bytes and upstream license evidence
+        run: |
+          python3 scripts/r545-expo-export-study.py verify "$RUNNER_TEMP/derived" "$RUNNER_TEMP/metro-js" "$RUNNER_TEMP/metro-hermes" export-evidence/report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r545-expo-export-evidence
+          path: export-evidence/
+          if-no-files-found: warn
