@@ -60,11 +60,16 @@ def main():
                 main=project/"app/src/main/python/main.py"
                 main.write_text(main.read_text()+"\n# R543 source change\nR543_SOURCE_CHANGE = 42\n")
             # Separate new namespace on a hosted runner; no external routes.
-            cmd=["sudo","unshare","--net","--","runuser","-u",os.environ["USER"],"--","env",
+            # Gradle needs local sockets for its file-lock contention handler.
+            # Bring up only loopback INSIDE the new namespace, then drop root.
+            cmd=["sudo","unshare","--net","--","bash","-euc",
+                 'ip link set dev lo up; exec "$@"',"bash",
+                 "runuser","-u",os.environ["USER"],"--","env",
+                 "R543_HOST_NETNS="+os.readlink("/proc/self/ns/net"),
                  "PATH="+env["PATH"],"HOME="+env["HOME"],"JAVA_HOME="+env["JAVA_HOME"],
                  "ANDROID_HOME="+env["ANDROID_HOME"],"GRADLE_USER_HOME="+env["GRADLE_USER_HOME"],
                  "bash","-euc",
-                 'python3 -c "import socket; assert sorted(n for _,n in socket.if_nameindex()) == [\\"lo\\"]"; test -z "$(ip -4 route show table all)"; test -z "$(ip -6 route show table all)"; exec "$@"',
+                 'python3 -c "import json, os, socket, subprocess; assert os.geteuid()!=0; assert os.readlink(\\"/proc/self/ns/net\\") != os.environ[\\"R543_HOST_NETNS\\"]; assert sorted(n for _,n in socket.if_nameindex()) == [\\"lo\\"]; routes=[r for f in (\\"-4\\",\\"-6\\") for r in json.loads(subprocess.check_output([\\"ip\\",\\"-j\\",f,\\"route\\",\\"show\\",\\"table\\",\\"all\\"]))]; print(routes,flush=True); assert all(r.get(\\"dev\\")==\\"lo\\" and r.get(\\"dst\\")!=\\"default\\" and not any(k in r for k in (\\"gateway\\",\\"via\\",\\"multipath\\")) for r in routes), routes; sock=socket.socket(socket.AF_INET,socket.SOCK_DGRAM); sock.bind((\\"0.0.0.0\\",0)); sock.close(); print(\\"R543_ISOLATED_LOOPBACK=PASS\\",flush=True)"; exec "$@"',
                  "bash",*args,"--offline",*(["clean"] if phase!="repeat" else []),*tasks]
             ms=run(cmd,project,env,out/(phase+".log"))
             apk=project/"app/build/outputs/apk/release/app-release-unsigned.apk"
