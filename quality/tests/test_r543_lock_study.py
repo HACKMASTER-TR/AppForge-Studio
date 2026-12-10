@@ -36,5 +36,19 @@ class LockStudyTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 study.stable_publisher_pin("@electron/asar")
 
+    def test_resolution_codes_are_bounded_and_do_not_include_raw_output(self):
+        output="npm error code ERESOLVE\nnpm ERR! code EBADENGINE\nnpm error code ERESOLVE\nprivate text"
+        self.assertEqual(study.resolution_codes(output),["EBADENGINE","ERESOLVE"])
+
+    def test_prerelease_requesters_show_declared_ranges(self):
+        lock={"packages":{"":{"dependencies":{"expo":"58.1.2"}},
+              "node_modules/@babel/core":{"version":"7.29.17","dependencies":{"gensync":"^1.0.0-beta.2"}},
+              "node_modules/other":{"version":"1.0.0","peerDependencies":{"gensync":"*"}}}}
+        rows=study.prerelease_requesters(lock,[{"name":"gensync","version":"1.0.0-beta.2"}])
+        self.assertEqual(len(rows),2)
+        self.assertEqual(rows[0]["range"],"^1.0.0-beta.2")
+        self.assertEqual(rows[1]["field"],"peerDependencies")
+        self.assertEqual(study.prerelease_requesters(lock,[]),[])
+
 if __name__=="__main__":
     unittest.main()

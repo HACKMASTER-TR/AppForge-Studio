@@ -70,6 +70,22 @@ def summarize(lock):
                 missingLicense=[r for r in rows if not r["license"]],
                 sourceStable=all(r["kind"]=="STABLE_SEMVER" and r["sourcePinValid"] and r["license"] for r in rows))
 
+def resolution_codes(output):
+    # Only bounded npm error codes, never arbitrary command output or credentials.
+    return sorted(set(re.findall(r"(?m)^npm (?:error|ERR!) code ([A-Z][A-Z0-9_]{1,39})\s*$", output)))[:20]
+
+def prerelease_requesters(lock, prereleases):
+    # Report declared edges, not a claim that every edge resolved to that instance.
+    names={row["name"] for row in prereleases}
+    edges=[]
+    for path, item in sorted(lock.get("packages", {}).items()):
+        for field in ("dependencies","optionalDependencies","peerDependencies","devDependencies"):
+            for name, version_range in sorted(item.get(field, {}).items()):
+                if name in names:
+                    edges.append({"path":path or "<root>","version":item.get("version"),
+                                  "field":field,"dependency":name,"range":version_range})
+    return edges
+
 def study(root, name, deps, dev=None):
     folder=root/name
     folder.mkdir()
@@ -88,6 +104,7 @@ def study(root, name, deps, dev=None):
     result={"name":name,"manifest":manifest,"resolutionExit":proc.returncode,"activation":"NO"}
     if proc.returncode:
         result["status"]="RESOLUTION_FAILED"
+        result["resolutionCodes"]=resolution_codes(proc.stdout)
         return result
     path=folder/"package-lock.json"
     lock=json.loads(path.read_text())
@@ -95,6 +112,7 @@ def study(root, name, deps, dev=None):
         if lock["packages"]["node_modules/"+key]["version"]!=version:
             raise ValueError("Direct pin mismatch: "+key)
     result.update(summarize(lock))
+    result["prereleaseRequesters"]=prerelease_requesters(lock,result["prereleases"])
     result["lockSha256"]=hashlib.sha256(path.read_bytes()).hexdigest()
     result["status"]="STABLE_SOURCE_STUDY_ONLY" if result["sourceStable"] else "STABLE_GATE_BLOCKED"
     return result
