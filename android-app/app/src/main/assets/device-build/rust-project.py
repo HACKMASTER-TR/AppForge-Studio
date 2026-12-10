@@ -2,7 +2,7 @@
 """Explicit-consent, offline Cargo artifact builder for reviewed workspace copies.
 Output preparation is separate from app packaging; never downloads or injects JS.
 """
-import argparse,hashlib,json,os,pathlib,subprocess,tomllib,shutil,shlex,tempfile,contextlib
+import argparse,hashlib,json,os,pathlib,subprocess,tomllib,shutil,shlex,tempfile,contextlib,sys
 TARGETS={'wasm32-unknown-unknown':'wasm','aarch64-linux-android':'elf','x86_64-pc-windows-gnu':'pe'}
 def digest(p):
     h=hashlib.sha256()
