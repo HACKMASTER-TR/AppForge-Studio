@@ -20,7 +20,7 @@ internal object R543AndroidCore {
             "https://services.gradle.org/distributions/gradle-9.9.3-bin.zip",
             "4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b",134970743L)
     )
-    private fun marker(root:File)=File(root,RECORD).also{RecoveryPathAnchor.check(it)}
+    private fun marker(root:File)=RecoveryPathAnchor.checkedAndroidPath(File(root,RECORD))
     fun enabled(root:File):Boolean {
         val f=marker(root)
         if(!Files.exists(f.toPath(),nf))return false
@@ -38,8 +38,9 @@ internal object R543AndroidCore {
     }
     /** Only generated AppForge web wrappers, never imported Gradle files. */
     fun prepareWrapper(project:File){
-        val root=File(project,"build.gradle.kts")
-        val app=File(project,"app/build.gradle.kts")
+        val safeProject=RecoveryPathAnchor.checkedAndroidPath(project)
+        val root=File(safeProject,"build.gradle.kts")
+        val app=File(safeProject,"app/build.gradle.kts")
         val oldPlugin="id(\"com.android.application\") version \"9.1.1\""
         val oldSdk="compileSdk = 37"
         val changes=listOf(Triple(root,oldPlugin,"id(\"com.android.application\") version \"9.5.3\""),

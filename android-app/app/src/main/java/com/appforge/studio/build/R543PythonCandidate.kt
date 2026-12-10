@@ -12,7 +12,7 @@ internal object R543PythonCandidate {
     const val CANDIDATE="17.2.0"
     private const val RECORD="opt/appforge-device/isolated-v3/r543-python-version.txt"
     private val nf=LinkOption.NOFOLLOW_LINKS
-    private fun marker(root:File)=File(root,RECORD).also{RecoveryPathAnchor.check(it)}
+    private fun marker(root:File)=RecoveryPathAnchor.checkedAndroidPath(File(root,RECORD))
     fun version(root:File):String {
         val f=marker(root)
         if(!Files.exists(f.toPath(),nf))return BASELINE
@@ -22,8 +22,7 @@ internal object R543PythonCandidate {
     }
     fun prepareTemplate(runtime:File,version:String) {
         require(version==BASELINE || version==CANDIDATE)
-        val file=File(runtime,"python-template/build.gradle.kts")
-        RecoveryPathAnchor.check(file)
+        val file=RecoveryPathAnchor.checkedAndroidPath(File(runtime,"python-template/build.gradle.kts"))
         require(Files.isRegularFile(file.toPath(),nf) && file.length() in 1..4096)
         val old="id(\"com.chaquo.python\") version \""+BASELINE+"\""
         val replacement="id(\"com.chaquo.python\") version \""+version+"\""

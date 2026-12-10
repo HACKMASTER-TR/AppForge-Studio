@@ -163,13 +163,21 @@ def main():
                 assert report["cargoReplay"]["cold"]["sha256"]==report["cargoReplay"]["repeat"]["sha256"]
                 assert report["cargoReplay"]["cold"]["sha256"]!=report["cargoReplay"]["changed"]["sha256"]
                 report["checks"]["rust-cargo-offline-replay"]="PASS"
+                if private:
+                    import importlib.util
+                    spec=importlib.util.spec_from_file_location("baseline",ROOT/"scripts/r543-llvm21-baseline.py")
+                    baseline=importlib.util.module_from_spec(spec);spec.loader.exec_module(baseline)
+                    proof=baseline.main(work,out,pathlib.Path(private).resolve(),work/"target")
+                    elf(proof,out,"baseline-jni",work,"Java_com_appforge_r543_Baseline_value")
+                    report["checks"]["baseline-container-jni"]="PASS"
 
             except Exception as e:
-                name="rust-cargo-offline-replay" if report["checks"].get("rust-jni")=="PASS" else "rust-jni"
+                name=("baseline-container-jni" if report["checks"].get("rust-cargo-offline-replay")=="PASS" else
+                      "rust-cargo-offline-replay" if report["checks"].get("rust-jni")=="PASS" else "rust-jni")
                 report["checks"][name]={"status":"FAIL","error":str(e)}
     except Exception as e:report["error"]=str(e)
     finally:
         shutil.rmtree(work)
         (out/"report.json").write_text(json.dumps(report,indent=2));print(json.dumps(report),flush=True)
-    return 0 if len(report["checks"])==(4 if "--rust" in sys.argv[2:] else 2) and all(x=="PASS" for x in report["checks"].values()) else 1
+    return 0 if len(report["checks"])==((5 if __import__("os").environ.get("R543_PRIVATE_LLVM_ROOT") else 4) if "--rust" in sys.argv[2:] else 2) and all(x=="PASS" for x in report["checks"].values()) else 1
 if __name__=="__main__":raise SystemExit(main())

@@ -693,13 +693,12 @@ object DeviceBuildEngine {
                     ?: error("Yerel proje klasörü bulunamadı.")
                 val target = File(workspace, "source")
                 val sourceCopyStarted=System.nanoTime()
-                if (state.offline && draft.signingMode==SigningMode.DEBUG &&
+                if(state.r542CandidateStage!=null){
+                    state.r528SourceSeal=requireNotNull(R530SourceCopy.copyAndSeal(sourceDir,target){checkCancelled(state)}){"R542_SOURCE_COPY_UNSUPPORTED"}
+                }else if (state.offline && draft.signingMode==SigningMode.DEBUG &&
                     (state.packedExpoClone || state.packedNodeAndroidClone || state.packedRustPythonClone || state.r531PackedOwner!=null) &&
                     draft.iconUri.isNullOrBlank() && draft.firebaseConfigUri.isNullOrBlank()) {
                     state.r528SourceSeal=R530SourceCopy.copyAndSeal(sourceDir,target){checkCancelled(state)}
-                }
-                if(state.r542CandidateStage!=null){
-                    state.r528SourceSeal=requireNotNull(R530SourceCopy.copyAndSeal(sourceDir,target){checkCancelled(state)}){"R542_SOURCE_COPY_UNSUPPORTED"}
                 }
                 if(state.r528SourceSeal==null) {
                     check(sourceDir.copyRecursively(target, overwrite = true)) {

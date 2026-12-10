@@ -6,6 +6,7 @@ on:
       - '.github/workflows/r543-rust-python-study.yml'
       - 'scripts/r543-arm64-ndk-study.py'
       - 'scripts/r543-llvm21-closure.py'
+      - 'scripts/r543-llvm21-baseline.py'
       - 'scripts/r543-stage-llvm21.py'
       - 'quality/acceptance/r543-llvm21-arm64-package-study.json'
       - 'scripts/r543_rust_target_study.py'

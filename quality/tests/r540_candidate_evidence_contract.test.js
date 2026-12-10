@@ -274,3 +274,13 @@ test('R541 Python probe isolates native runtime from launcher and records each c
  assert.match(trace,/WindowInsets\.Type\.ime\(\)/);
  assert.match(main,/getHistoricalProcessExitReasons/);
 });
+
+test('R544 candidate source copy is exclusive and candidate pin paths admit only the known Android data alias',()=>{
+ const engine=read('DeviceBuildEngine.kt');
+ const block=engine.slice(engine.indexOf('val sourceCopyStarted=System.nanoTime()'),engine.indexOf('state.logs.add("R530_SOURCE_COPY_MS='));
+ assert.ok(block.length>0);
+ assert.match(block,/if\(state.r542CandidateStage!=null\)[\s\S]*?R530SourceCopy.copyAndSeal[\s\S]*?\}else if \(state.offline/);
+ for(const file of ['R543AndroidCore.kt','R543PythonCandidate.kt']){
+  assert.match(read(file),/private fun marker\(root:File\)=RecoveryPathAnchor.checkedAndroidPath\(File\(root,RECORD\)\)/);
+ }
+});
