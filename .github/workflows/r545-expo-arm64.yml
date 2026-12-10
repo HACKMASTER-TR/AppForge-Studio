@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/r545-expo-arm64.yml'
       - 'scripts/r545-expo-arm64-study.cjs'
+      - 'android-app/app/src/main/assets/device-build/r545-hermes-arm64-*'
   workflow_dispatch:
 permissions:
   contents: read
@@ -84,6 +85,9 @@ jobs:
           git -C "$RUNNER_TEMP/hermes-source" fetch --depth=1 --no-tags origin "refs/tags/$tag:refs/tags/$tag"
           git -C "$RUNNER_TEMP/hermes-source" checkout --detach "refs/tags/$tag"
           git -C "$RUNNER_TEMP/hermes-source" rev-parse HEAD | tee "$GITHUB_WORKSPACE/arm-evidence/hermes-source-commit.txt"
+          pin="$GITHUB_WORKSPACE/android-app/app/src/main/assets/device-build/r545-hermes-arm64-pin.json"
+          test "$tag" = "$(node -p 'require(process.argv[1]).sourceTag' "$pin")"
+          test "$(git -C "$RUNNER_TEMP/hermes-source" rev-parse HEAD)" = "$(node -p 'require(process.argv[1]).sourceCommit' "$pin")"
           test "$version" = "$(node -p 'require(process.argv[1]).version' "$RUNNER_TEMP/hermes-source/npm/hermes-compiler/package.json")"
           cp "$RUNNER_TEMP/hermes-source/LICENSE" "$GITHUB_WORKSPACE/arm-evidence/hermes-LICENSE"
           sudo apt-get update -qq
@@ -99,6 +103,21 @@ jobs:
           sha256sum "$RUNNER_TEMP/hermes-build/bin/hermesc" > "$GITHUB_WORKSPACE/arm-evidence/arm-compiler.sha256"
           "$RUNNER_TEMP/hermes-build/bin/hermes" "$GITHUB_WORKSPACE/arm-evidence/arm-fixture.hbc" | tee "$GITHUB_WORKSPACE/arm-evidence/hermes-execution.txt"
           grep -Fx 'R545_HERMES_42' "$GITHUB_WORKSPACE/arm-evidence/hermes-execution.txt"
+          # Reproduce the actual prior PASS bytes; fail closed on a changed
+          # compiler rather than silently replacing its acceptance pin.
+          mkdir "$RUNNER_TEMP/hermes-candidate"
+          cp "$RUNNER_TEMP/hermes-build/bin/hermesc" "$RUNNER_TEMP/hermes-candidate/hermesc"
+          cp "$RUNNER_TEMP/hermes-source/LICENSE" "$RUNNER_TEMP/hermes-candidate/LICENSE"
+          cp "$pin" "$RUNNER_TEMP/hermes-candidate/source-pin.json"
+          readelf -dW "$RUNNER_TEMP/hermes-candidate/hermesc" > "$GITHUB_WORKSPACE/arm-evidence/hermes-dynamic.txt"
+          readelf -VW "$RUNNER_TEMP/hermes-candidate/hermesc" > "$GITHUB_WORKSPACE/arm-evidence/hermes-symbol-versions.txt"
+          ldd "$RUNNER_TEMP/hermes-candidate/hermesc" | tee "$GITHUB_WORKSPACE/arm-evidence/hermes-ldd.txt"
+          ! grep -F 'not found' "$GITHUB_WORKSPACE/arm-evidence/hermes-ldd.txt"
+          node "$GITHUB_WORKSPACE/android-app/app/src/main/assets/device-build/r545-hermes-arm64-admit.cjs" verify "$RUNNER_TEMP/hermes-candidate" | tee "$GITHUB_WORKSPACE/arm-evidence/hermes-pinned-admission.json"
+          cp -a "$RUNNER_TEMP/hermes-candidate" "$RUNNER_TEMP/hermes-tampered"
+          printf x >> "$RUNNER_TEMP/hermes-tampered/hermesc"
+          if node "$GITHUB_WORKSPACE/android-app/app/src/main/assets/device-build/r545-hermes-arm64-admit.cjs" verify "$RUNNER_TEMP/hermes-tampered"; then exit 1; fi
+          echo R545_HERMES_PIN_TAMPER_REJECTION=PASS
       - name: ARM64 offline installation and actual Metro and Hermes invocation
         run: |
           set -euo pipefail
@@ -120,15 +139,21 @@ jobs:
             cd "$project"
             npm ci --offline --cache "$cache" --ignore-scripts --strict-peer-deps --engine-strict --no-audit --no-fund --registry=https://registry.npmjs.org/
             node "$script" inventory "$project" "$out/hermes-host-original.json"
-            node "$script" install-compiler "$project" "$5" "$6"
+            node "$5" install "$6" "$project"
             node "$script" inventory "$project" "$out/hermes-host.json"
             node node_modules/expo/bin/cli export --platform android --output-dir "$out/js" --no-bytecode --source-maps external --max-workers 2
             node "$script" verify "$out/js" JS
             node node_modules/expo/bin/cli export --platform android --output-dir "$out/hermes" --source-maps external --max-workers 2
             node "$script" verify "$out/hermes" HERMES
-          ' _ "$PWD" "$RUNNER_TEMP/arm-npm-cache" "$GITHUB_WORKSPACE/scripts/r545-expo-arm64-study.cjs" "$GITHUB_WORKSPACE/arm-evidence" "$RUNNER_TEMP/hermes-build/bin/hermesc" "$GITHUB_WORKSPACE/arm-evidence/arm-compiler.sha256" 2>&1 | tee "$GITHUB_WORKSPACE/arm-evidence/offline.log"
+          ' _ "$PWD" "$RUNNER_TEMP/arm-npm-cache" "$GITHUB_WORKSPACE/scripts/r545-expo-arm64-study.cjs" "$GITHUB_WORKSPACE/arm-evidence" "$GITHUB_WORKSPACE/android-app/app/src/main/assets/device-build/r545-hermes-arm64-admit.cjs" "$RUNNER_TEMP/hermes-candidate" 2>&1 | tee "$GITHUB_WORKSPACE/arm-evidence/offline.log"
           sha256sum -c "$RUNNER_TEMP/export-input.sha"
           echo R545_ARM64_EXPO_OFFLINE_HOST=PASS PHYSICAL=NOT_RUN ACTIVATION=NO
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: r545-hermes-arm64-pinned-candidate
+          path: ${{ runner.temp }}/hermes-candidate/
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
