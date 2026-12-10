@@ -47,7 +47,8 @@ EOF
 printf 'original\n' > source.txt
 export NPM_CONFIG_CACHE=/opt/appforge-device/npm-cache-v1
 npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-sha256sum package-lock.json > "$out/lock.sha256"
+lockProof="$out/lock.sha256"
+sha256sum package-lock.json > "$lockProof"
 # Network namespace has no external interfaces/routes. Run the real Android
 # Node build recipe as the original unprivileged CI user, not root.
 build="$repo/android-app/app/src/main/assets/device-build/build-node.sh"
@@ -82,7 +83,7 @@ run_case() {
  end="$(python3 -c 'import time; print(time.monotonic_ns())')"
  grep -Fx 'dist' /workspace/.appforge-web-output
  grep -F "APPFORGE_NODE_42 $expected" dist/index.html
- sha256sum -c "$out/lock.sha256"
+ sha256sum -c "$lockProof"
  sha256sum dist/index.html | cut -d' ' -f1 > "$out/$name.sha256"
  printf '%s\n' "$(( (end-start)/1000000 ))" > "$out/$name.ms"
 }
@@ -92,4 +93,56 @@ cmp "$out/cold.sha256" "$out/repeat.sha256"
 printf 'changed\n' > source.txt
 run_case changed changed
 ! cmp -s "$out/cold.sha256" "$out/changed.sha256"
-printf 'HOST=%s\nNODE=%s\nNPM=%s\nNETWORK_NAMESPACE=ISOLATED\nFIXTURE=LOCAL_TARBALL\nR543_NODE_HOST=PASS\nPHYSICAL_ACCEPTANCE=NOT_RUN\nACTIVATION=NO\n' "$(uname -m)" "$(node --version)" "$(npm --version)" | tee "$out/report.txt"
+# Second independent project uses registry packages and their real native optional
+# binaries. Warm only the disposable npm cache before isolating every build.
+mv /workspace/source /workspace/local-source
+mkdir /workspace/source
+cd /workspace/source
+printf '%s\n' '{"name":"appforge-r543-native-study","version":"1.0.0","private":true,"type":"module","scripts":{"build":"node build.mjs"},"dependencies":{"esbuild":"0.28.2","rollup":"4.70.1"}}' > package.json
+export NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
+npm install --package-lock-only --ignore-scripts --strict-peer-deps --engine-strict --no-audit --no-fund
+python3 - "$repo/scripts/r543-stable-audit.py" "$arch" <<'PY'
+import importlib.util,json,sys
+from pathlib import Path
+spec=importlib.util.spec_from_file_location("audit",sys.argv[1])
+audit=importlib.util.module_from_spec(spec);spec.loader.exec_module(audit)
+lock=json.loads(Path("package-lock.json").read_text())
+rows=audit.npm_entries(lock)
+assert rows and all(r["kind"]=="STABLE_SEMVER" and r["sourcePinValid"] for r in rows), "unreviewed source or prerelease"
+pins={r["path"]:r for r in rows}
+for name,version in (("esbuild","0.28.2"),("rollup","4.70.1"),("@esbuild/linux-"+sys.argv[2],"0.28.2"),("@rollup/rollup-linux-"+sys.argv[2]+"-gnu","4.70.1")):
+    assert pins["node_modules/"+name]["version"]==version, name
+print("NATIVE_LOCK_PINS=PASS")
+PY
+lockProof="$out/native-lock.sha256"
+sha256sum package-lock.json > "$lockProof"
+cp package-lock.json "$out/native-package-lock.json"
+npm ci --include=dev --include=optional --ignore-scripts --strict-peer-deps --engine-strict --no-audit --no-fund > "$out/native-cache-warm.log" 2>&1
+sha256sum -c "$lockProof"
+cat > build.mjs <<'EOF'
+import {mkdir,readFile,writeFile} from 'node:fs/promises';
+import {transformSync} from 'esbuild';
+import {rollup} from 'rollup';
+import {pathToFileURL} from 'node:url';
+import {resolve} from 'node:path';
+const label=(await readFile('source.txt','utf8')).trim();
+const input='export const marker: string = '+JSON.stringify('APPFORGE_NODE_42 '+label)+';';
+await mkdir('dist',{recursive:true});
+await writeFile('native-input.mjs',transformSync(input,{loader:'ts',format:'esm'}).code);
+const bundle=await rollup({input:'native-input.mjs'});
+try { await bundle.write({file:'dist/bundle.mjs',format:'es'}); } finally { await bundle.close(); }
+const {marker}=await import(pathToFileURL(resolve('dist/bundle.mjs')).href);
+await writeFile('dist/index.html','<!doctype html><html><body>'+marker+'</body></html>\n');
+EOF
+printf 'original\n' > source.txt
+run_case native-cold original
+run_case native-repeat original
+cmp "$out/native-cold.sha256" "$out/native-repeat.sha256"
+printf 'changed\n' > source.txt
+run_case native-changed changed
+! cmp -s "$out/native-cold.sha256" "$out/native-changed.sha256"
+for case in native-cold native-repeat native-changed; do
+ grep -Fx APPFORGE_ESBUILD_BINARY=PASS "$out/$case.log"
+ grep -Fx APPFORGE_ROLLUP_BINARY=PASS "$out/$case.log"
+done
+printf 'HOST=%s\nNODE=%s\nNPM=%s\nNETWORK_NAMESPACE=ISOLATED\nFIXTURES=LOCAL_TARBALL,NATIVE_REGISTRY_CACHE\nR543_NODE_HOST=PASS\nPHYSICAL_ACCEPTANCE=NOT_RUN\nACTIVATION=NO\n' "$(uname -m)" "$(node --version)" "$(npm --version)" | tee "$out/report.txt"
