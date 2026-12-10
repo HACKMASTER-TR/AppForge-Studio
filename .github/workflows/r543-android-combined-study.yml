@@ -1,0 +1,37 @@
+name: R543 combined Android ARM64 candidate
+on:
+  push:
+    branches: [candidate/r539-unified-stable-engines]
+    paths:
+      - 'scripts/r543-android-combined-study.py'
+      - '.github/workflows/r543-android-combined-study.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    strategy:
+      fail-fast: false
+      matrix:
+        jdk: ['17','27']
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 -m py_compile scripts/r543-android-combined-study.py
+      - run: python3 scripts/r543-android-combined-study.py combined-evidence ${{ matrix.jdk }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r543-android-combined-jdk-${{ matrix.jdk }}
+          path: combined-evidence/
+          if-no-files-found: warn
