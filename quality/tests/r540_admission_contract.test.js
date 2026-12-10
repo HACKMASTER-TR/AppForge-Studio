@@ -101,7 +101,37 @@ test('R540 installer only admits the exact path-stable PREPARING root and has no
  assert.match(gate,/R540PathStableGeneration.open\(home,owner,arch\).requirePreparing\(\)/);
  assert.match(read('R540PathStableGeneration.kt'),/require\(read\(\).contentEquals\(bytes\("PREPARING",""\)\)\)/);
  const i=read('IsolatedModuleInstallerV3.kt');
- assert.equal(i.split('control,migrationStage=migrationStage,owner=target)').length-1,7);
+ // Every acceptance entry point must forward the exact candidate owner.
+ const calls=i.split('OfflineBuildPackManager.executeIsolatedForAcceptance(').slice(1);
+ assert.equal(calls.length,9);
+ assert.equal(i.split('control,migrationStage=migrationStage,owner=target)').length-1,calls.length);
+ for(const call of calls) {
+   const end=call.indexOf('control,migrationStage=migrationStage,owner=target)');
+   assert.ok(end>=0, 'Acceptance call must retain exact candidate owner');
+ }
+ const expoStart=i.indexOf('if(migrationStage!=null && target==OfflineModuleId.EXPO_REACT_NATIVE){');
+ assert.ok(expoStart>=0);
+ const expo=i.slice(expoStart,i.indexOf('if(candidatePython) R543PythonCandidate.recordAccepted(staged)',expoStart));
+ assert.equal(expo.split('OfflineBuildPackManager.executeIsolatedForAcceptance(').length-1,2);
+ assert.match(expo,/R545ExpoCandidateInputs\.stage\(app,staged,canceled\)/);
+ assert.match(expo,/val allowWarmup=OfflineBuildPackManager\.hasValidatedInternet\(app\)\s*if\(allowWarmup\)\{\s*DownloadNetwork\.requireExternalConsent\(\)/);
+ for(const [mode,flag] of [['warm',0],['offline',1]]) {
+   const command='"APPFORGE_DEVICE_OFFLINE='+flag+' /bin/sh /workspace/runtime/r545-expo-candidate-smoke.sh '+mode+'"';
+   assert.ok(expo.includes(command));
+   const pos=expo.indexOf(command);
+   const before=expo.lastIndexOf('OfflineBuildPackManager.executeIsolatedForAcceptance(app,staged,workspace,target,operation,',pos);
+   assert.ok(before>=0);
+   assert.match(expo.slice(pos+command.length),/^\s*,\s*\{onProgress\(observed\(it\)\)\},control,migrationStage=migrationStage,owner=target\)/);
+ }
+ assert.match(expo,/\}\s*job\.ensureActive\(\);control\.checkpoint\(\)\s*OfflineBuildPackManager\.executeIsolatedForAcceptance/);
+ const warmExpo=expo.indexOf('r545-expo-candidate-smoke.sh warm');
+ const offlineExpo=expo.indexOf('r545-expo-candidate-smoke.sh offline');
+ const receiptExpo=expo.indexOf('R545ExpoCandidateInputs.recordLocalExport(staged)');
+ assert.ok(expo.indexOf('R545ExpoCandidateInputs.stage(app,staged,canceled)')<warmExpo && warmExpo<offlineExpo && offlineExpo<receiptExpo);
+ assert.ok(expoStart+receiptExpo<i.indexOf('val seal = File(staged, RECEIPT)',expoStart));
+ assert.match(i,/if\(target==OfflineModuleId.EXPO_REACT_NATIVE\)R545ExpoCandidateInputs\.requireLocalExport\(root\)/);
+ assert.ok(s.indexOf('R545ExpoCandidateInputs.preflight(app)')>=0 && s.indexOf('R545ExpoCandidateInputs.preflight(app)')<s.indexOf('R70SharedArchives.migrateInstalled(app'));
+
  const ndkStart=i.indexOf('if(migrationStage!=null && target==OfflineModuleId.RUST_ANDROID_NDK){');
  const ndk=i.slice(ndkStart,i.indexOf('if(candidatePython) R543PythonCandidate.recordAccepted(staged)',ndkStart));
  assert.ok(ndkStart>=0);
