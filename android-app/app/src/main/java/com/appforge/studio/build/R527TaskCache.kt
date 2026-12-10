@@ -162,6 +162,14 @@ internal object R527TaskCache {
         return session to status
     }
 
+    /** Bounded independent slots for diagnostic candidates; never seed legacy builds. */
+    internal fun prepareCandidate(privateRoot:File,workspace:File,engine:String,scope:String,
+                                  canceled:()->Unit={}):Pair<Session,String> {
+        val root=File(RecoveryPathAnchor.checkedAndroidPath(privateRoot),"r544-candidate-cache-v1")
+        RecoveryPathAnchor.check(root)
+        return prepare(root,workspace,engine,scope,canceled)
+    }
+
     internal fun prepareNative(privateRoot: File, workspace: File, scope: String,
                                canceled: () -> Unit = {}): Pair<Session,String> {
         require(sha.matches(scope))

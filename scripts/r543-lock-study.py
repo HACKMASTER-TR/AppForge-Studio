@@ -147,6 +147,15 @@ def main():
         # to that exact React version rather than disabling peer checks.
         matched = dict(deps, **{"react-dom":deps["react"]})
         results.append(study(root,"expo58-matched-dom",matched))
+        # A direct stable publisher pin must not force or override the nested
+        # prerelease range. Audit the entire resolved graph again.
+        try:
+            gensync=stable_publisher_pin("gensync")
+            lane=study(root,"expo58-gensync-publisher-stable",matched,{"gensync":gensync["version"]})
+            lane["publisherPin"]=gensync
+            results.append(lane)
+        except (OSError,ValueError,KeyError,subprocess.TimeoutExpired) as exc:
+            results.append({"name":"expo58-gensync-publisher-stable","status":"STUDY_BLOCKED","reason":str(exc)})
         # Publisher-tag candidate only; no overrides or relaxed peer rules.
         # Nested Babel/gensync remains subject to the full closure scan.
         try:

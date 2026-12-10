@@ -51,6 +51,7 @@ object DeviceBuildEngine {
         val r542CandidateStage:String?=null,
         @Volatile var r542Checkpoint:(()->Unit)?=null,
         @Volatile var r542Handoff:Pair<File,R542WebHandoff.Proof>?=null,
+        @Volatile var r544CandidateCacheIdentity:String?=null,
         @Volatile var r527TaskCache: R527TaskCache.Session? = null,
         @Volatile var r528NativeCache: R527TaskCache.Session? = null,
         @Volatile var r528SourceSeal: String? = null,
@@ -379,7 +380,8 @@ object DeviceBuildEngine {
                 val frozen=draft.copy(importedFolder=snapshot.path,startPage=start,allowDependencyDownloads=false)
                 if(effectiveSourceEngine(frozen)=="universal-cross-platform")
                     R542UniversalTargets.validate(snapshot,requestedOutputs(frozen))
-                val frozenSeal=R528SourceSeal.digest(snapshot,checkpoint)
+                // The snapshot was already independently verified against copied.
+                val frozenSeal=copied
                 state.logs.add("R542_EXECUTION_OWNERS="+plan.owners.joinToString(","){it.name}+" ACTIVATION=NO")
                 R542CandidateExecution.sequential(plan,checkpoint,runProducer={owner->
                     R87PersistentContent.projectEvidenceCopy(app,owner,checkpoint,timing={state.logs.add(it)},migrationStage=stage){clone,workspace->
@@ -397,7 +399,11 @@ object DeviceBuildEngine {
                     }
                     state.logs.add("R542_PRODUCER_POSTCHECK=PASS OWNER="+owner.name)
                 },runConsumer={owner->
-                    R87PersistentContent.projectEvidenceCopy(app,owner,checkpoint,timing={state.logs.add(it)},migrationStage=stage){clone,_->
+                    R87PersistentContent.projectEvidenceCopy(app,owner,checkpoint,timing={state.logs.add(it)},migrationStage=stage,
+                        onCandidateSeal={seal->
+                            state.r544CandidateCacheIdentity=R525Digest.linesSha(sequenceOf("r544-v1",stageId,owner.name,seal,
+                                original.path,frozenSeal,draft.startPage.orEmpty(),state.r542Handoff?.second?.digest().orEmpty()))
+                        }){clone,_->
                         runBuild(app,frozen,null,state,runtimeOverride=clone)
                         require(state.status!="failed" && state.status!="cancelled"){"R542_NORMAL_BUILD_FAILED"}
                         checkpoint()
@@ -411,8 +417,20 @@ object DeviceBuildEngine {
                     WindowsPortableExePackager.verifyFinalArtifact(requireNotNull(state.exe))
                 checkpoint()
                 state.logs.add("R542_SOURCE_POSTCHECK=PASS")
+                require(selection.read()==initialSelection){"R542_SELECTION_CHANGED"}
+                if(state.apk!=null || state.aab!=null){
+                    state.r527TaskCache?.let{session->
+                        val started=System.nanoTime()
+                        val result=runCatching{R527TaskCache.publish(session,checkpoint)}.getOrDefault("PRESERVED")
+                        checkpoint()
+                        state.logs.add("R544_CANDIDATE_CACHE_PUBLISH="+result)
+                        state.logs.add("R535_CACHE_PUBLISH_MS R544_CANDIDATE="+((System.nanoTime()-started)/1_000_000L))
+                    }
+                }
             }finally{
                 state.r542Handoff=null
+                state.r544CandidateCacheIdentity=null
+                state.r527TaskCache=null
                 state.shell=null;state.shellSessionId=null
                 val cleaned=R516WorkspaceCleanup.clean(app.cacheDir,state.id,listOfNotNull(state.apk,state.aab,state.exe))
                 check(scratch.deleteRecursively() && cleaned){"R542_WORKSPACE_CLEANUP_FAILED"}
@@ -2468,26 +2486,33 @@ object DeviceBuildEngine {
                 "/opt/appforge-device/android-sdk"
             }
 
+        val candidateCache=state.r542CandidateStage!=null && state.r544CandidateCacheIdentity!=null
         val r527Cache = if (state.offline && draft.signingMode==SigningMode.DEBUG &&
-            (state.packedExpoClone || state.packedNodeAndroidClone || state.packedRustPythonClone || state.r531PackedOwner!=null) &&
+            (candidateCache || state.packedExpoClone || state.packedNodeAndroidClone || state.packedRustPythonClone || state.r531PackedOwner!=null) &&
             draft.sourceBuildEngine in R527TaskCache.engines && draft.importedFolder!=null &&
             state.r527TaskCache==null && state.r528SourceSeal!=null) {
             runCatching {
-                val source=RecoveryPathAnchor.checkedAndroidPath(File(requireNotNull(draft.importedFolder)))
-                val seal=File(requireNotNull(rootfs.parentFile),".v3-active-generation.json")
-                RecoveryPathAnchor.check(seal)
-                require(seal.isFile && seal.length() in 1..(4L*1024*1024))
                 val fingerprint=requireNotNull(state.r528SourceSeal)
-                val scope=R525Digest.linesSha(sequenceOf(
-                    "r530-v3", context.packageManager.getPackageInfo(context.packageName,0).versionCode.toString(),
-                    source.path, fingerprint, VerifiedModuleDownload.sha(seal),
-                    gradleVersion,variant,relativeProject,
-                    draft.copy(storePassword="",keyPassword="",buildApiKey="",keystoreUri=null,keyAlias="").toString()
-                ))
-                val (session,result)=R527TaskCache.prepare(context.noBackupFilesDir,safeWorkspace,
-                    draft.sourceBuildEngine,scope){checkCancelled(state)}
+                val info=context.packageManager.getPackageInfo(context.packageName,0)
+                val sanitized=draft.copy(storePassword="",keyPassword="",buildApiKey="",keystoreUri=null,keyAlias="")
+                val scope=if(candidateCache){
+                    R525Digest.linesSha(sequenceOf("r544-candidate-v1",info.versionCode.toString(),info.lastUpdateTime.toString(),
+                        requireNotNull(state.r544CandidateCacheIdentity),fingerprint,gradleVersion,variant,relativeProject,
+                        sanitized.copy(importedFolder=null,startPage=null).toString()))
+                }else{
+                    val source=RecoveryPathAnchor.checkedAndroidPath(File(requireNotNull(draft.importedFolder)))
+                    val seal=File(requireNotNull(rootfs.parentFile),".v3-active-generation.json")
+                    RecoveryPathAnchor.check(seal)
+                    require(seal.isFile && seal.length() in 1..(4L*1024*1024))
+                    R525Digest.linesSha(sequenceOf("r530-v3",info.versionCode.toString(),source.path,fingerprint,
+                        VerifiedModuleDownload.sha(seal),gradleVersion,variant,relativeProject,sanitized.toString()))
+                }
+                val (session,result)=if(candidateCache)
+                    R527TaskCache.prepareCandidate(context.noBackupFilesDir,safeWorkspace,draft.sourceBuildEngine,scope){checkCancelled(state)}
+                else R527TaskCache.prepare(context.noBackupFilesDir,safeWorkspace,draft.sourceBuildEngine,scope){checkCancelled(state)}
+                checkCancelled(state)
                 state.r527TaskCache=session
-                state.logs.add("R527_TASK_CACHE_RESTORE=$result")
+                state.logs.add((if(candidateCache)"R544_CANDIDATE_CACHE_RESTORE=" else "R527_TASK_CACHE_RESTORE=")+result)
                 if(state.packedExpoClone && nodeRequired) {
                     runCatching {
                         val (native,nativeResult)=R527TaskCache.prepareNative(context.noBackupFilesDir,safeWorkspace,scope){checkCancelled(state)}

@@ -451,7 +451,8 @@ internal object R87PersistentContent {
 
     /** R539 tests can also check installed, sealed modules that were never packed. */
     internal suspend fun <T> projectEvidenceCopy(app:Context,id:OfflineModuleId,canceled:()->Unit,
-        timing:(String)->Unit={},migrationStage:R540MigrationStage?=null,action:suspend(File,File)->T):T {
+        timing:(String)->Unit={},migrationStage:R540MigrationStage?=null,
+        onCandidateSeal:(String)->Unit={},action:suspend(File,File)->T):T {
         val active=migrationStage?.rootForEvidence(app,id) ?: evidenceRoot(app,id)
         RecoveryPathAnchor.check(active)
         require(active.isDirectory){"R539_ACTIVE_ROOT_MISSING"}
@@ -474,8 +475,10 @@ internal object R87PersistentContent {
         requireEvidenceTools(active,id,null,timing)
         val workspace=Files.createTempDirectory(scratch.toPath(),"r539-project-").toFile()
         try {
-            val candidateSeal:(()->String)?=migrationStage?.let{stage->{stage.stableDigest(app,id,canceled)}}
+            var verifiedSeal:String?=null
+            val candidateSeal:(()->String)?=migrationStage?.let{stage->{stage.stableDigest(app,id,canceled).also{verifiedSeal=it}}}
             return RuntimeGenerationStore(active).withDiagnosticClone(scratch,canceled,candidateSeal=candidateSeal){clone->
+                verifiedSeal?.let(onCandidateSeal)
                 action(clone,workspace)
             }
         } finally {

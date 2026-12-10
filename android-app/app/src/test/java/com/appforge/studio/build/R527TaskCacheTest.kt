@@ -59,6 +59,23 @@ class R527TaskCacheTest {
         assertTrue(R527TaskCache.restore(R527TaskCache.Session(slot,scope,to)).startsWith("HIT"))
         assertEquals("old",File(to,key).readText())
     }
+    @Test fun candidateSlotsNeverSeedLegacyAndRequireExactScope() = fixture { from,to,slot ->
+        val home=slot.parentFile!!.canonicalFile
+        val (candidate,miss)=R527TaskCache.prepareCandidate(home,from,"node-web",scope)
+        assertEquals("MISS",miss)
+        File(candidate.directory,key).writeText("candidate task")
+        assertTrue(R527TaskCache.publish(candidate).startsWith("STORED"))
+        val (legacy,legacyMiss)=R527TaskCache.prepare(home,to,"node-web",scope)
+        assertEquals("MISS",legacyMiss)
+        assertNotEquals(candidate.slot,legacy.slot)
+        val third=File(home,"third").apply{mkdir()}
+        val (_,hit)=R527TaskCache.prepareCandidate(home,third,"node-web",scope)
+        assertTrue(hit.startsWith("HIT"))
+        val fourth=File(home,"fourth").apply{mkdir()}
+        val (changed,changedMiss)=R527TaskCache.prepareCandidate(home,fourth,"node-web","c".repeat(64))
+        assertEquals("SCOPE_MISS",changedMiss)
+        assertTrue(changed.directory.listFiles()!!.isEmpty())
+    }
     @Test fun oversizedEntryNotPublished() = fixture { from,_,slot ->
         java.io.RandomAccessFile(File(from,key),"rw").use {it.setLength(R527TaskCache.LIMIT+1)}
         assertEquals("EMPTY",R527TaskCache.publish(R527TaskCache.Session(slot,scope,from)))
