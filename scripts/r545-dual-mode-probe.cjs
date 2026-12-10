@@ -6,13 +6,24 @@ const [rootArg,mode,out]=process.argv.slice(2);
 const root=path.resolve(rootArg),req=createRequire(path.join(root,"package.json"));
 const sha=b=>crypto.createHash("sha256").update(b).digest("hex");
 const lockBytes=fs.readFileSync(path.join(root,"package-lock.json"));
-assert.equal(sha(lockBytes),"00b1bb1e0322e7d5b3ecb89f9087de64864ebc2544f6a9259ea0894ba13f4f5d");
+if(mode!=="packaged")assert.equal(sha(lockBytes),"00b1bb1e0322e7d5b3ecb89f9087de64864ebc2544f6a9259ea0894ba13f4f5d");
 const lock=JSON.parse(lockBytes);
 const rows=Object.entries(lock.packages).filter(([p])=>p);
-const beta=rows.filter(([,v])=>!(/^\d+\.\d+\.\d+$/.test(v.version||"")));
-assert.deepEqual(beta.map(([p,v])=>[p,v.version]),[["node_modules/gensync","1.0.0-beta.2"]]);
+const beta=rows.filter(([,v])=>!(/^\d+\.\d+\.\d+(?:\+[0-9A-Za-z.-]+)?$/.test(v.version||"")));
 const consumers=rows.filter(([,v])=>v.dependencies?.gensync);
-assert.deepEqual(consumers.map(([p,v])=>[p,v.version,v.dependencies.gensync]),[["node_modules/@babel/core","7.29.17","^1.0.0-beta.2"]]);
+if(mode==="packaged"){
+    const proof=JSON.parse(fs.readFileSync(path.join(root,"provenance.json")));
+    assert.equal(sha(lockBytes),proof.lockSha256);
+    assert.equal(sha(fs.readFileSync(path.join(root,"vendor/babel-core-7.29.17-appforge.1.tgz"))),proof.derivedArchiveSha256);
+    assert.equal(lock.packages["node_modules/@babel/core"].version,"7.29.17+appforge.1");
+    assert.equal(req("@babel/core/package.json").version,"7.29.17+appforge.1");
+    assert.deepEqual(beta,[]);assert.deepEqual(consumers,[]);
+    assert.throws(()=>req.resolve("gensync"),{code:"MODULE_NOT_FOUND"});
+    assert.equal(sha(fs.readFileSync(path.join(root,"node_modules/@babel/core/lib/appforge-dual-mode.cjs"))),proof.runtimeSha256);
+}else{
+    assert.deepEqual(beta.map(([p,v])=>[p,v.version]),[["node_modules/gensync","1.0.0-beta.2"]]);
+    assert.deepEqual(consumers.map(([p,v])=>[p,v.version,v.dependencies.gensync]),[["node_modules/@babel/core","7.29.17","^1.0.0-beta.2"]]);
+}
 let patches=[];
 if(mode==="candidate"){
     const core=path.join(root,"node_modules/@babel/core");
@@ -37,7 +48,7 @@ if(mode==="candidate"){
     // Only a disposable npm tree is modified, and the comparator has already exited.
     fs.rmSync(path.join(root,"node_modules/gensync"),{recursive:true,force:false});
     assert.throws(()=>req.resolve("gensync"),{code:"MODULE_NOT_FOUND"});
-}else assert.equal(mode,"baseline");
+}else assert.ok(mode==="baseline"||mode==="packaged");
 const babel=req("@babel/core"),preset=req.resolve("babel-preset-expo");
 const opts={cwd:root,filename:path.join(root,"App.tsx"),babelrc:false,configFile:false,presets:[preset],
     caller:{name:"metro",platform:"android",isDev:false,isServer:false,supportsStaticESM:true}};

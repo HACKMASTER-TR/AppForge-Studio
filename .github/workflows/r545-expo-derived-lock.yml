@@ -1,0 +1,58 @@
+name: R545 derived beta-free Expo lock study
+on:
+  push:
+    branches: [candidate/r539-unified-stable-engines]
+    paths:
+      - 'scripts/r545-expo-derived-lock.py'
+      - '.github/workflows/r545-expo-derived-lock.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  candidate:
+    if: github.repository == 'HACKMASTER-TR/AppForge-Studio' && github.ref == 'refs/heads/candidate/r539-unified-stable-engines'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.14.0'
+      - name: Prepare exact source and prior comparator evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 48562962550 --repo HACKMASTER-TR/AppForge-Studio --name r543-lock-studies --dir "$RUNNER_TEMP/locks"
+          gh run download 48569883254 --repo HACKMASTER-TR/AppForge-Studio --name r545-dual-mode-evidence --dir "$RUNNER_TEMP/comparator"
+          python3 scripts/r545-expo-derived-lock.py "$RUNNER_TEMP/locks/expo58-matched-dom" "$RUNNER_TEMP/derived"
+      - name: Install beta-free derived graph with fresh cache
+        run: |
+          mkdir -p derived-evidence
+          cd "$RUNNER_TEMP/derived"
+          sha256sum package-lock.json > "$RUNNER_TEMP/lock.sha"
+          npm ci --cache "$RUNNER_TEMP/derived-cache" --ignore-scripts --strict-peer-deps --engine-strict --no-audit --no-fund --registry=https://registry.npmjs.org/
+          sha256sum -c "$RUNNER_TEMP/lock.sha"
+          npm ls --all --json > "$GITHUB_WORKSPACE/derived-evidence/tree.json"
+          test ! -e node_modules/gensync
+          npm cache ls --cache "$RUNNER_TEMP/derived-cache" > "$GITHUB_WORKSPACE/derived-evidence/cache.txt"
+          if grep -Ei '(^|[/@-])gensync([/@.-]|$)' "$GITHUB_WORKSPACE/derived-evidence/cache.txt"; then exit 1; fi
+          cp provenance.json package-lock.json "$GITHUB_WORKSPACE/derived-evidence/"
+      - name: Compare cold then clean offline replay
+        run: |
+          root="$RUNNER_TEMP/derived"
+          node scripts/r545-dual-mode-probe.cjs "$root" packaged derived-evidence/cold.json
+          cd "$root"
+          npm ci --offline --cache "$RUNNER_TEMP/derived-cache" --ignore-scripts --strict-peer-deps --engine-strict --no-audit --no-fund --registry=https://registry.npmjs.org/
+          sha256sum -c "$RUNNER_TEMP/lock.sha"
+          cd "$GITHUB_WORKSPACE"
+          node scripts/r545-dual-mode-probe.cjs "$root" packaged derived-evidence/offline.json
+          node -e 'const a=require(process.argv[1]),b=require("./derived-evidence/cold.json"),c=require("./derived-evidence/offline.json");require("node:assert/strict").deepEqual(a.evidence,b.evidence);require("node:assert/strict").deepEqual(b.evidence,c.evidence);console.log("R545_DERIVED_LOCK_REPLAY=PASS PRODUCTION_ADMISSION=BLOCKED ACTIVATION=NO")' "$RUNNER_TEMP/comparator/baseline.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r545-derived-lock-evidence
+          path: derived-evidence/
+          if-no-files-found: warn
