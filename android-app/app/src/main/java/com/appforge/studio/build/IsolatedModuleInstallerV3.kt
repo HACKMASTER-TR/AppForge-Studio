@@ -119,7 +119,7 @@ internal object IsolatedModuleInstallerV3 {
         if(migrationStage!=null) {
             R540PathStableGeneration.open(home,target,architecture).verifiedDigest()
             if(target==OfflineModuleId.RUST_ANDROID_NDK)R545Ndk30Install.requireInstalled(context,root)
-            if(target==OfflineModuleId.EXPO_REACT_NATIVE)R545ExpoCandidateInputs.requireLocalExport(root)
+            if(target==OfflineModuleId.EXPO_REACT_NATIVE)R545ExpoCandidateInputs.requireNativeBuild(root)
         }
         true
     }.getOrDefault(false)
@@ -329,7 +329,8 @@ internal object IsolatedModuleInstallerV3 {
         val androidArchives=R68PinnedAndroidArchives.plan(
             app.assets.open("device-build/verified-toolchain-sources-v4.json").bufferedReader().use { it.readText() },
             installOrder,Build.SUPPORTED_ABIS.contains("arm64-v8a")) +
-            if(migrationStage!=null && target==OfflineModuleId.ANDROID_CORE) R543AndroidCore.archives else emptyList()
+            (if(migrationStage!=null && target==OfflineModuleId.ANDROID_CORE) R543AndroidCore.archives else emptyList()) +
+            (if(migrationStage!=null && target==OfflineModuleId.EXPO_REACT_NATIVE) listOf(R545ExpoCandidateInputs.gradleArchive) else emptyList())
         for (archive in androidArchives) {
             currentCoroutineContext().ensureActive()
             control.checkpoint()
@@ -613,6 +614,7 @@ internal object IsolatedModuleInstallerV3 {
                         "APPFORGE_DEVICE_OFFLINE=1 /bin/sh /workspace/runtime/r545-expo-candidate-smoke.sh offline",
                         {onProgress(observed(it))},control,migrationStage=migrationStage,owner=target)
                     R545ExpoCandidateInputs.recordLocalExport(staged)
+                    R545ExpoCandidateInputs.recordNativeBuild(staged)
                 }
                 if(candidatePython) R543PythonCandidate.recordAccepted(staged)
                 val seal = File(staged, RECEIPT)

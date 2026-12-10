@@ -16,6 +16,11 @@ import java.security.MessageDigest
 internal object R545ExpoCandidateInputs {
     const val ASSET="r545-expo-candidate"
     const val PREFIX="opt/appforge-device/r545-expo-candidate"
+    val gradleArchive=R68PinnedAndroidArchives.Archive("gradle-9.4.1-bin.zip",
+        "https://services.gradle.org/distributions/gradle-9.4.1-bin.zip",
+        "2ab2958f2a1e51120c326cad6f385153bb11ee93b3c216c5fccebfdfbb7ec6cb",137878901L)
+    private const val NATIVE_RECEIPT="opt/appforge-device/isolated-v3/r545-expo-native-build.txt"
+    private const val NATIVE_PROOF="R545_EXPO58_DEVICE_NATIVE_BUILD=PASS\nRUNTIME_INVOCATION=NOT_RUN\nACTIVATION=NO\n"
     private const val RECEIPT="opt/appforge-device/isolated-v3/r545-expo-local-export.txt"
     private const val PROOF="R545_EXPO58_LOCAL_METRO_HERMES=PASS\nNATIVE_BUILD=NOT_RUN\nACTIVATION=NO\n"
     data class Pin(val path:String,val bytes:Long,val sha:String)
@@ -82,6 +87,18 @@ internal object R545ExpoCandidateInputs {
         Files.newOutputStream(marker.toPath(),StandardOpenOption.CREATE_NEW,StandardOpenOption.WRITE).use{it.write(PROOF.toByteArray(Charsets.UTF_8))}
         RuntimeFileClone.sync(marker)
         requireLocalExport(root)
+    }
+    fun recordNativeBuild(root:File){
+        requireLocalExport(root)
+        val marker=RecoveryPathAnchor.checkedAndroidPath(File(root,NATIVE_RECEIPT))
+        Files.newOutputStream(marker.toPath(),StandardOpenOption.CREATE_NEW,StandardOpenOption.WRITE).use{it.write(NATIVE_PROOF.toByteArray(Charsets.UTF_8))}
+        RuntimeFileClone.sync(marker)
+        requireNativeBuild(root)
+    }
+    fun requireNativeBuild(root:File){
+        requireLocalExport(root)
+        val marker=RecoveryPathAnchor.checkedAndroidPath(File(root,NATIVE_RECEIPT))
+        require(Files.isRegularFile(marker.toPath(),nf) && marker.length()==NATIVE_PROOF.length.toLong() && marker.readText()==NATIVE_PROOF){"R545_EXPO_NATIVE_BUILD_REQUIRED"}
     }
     fun requireLocalExport(root:File){
         verifyFiles(root)

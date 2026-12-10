@@ -81,7 +81,7 @@
   "productionEligible": false,
   "physicalAcceptance": "NOT_RUN",
   "prePhysicalStatus": {
-    "hostRegression": "1189/1189 PASS at 3ed0352524218808ecea67c7a7ede1adaa23299a (48608679990)",
+    "hostRegression": "1192/1192 PASS at f966c748a2af8be00a06f29e67fa5ec37441859d (48614542585)",
     "pending": [
       "Expo derived source and license admission plus native Gradle closure, runtime and device integration",
       "Signed NDK30 device acquisition and actual compiler route",
@@ -110,7 +110,8 @@
       "Runs 48605084957/48605085139/48605084831/48605084877/48605085084 PASS: ARM64 glibc host smoke, 1184/1184 regression, 2085 Gradle files 946517165 bytes transferred to fresh home, offline 282/282 tasks in 4m44s, APK and AAB 17 ELF each 16KiB PASS and APK zipalign PASS; AAB BundleConfig and Samsung PRoot pending",
       "48608680748: real ARM64 HBC+map cache cold/repeat/changed/corrupt/bypass PASS, local New Architecture inventory PASS (not compatibility); 48608679990 1189 JVM tests PASS; 48608680079 readiness PASS",
       "48610463299: native ARM64 sccache clean-rebuild hit, bypass, Rust/C++ ownership fixture PASS, JSI_RUNTIME NOT_RUN; 48610463075 native APK/AAB and 16KiB PASS, configuration cache BLOCKED by five generated Node external process calls; 48610463125 readiness PASS",
-      "48613735537 and 48613735319 PASS; 48613735619 source contracts 44/45, obsolete expected acceptance call count 7 vs actual 9; Kotlin tests NOT_RUN. Updated contract retains exact owner gate and explicitly checks Expo preflight, consent, warm/offline sequence and receipt before seal."
+      "48613735537 and 48613735319 PASS; 48613735619 source contracts 44/45, obsolete expected acceptance call count 7 vs actual 9; Kotlin tests NOT_RUN. Updated contract retains exact owner gate and explicitly checks Expo preflight, consent, warm/offline sequence and receipt before seal.",
+      "48614542585 45/45 source contracts and 1192/1192 JVM regression PASS; 48614542616 readiness/signature PASS, physical BLOCKED."
     ]
   }
 }

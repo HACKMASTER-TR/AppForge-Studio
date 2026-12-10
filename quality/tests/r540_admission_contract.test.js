@@ -129,7 +129,10 @@ test('R540 installer only admits the exact path-stable PREPARING root and has no
  const receiptExpo=expo.indexOf('R545ExpoCandidateInputs.recordLocalExport(staged)');
  assert.ok(expo.indexOf('R545ExpoCandidateInputs.stage(app,staged,canceled)')<warmExpo && warmExpo<offlineExpo && offlineExpo<receiptExpo);
  assert.ok(expoStart+receiptExpo<i.indexOf('val seal = File(staged, RECEIPT)',expoStart));
- assert.match(i,/if\(target==OfflineModuleId.EXPO_REACT_NATIVE\)R545ExpoCandidateInputs\.requireLocalExport\(root\)/);
+ assert.match(i,/if\(target==OfflineModuleId.EXPO_REACT_NATIVE\)R545ExpoCandidateInputs\.requireNativeBuild\(root\)/);
+ assert.ok(expo.indexOf('R545ExpoCandidateInputs.recordNativeBuild(staged)')>receiptExpo);
+ assert.ok(expoStart+expo.indexOf('R545ExpoCandidateInputs.recordNativeBuild(staged)')<i.indexOf('val seal = File(staged, RECEIPT)',expoStart));
+ assert.match(read('R540ArchivePrefetch.kt'),/\+ R545ExpoCandidateInputs\.gradleArchive/);
  assert.ok(s.indexOf('R545ExpoCandidateInputs.preflight(app)')>=0 && s.indexOf('R545ExpoCandidateInputs.preflight(app)')<s.indexOf('R70SharedArchives.migrateInstalled(app'));
 
  const ndkStart=i.indexOf('if(migrationStage!=null && target==OfflineModuleId.RUST_ANDROID_NDK){');

@@ -1,0 +1,71 @@
+name: R545 exact Expo native prebuild and Gradle ARM64 readiness
+on:
+  push:
+    branches: [candidate/r539-unified-stable-engines]
+    paths:
+      - '.github/workflows/r545-native-candidate-prebuild.yml'
+      - 'android-app/app/src/main/assets/device-build/r545-expo-native-*'
+      - 'android-app/app/src/main/assets/device-build/r545-check-16k.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  prebuild:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.14.0'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify pinned Gradle and prepare exact fixture
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p evidence "$RUNNER_TEMP/project"
+          curl --fail --location --retry 2 https://services.gradle.org/distributions/gradle-9.4.1-bin.zip -o "$RUNNER_TEMP/gradle.zip"
+          test "$(wc -c < "$RUNNER_TEMP/gradle.zip" | tr -d ' ')" = 137878901
+          echo "2ab2958f2a1e51120c326cad6f385153bb11ee93b3c216c5fccebfdfbb7ec6cb  $RUNNER_TEMP/gradle.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/gradle-9.4.1/bin/gradle" --version | tee evidence/gradle-version.txt
+          gh run download 48582339152 --repo HACKMASTER-TR/AppForge-Studio --name r545-expo-candidate-research-bundle --dir "$RUNNER_TEMP/expo"
+          gh run download 48601221265 --repo HACKMASTER-TR/AppForge-Studio --name r545-hermes-arm64-pinned-candidate --dir "$RUNNER_TEMP/hermes"
+          cp "$RUNNER_TEMP/expo/package.json" "$RUNNER_TEMP/project/package.json"
+          node android-app/app/src/main/assets/device-build/r545-expo-admit.cjs prepare "$RUNNER_TEMP/expo" "$RUNNER_TEMP/project"
+          sh -n android-app/app/src/main/assets/device-build/r545-expo-native-candidate.sh
+          sh -n android-app/app/src/main/assets/device-build/r545-expo-candidate-smoke.sh
+          cmp scripts/r545-check-16k.py android-app/app/src/main/assets/device-build/r545-check-16k.py
+          cd "$RUNNER_TEMP/project"
+          npm ci --ignore-scripts --strict-peer-deps --engine-strict --no-audit --no-fund
+          node "$GITHUB_WORKSPACE/android-app/app/src/main/assets/device-build/r545-hermes-arm64-admit.cjs" install "$RUNNER_TEMP/hermes" "$PWD"
+          node -e 'const fs=require("fs");const p=JSON.parse(fs.readFileSync("package.json"));p.main="index.js";fs.writeFileSync("package.json",JSON.stringify(p));'
+          printf '%s\n' '{"expo":{"name":"R545 candidate smoke","slug":"r545-candidate-smoke","jsEngine":"hermes","android":{"package":"com.appforge.research.r545"}}}' > app.json
+          printf '%s\n' 'import React from "react"; import {Text} from "react-native"; import {registerRootComponent} from "expo"; function App(){return <Text>APPFORGE_R545_DEVICE_EXPORT</Text>} registerRootComponent(App);' > index.js
+      - name: Exact device prebuild helper in isolated ARM64 host
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/project"
+          sudo unshare --net -- bash -c '
+            set -euo pipefail
+            ip link set lo up
+            test "$(ip -o link show | wc -l)" -eq 1
+            test -z "$(ip -4 route show table main)"
+            test -z "$(ip -6 route show table main)"
+            u="$1"; shift
+            exec runuser -u "$u" -- "$@"
+          ' _ "$(id -un)" env "PATH=$PATH" "HOME=$HOME" CI=1 EXPO_OFFLINE=1 EXPO_NO_TELEMETRY=1 node "$GITHUB_WORKSPACE/android-app/app/src/main/assets/device-build/r545-expo-native-prebuild.cjs" 2>&1 | tee "$GITHUB_WORKSPACE/evidence/prebuild.log"
+          cp android/gradle/wrapper/gradle-wrapper.properties android/gradle.properties android/app/build.gradle "$GITHUB_WORKSPACE/evidence/"
+          echo R545_ARM64_PREBUILD_HELPER=PASS SAMSUNG_NATIVE_BUILD=NOT_RUN
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r545-native-prebuild-evidence
+          path: evidence/

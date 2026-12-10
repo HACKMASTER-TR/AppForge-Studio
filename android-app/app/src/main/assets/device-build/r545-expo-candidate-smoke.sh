@@ -17,10 +17,14 @@ trap 'exit 143' TERM
 cp "$PREFIX/expo/package.json" "$work/package.json"
 node /workspace/runtime/r545-expo-admit.cjs prepare "$PREFIX/expo" "$work"
 cd "$work"
+node -e 'const fs=require("fs");const p=JSON.parse(fs.readFileSync("package.json"));p.main="index.js";fs.writeFileSync("package.json",JSON.stringify(p));'
+printf '%s\n' '{"expo":{"name":"R545 candidate smoke","slug":"r545-candidate-smoke","jsEngine":"hermes","android":{"package":"com.appforge.research.r545"}}}' > app.json
+printf '%s\n' 'import React from "react"; import {Text} from "react-native"; import {registerRootComponent} from "expo"; function App(){return <Text>APPFORGE_R545_DEVICE_EXPORT</Text>} registerRootComponent(App);' > index.js
 case "$1" in
   warm)
     test "${APPFORGE_DEVICE_OFFLINE:-1}" = 0
     npm ci --ignore-scripts --strict-peer-deps --engine-strict --no-audit --no-fund --registry=https://registry.npmjs.org/
+    node /workspace/runtime/r545-hermes-arm64-admit.cjs install "$PREFIX/hermes" "$work"
     echo R545_EXPO58_CANDIDATE_NPM_WARM=PASS
     ;;
   offline)
@@ -29,9 +33,6 @@ case "$1" in
     npm ci --offline --ignore-scripts --strict-peer-deps --engine-strict --no-audit --no-fund --registry=https://registry.npmjs.org/
     node /workspace/runtime/r545-hermes-arm64-admit.cjs install "$PREFIX/hermes" "$work"
     /bin/sh /workspace/runtime/r545-hermes-guest-smoke.sh "$PREFIX/hermes"
-    node -e 'const fs=require("fs");const p=JSON.parse(fs.readFileSync("package.json"));p.main="index.js";fs.writeFileSync("package.json",JSON.stringify(p));'
-    printf '%s\n' '{"expo":{"name":"R545 candidate smoke","slug":"r545-candidate-smoke","jsEngine":"hermes","android":{"package":"com.appforge.research.r545"}}}' > app.json
-    printf '%s\n' 'import React from "react"; import {Text} from "react-native"; import {registerRootComponent} from "expo"; function App(){return <Text>APPFORGE_R545_DEVICE_EXPORT</Text>} registerRootComponent(App);' > index.js
     node node_modules/expo/bin/cli export --platform android --output-dir "$work/export" --source-maps external --max-workers 2
     node -e '
       const fs=require("fs"),path=require("path"),assert=require("assert/strict");
@@ -43,3 +44,5 @@ case "$1" in
     ;;
   *) exit 64;;
 esac
+
+/bin/sh /workspace/runtime/r545-expo-native-candidate.sh "$1"
