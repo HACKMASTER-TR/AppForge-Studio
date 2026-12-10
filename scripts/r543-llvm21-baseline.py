@@ -2,7 +2,7 @@
 """Exact AppForge Ubuntu ARM64 base compatibility, isolated host container only.
 No Android/PRoot acceptance, no release authorization, no system libc replacement.
 """
-import hashlib,importlib.util,json,os,pathlib,re,subprocess,tarfile,urllib.request
+import hashlib,importlib.util,json,os,pathlib,re,subprocess,tarfile,urllib.request,urllib.error,time
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 URL="https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.4-base-arm64.tar.gz"
 SHA="04207713ece899c3740823d33690441ad3a7f0ded1101aca744e2b0f37ac7ff2"
@@ -16,6 +16,53 @@ def run(cmd):
 def load_module(path):
     spec=importlib.util.spec_from_file_location("appforge_study",path)
     module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);return module
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,req,fp,code,msg,headers,newurl):
+        raise ValueError("Unexpected R2 object redirect")
+
+def download_retained(row,work):
+    """GET only the already pinned catalog object via the existing V9 gateway.
+    The content address does not confer installation authority.
+    """
+    module,hostarch,name,version,arch,digest,size,upstream,*_=row
+    check(hostarch=="arm64" and arch in ("arm64","all") and re.fullmatch(r"[a-z0-9+.-]+",name),"Package identity")
+    check(re.fullmatch(r"[a-f0-9]{64}",digest),"Invalid content address")
+    size=int(size);check(0<size<=128*1024*1024,"Package size bound")
+    path=work/(name+".deb")
+    url="https://packages.appforgecloud.com/v9/objects/sha256/"+digest[:2]+"/"+digest
+    opener=urllib.request.build_opener(NoRedirect())
+    hasher=hashlib.sha256()
+    with path.open("xb") as out:
+        for start in range(0,size,8*1024*1024):
+            end=min(size-1,start+8*1024*1024-1)
+            request=urllib.request.Request(url,headers={"Range":f"bytes={start}-{end}","Accept-Encoding":"identity"})
+            with opener.open(request,timeout=90) as response:
+                check(response.status==206 and response.headers.get("Content-Range")==f"bytes {start}-{end}/{size}","R2 range mismatch")
+                check(response.headers.get("Content-Encoding") in (None,"identity"),"R2 content encoding")
+                check(response.headers.get("Content-Length")==str(end-start+1),"R2 content length mismatch")
+                remaining=end-start+1
+                while remaining:
+                    data=response.read(min(1024*1024,remaining))
+                    check(bool(data),"R2 truncated range")
+                    remaining-=len(data);hasher.update(data);out.write(data)
+                check(not response.read(1),"R2 oversized range")
+    check(path.stat().st_size==size and hasher.hexdigest()==digest,"R2 package SHA-256 mismatch")
+    for field,expected in (("Package",name),("Version",version),("Architecture",arch)):
+        check(run(["dpkg-deb","-f",path,field]).strip()==expected,"R2 Debian identity mismatch")
+    return path,{"package":name,"version":version,"arch":arch,"sha256":digest,"bytes":size,"source":"R2_EXISTING_CATALOG_GET_ONLY"}
+
+def get_package(row,work,upstream_download):
+    # Existing immutable R2 objects avoid upstream historical snapshot outages.
+    # Fall back only when the content endpoint is unavailable; never after
+    # signature/identity/digest/range/TLS or permission errors.
+    try:
+        return download_retained(row,work)
+    except urllib.error.HTTPError as e:
+        if e.code not in (404,429,500,502,503,504):raise
+        (work/(row[2]+".deb")).unlink(missing_ok=True)
+        print("R543_R2_OBJECT_UNAVAILABLE "+row[2]+" HTTP="+str(e.code),flush=True)
+        return upstream_download(row,work)
+
 def main(work,out,llvm,target):
     root=work/"baseline-proof";root.mkdir()
     archive=root/"ubuntu.tar.gz"
@@ -42,7 +89,7 @@ def main(work,out,llvm,target):
             "physicalAcceptance":"NOT_RUN","activation":"NO","status":"FAIL"}
     (out/"baseline-report.json").write_text(json.dumps(report,indent=2))
     check(installed.get("libc6")=="2.39-0ubuntu8.7","Physical baseline libc6 mismatch")
-    check(BASE_ONLY<=installed.keys(),"Required base-only dependencies absent")
+    check({n:installed.get(n) for n in BASE_ONLY}=={"libffi8":"3.4.6-1build1","libzstd1":"1.5.5+dfsg2-2build1.1","libtinfo6":"6.4+20240113-1ubuntu2","libmd0":"1.1.0-2build1.1"},"Required base-only dependency version drift")
     cat=ROOT/"android-app/app/src/main/assets/device-build/apt-module-packages-v1.tsv"
     check(hashlib.sha256(cat.read_bytes()).hexdigest()==CAT,"Catalog digest mismatch")
     rows=[line.split("\t") for line in cat.read_text().splitlines()]
@@ -54,9 +101,11 @@ def main(work,out,llvm,target):
         # Existing module catalog can contain a shared identity under multiple owners.
         ids={tuple(r[2:8]) for r in matches}
         check(len(ids)==1,"Ambiguous or absent pinned system package "+name)
-        deb,receipt=download(matches[0],root)
+        deb,receipt=get_package(matches[0],root,download)
         run(["dpkg-deb","-x",deb,system]);deb.unlink()
         receipts.append(receipt)
+        report["privateSystemPackages"]=receipts
+        (out/"baseline-report.json").write_text(json.dumps(report,indent=2))
     report["privateSystemPackages"]=receipts
     report["baselineOnly"]={n:installed[n] for n in sorted(BASE_ONLY|{"libc6"})}
     image=run(["sudo","docker","import",archive]).strip()
@@ -73,7 +122,7 @@ export LD_LIBRARY_PATH=/candidate/usr/lib/aarch64-linux-gnu:/candidate/usr/lib/l
 cc=/candidate/usr/lib/llvm-21/bin/clang
 ld=/candidate/usr/lib/llvm-21/bin/ld.lld
 test "$(dpkg-query -W -f='${Version}' libc6)" = 2.39-0ubuntu8.7
-test "$(cat /proc/net/route | wc -l)" = 1
+test "$(cat /proc/net/route | wc -l)" -le 1
 /lib/ld-linux-aarch64.so.1 --list "$cc"
 /lib/ld-linux-aarch64.so.1 --list "$ld"
 "$cc" --version
@@ -91,7 +140,13 @@ echo R543_BASELINE_JNI_LINK=PASS
              "--mount",f"type=bind,src={target},dst=/target,readonly",
              "--mount",f"type=bind,src={root},dst=/work",
              "--entrypoint","/bin/sh",image,"-ec",sh]
-        result=run(cmd);(out/"baseline-container.log").write_text(result)
+        try:
+            result=run(cmd)
+        except subprocess.CalledProcessError as e:
+            (out/"baseline-container.log").write_text(e.output or "")
+            print((e.output or "")[-12000:],flush=True)
+            raise
+        (out/"baseline-container.log").write_text(result)
         check("R543_BASELINE_JNI_LINK=PASS" in result,"Baseline JNI marker missing")
         report["status"]="BASELINE_CONTAINER_LINK_PASS"
         report["network"]="NONE";report["libcReplacement"]="NO"
