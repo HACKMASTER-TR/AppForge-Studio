@@ -9,6 +9,8 @@ on:
       - 'scripts/r543-llvm21-baseline.py'
       - 'scripts/r543-read-baseline-r2.py'
       - 'android-app/app/src/main/assets/device-build/r543-ndk30-candidate.py'
+      - 'android-app/app/src/main/assets/device-build/rust-android.py'
+      - 'quality/tests/test_r543_ndk30_candidate.py'
       - 'scripts/r543-stage-llvm21.py'
       - 'quality/acceptance/r543-llvm21-arm64-package-study.json'
       - 'scripts/r543_rust_target_study.py'
@@ -84,6 +86,8 @@ jobs:
           assert not plan['productionEligible'] and not plan['installerManifest']
           print('R543_LLVM21_RUNTIME_COVERAGE=PASS')
           PY
+      - name: Candidate linker contract regressions
+        run: python3 quality/tests/test_r543_ndk30_candidate.py
       - name: Authenticate and extract private LLVM 21 packages
         run: python3 scripts/r543-llvm21-closure.py llvm21-evidence "$RUNNER_TEMP/r543-private-llvm21"
       - name: Read exact eight Ubuntu and seven staged LLVM packages from R2 (no writes)

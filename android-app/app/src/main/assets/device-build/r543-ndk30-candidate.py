@@ -37,6 +37,44 @@ def extract_target(archive,dest):
       ("lib/clang/21/lib/linux/aarch64/libunwind.a","bfbe474acf75b59fd2f19f0b7210588aa662410d5d8d0996812fe50e9e0143ab")):
         need(sha(dest/rel)==digest,"Target runtime pin mismatch")
     return {"entries":count,"bytes":total}
+def wrapper_text():
+    # Relative to the verified assembled prefix, never PATH-selected clang.
+    return r'''#!/bin/sh
+# APPFORGE_R543_NDK30_API26_LINKER_V1
+set -eu
+prefix=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)
+bin="$prefix/llvm/usr/lib/llvm-21/bin"
+target="$prefix/target"
+export LD_LIBRARY_PATH="$prefix/llvm/usr/lib/aarch64-linux-gnu:$prefix/llvm/usr/lib/llvm-21/lib:$prefix/system/usr/lib/aarch64-linux-gnu:$prefix/system/lib/aarch64-linux-gnu"
+unset PROROOT_GUEST_EXE
+exec "$bin/clang" --target=aarch64-linux-android26 --sysroot="$target/sysroot" \
+ -resource-dir="$target/lib/clang/21" --ld-path="$bin/ld.lld" \
+ --rtlib=compiler-rt --unwindlib=libunwind -L"$target/lib/clang/21/lib/linux/aarch64" \
+ -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384 -Wl,--no-undefined "$@"
+'''
+
+def verified_linker(prefix):
+    need(prefix.is_absolute() and prefix.resolve()==prefix and prefix.is_dir(),"Private candidate prefix required")
+    marker=prefix/"assembly.json"
+    need(marker.is_file() and not marker.is_symlink() and marker.stat().st_size<=8192,"Candidate assembly receipt missing")
+    receipt=json.loads(marker.read_text())
+    need(receipt.get("schema")==1 and receipt.get("scope")=="LOCAL_CANDIDATE_ASSEMBLY_ONLY" and
+         receipt.get("ndkSha256")==NDK_SHA and receipt.get("packageCount")==15 and
+         receipt.get("packageHashes")==[p[3] for p in LLVM+UBUNTU] and
+         receipt.get("activation")=="NO" and receipt.get("runtimeAdmission")=="BLOCKED","Candidate assembly receipt mismatch")
+    linker=prefix/"bin/aarch64-linux-android26-clang"
+    need(linker.resolve()==linker and linker.is_file() and os.access(linker,os.X_OK) and
+         linker.stat().st_size<=4096 and linker.read_text()==wrapper_text(),"Candidate linker wrapper mismatch")
+    for name,digest in BINARIES.items():
+        binary=(prefix/"llvm/usr/lib/llvm-21/bin"/name).resolve()
+        need(binary.is_relative_to(prefix/"llvm") and binary.is_file() and sha(binary)==digest,"Candidate LLVM binary mismatch")
+    for rel,digest in (
+      ("lib/clang/21/lib/linux/libclang_rt.builtins-aarch64-android.a","7e900bcdd0bb6f05824fd7e96c9309ee9c47c22751a1b3c98242d1f4902e4632"),
+      ("lib/clang/21/lib/linux/aarch64/libunwind.a","bfbe474acf75b59fd2f19f0b7210588aa662410d5d8d0996812fe50e9e0143ab")):
+        p=prefix/"target"/rel
+        need(p.resolve()==p and p.is_file() and sha(p)==digest,"Candidate Android runtime mismatch")
+    return linker
+
 def assemble(debs,archive,prefix):
     need(prefix.is_absolute() and prefix.parent.resolve()==prefix.parent and not prefix.exists() and not prefix.is_symlink(),"Fresh private prefix required")
     need(debs.is_dir() and debs.resolve()==debs,"Private package directory required")
@@ -65,6 +103,10 @@ def assemble(debs,archive,prefix):
                  "packageHashes":[p[3] for p in LLVM+UBUNTU],"target":sizes,"ndkSha256":NDK_SHA,
                  "physicalAcceptance":"NOT_RUN","runtimeAdmission":"BLOCKED","activation":"NO"}
         (stage/"assembly.json").write_text(json.dumps(receipt,sort_keys=True)+"\n")
+        (stage/"bin").mkdir()
+        linker=stage/"bin/aarch64-linux-android26-clang"
+        linker.write_text(wrapper_text());linker.chmod(0o700)
+        verified_linker(stage)
         need(not prefix.exists() and not prefix.is_symlink(),"Candidate prefix already exists")
         stage.rename(prefix)
         return receipt

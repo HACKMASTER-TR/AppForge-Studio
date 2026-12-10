@@ -114,7 +114,14 @@ def main():
                 fixed=[cc,"--target=aarch64-linux-android26","--sysroot="+str(root),"-resource-dir="+str(res),"--ld-path="+lld,
                        "--rtlib=compiler-rt","--unwindlib=libunwind","-L"+str(unwind.parent),
                        "-Wl,-z,max-page-size=16384","-Wl,-z,common-page-size=16384","-Wl,--no-undefined"]
-                wrapper.write_text("#!/bin/sh\nexec "+shlex.join(fixed)+' "$@"\n');wrapper.chmod(0o700)
+                if assembled:
+                    production=runpy.run_path(str(ROOT/"android-app/app/src/main/assets/device-build/rust-android.py"),run_name="r543_candidate_probe")
+                    selected,proof=production["probe_r543_candidate"](assembled)
+                    wrapper=pathlib.Path(selected)
+                    report["candidateLinkerProbe"]=proof
+                    (out/"candidate-linker-probe.json").write_text(json.dumps(proof,indent=2))
+                else:
+                    wrapper.write_text("#!/bin/sh\nexec "+shlex.join(fixed)+' "$@"\n');wrapper.chmod(0o700)
                 source=work/"rust_probe.rs"
                 source.write_text('#[no_mangle] pub extern "C" fn Java_com_appforge_r543_RustProbe_value() -> i32 {42}\n')
                 target=work/"rust-probe.so"

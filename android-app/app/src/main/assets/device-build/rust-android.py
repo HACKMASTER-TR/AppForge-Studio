@@ -311,6 +311,18 @@ def verified_appforge_r52_crt_linker(sdk,host,trusted_sdk=pathlib.Path('/opt/app
     if wrapper.read_text()!=expected:return None
     return wrapper
 
+def probe_r543_candidate(prefix):
+    """Explicit diagnostic only, NOT a normal linker selector or admission.
+    Caller must hold a private verified candidate-generation lease.
+    """
+    candidate=trusted('r543-ndk30-candidate.py')['verified_linker'](prefix)
+    subprocess.run([str(candidate),'--version'],check=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=30)
+    proof=probe_linker(candidate)
+    if proof.get('minApi')!=26 or not proof.get('hostExecution') or not proof.get('elfSha256'):
+        raise ValueError('R543 candidate linker proof incomplete')
+    print('APPFORGE_R543_NDK30_API26_REAL_ELF=PASS',file=sys.stderr)
+    return str(candidate),proof
+
 def discover_linker(sdk):
     # Existing signed/pinned module installer owns this SDK. Do not use project
     # linker paths, PATH fallback, or assume an x86 executable runs on ARM64.

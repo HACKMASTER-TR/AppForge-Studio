@@ -147,6 +147,9 @@ test "$(cat /proc/net/route | wc -l)" -le 1
  -shared -fPIC -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384 -Wl,--no-undefined /work/probe.c -o /work/probe.so
 echo R543_BASELINE_JNI_LINK=PASS
 '''
+        if assembled_system is not None:
+            sh=sh.replace('"$cc" --target=aarch64-linux-android26 --sysroot=/target/sysroot -resource-dir=/target/lib/clang/21 \\\n --ld-path="$ld" --rtlib=compiler-rt --unwindlib=libunwind -L/target/lib/clang/21/lib/linux/aarch64 \\\n','/assembled/bin/aarch64-linux-android26-clang \\\n')
+            check("/assembled/bin/aarch64-linux-android26-clang" in sh,"Candidate wrapper command not selected")
         cmd=["sudo","docker","run","--rm","--network=none","--read-only","--cap-drop=ALL",
              "--security-opt=no-new-privileges","--user",str(os.getuid())+":"+str(os.getgid()),
              "--tmpfs","/tmp:rw,nosuid,nodev,size=64m",
@@ -154,6 +157,7 @@ echo R543_BASELINE_JNI_LINK=PASS
              "--mount",f"type=bind,src={system},dst=/system,readonly",
              "--mount",f"type=bind,src={target},dst=/target,readonly",
              "--mount",f"type=bind,src={root},dst=/work",
+             *([] if assembled_system is None else ["--mount",f"type=bind,src={llvm.parent},dst=/assembled,readonly"]),
              "--entrypoint","/bin/sh",image,"-ec",sh]
         try:
             result=run(cmd)
