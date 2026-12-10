@@ -2008,7 +2008,31 @@ object DeviceBuildEngine {
             result=="HIT"
         }else false
         val override=if(restored)"APPFORGE_R544_NPM_CACHE=1 " else ""
-        runShellBlocking(shell,rootfs,workspace,state,pin+override+"APPFORGE_DEVICE_OFFLINE="+(if(state.offline)1 else 0)+" /bin/sh /workspace/runtime/build-node.sh","node-web")
+        val command=pin+override+"APPFORGE_DEVICE_OFFLINE="+(if(state.offline)1 else 0)+" "
+        val tree=File(source,"node_modules")
+        val useTree=candidate && state.offline && scope!=null && home!=null && scratch!=null &&
+            !java.nio.file.Files.exists(tree.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS) && R545NodeTree.eligible(source)
+        if(useTree){
+            val treeScope=R525Digest.linesSha(sequenceOf("r545-node-tree-v1",requireNotNull(scope)))
+            val mirror=File(workspace,"r545-node-tree-mirror")
+            val hit=runCatching{
+                val status=R544ScopedDirectoryCache.restore(requireNotNull(home),"node-tree",treeScope,mirror){checkCancelled(state)}
+                if(status=="HIT")R545NodeTree.materialize(mirror,tree){checkCancelled(state)}
+                status=="HIT"
+            }.getOrDefault(false)
+            checkCancelled(state)
+            state.logs.add("R545_NODE_TREE_RESTORE="+if(hit)"HIT" else "MISS")
+            if(!hit){
+                runShellBlocking(shell,rootfs,workspace,state,command+"APPFORGE_R545_NODE_PHASE=prepare /bin/sh /workspace/runtime/build-node.sh","node-web-prepare")
+                val snapshot=File(workspace,"r545-node-tree-snapshot")
+                runCatching{
+                    R545NodeTree.snapshot(tree,snapshot){checkCancelled(state)}
+                    R544ScopedDirectoryCache.capture(snapshot,File(requireNotNull(scratch),"node-tree-cache.bin"),"node-tree",treeScope){checkCancelled(state)}
+                }.onSuccess{state.r544Pending.add(it)}
+                checkCancelled(state)
+            }
+            runShellBlocking(shell,rootfs,workspace,state,command+"APPFORGE_R545_NODE_PHASE=build /bin/sh /workspace/runtime/build-node.sh","node-web")
+        }else runShellBlocking(shell,rootfs,workspace,state,command+" /bin/sh /workspace/runtime/build-node.sh","node-web")
         if(candidate && state.offline && scope!=null && scratch!=null){
             val data=if(restored)File(cacheDir,"_cacache")else File(rootfs,"opt/appforge-device/npm-cache-v1/_cacache")
             runCatching{R544ScopedDirectoryCache.capture(data,File(scratch,"node-cache.bin"),"node",scope){checkCancelled(state)}}

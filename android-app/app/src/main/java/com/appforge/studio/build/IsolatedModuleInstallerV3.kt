@@ -116,7 +116,10 @@ internal object IsolatedModuleInstallerV3 {
                     R87PersistentContent.packedEvidenceMatches(context,target,relative,expectedSha))
             }
         }
-        if(migrationStage!=null) R540PathStableGeneration.open(home,target,architecture).verifiedDigest()
+        if(migrationStage!=null) {
+            R540PathStableGeneration.open(home,target,architecture).verifiedDigest()
+            if(target==OfflineModuleId.RUST_ANDROID_NDK)R545Ndk30Install.requireInstalled(context,root)
+        }
         true
     }.getOrDefault(false)
 
@@ -584,6 +587,15 @@ internal object IsolatedModuleInstallerV3 {
                             {onProgress(observed(it))},control,migrationStage=migrationStage,owner=target)
                     }
                     R543AndroidCore.recordAccepted(staged)
+                }
+                if(migrationStage!=null && target==OfflineModuleId.RUST_ANDROID_NDK){
+                    val auth=R545Ndk30Install.stageInputs(app,workspace,canceled)
+                    for(command in R545Ndk30Install.commands){
+                        job.ensureActive();control.checkpoint()
+                        OfflineBuildPackManager.executeIsolatedForAcceptance(app,staged,workspace,target,operation,
+                            "APPFORGE_DEVICE_OFFLINE=1 "+command,{onProgress(observed(it))},control,migrationStage=migrationStage,owner=target)
+                    }
+                    R545Ndk30Install.record(staged,auth)
                 }
                 if(candidatePython) R543PythonCandidate.recordAccepted(staged)
                 val seal = File(staged, RECEIPT)

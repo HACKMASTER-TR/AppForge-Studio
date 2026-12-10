@@ -169,6 +169,24 @@ def main():
         # RN 0.88.2 declares ^19.3.0, but real Expo acceptance is still needed.
         patch = dict(deps, react="19.3.1", **{"react-dom":"19.3.1"})
         results.append(study(root,"expo58-react-patch-pair",patch))
+        # Search official stable patch releases in adjacent SDK major lanes.
+        # No dependency overrides or prerelease exceptions; even a stable
+        # lock is still research until native builds and physical gates pass.
+        packument=json.loads(get("https://registry.npmjs.org/expo",32*1024*1024))
+        versions=packument["versions"]
+        for major in (58,57,56,55,54):
+            eligible=[v for v,meta in versions.items()
+                if re.fullmatch(str(major)+r"\.\d+\.\d+",v) and not meta.get("deprecated")]
+            if not eligible:continue
+            newest=max(eligible,key=lambda v:tuple(map(int,v.split("."))))
+            if newest=="58.1.2":continue
+            try:
+                pair,proof=expo_pair(newest)
+                candidate=study(root,"expo-stable-sdk-"+str(major),dict(pair,**{"react-dom":pair["react"]}))
+                candidate["publisherProvenance"]=proof
+                results.append(candidate)
+            except (OSError,ValueError,KeyError,subprocess.TimeoutExpired) as exc:
+                results.append({"name":"expo-stable-sdk-"+str(major),"status":"STUDY_BLOCKED","reason":str(exc)})
     except (OSError,ValueError,KeyError,subprocess.TimeoutExpired) as exc:
         results.append({"name":"expo58","status":"STUDY_BLOCKED","reason":str(exc)})
     for name,deps,dev in [

@@ -55,7 +55,7 @@ internal object R70SharedArchives {
         }
         // Candidate archives participate in reviewed CAS accounting, without
         // changing legacy installer selection or the original ten-delta plan.
-        val candidate=R543AndroidCore.archives.map{Pin(it.name,it.sha256,it.bytes)}
+        val candidate=(R543AndroidCore.archives+R545Ndk30Install.archive).map{Pin(it.name,it.sha256,it.bytes)}
         return (android+toolchains+candidate).distinctBy{it.name}
     }
     /** Known directories only, not a recursive search, no guest/rootfs files. */

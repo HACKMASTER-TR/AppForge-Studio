@@ -60,7 +60,7 @@ run_case() {
  start="$(python3 -c 'import time; print(time.monotonic_ns())')"
  printf 'NODE_CASE_BEGIN=%s\n' "$name"
  local status=0
- sudo unshare --net -- runuser -u "$(id -un)" -- env "PATH=$PATH" "HOME=$HOME" APPFORGE_DEVICE_OFFLINE=1 "APPFORGE_R544_NPM_CACHE=${APPFORGE_R544_NPM_CACHE:-0}" bash -euc '
+ sudo unshare --net -- runuser -u "$(id -un)" -- env "PATH=$PATH" "HOME=$HOME" APPFORGE_DEVICE_OFFLINE=1 "APPFORGE_R544_NPM_CACHE=${APPFORGE_R544_NPM_CACHE:-0}" "APPFORGE_R545_NODE_PHASE=${APPFORGE_R545_NODE_PHASE:-all}" bash -euc '
    echo NETWORK_PREFLIGHT_BEGIN
    python3 -c "import socket; names=sorted(name for _,name in socket.if_nameindex()); print(names,flush=True); assert names == [\"lo\"], names"
    ipv4="$(ip -4 route show table all)"
@@ -153,4 +153,18 @@ for case in native-cold native-repeat native-changed; do
  grep -Fx APPFORGE_ESBUILD_BINARY=PASS "$out/$case.log"
  grep -Fx APPFORGE_ROLLUP_BINARY=PASS "$out/$case.log"
 done
-printf 'HOST=%s\nNODE=%s\nNPM=%s\nNETWORK_NAMESPACE=ISOLATED\nFIXTURES=LOCAL_TARBALL,NATIVE_REGISTRY_CACHE\nR543_NODE_HOST=PASS\nPHYSICAL_ACCEPTANCE=NOT_RUN\nACTIVATION=NO\n' "$(uname -m)" "$(node --version)" "$(npm --version)" | tee "$out/report.txt"
+# Direct tree replay in a private host fixture: npm ci with no scripts,
+# preserve relative npm bin links in a tar made from trusted fresh bytes.
+rm -rf node_modules dist
+export APPFORGE_R544_NPM_CACHE=1
+export NPM_CONFIG_CACHE=/workspace/r544-npm-cache
+sudo unshare --net -- runuser -u "$(id -un)" -- env "PATH=$PATH" "HOME=$HOME" APPFORGE_DEVICE_OFFLINE=1 APPFORGE_R544_NPM_CACHE=1 APPFORGE_R545_NODE_PHASE=prepare sh "$build" > "$out/tree-prepare.log" 2>&1
+grep -Fx APPFORGE_R545_NODE_PREPARED=PASS "$out/tree-prepare.log"
+tar -cf "$work/node-tree.tar" node_modules
+mv node_modules "$work/node-tree-original"
+tar -xf "$work/node-tree.tar" --no-same-owner
+sudo unshare --net -- runuser -u "$(id -un)" -- env "PATH=$PATH" "HOME=$HOME" APPFORGE_DEVICE_OFFLINE=1 APPFORGE_R544_NPM_CACHE=1 APPFORGE_R545_NODE_PHASE=build sh "$build" > "$out/tree-reuse.log" 2>&1
+grep -Fx APPFORGE_R545_NODE_TREE=VERIFIED "$out/tree-reuse.log"
+grep -F "APPFORGE_NODE_42 changed" dist/index.html
+sha256sum -c "$lockProof"
+printf 'HOST=%s\nNODE=%s\nNPM=%s\nNETWORK_NAMESPACE=ISOLATED\nFIXTURES=LOCAL_TARBALL,NATIVE_REGISTRY_CACHE,DIRECT_TREE\nR543_NODE_HOST=PASS\nPHYSICAL_ACCEPTANCE=NOT_RUN\nACTIVATION=NO\n' "$(uname -m)" "$(node --version)" "$(npm --version)" | tee "$out/report.txt"

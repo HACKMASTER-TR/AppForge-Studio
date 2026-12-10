@@ -218,8 +218,16 @@ internal class R540MigrationStage private constructor(private val home:File) {
                     }
                     null
                 }
+                onStep("R545_NDK30_SIGNED_PREFLIGHT")
+                R545Ndk30Install.authorize(app)
+                onStep("R545_ARCHIVE_CAS")
+                val compact=R70SharedArchives.migrateInstalled(app,canceled={job.ensureActive();control.checkpoint()})
+                onProgress(ModuleProgress(OfflineModuleId.LINUX_RUNTIME,java.util.UUID.randomUUID().toString(),ModulePhase.PREPARING,
+                    detail="R545 reviewed archive CAS moved="+compact.moved+" redundant="+compact.redundant+" logicalBytes="+compact.logicalRemoved))
                 onStep("SIGNED_APT")
                 R540ArchivePrefetch.prepareSignedApt(app,control,onProgress)
+                onStep("R545_NDK30_SIGNED_OBJECTS")
+                R545Ndk30Install.prefetch(app,control,onProgress)
                 onStep("STATIC_TOOL_PINS")
                 R540ArchivePrefetch.prepareAdditionalPins(app,control,onProgress)
                 onStep("ROOTFS_PYO3")

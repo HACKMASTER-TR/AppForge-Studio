@@ -7,6 +7,8 @@ on:
       - 'scripts/r545-verify-ndk30-extension.py'
       - 'quality/tests/test_r545_verify_ndk30_extension.py'
       - 'quality/acceptance/r545-samsung-dual-install-plan.json'
+      - 'android-app/app/src/debug/assets/r543-ndk30/**'
+      - 'scripts/r545-sign-ndk30-local.sh'
   workflow_dispatch:
 permissions:
   contents: read
@@ -29,7 +31,12 @@ jobs:
           assert p["activation"]=="NO" and not p["productionEligible"]
           assert len(p["modules"])==10 and p["device"]["model"]=="SM-S928B"
           print("R545_PLAN_CONTRACT=PASS")
-          print("R545_SIGNER_RESPONSE=MISSING")
+          import subprocess
+          base=pathlib.Path("android-app/app/src/debug/assets/r543-ndk30")
+          if base.exists():
+              subprocess.run(["python3","scripts/r545-verify-ndk30-extension.py",str(base/"extension-v1.json"),str(base/"extension-v1.sig")],check=True)
+              print("R545_SIGNER_RESPONSE=VERIFIED")
+          else: print("R545_SIGNER_RESPONSE=MISSING")
           print("R545_PHYSICAL_GATE=BLOCKED")
           print("APK_BUILT=NO ACTIVATION=NO")
           PY

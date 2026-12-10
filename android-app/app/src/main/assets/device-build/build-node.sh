@@ -81,6 +81,9 @@ npm_install() {
   fi
 }
 
+PHASE="${APPFORGE_R545_NODE_PHASE:-all}"
+case "$PHASE" in all|prepare) ;; build) [ "$OFFLINE" = "1" ] && [ -d node_modules ] && [ -f package-lock.json ] || exit 34 ;; *) exit 34 ;; esac
+if [ "$PHASE" != build ]; then
 npm_started=$(date +%s)
 if npm_install >"$LOG" 2>&1
 then
@@ -134,6 +137,16 @@ else
 fi
 
 echo "R525_NODE_NPM_WALL_SEC=$(( $(date +%s) - npm_started ))"
+fi
+if [ "$PHASE" = prepare ]; then
+  [ "$OFFLINE" = "1" ] || exit 34
+  echo APPFORGE_R545_NODE_PREPARED=PASS
+  exit 0
+fi
+if [ "$PHASE" = build ]; then
+  npm ls --all --offline --json >/workspace/.r545-node-tree-check.json
+  echo APPFORGE_R545_NODE_TREE=VERIFIED
+fi
 
 verify_native_optionals() {
 
