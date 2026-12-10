@@ -34,15 +34,38 @@ def main():
         java=next((work/"jdk").glob("*/bin/java"))
         gradle=next((work/"gradle").glob("*/bin/gradle"));gradle.chmod(0o755)
         sdk=work/"sdk";sdk.mkdir()
-        # sdkmanager provides original package metadata and license state on
-        # the disposable host. Verify the platform jar against the pinned ZIP.
-        source=pathlib.Path(os.environ["ANDROID_HOME"])
-        manager=sorted(source.glob("cmdline-tools/*/bin/sdkmanager"))[-1]
+        # ARM64 GitHub runners do not ship an Android SDK. Bootstrap the
+        # existing AppForge-pinned Java command-line tools into private scratch.
+        import urllib.request
+        name="commandlinetools-linux-15859902_latest.zip"
+        url="https://dl.google.com/android/repository/"+name
+        expected="4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583"
+        archive=work/name
+        opener=urllib.request.build_opener(a.RestrictedRedirect())
+        total=0
+        with opener.open(url,timeout=60) as response,archive.open("xb") as dest:
+            assert a.allowed(response.geturl())
+            while True:
+                block=response.read(1024*1024)
+                if not block:break
+                total+=len(block)
+                assert total<=512*1024**2,"Command-line tools size bound"
+                dest.write(block)
+        assert sha(archive)==expected,"Command-line tools SHA256 mismatch"
+        h.unpack(archive,work/"cmdline")
+        manager=work/"cmdline/cmdline-tools/bin/sdkmanager"
+        manager.chmod(0o755)
+        report["commandLineTools"]={"sha256":expected,"bytes":total,"source":"PINNED_PRIVATE_BOOTSTRAP"}
         env=os.environ.copy()
         env.update(JAVA_HOME=str(java.parent.parent),PATH=str(java.parent)+":"+env["PATH"],
                    ANDROID_HOME=str(sdk),ANDROID_SDK_ROOT=str(sdk),GRADLE_USER_HOME=str(work/"gradle-home"))
-        if (source/"licenses").is_dir():shutil.copytree(source/"licenses",sdk/"licenses")
         sdk_env=env|{"JAVA_HOME":os.environ["JAVA_HOME"],"PATH":os.environ["PATH"]}
+        # CI-only SDK Manager license workflow, not a fabricated device license
+        # marker and not an acceptance decision for any AppForge end user.
+        with (out/"sdk-licenses.log").open("w") as log:
+            result=subprocess.run([str(manager),"--sdk_root="+str(sdk),"--licenses"],
+                input="y\n"*100,text=True,cwd=work,env=sdk_env,stdout=log,stderr=subprocess.STDOUT,timeout=300)
+        assert result.returncode==0 and (sdk/"licenses/android-sdk-license").is_file(),"SDK manager license setup failed"
         run([manager,"--sdk_root="+str(sdk),"--channel=3","platforms;android-37.2","build-tools;36.0.0"],work,sdk_env,out/"sdk.log")
         platformdir=sdk/"platforms/android-37.2"
         with zipfile.ZipFile(work/"platform-37.2_r02.zip") as z:
@@ -50,6 +73,14 @@ def main():
         assert sha(platformdir/"android.jar")==sha(work/"pinned-android.jar"),"Platform archive mismatch"
         assert (platformdir/"package.xml").is_file(),"SDK metadata missing"
         tools=sdk/"build-tools/36.0.0"
+        baseline=json.loads((ROOT/"android-app/app/src/main/assets/device-build/verified-toolchain-sources-v4.json").read_text())
+        bt=next(x for x in baseline if x["file"]=="build-tools_r36_linux.zip")
+        report["archives"][bt["file"]]=a.verify(bt,work,keep=True)
+        with zipfile.ZipFile(work/bt["file"]) as z:
+            for jar in ("d8.jar","apksigner.jar"):
+                pinned=work/("pinned-"+jar)
+                sdkstudy.member(z,"/lib/"+jar,pinned)
+                assert sha(tools/"lib"/jar)==sha(pinned),"Build Tools jar mismatch: "+jar
         # Only explicitly verified ARM64 host tools; never label them BT37.
         sdkstudy.TOOLS.update({"aidl":"8c97356b8bba8f7aad44cfd408e3ee24c66a1258244b5d08af1c9249f50dd659","split-select":"fb7f0c3c87dbd4243d7e1277ba64ded2399389244058b6a4c969cc615360766c"})
         report["nativeTools"]={}
