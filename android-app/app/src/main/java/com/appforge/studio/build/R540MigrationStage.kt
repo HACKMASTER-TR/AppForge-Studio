@@ -65,6 +65,11 @@ internal class R540MigrationStage private constructor(private val home:File) {
         return R540PathStableGeneration.open(checkedHome(context),id,arch).verifiedDigest(canceled)
     }
 
+    internal fun stableInventory(context:Context,id:OfflineModuleId,canceled:()->Unit={}):R540PathStableGeneration.VerifiedInventory {
+        val arch=requireNotNull(LinuxArchitecture.fromAndroidAbis(Build.SUPPORTED_ABIS.toList()))
+        return R540PathStableGeneration.open(checkedHome(context),id,arch).verifiedInventory(canceled)
+    }
+
     /** Exact inputs for the fixed build matrix, including the installed test APK.
      * Caller holds the mutation lease. Full root inventories are verified, never resealed. */
     internal fun evidenceInputs(context:Context,canceled:()->Unit={}):Map<String,String> {

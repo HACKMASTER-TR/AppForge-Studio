@@ -76,6 +76,8 @@ internal object R527TaskCache {
             }
         } catch (e: Exception) {
             created.forEach { Files.deleteIfExists(it.toPath()) }
+            if(e is java.util.concurrent.CancellationException)throw e
+            canceled()
             "INVALID"
         }
     }
@@ -127,7 +129,7 @@ internal object R527TaskCache {
                         written+=n
                         val digest=hasher.sha(f,canceled)
                         out.writeUTF(f.name);out.writeUTF(digest);out.writeLong(n)
-                        Files.newInputStream(f.toPath(),nofollow).use { input ->
+                        BufferedInputStream(Files.newInputStream(f.toPath(),nofollow),128*1024).use { input ->
                             require(transfer(input,out,n,buffer,canceled)==digest && input.read()==-1)
                         }
                     }

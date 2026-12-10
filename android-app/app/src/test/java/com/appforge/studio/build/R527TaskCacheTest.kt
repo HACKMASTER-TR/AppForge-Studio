@@ -37,6 +37,20 @@ class R527TaskCacheTest {
         assertEquals("INVALID",R527TaskCache.restore(R527TaskCache.Session(slot,scope,to)))
         assertTrue(to.listFiles()!!.isEmpty())
     }
+    @Test fun canceledRestoreRemovesPartialButPreservesSlot() = fixture { from,to,slot ->
+        File(from,key).writeBytes(ByteArray(256*1024){42})
+        R527TaskCache.publish(R527TaskCache.Session(slot,scope,from))
+        val before=slot.readBytes()
+        var checks=0
+        assertThrows(java.util.concurrent.CancellationException::class.java){
+            R527TaskCache.restore(R527TaskCache.Session(slot,scope,to)){
+                if(++checks==3)throw java.util.concurrent.CancellationException("cancel")
+            }
+        }
+        assertTrue(to.listFiles()!!.isEmpty())
+        assertArrayEquals(before,slot.readBytes())
+        assertTrue(R527TaskCache.restore(R527TaskCache.Session(slot,scope,to)).startsWith("HIT"))
+    }
     @Test fun failedPublicationPreservesPriorCache() = fixture { from,to,slot ->
         File(from,key).writeText("old")
         R527TaskCache.publish(R527TaskCache.Session(slot,scope,from))

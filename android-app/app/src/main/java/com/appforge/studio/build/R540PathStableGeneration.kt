@@ -106,14 +106,18 @@ internal class R540PathStableGeneration private constructor(
 
     /** Read-only verification. Caller holds the app-wide mutation lease or
      * the selection store's family lease; this method never takes it again. */
-    fun verifiedDigest(canceled:()->Unit={}):String{
+    internal data class VerifiedInventory(val digest:String,val entries:Map<String,RuntimeGenerationStore.Entry>)
+    fun verifiedDigest(canceled:()->Unit={}):String=verifiedInventory(canceled).digest
+
+    internal fun verifiedInventory(canceled:()->Unit={}):VerifiedInventory{
         checkPaths()
         val raw=read()
         val digest=JSONObject(raw.toString(Charsets.UTF_8)).getString("digest")
         require(SHA.matches(digest) && raw.contentEquals(bytes("VERIFIED",digest))){"R540_STABLE_NOT_VERIFIED"}
-        require(store.treeDigest(checkedInventory(canceled))==digest){"R540_STABLE_SEAL_MISMATCH"}
+        val inventory=checkedInventory(canceled)
+        require(store.treeDigest(inventory)==digest){"R540_STABLE_SEAL_MISMATCH"}
         require(read().contentEquals(raw)){"R540_STABLE_RECORD_CHANGED"}
-        return digest
+        return VerifiedInventory(digest,inventory)
     }
 
     internal inner class Preparing(private val lease:RuntimeMutationLock.Lease):AutoCloseable{

@@ -147,6 +147,15 @@ def main():
         # to that exact React version rather than disabling peer checks.
         matched = dict(deps, **{"react-dom":deps["react"]})
         results.append(study(root,"expo58-matched-dom",matched))
+        # Publisher-tag candidate only; no overrides or relaxed peer rules.
+        # Nested Babel/gensync remains subject to the full closure scan.
+        try:
+            babel=stable_publisher_pin("@babel/core")
+            candidate=study(root,"expo58-babel-stable-tag",matched,{"@babel/core":babel["version"]})
+            candidate["publisherPin"]=babel
+            results.append(candidate)
+        except (OSError,ValueError,KeyError,subprocess.TimeoutExpired) as exc:
+            results.append({"name":"expo58-babel-stable-tag","status":"STUDY_BLOCKED","reason":str(exc)})
         # Separate patch-pair experiment, not the official bundled baseline.
         # RN 0.88.2 declares ^19.3.0, but real Expo acceptance is still needed.
         patch = dict(deps, react="19.3.1", **{"react-dom":"19.3.1"})

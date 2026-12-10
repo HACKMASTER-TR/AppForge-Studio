@@ -10,6 +10,12 @@ class R535PerformanceReportTest {
         assertEquals(valid,R535PerformanceReport.evidence(valid+listOf("password=secret","R527_TASK_CACHE_RESTORE=MISS /private/path","arbitrary user output")))
         assertEquals(512,R535PerformanceReport.evidence(List(600){valid[0]}).size)
     }
+    @Test fun nodeMetricsAndBoundedTailPreserveOrder(){
+        val valid=listOf("R525_NODE_NPM_WALL_SEC=12","R525_NODE_BUILD_WALL_SEC=3")
+        assertEquals(valid,R535PerformanceReport.evidence(valid+listOf("R525_NODE_NPM_WALL_SEC=-1","R525_NODE_BUILD_WALL_SEC=3 private-path")))
+        val all=(0..600).map{"R525_NODE_BUILD_WALL_SEC=$it"}
+        assertEquals(all.takeLast(512),R535PerformanceReport.evidence(all))
+    }
     @Test fun successfulGradleSummaryAndCoreTiming() {
         val lines=listOf("R518_TASK_END=Rust_Turbo_Test:expo-modules-core:buildCMakeDebug[arm64-v8a] MS=181735 RESULT=DONE",
             "97 actionable tasks: 88 executed, 9 from cache")

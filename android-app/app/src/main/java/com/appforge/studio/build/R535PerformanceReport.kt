@@ -10,6 +10,7 @@ internal object R535PerformanceReport {
         Regex("R169_ORIGINAL_POSTCHECK_MS=[0-9]{1,12} ZIP_OPENS=[0-9]{1,9}"),
         Regex("R530_SOURCE_COPY_MS=[0-9]{1,12} SEALED=(true|false)"),
         Regex("R525_PYTHON_SOURCE_STAGE_MS=[0-9]{1,12}"),
+        Regex("R525_NODE_(NPM|BUILD)_WALL_SEC=[0-9]{1,12}"),
         Regex("R52[78]_(TASK|NATIVE)_CACHE_(RESTORE|PUBLISH)=(MISS|SCOPE_MISS|INVALID|UNAVAILABLE|PRESERVED|EMPTY|HIT|STORED)( FILES=[0-9]{1,9} BYTES=[0-9]{1,12})?"),
         Regex("R528_NATIVE_CACHE_OBSERVED HIT=[0-9]{1,9} MISS=[0-9]{1,9} STORED=[0-9]{1,9}"),
         Regex("R535_CACHE_PUBLISH_MS (R527_TASK_CACHE|R528_NATIVE_CACHE)=[0-9]{1,12}"),
@@ -25,8 +26,15 @@ internal object R535PerformanceReport {
         Regex("R537_CACHE_IO=(RESTORE|LOCK|PUBLISH):(EACCES|EPERM|EXDEV|ENOSYS|EOPNOTSUPP|ENOTSUP|EINVAL|ENOENT|EEXIST|ENOSPC|EROFS|EIO|EMFILE|ENFILE|EBUSY|OTHER)"),
         Regex("R535_NATIVE_EVENTS=(PRESENT|MISSING)")
     )
-    fun evidence(logs:List<String>):List<String> = logs.asSequence()
-        .filter{it.length<=300 && patterns.any{p->p.matches(it)}}.toList().takeLast(512)
+    fun evidence(logs:List<String>):List<String> {
+        val tail=ArrayDeque<String>(512)
+        for(line in logs){
+            if(line.length>300 || patterns.none{it.matches(line)})continue
+            if(tail.size==512)tail.removeFirst()
+            tail.addLast(line)
+        }
+        return tail.toList()
+    }
 
     private val gradle=Regex("""([0-9]{1,9}) actionable tasks: (.+)""")
     private val part=Regex("""([0-9]{1,9}) (executed|from cache|up-to-date)""")

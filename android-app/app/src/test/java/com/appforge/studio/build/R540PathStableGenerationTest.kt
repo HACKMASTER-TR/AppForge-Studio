@@ -128,6 +128,14 @@ class R540PathStableGenerationTest {
         assertThrows(IllegalArgumentException::class.java){pointer.select(R540SelectionStore.Ref(s.name,d),0,true,{open(s).verifiedDigest()})}
         assertNull(pointer.read().current)
     }
+    @Test fun verifiedInventoryMatchesSealAndRejectsLaterMutation()=fixture{family,_->
+        val s=stage(family,1);val digest=complete(s)
+        val verified=open(s).verifiedInventory()
+        assertEquals(digest,verified.digest)
+        assertEquals(RuntimeGenerationStore(open(s).root).snapshot(),verified.entries)
+        File(open(s).root,backing).writeText("changed")
+        assertThrows(IllegalArgumentException::class.java){open(s).verifiedInventory()}
+    }
     @Test fun baselineWithoutLinkGroupsIsSupported()=fixture{family,_->
         val s=stage(family,1)
         val d=begin(s).use{it.complete(verify={root->assertTrue(File(root,"vendor").isFile)})}

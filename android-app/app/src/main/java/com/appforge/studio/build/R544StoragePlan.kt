@@ -48,10 +48,11 @@ internal object R544StoragePlan {
                 for(id in R540MigrationStage.order.filter{it !in setOf(OfflineModuleId.FAST_HTML,OfflineModuleId.WINDOWS_PORTABLE)}){
                     canceled()
                     val root=stage.rootForEvidence(context,id)
-                    val expected=stage.stableDigest(context,id,canceled)
-                    val store=RuntimeGenerationStore(root)
-                    val inventory=store.acceptanceInventory(canceled)
-                    require(store.treeDigest(inventory)==expected){"R544_STAGE_SEAL_CHANGED"}
+                    // Reuse the exact already verified inventory. The independent
+                    // post-inspection seal check below is still mandatory.
+                    val snapshot=stage.stableInventory(context,id,canceled)
+                    val expected=snapshot.digest
+                    val inventory=snapshot.entries
                     val protected=IsolatedModuleInstallerV3.protectedEvidencePaths(id).flatMap{rel->
                         val f=File(root,rel).canonicalFile
                         require(f.toPath().startsWith(root.toPath()))
@@ -64,7 +65,8 @@ internal object R544StoragePlan {
                 }
                 require(R540SelectionStore(home.parentFile!!).read()==selection){"R544_SELECTION_CHANGED"}
                 val protectedInodes=all.filter{it.protectedEvidence}.map{it.inode}.toSet()
-                val owners=ownerIds.associateWith{id->summarize(all.filter{it.owner==id},protectedInodes)}
+                val byOwner=all.groupBy{it.owner}
+                val owners=ownerIds.associateWith{id->summarize(byOwner[id].orEmpty(),protectedInodes)}
                 val result=summarize(all,protectedInodes)
                 buildString {
                     appendLine("APPFORGE_R544_STORAGE_V1")
