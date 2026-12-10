@@ -97,7 +97,9 @@
       "Expo SDK54–58 lock resolution succeeded in research; strict stable gate remains blocked (run 48564171950)",
       "Run 48570772384: 498 lock entries, zero prerelease rows, fresh and offline npm ci and comparator transforms PASS; local derived archive is research only",
       "Run 48573796180: network-isolated Metro and Hermes Android export and source map validation PASS",
-      "Run 48574338484: native Expo prebuild Gradle 9.4.1 PASS; subsequent host SDK correction run 48574669094 tool acquisition PASS, native APK/AAB in progress when checked"
+      "Run 48574338484: native Expo prebuild Gradle 9.4.1 PASS; subsequent host SDK correction run 48574669094 tool acquisition PASS, native APK/AAB in progress when checked",
+      "Run 48574669094: Gradle BUILD SUCCESSFUL, 282 tasks executed in 6m40s, assembleRelease and bundleRelease succeeded; artifact inspection failed on obsolete exact libhermes.so assertion; offline native replay not run",
+      "Runs 48575500371, 48575500412, 48575500316 and 48575500447 succeeded; host research and readiness only"
     ]
   }
 }
