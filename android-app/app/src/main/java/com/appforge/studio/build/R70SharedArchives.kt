@@ -53,7 +53,10 @@ internal object R70SharedArchives {
             OfflineModuleId.RUST_ANDROID_NDK,OfflineModuleId.WINDOWS_NATIVE).flatMap { id ->
             IsolatedModuleInstallerV3.toolArchives(app,id).map { Pin(it.name,it.sha256) }
         }
-        return (android+toolchains).distinctBy{it.name}
+        // Candidate archives participate in reviewed CAS accounting, without
+        // changing legacy installer selection or the original ten-delta plan.
+        val candidate=R543AndroidCore.archives.map{Pin(it.name,it.sha256,it.bytes)}
+        return (android+toolchains+candidate).distinctBy{it.name}
     }
     /** Known directories only, not a recursive search, no guest/rootfs files. */
     fun migrateInstalled(app:Context,canceled:()->Unit={},progress:(Int,Int)->Unit={_,_->}):Migration {

@@ -101,7 +101,20 @@ test('R540 installer only admits the exact path-stable PREPARING root and has no
  assert.match(gate,/R540PathStableGeneration.open\(home,owner,arch\).requirePreparing\(\)/);
  assert.match(read('R540PathStableGeneration.kt'),/require\(read\(\).contentEquals\(bytes\("PREPARING",""\)\)\)/);
  const i=read('IsolatedModuleInstallerV3.kt');
- assert.equal(i.split('control,migrationStage=migrationStage,owner=target)').length-1,5);
+ assert.equal(i.split('control,migrationStage=migrationStage,owner=target)').length-1,6);
+ const start=i.indexOf('if(migrationStage!=null && target==OfflineModuleId.ANDROID_CORE){');
+ assert.ok(start>=0);
+ const upgrade=i.slice(start,i.indexOf('if(candidatePython) R543PythonCandidate.recordAccepted(staged)',start));
+ assert.match(upgrade,/DownloadNetwork\.requireExternalConsent\(\)/);
+ assert.match(upgrade,/job\.ensureActive\(\);control\.checkpoint\(\)/);
+ assert.match(upgrade,/executeIsolatedForAcceptance\(app,staged,workspace,target,operation,command,\s*\{onProgress\(observed\(it\)\)\},control,migrationStage=migrationStage,owner=target\)/);
+ const install=upgrade.indexOf('APPFORGE_DEVICE_OFFLINE=0 /bin/sh /workspace/runtime/r543-install-android-core.sh');
+ const warm=upgrade.indexOf('APPFORGE_DEVICE_OFFLINE=0 /bin/sh /workspace/runtime/prepare-offline-pack.sh android');
+ const offline=upgrade.indexOf('APPFORGE_DEVICE_OFFLINE=1 /bin/sh /workspace/runtime/prepare-offline-pack.sh android');
+ const record=upgrade.indexOf('R543AndroidCore.recordAccepted(staged)');
+ assert.ok(install>=0 && warm>install && offline>warm && record>offline);
+ assert.match(read('R540ArchivePrefetch.kt'),/\+ R543AndroidCore\.archives/);
+ assert.match(i,/if\(migrationStage!=null && target==OfflineModuleId.ANDROID_CORE\) R543AndroidCore\.archives else emptyList\(\)/);
 });
 test('R540 offline diagnostic cannot overwrite evidence for selected or rollback generations',()=>{
  const s=read('R540MigrationStage.kt');
