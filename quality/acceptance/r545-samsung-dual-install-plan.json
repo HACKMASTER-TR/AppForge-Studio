@@ -1,0 +1,83 @@
+{
+  "schema": 1,
+  "scope": "R545_PHYSICAL_ACCEPTANCE_PLAN_ONLY",
+  "device": {
+    "manufacturer": "Samsung",
+    "model": "SM-S928B",
+    "abi": "arm64-v8a"
+  },
+  "candidate": {
+    "apkSha256": null,
+    "sourceCommit": null,
+    "packageName": null,
+    "signerSha256": null,
+    "status": "NOT_BUILT",
+    "intermediateApksAllowed": false
+  },
+  "preconditions": [
+    "All R543/R544 implementation and host gates accepted",
+    "Exact final candidate APK and original signer verified",
+    "Operator approval before any data removal",
+    "No ADB"
+  ],
+  "backupGate": {
+    "required": true,
+    "destructiveActionAllowed": false,
+    "checks": [
+      "Export all project source and metadata to user-selected storage outside app-private directories",
+      "Validate ZIP CRC, project count and each expected source tree against originals",
+      "Separately preserve imported keystores, signing passwords securely, external URI assets, build outputs and terminal/user data where applicable",
+      "Verify restore in a disposable workspace without overwriting originals",
+      "Retain original signed APK and recovery instructions"
+    ],
+    "note": "ProjectBackupManager project ZIP is not a complete application data backup; absent or unverifiable user data blocks removal."
+  },
+  "phases": [
+    {
+      "id": "UPGRADE",
+      "status": "NOT_RUN",
+      "checks": [
+        "Exact package and signer in-place installation",
+        "Original project/settings/signing access retained",
+        "Active-generation selection and seals retained until candidate acceptance",
+        "All 10 modules normal route",
+        "Offline cold repeat changed-source tests",
+        "Storage/RAM timing census"
+      ]
+    },
+    {
+      "id": "CLEAN_INSTALL",
+      "status": "NOT_RUN",
+      "prerequisites": [
+        "UPGRADE PASS",
+        "BackupGate PASS",
+        "Explicit operator removal approval"
+      ],
+      "checks": [
+        "Remove app only after verified external backup",
+        "Same SHA-256 APK fresh installation",
+        "No retained app-private runtime, dependency or output caches",
+        "Fresh install all 10 modules with approved network acquisition",
+        "Disable network before normal-route builds",
+        "All 10 modules artifact and actual runtime acceptance",
+        "Record cold/repeat/changed source build times and peak/persistent allocated storage",
+        "Restore and validate user projects and separately saved assets after clean test"
+      ]
+    }
+  ],
+  "modules": [
+    "FAST_HTML",
+    "LINUX_RUNTIME",
+    "ANDROID_CORE",
+    "NODE_WEB",
+    "PYTHON_ANDROID",
+    "EXPO_REACT_NATIVE",
+    "RUST",
+    "RUST_ANDROID_NDK",
+    "WINDOWS_NATIVE",
+    "WINDOWS_PORTABLE"
+  ],
+  "activation": "NO",
+  "productionEligible": false,
+  "physicalAcceptance": "NOT_RUN"
+}
