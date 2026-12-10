@@ -3,6 +3,11 @@
 # writes are inside the unselected root, not the source project or SDK54.
 set -eu
 test "${APPFORGE_R540_TERMUX_CANDIDATE:-0}" = 1
+case "${APPFORGE_R545_MATRIX_EXPORT:-0}" in
+  0) ;;
+  1) test "$1" = offline; test "${APPFORGE_DEVICE_OFFLINE:-0}" = 1 ;;
+  *) exit 64 ;;
+esac
 ROOT=/opt/appforge-device
 PREFIX="$ROOT/r545-expo-candidate"
 export PATH="$ROOT/node-26.14.0/bin:$PATH"
@@ -20,6 +25,10 @@ cd "$work"
 node -e 'const fs=require("fs");const p=JSON.parse(fs.readFileSync("package.json"));p.main="index.js";fs.writeFileSync("package.json",JSON.stringify(p));'
 printf '%s\n' '{"expo":{"name":"R545 candidate smoke","slug":"r545-candidate-smoke","jsEngine":"hermes","android":{"package":"com.appforge.research.r545"}}}' > app.json
 printf '%s\n' 'import React from "react"; import {Text} from "react-native"; import {registerRootComponent} from "expo"; function App(){return <Text>APPFORGE_R545_DEVICE_EXPORT</Text>} registerRootComponent(App);' > index.js
+if [ "${APPFORGE_R545_MATRIX_EXPORT:-0}" = 1 ]; then
+    printf '%s\n' '{"expo":{"name":"R88 Offline","slug":"r88-offline","version":"1.0.0","jsEngine":"hermes","android":{"package":"com.appforge.r88offline"}}}' > app.json
+    cp /workspace/runtime/r545-expo-matrix-index.js index.js
+fi
 case "$1" in
   warm)
     test "${APPFORGE_DEVICE_OFFLINE:-1}" = 0

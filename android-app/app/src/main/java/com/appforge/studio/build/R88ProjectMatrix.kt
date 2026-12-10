@@ -118,6 +118,8 @@ internal object R88ProjectMatrix {
                     log.appendLine("RESTORE="+id.name+" FULL_ORIGINAL_SEAL=PASS")
                     log.appendLine("R159_RESTORE_ELAPSED_MS="+((System.nanoTime()-started)/1_000_000L))
                     prepare(app,workspace,id,strictOffline)
+                    if(migrationStage!=null && id==OfflineModuleId.EXPO_REACT_NATIVE)
+                        R545ExpoCandidateInputs.requireNativeBuild(clone)
                     val repair=id in setOf(OfflineModuleId.EXPO_REACT_NATIVE,OfflineModuleId.RUST_ANDROID_NDK)
                     val online=!strictOffline && !nativeOnly && id==OfflineModuleId.EXPO_REACT_NATIVE && DownloadNetwork.allowed() && runCatching{DownloadNetwork.requireExternalConsent()}.isSuccess
                     if(repair)log.appendLine("R91_REPAIR_NETWORK="+id.name+" "+(if(online)"ALLOWED_BY_POLICY" else "OFFLINE_ONLY"))
@@ -143,6 +145,7 @@ internal object R88ProjectMatrix {
                     val result=LinuxShellEngine(app,candidateTermux=migrationStage!=null).execute("r88-"+UUID.randomUUID(),clone,workspace,
                         (if(gradleSeed)"GRADLE_RO_DEP_CACHE=/workspace/r339-gradle-seed " else "")+"APPFORGE_R159_NATIVE_ONLY="+(if(nativeOnly)"1" else "0")+" APPFORGE_R159_SEED_BYTES="+(seed?.initialBytes?:0L)+
                         " APPFORGE_R539_BUNDLE="+(if(strictOffline)"1" else "0")+
+                        " APPFORGE_R545_EXPO58_MATRIX="+(if(migrationStage!=null && id==OfflineModuleId.EXPO_REACT_NATIVE)"1" else "0")+
                         " APPFORGE_R545_NDK30_CANDIDATE="+(if(migrationStage!=null && id==OfflineModuleId.RUST_ANDROID_NDK)"1" else "0")+
                         " APPFORGE_R541_PYTHON_PROBE="+(if(strictOffline && migrationStage!=null && targets==listOf(OfflineModuleId.PYTHON_ANDROID))"1" else "0")+
                         " APPFORGE_R91_NETWORK="+(if(online)"1" else "0")+" /bin/sh /workspace/runtime/r88-project-matrix.sh "+id.name,
@@ -182,9 +185,16 @@ internal object R88ProjectMatrix {
                         require(result.output.lineSequence().count{it=="R545_NDK30_MATRIX_LINKER=PASS"}==1){"R545_NDK30_MATRIX_LINKER_REQUIRED"}
                         log.appendLine("R545_NDK30_MATRIX_LINKER=PASS")
                     }
+                    if(migrationStage!=null && id==OfflineModuleId.EXPO_REACT_NATIVE){
+                        require(result.output.lineSequence().count{it=="R545_EXPO58_MATRIX_OUTPUTS=PASS"}==1){"R545_EXPO58_MATRIX_OUTPUTS_REQUIRED"}
+                        log.appendLine("R545_EXPO58_MATRIX_OUTPUTS=PASS")
+                    }
                     require(result.output.lineSequence().count{it==sentinel+id.name}==1){"R88_MISSING_SENTINEL"}
                     val file=File(workspace,if(nativeOnly)"r159-native.so" else outputName(id))
                     require(validOutput(file,if(nativeOnly)OfflineModuleId.RUST_ANDROID_NDK else id)){"R88_ARTIFACT_INVALID"}
+                    if(migrationStage!=null && id==OfflineModuleId.EXPO_REACT_NATIVE){
+                        require(com.android.apksig.ApkVerifier.Builder(file).build().verify().isVerified){"R545_EXPO58_MATRIX_APK_SIGNATURE"}
+                    }
                     if(!strictOffline && id==OfflineModuleId.EXPO_REACT_NATIVE && !nativeOnly && !gradleSeed) {
                         val published=R339GradleSeed.persist(app,clone,canceled)
                         log.appendLine(published)

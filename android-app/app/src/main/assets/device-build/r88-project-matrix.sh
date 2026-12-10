@@ -121,6 +121,19 @@ R541_NODE_FIXTURE
    cp /workspace/windows-native-out/r88.exe /workspace/r88-output.exe
    ;;
  EXPO_REACT_NATIVE)
+   if [ "${APPFORGE_R545_EXPO58_MATRIX:-0}" = 1 ]; then
+     test "${APPFORGE_R540_TERMUX_CANDIDATE:-0}" = 1
+     test "${APPFORGE_R539_BUNDLE:-0}" = 1
+     test "${APPFORGE_R159_NATIVE_ONLY:-0}" = 0
+     echo R88_STAGE=EXPO58_OFFLINE_NATIVE
+     APPFORGE_R545_MATRIX_EXPORT=1 /bin/sh /workspace/runtime/r545-expo-candidate-smoke.sh offline
+     test -s /workspace/r88-output.apk
+     test -s /workspace/r539-output.aab
+     echo R545_EXPO58_MATRIX_OUTPUTS=PASS
+     echo R88_STAGE=ARTIFACT
+     printf 'R88_PROJECT_PASS:%s\n' "$MODULE"
+     exit 0
+   fi
    echo R88_STAGE=EXPO_NODE_PREFLIGHT
    test -x "$ROOT/node-26.14.0/bin/node" || {
      echo 'APPFORGE_R539_EXPO_NODE_MISSING' >&2

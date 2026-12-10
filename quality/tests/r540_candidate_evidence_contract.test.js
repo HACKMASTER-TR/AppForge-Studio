@@ -291,3 +291,23 @@ test('R544 candidate source copy is exclusive and candidate pin paths admit only
   assert.match(read(file),/private fun marker\(root:File\)=RecoveryPathAnchor.checkedAndroidPath\(File\(root,RECORD\)\)/);
  }
 });
+
+test('R545 sealed Expo matrix must rebuild the exact SDK58 candidate and export both new artifacts',()=>{
+ const matrix=read('R88ProjectMatrix.kt');
+ const base='../../android-app/app/src/main/assets/device-build/';
+ const shell=readFileSync(new URL(base+'r88-project-matrix.sh',import.meta.url),'utf8');
+ const smoke=readFileSync(new URL(base+'r545-expo-candidate-smoke.sh',import.meta.url),'utf8');
+ const native=readFileSync(new URL(base+'r545-expo-native-candidate.sh',import.meta.url),'utf8');
+ const fixture=readFileSync(new URL(base+'r545-expo-matrix-index.js',import.meta.url),'utf8');
+ assert.match(matrix,/if\(migrationStage!=null && id==OfflineModuleId.EXPO_REACT_NATIVE\)\s*R545ExpoCandidateInputs\.requireNativeBuild\(clone\)/);
+ assert.match(matrix,/APPFORGE_R545_EXPO58_MATRIX="\+\(if\(migrationStage!=null && id==OfflineModuleId.EXPO_REACT_NATIVE\)"1" else "0"\)/);
+ assert.match(matrix,/R545_EXPO58_MATRIX_OUTPUTS_REQUIRED/);
+ assert.match(matrix,/R545_EXPO58_MATRIX_APK_SIGNATURE/);
+ const block=shell.slice(shell.indexOf('\n EXPO_REACT_NATIVE)'),shell.indexOf('echo R88_STAGE=EXPO_NODE_PREFLIGHT'));
+ assert.match(block,/APPFORGE_R545_MATRIX_EXPORT=1 \/bin\/sh \/workspace\/runtime\/r545-expo-candidate-smoke\.sh offline/);
+ assert.match(block,/test -s \/workspace\/r88-output\.apk/);
+ assert.match(block,/test -s \/workspace\/r539-output\.aab/);
+ assert.match(smoke,/com\.appforge\.r88offline/);
+ assert.match(native,/dst\.open\("xb"\)/);
+ for(const token of ['R88 {6 * 7}','SAFE AREA TOP','SAFE AREA BOTTOM','Klavye testi','registerRootComponent(App)'])assert.ok(fixture.includes(token));
+});

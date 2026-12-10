@@ -60,4 +60,16 @@ for name in sys.argv[1:]:
         names=z.namelist()
         assert any(prefix+"lib/arm64-v8a/"+n in names for n in ("libhermesvm.so","libhermes.so"))
 PY
+# Export only a new offline matrix output from this disposable workspace.
+if [ "$mode" = offline ] && [ "$APPFORGE_DEVICE_OFFLINE" = 1 ] && [ "${APPFORGE_R545_MATRIX_EXPORT:-0}" = 1 ]; then
+  "$aapt2" dump badging "$apk" > /workspace/r545-expo-matrix-badging.txt
+  grep -F "package: name='com.appforge.r88offline'" /workspace/r545-expo-matrix-badging.txt
+  python3 - "$apk" "$aab" <<'COPY'
+import pathlib,shutil,sys
+pairs=[(pathlib.Path(sys.argv[1]),pathlib.Path("/workspace/r88-output.apk")),(pathlib.Path(sys.argv[2]),pathlib.Path("/workspace/r539-output.aab"))]
+assert all(s.is_file() and not s.is_symlink() and not d.exists() and not d.is_symlink() for s,d in pairs)
+for src,dst in pairs:
+    with src.open("rb") as i,dst.open("xb") as o:shutil.copyfileobj(i,o,1024*1024)
+COPY
+fi
 echo "R545_EXPO58_DEVICE_NATIVE_BUILD=PASS MODE=$mode RUNTIME_INVOCATION=NOT_RUN AAB_CONFIG=PENDING ACTIVATION=NO"
