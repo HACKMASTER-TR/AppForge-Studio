@@ -98,10 +98,67 @@ def main():
                 elf(target,out,"rust",work,"Java_com_appforge_r543_RustProbe_value")
                 report["rustSoSha256"]=hashlib.sha256(target.read_bytes()).hexdigest()
                 report["checks"]["rust-jni"]="PASS"
-            except Exception as e:report["checks"]["rust-jni"]={"status":"FAIL","error":str(e)}
+                # Exercise production Cargo builder on a private copy of the real example.
+                import os,time,re
+                project=work/"cargo-jni"
+                fixture=ROOT/"examples/rust-android-jni"
+                project.mkdir()
+                for name in ("Cargo.toml","Cargo.lock"):
+                    shutil.copy2(fixture/name,project/name)
+                shutil.copytree(fixture/"src",project/"src")
+                lock=hashlib.sha256((project/"Cargo.lock").read_bytes()).hexdigest()
+                cargo_home=work/"cargo-home";cargo_home.mkdir()
+                builder=ROOT/"android-app/app/src/main/assets/device-build/rust-project.py"
+                env=os.environ.copy()
+                env.update(CARGO_HOME=str(cargo_home),CARGO_NET_OFFLINE="true",
+                           APPFORGE_R532_STABLE_NATIVE_PATH="1",
+                           R543_HOST_NETNS=os.readlink("/proc/self/ns/net"))
+                preflight='python3 -c "import socket,os,json,subprocess; assert os.geteuid()!=0 and os.readlink(\\"/proc/self/ns/net\\")!=os.environ[\\"R543_HOST_NETNS\\"]; assert sorted(n for _,n in socket.if_nameindex())==[\\"lo\\"]; routes=[r for f in (\\"-4\\",\\"-6\\") for r in json.loads(subprocess.check_output([\\"ip\\",\\"-j\\",f,\\"route\\",\\"show\\",\\"table\\",\\"all\\"]))]; assert all(r.get(\\"dev\\")==\\"lo\\" and r.get(\\"dst\\")!=\\"default\\" and not any(k in r for k in (\\"gateway\\",\\"via\\",\\"multipath\\")) for r in routes),routes"; exec "$@"'
+                command=["sudo","unshare","--net","--","bash","-euc",'ip link set dev lo up; exec "$@"',"bash",
+                         "runuser","-u",os.environ["USER"],"--","env","-i",
+                         *[k+"="+env[k] for k in ("PATH","HOME","CARGO_HOME","CARGO_NET_OFFLINE","APPFORGE_R532_STABLE_NATIVE_PATH","R543_HOST_NETNS")],
+                         "bash","-euc",preflight,"bash",sys.executable,"-I","-S",str(builder),str(project),
+                         "--target","aarch64-linux-android","--prefix",str(rustc.parent.parent),"--linker",str(wrapper),
+                         "--source-execution-consent"]
+                report["cargoReplay"]={}
+                for phase in ("cold","repeat","changed"):
+                    if phase=="changed":
+                        f=project/"src/lib.rs"
+                        original=f.read_text()
+                        assert original.count("{ 42 }")==1
+                        time.sleep(1.1)
+                        f.write_text(original.replace("{ 42 }","{ 43 }"))
+                    started=time.monotonic_ns()
+                    proc=subprocess.run(command,cwd=project,env=env,stdout=subprocess.PIPE,
+                                        stderr=subprocess.STDOUT,text=True,timeout=240)
+                    (out/("cargo-"+phase+".log")).write_text(proc.stdout)
+                    if proc.returncode:raise RuntimeError("Cargo "+phase+" failed: "+proc.stdout[-1800:])
+                    receipt=json.loads(proc.stdout.strip().splitlines()[-1])
+                    assert receipt["state"]=="ARTIFACT_BUILT_NOT_APP_ACCEPTED" and receipt["lockSha256"]==lock
+                    assert hashlib.sha256((project/"Cargo.lock").read_bytes()).hexdigest()==lock
+                    assert len(receipt["artifacts"])==1
+                    item=receipt["artifacts"][0]
+                    binary=project/item["path"]
+                    assert binary.resolve().is_relative_to(project/"target/aarch64-linux-android")
+                    assert hashlib.sha256(binary.read_bytes()).hexdigest()==item["sha256"]
+                    elf(binary,out,"cargo-"+phase,work,"Java_com_example_rustjni_MainActivity_rustAnswer")
+                    count=re.search(r"R531_CARGO_TASKS FRESH=(\d+) COMPILED=(\d+)",proc.stdout)
+                    assert count,"Cargo task evidence missing"
+                    fresh,compiled=map(int,count.groups())
+                    report["cargoReplay"][phase]={"ms":(time.monotonic_ns()-started)//1000000,"fresh":fresh,"compiled":compiled,"sha256":item["sha256"],"bytes":item["bytes"]}
+                    if phase=="cold":assert compiled>0
+                    if phase=="repeat":assert fresh>0 and compiled==0
+                    if phase=="changed":assert compiled>0
+                assert report["cargoReplay"]["cold"]["sha256"]==report["cargoReplay"]["repeat"]["sha256"]
+                assert report["cargoReplay"]["cold"]["sha256"]!=report["cargoReplay"]["changed"]["sha256"]
+                report["checks"]["rust-cargo-offline-replay"]="PASS"
+
+            except Exception as e:
+                name="rust-cargo-offline-replay" if report["checks"].get("rust-jni")=="PASS" else "rust-jni"
+                report["checks"][name]={"status":"FAIL","error":str(e)}
     except Exception as e:report["error"]=str(e)
     finally:
         shutil.rmtree(work)
         (out/"report.json").write_text(json.dumps(report,indent=2));print(json.dumps(report),flush=True)
-    return 0 if len(report["checks"])==(3 if "--rust" in sys.argv[2:] else 2) and all(x=="PASS" for x in report["checks"].values()) else 1
+    return 0 if len(report["checks"])==(4 if "--rust" in sys.argv[2:] else 2) and all(x=="PASS" for x in report["checks"].values()) else 1
 if __name__=="__main__":raise SystemExit(main())

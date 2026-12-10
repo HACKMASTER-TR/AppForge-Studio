@@ -51,6 +51,7 @@ jobs:
           test "$(dpkg-query -W -f='${Version}' lld-21)" = "$version"
           dpkg-query -W clang-21 lld-21 libllvm21 | tee arm64-compiler-evidence/installed.txt
           sha256sum "$(readlink -f "$(command -v clang-21)")" "$(readlink -f "$(command -v ld.lld-21)")" | tee arm64-compiler-evidence/binaries.sha256
+      - run: python3 -m py_compile scripts/r543-arm64-ndk-study.py
       - run: python3 scripts/r543-arm64-ndk-study.py arm64-ndk-evidence --rust
       - uses: actions/upload-artifact@v4
         if: always()
