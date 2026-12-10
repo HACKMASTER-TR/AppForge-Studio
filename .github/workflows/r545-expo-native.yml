@@ -88,6 +88,7 @@ jobs:
           readelf -h "$dest/libappforge_jsi.so" | tee "$GITHUB_WORKSPACE/native-evidence/rust-elf.txt"
           readelf -Ws "$dest/libappforge_jsi.so" > "$GITHUB_WORKSPACE/native-evidence/rust-symbols.txt"
           grep -F appforge_jsi_answer "$GITHUB_WORKSPACE/native-evidence/rust-symbols.txt"
+      # R546: rerun the 36-only host reproduction after the independent Foojay resolution failure.
       - name: Reproduce device SDK build-tools inventory
         run: |
           set -euo pipefail

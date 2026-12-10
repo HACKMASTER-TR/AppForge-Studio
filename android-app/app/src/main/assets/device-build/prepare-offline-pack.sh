@@ -30,6 +30,12 @@ export ANDROID_HOME="$SDK"
 export GRADLE_USER_HOME="/root/.gradle-appforge"
 export NPM_CONFIG_CACHE="$ROOT/npm-cache-v1"
 export NPM_CONFIG_UPDATE_NOTIFIER=false
+workers=2
+if [ "${APPFORGE_R540_TERMUX_CANDIDATE:-0}" = 1 ]; then
+  workers="${APPFORGE_R546_WORKERS:-2}"
+  case "$workers" in 1|2|3|4) ;; *) exit 64 ;; esac
+  echo "R546_INSTALL_WORKERS=$workers PRESSURE=${APPFORGE_R546_PRESSURE:-UNKNOWN}"
+fi
 
 test -x "$JAVA_HOME/bin/java"
 test -x "$GRADLE"
@@ -186,7 +192,7 @@ gradle_warmup() {
 
     if "$GRADLE" "$@" \
       -p "$gw_project" \
-      --no-daemon --no-configuration-cache \
+      --no-daemon --no-configuration-cache --max-workers="$workers" \
       --console=plain >"$gw_log" 2>&1
     then
       tail -80 "$gw_log"

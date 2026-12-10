@@ -376,10 +376,24 @@ test('R545 Expo retry only preserves an explicitly selected interrupted owner an
  assert.doesNotMatch(r,/deleteRecursively|REPLACE_EXISTING|\.delete\(/);
  assert.match(p,/R545_EXPO_RETRY_ALREADY_ATTESTED/);
  assert.match(ui,/retryInterruptedExpo=r540Selected!=null && r545RetryExpo/);
- assert.match(i,/if\(id==OfflineModuleId.EXPO_REACT_NATIVE && !\(migrationStage!=null && target==OfflineModuleId.EXPO_REACT_NATIVE\)\)/);
+ assert.match(i,/if\(id==OfflineModuleId.EXPO_REACT_NATIVE && !\(migrationStage!=null && target in setOf\(OfflineModuleId.EXPO_REACT_NATIVE,OfflineModuleId.RUST_ANDROID_NDK\)\)\)/);
  assert.match(i,/R545ExpoCandidateInputs.recordNativeBuild\(staged\)/);
  assert.match(native,/--init-script \/workspace\/runtime\/r199-expo-build-tools.init.gradle/);
  assert.match(native,/R545_EXPO_BUILD_TOOLS_PREFLIGHT=PASS/);
  assert.match(native,/--offline/);
  assert.match(native,/:app:assembleRelease :app:bundleRelease/);
+});
+
+test('R546 candidate installation avoids redundant legacy fixtures but retains native and offline acceptance',()=>{
+ const i=read('IsolatedModuleInstallerV3.kt'),m=read('OfflineBuildPackManager.kt'),r=read('R546DeviceResources.kt');
+ assert.match(i,/val expo58AndroidDependency=migrationStage!=null && target==OfflineModuleId.EXPO_REACT_NATIVE && id==OfflineModuleId.ANDROID_CORE/);
+ assert.match(i,/setupCommands.filterNot\{expo58AndroidDependency && it=="prepare-offline-pack.sh android"\}/);
+ assert.match(i,/if\(id in setOf\(OfflineModuleId.ANDROID_CORE,OfflineModuleId.PYTHON_ANDROID\) && !expo58AndroidDependency\)/);
+ assert.match(i,/module-functional-test.sh/);
+ assert.match(i,/R545ExpoCandidateInputs.recordNativeBuild\(staged\)/);
+ assert.match(i,/R545Ndk30Install.record\(staged,auth\)/);
+ assert.match(m,/R546DeviceResources.prefix\(context\)/);
+ assert.match(r,/currentThermalStatus/);
+ assert.match(r,/getMemoryInfo/);
+ assert.match(r,/R546ResourcePolicy.decide/);
 });

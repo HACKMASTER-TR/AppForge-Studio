@@ -6,6 +6,13 @@ internal object R546ResourcePolicy {
     enum class Pressure { NORMAL, PRESSURE, CRITICAL, UNKNOWN }
     data class Decision(val state: Pressure, val gradleWorkers: Int, val metroWorkers: Int,
                         val cargoJobs: Int, val admitHeavyTask: Boolean)
+    // Allow a modest increase only with measured RAM headroom; never use all cores.
+    fun installBaseline(availableBytes:Long?):Int=when{
+        availableBytes==null->2
+        availableBytes>=6L*1024*1024*1024->4
+        availableBytes>=4L*1024*1024*1024->3
+        else->2
+    }
     fun decide(availableBytes: Long?, lowMemory: Boolean?, thermalStatus: Int?,
                processors: Int, baseline: Int): Decision {
         require(processors > 0 && baseline > 0)

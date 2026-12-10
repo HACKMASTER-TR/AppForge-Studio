@@ -480,8 +480,10 @@ internal object IsolatedModuleInstallerV3 {
                         }
                     }
                     seedToolArchive(sharedArchiveRoot, staged, workspace, id, archives.getValue(id))
-                    for (command in commands(id, File(staged,
-                            "opt/appforge-device/rust-1.100.1/bin/rustc").isFile)) {
+                    val expo58AndroidDependency=migrationStage!=null && target==OfflineModuleId.EXPO_REACT_NATIVE && id==OfflineModuleId.ANDROID_CORE
+                    val setupCommands=commands(id,File(staged,
+                            "opt/appforge-device/rust-1.100.1/bin/rustc").isFile)
+                    for (command in setupCommands.filterNot{expo58AndroidDependency && it=="prepare-offline-pack.sh android"}) {
                         job.ensureActive(); control.checkpoint()
                         if (OfflineBuildPackManager.hasValidatedInternet(app))
                             DownloadNetwork.requireExternalConsent()
@@ -508,7 +510,7 @@ internal object IsolatedModuleInstallerV3 {
                     // pinned application fixture and require the offline APK result.
                     // The fixed fixture can warm missing pinned caches only during
                     // this explicitly approved module installation, never a user build.
-                    if(id==OfflineModuleId.EXPO_REACT_NATIVE && !(migrationStage!=null && target==OfflineModuleId.EXPO_REACT_NATIVE)) {
+                    if(id==OfflineModuleId.EXPO_REACT_NATIVE && !(migrationStage!=null && target in setOf(OfflineModuleId.EXPO_REACT_NATIVE,OfflineModuleId.RUST_ANDROID_NDK))) {
                         val allowWarmup=OfflineBuildPackManager.hasValidatedInternet(app)
                         if(allowWarmup)DownloadNetwork.requireExternalConsent()
                         onProgress(observed(ModuleProgress(id,operation,ModulePhase.PREPARING,
@@ -521,9 +523,12 @@ internal object IsolatedModuleInstallerV3 {
                             "OFFLINE_EXPO_APK_ACCEPTANCE_INVALID"
                         }
                     }
-                    if(id==OfflineModuleId.EXPO_REACT_NATIVE && migrationStage!=null && target==OfflineModuleId.EXPO_REACT_NATIVE)
+                    if(id==OfflineModuleId.EXPO_REACT_NATIVE && migrationStage!=null && target in setOf(OfflineModuleId.EXPO_REACT_NATIVE,OfflineModuleId.RUST_ANDROID_NDK))
                         onProgress(observed(ModuleProgress(id,operation,ModulePhase.PREPARING,
-                            detail="R545: SDK54 tam APK testi tekrarlanmıyor; Expo58 gerçek çevrimdışı APK/AAB testi zorunlu.")))
+                            detail="R546: SDK54 tam APK testi tekrarlanmıyor; seçilen motorun gerçek çevrimdışı testi zorunlu.")))
+                    if(expo58AndroidDependency)
+                        onProgress(observed(ModuleProgress(id,operation,ModulePhase.PREPARING,
+                            detail="R546: Expo58 bağımlılığında eski Android Gradle derlemesi tekrarlanmıyor.")))
                     // For standalone Node and Windows module installs, exercise
                     // the production build scripts as well as interpreter/compiler probes.
                     if(id==target && id in setOf(OfflineModuleId.NODE_WEB,OfflineModuleId.WINDOWS_NATIVE)) {
@@ -541,7 +546,7 @@ internal object IsolatedModuleInstallerV3 {
                     // fresh warmup project and Gradle --offline before acceptance.
                     // This is a Gradle offline resolution gate, not a network sandbox
                     // or a promise that arbitrary future project dependencies exist.
-                    if(id in setOf(OfflineModuleId.ANDROID_CORE,OfflineModuleId.PYTHON_ANDROID)) {
+                    if(id in setOf(OfflineModuleId.ANDROID_CORE,OfflineModuleId.PYTHON_ANDROID) && !expo58AndroidDependency) {
                         val mode=if(id==OfflineModuleId.ANDROID_CORE)"android" else "python"
                         OfflineBuildPackManager.executeIsolatedForAcceptance(app,staged,
                             workspace,id,operation,

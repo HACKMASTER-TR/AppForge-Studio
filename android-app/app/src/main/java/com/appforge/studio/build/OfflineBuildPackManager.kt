@@ -806,7 +806,7 @@ internal object OfflineBuildPackManager {
         } else require(rootfs.canonicalFile.toPath().startsWith(
             File(context.noBackupFilesDir,"isolated-modules-v1").canonicalFile.toPath()))
         execute(LinuxShellEngine(context,candidateTermux=migrationStage!=null),rootfs,workspace,"isolated-${module.name.lowercase()}",
-            (if(migrationStage!=null)"APPFORGE_R540_TERMUX_CANDIDATE=1 " else "")+command,
+            (if(migrationStage!=null)"APPFORGE_R540_TERMUX_CANDIDATE=1 "+R546DeviceResources.prefix(context) else "")+command,
             module,operation,progress,control,r2Authorized=true,
                 diagnosticBase=context.noBackupFilesDir)
     }

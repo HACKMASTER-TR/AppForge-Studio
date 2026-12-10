@@ -2,6 +2,16 @@ package com.appforge.studio.build
 import org.junit.Assert.*
 import org.junit.Test
 class R546ResourcePolicyTest {
+    @Test fun installationHeadroomBounds() {
+        val gib=1024L*1024*1024
+        assertEquals(2,R546ResourcePolicy.installBaseline(null))
+        assertEquals(2,R546ResourcePolicy.installBaseline(4*gib-1))
+        assertEquals(3,R546ResourcePolicy.installBaseline(4*gib))
+        assertEquals(4,R546ResourcePolicy.installBaseline(6*gib))
+        assertEquals(2,R546ResourcePolicy.decide(8*gib,false,3,8,4).gradleWorkers)
+        assertEquals(1,R546ResourcePolicy.decide(8*gib,false,4,8,4).gradleWorkers)
+        assertEquals(2,R546ResourcePolicy.decide(8*gib,false,null,8,4).gradleWorkers)
+    }
     @Test fun neverRaisesBaseline() {
         val d=R546ResourcePolicy.decide(8L*1024*1024*1024,false,0,8,3)
         assertEquals(3,d.gradleWorkers);assertTrue(d.admitHeavyTask)

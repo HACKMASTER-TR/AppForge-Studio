@@ -15,6 +15,9 @@ test "$(node -p process.arch)" = arm64
 test "$(node -p process.versions.node)" = 26.14.0
 export CI=1 EXPO_NO_TELEMETRY=1 NPM_CONFIG_UPDATE_NOTIFIER=false
 export NPM_CONFIG_CACHE="$PREFIX/npm-cache"
+workers="${APPFORGE_R546_WORKERS:-2}"
+case "$workers" in 1|2|3|4) ;; *) exit 64 ;; esac
+echo "R546_EXPO_METRO_WORKERS=$workers PRESSURE=${APPFORGE_R546_PRESSURE:-UNKNOWN}"
 work="$(mktemp -d "$ROOT/.r545-expo-smoke.XXXXXXXX")"
 trap 'rm -rf -- "$work"' EXIT
 trap 'exit 130' INT
@@ -42,7 +45,7 @@ case "$1" in
     npm ci --offline --ignore-scripts --strict-peer-deps --engine-strict --no-audit --no-fund --registry=https://registry.npmjs.org/
     node /workspace/runtime/r545-hermes-arm64-admit.cjs install "$PREFIX/hermes" "$work"
     /bin/sh /workspace/runtime/r545-hermes-guest-smoke.sh "$PREFIX/hermes"
-    node node_modules/expo/bin/cli export --platform android --output-dir "$work/export" --source-maps external --max-workers 2
+    node node_modules/expo/bin/cli export --platform android --output-dir "$work/export" --source-maps external --max-workers "$workers"
     node -e '
       const fs=require("fs"),path=require("path"),assert=require("assert/strict");
       let h=0,m=0;

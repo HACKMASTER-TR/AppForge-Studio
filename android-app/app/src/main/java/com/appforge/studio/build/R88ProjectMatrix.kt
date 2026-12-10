@@ -146,6 +146,7 @@ internal object R88ProjectMatrix {
                         (if(gradleSeed)"GRADLE_RO_DEP_CACHE=/workspace/r339-gradle-seed " else "")+"APPFORGE_R159_NATIVE_ONLY="+(if(nativeOnly)"1" else "0")+" APPFORGE_R159_SEED_BYTES="+(seed?.initialBytes?:0L)+
                         " APPFORGE_R539_BUNDLE="+(if(strictOffline)"1" else "0")+
                         " APPFORGE_R540_TERMUX_CANDIDATE="+(if(migrationStage!=null)"1" else "0")+
+                        " "+(if(migrationStage!=null)R546DeviceResources.prefix(app) else "")+
                         " APPFORGE_R545_EXPO58_MATRIX="+(if(migrationStage!=null && id==OfflineModuleId.EXPO_REACT_NATIVE)"1" else "0")+
                         " APPFORGE_R545_NDK30_CANDIDATE="+(if(migrationStage!=null && id==OfflineModuleId.RUST_ANDROID_NDK)"1" else "0")+
                         " APPFORGE_R541_PYTHON_PROBE="+(if(strictOffline && migrationStage!=null && targets==listOf(OfflineModuleId.PYTHON_ANDROID))"1" else "0")+

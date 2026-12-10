@@ -45,7 +45,10 @@ test -x "$gradle"
 node /workspace/runtime/r545-expo-native-prebuild.cjs
 printf 'sdk.dir=%s\n' "$ANDROID_HOME" > android/local.properties
 cd android
-set -- --no-daemon --no-configuration-cache --no-build-cache --rerun-tasks --max-workers=2 --console=plain --stacktrace --init-script /workspace/runtime/r199-expo-build-tools.init.gradle "-Pandroid.aapt2FromMavenOverride=$aapt2" -Pandroid.builder.sdkDownload=false -PreactNativeArchitectures=arm64-v8a
+workers="${APPFORGE_R546_WORKERS:-2}"
+case "$workers" in 1|2|3|4) ;; *) exit 64 ;; esac
+echo "R546_EXPO_NATIVE_WORKERS=$workers PRESSURE=${APPFORGE_R546_PRESSURE:-UNKNOWN}"
+set -- --no-daemon --no-configuration-cache --no-build-cache --rerun-tasks --max-workers="$workers" --console=plain --stacktrace --init-script /workspace/runtime/r199-expo-build-tools.init.gradle "-Pandroid.aapt2FromMavenOverride=$aapt2" -Pandroid.builder.sdkDownload=false -PreactNativeArchitectures=arm64-v8a
 if [ "$mode" = offline ]; then set -- "$@" --offline; fi
 log="/workspace/r545-expo-native-$mode.log"
 echo "R545_EXPO58_NATIVE_GRADLE_MODE=$mode BUILD_TOOLS=36.0.0"
