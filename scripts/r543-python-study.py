@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Standalone Chaquopy candidate build. Does not modify the active app/template."""
-import hashlib,json,os,pathlib,shutil,subprocess,sys,zipfile,time
+import hashlib,json,os,pathlib,shutil,subprocess,sys,zipfile
+from r543_python_prepare_retry import prepare
 def run(cmd,cwd,out,name,env):
     with (out/(name+".log")).open("w") as log:
         p=subprocess.run(cmd,cwd=cwd,env=env,stdout=log,stderr=subprocess.STDOUT,timeout=900)
@@ -35,19 +36,9 @@ def main():
         (main/"python/probe.py").write_text('def run():\n    return "APPFORGE_R543_PYTHON_42"\n')
         env=os.environ.copy();env["GRADLE_USER_HOME"]=str(root/"gradle-home")
         args=["gradle","--no-daemon","--max-workers=2","--console=plain"]
-        for attempt in range(1,4):
-            name="prepare" if attempt==1 else "prepare-retry-"+str(attempt)
-            try:
-                run(args+(["--refresh-dependencies"] if attempt>1 else [])+["assembleRelease","bundleRelease"],root,out,name,env)
-                report["prepareAttempts"]=attempt
-                break
-            except RuntimeError:
-                detail=(out/(name+".log")).read_text()
-                missing="Plugin [id: 'com.chaquo.python', version: '17.2.0'" in detail and "was not found" in detail
-                unsafe=any(x in detail.lower() for x in ("checksum mismatch","hash mismatch","signature invalid","pkix","sslhandshakeexception","401 unauthorized","403 forbidden","404 not found","compilation error"))
-                if attempt==3 or not missing or unsafe:raise
-                print("R543_CHAQUOPY_MARKER_RESOLUTION_RETRY="+str(attempt),flush=True)
-                time.sleep(15*attempt)
+        _,report["prepareAttempts"]=prepare(
+            lambda name,refresh:run(args+(["--refresh-dependencies"] if refresh else [])+["assembleRelease","bundleRelease"],root,out,name,env),
+            lambda name:(out/(name+".log")).read_text(),"17.2.0")
         for phase in ("initial","offline"):
             if phase=="offline":
                 run(args+["--offline","clean","assembleRelease","bundleRelease"],root,out,"offline",env)

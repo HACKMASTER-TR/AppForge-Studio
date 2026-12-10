@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Research copy of the real AppForge Python template; no APK release or device mutation."""
 import hashlib, json, os, pathlib, shutil, subprocess, sys, time, zipfile
+from r543_python_prepare_retry import prepare
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 TEMPLATE=ROOT/"android-app/app/src/main/assets/device-build/python-template"
 def digest(p):
@@ -53,7 +54,9 @@ def main():
         env["GRADLE_USER_HOME"]=str(work/"gradle-home")
         args=["gradle","--no-daemon","--max-workers=2","--console=plain"]
         tasks=["assembleRelease","bundleRelease"]
-        report["prepareMs"]=run(args+tasks,project,env,out/"prepare.log")
+        report["prepareMs"],report["prepareAttempts"]=prepare(
+            lambda name,refresh:run(args+(["--refresh-dependencies"] if refresh else [])+tasks,project,env,out/(name+".log")),
+            lambda name:(out/(name+".log")).read_text(),version)
         # Actual host template, no synthetic replacement activity or Python bridge.
         for phase in ("cold","repeat","changed"):
             if phase=="changed":

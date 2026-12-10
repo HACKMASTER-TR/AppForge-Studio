@@ -14,6 +14,8 @@ on:
       - 'android-app/app/src/main/assets/device-build/rust-git.py'
       - 'scripts/r543-python-study.py'
       - 'scripts/r543-python-template-study.py'
+      - 'scripts/r543_python_prepare_retry.py'
+      - 'quality/tests/test_r543_python_prepare_retry.py'
       - 'android-app/app/src/main/assets/device-build/python-template/**'
   workflow_dispatch:
 permissions:
@@ -117,6 +119,7 @@ jobs:
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
           "$SDKMANAGER" --channel=3 'platforms;android-37.0'
           if [ ! -e "$ANDROID_HOME/platforms/android-37" ]; then ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"; fi
+      - run: python3 quality/tests/test_r543_python_prepare_retry.py
       - run: python3 scripts/r543-python-study.py python-evidence
       - uses: actions/upload-artifact@v4
         if: always()
