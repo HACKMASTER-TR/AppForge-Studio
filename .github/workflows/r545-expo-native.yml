@@ -4,6 +4,9 @@ on:
     branches: [candidate/r539-unified-stable-engines]
     paths:
       - 'scripts/r545-expo-native-study.py'
+      - 'scripts/r545-check-16k.py'
+      - 'scripts/r545-gradle-closure.py'
+      - 'quality/tests/test_r545_native_closure.py'
       - '.github/workflows/r545-expo-native.yml'
   workflow_dispatch:
 permissions:
@@ -28,6 +31,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Isolated Gradle home and admission unit tests
+        run: |
+          python3 -m unittest discover -s quality/tests -p test_r545_native_closure.py
+          echo "GRADLE_USER_HOME=$RUNNER_TEMP/gradle-warm" >> "$GITHUB_ENV"
       - name: Exact beta-free npm closure and authored Rust fixture
         env:
           GH_TOKEN: ${{ github.token }}
@@ -74,7 +81,7 @@ jobs:
           test -x "$linker"
           export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$linker"
           cd "$RUNNER_TEMP/derived"
-          cargo +1.100.1 build --locked --offline --release --target aarch64-linux-android
+          RUSTFLAGS='-C link-arg=-Wl,-z,max-page-size=16384' cargo +1.100.1 build --locked --offline --release --target aarch64-linux-android
           dest=android/app/src/main/jniLibs/arm64-v8a
           mkdir -p "$dest"
           cp target/aarch64-linux-android/release/libappforge_jsi.so "$dest/"
@@ -88,6 +95,9 @@ jobs:
           bash gradlew --no-daemon --stacktrace -PreactNativeArchitectures=arm64-v8a :app:assembleRelease :app:bundleRelease 2>&1 | tee "$GITHUB_WORKSPACE/native-evidence/native-warm.log"
           cd "$GITHUB_WORKSPACE"
           python3 scripts/r545-expo-native-study.py inspect "$RUNNER_TEMP/derived" WARM native-evidence/warm.json 2>&1 | tee native-evidence/warm-inspect.log
+      - name: Transfer verified dependency files into a fresh Gradle home
+        run: |
+          python3 scripts/r545-gradle-closure.py "$GRADLE_USER_HOME" "$RUNNER_TEMP/gradle-restored" native-evidence/gradle-closure.json
       - name: Fresh task execution without network
         run: |
           set -o pipefail
@@ -111,7 +121,7 @@ jobs:
             user="$1"; shift
             # Drop privileges before running any project or Gradle code.
             exec runuser -u "$user" -- "$@"
-          ' _ "$(id -un)" env "PATH=$PATH" "HOME=$HOME" "JAVA_HOME=$JAVA_HOME" "ANDROID_HOME=$ANDROID_HOME" "ANDROID_SDK_ROOT=$ANDROID_HOME" CI=1 EXPO_OFFLINE=1 EXPO_NO_TELEMETRY=1 bash -e -o pipefail -c '
+          ' _ "$(id -un)" env "PATH=$PATH" "HOME=$HOME" "JAVA_HOME=$JAVA_HOME" "ANDROID_HOME=$ANDROID_HOME" "ANDROID_SDK_ROOT=$ANDROID_HOME" "GRADLE_USER_HOME=$RUNNER_TEMP/gradle-restored" CI=1 EXPO_OFFLINE=1 EXPO_NO_TELEMETRY=1 bash -e -o pipefail -c '
             test "$(id -u)" -ne 0
             python3 -c "import socket; s=socket.socket(); s.bind((\"127.0.0.1\",0)); s.close(); print(\"R545_LOCAL_IPC=PASS\")"
             # Clean and compile in the same offline namespace.
@@ -120,6 +130,18 @@ jobs:
           ' 2>&1 | tee "$GITHUB_WORKSPACE/native-evidence/native-offline.log"
           cd "$GITHUB_WORKSPACE"
           python3 scripts/r545-expo-native-study.py inspect "$RUNNER_TEMP/derived" OFFLINE native-evidence/offline.json 2>&1 | tee native-evidence/offline-inspect.log
+          echo R545_GRADLE_RESTORED_HOME_OFFLINE=PASS
+      - name: Real APK and AAB native 16KiB alignment gates
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/derived/android/app/build/outputs"
+          mapfile -t apks < <(find "$root/apk/release" -name '*.apk' -type f)
+          mapfile -t aabs < <(find "$root/bundle/release" -name '*.aab' -type f)
+          test "${#apks[@]}" -eq 1
+          test "${#aabs[@]}" -eq 1
+          python3 scripts/r545-check-16k.py "${apks[0]}" --zipalign "$ANDROID_HOME/build-tools/36.0.0/zipalign" --report native-evidence/apk-16k.json
+          python3 scripts/r545-check-16k.py "${aabs[0]}" --report native-evidence/aab-16k.json
+          echo R545_NATIVE_ELF_AND_APK_ZIP_ALIGNMENT=PASS AAB_CONFIG=PENDING PHYSICAL=NOT_RUN
       - uses: actions/upload-artifact@v4
         if: always()
         with:

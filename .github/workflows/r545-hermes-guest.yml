@@ -1,0 +1,39 @@
+name: R545 pinned Hermes guest compatibility smoke
+on:
+  push:
+    branches: [candidate/r539-unified-stable-engines]
+    paths:
+      - '.github/workflows/r545-hermes-guest.yml'
+      - 'android-app/app/src/main/assets/device-build/r545-hermes-guest-smoke.sh'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  guest:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.14.0'
+      - name: Acquire exact pinned research artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download 48601221265 --repo HACKMASTER-TR/AppForge-Studio --name r545-hermes-arm64-pinned-candidate --dir "$RUNNER_TEMP/hermes"
+      - name: Native ARM64 offline guest smoke, not Samsung PRoot
+        run: |
+          set -euo pipefail
+          sudo unshare --net -- bash -c '
+            set -euo pipefail
+            ip link set lo up
+            test "$(ip -o link show | wc -l)" -eq 1
+            test -z "$(ip -4 route show table main)"
+            test -z "$(ip -6 route show table main)"
+            u="$1"; shift
+            exec runuser -u "$u" -- "$@"
+          ' _ "$(id -un)" env "PATH=$PATH" sh android-app/app/src/main/assets/device-build/r545-hermes-guest-smoke.sh "$RUNNER_TEMP/hermes"
+          echo R545_GUEST_HOST_SMOKE=PASS SAMSUNG_PROOT=NOT_RUN
