@@ -43,7 +43,18 @@ def main():
         resources=[p for p in (work/"target/lib/clang").iterdir() if (p/"include/stddef.h").is_file()]
         if len(resources)!=1:raise ValueError("Ambiguous NDK compiler resource directory")
         res=resources[0]
-        cc=shutil.which("clang-21");cxx=shutil.which("clang++-21");lld=shutil.which("ld.lld-21")
+        import os
+        private=os.environ.get("R543_PRIVATE_LLVM_ROOT")
+        if private:
+            prefix=pathlib.Path(private).resolve()
+            bindir=prefix/"usr/lib/llvm-21/bin"
+            cc,cxx,lld=map(str,(bindir/"clang",bindir/"clang++",bindir/"ld.lld"))
+            assert all(pathlib.Path(x).resolve().is_relative_to(prefix) for x in (cc,cxx,lld))
+            os.environ["LD_LIBRARY_PATH"]=str(prefix/"usr/lib/aarch64-linux-gnu")+":"+str(prefix/"usr/lib/llvm-21/lib")
+            report["compilerOrigin"]="PRIVATE_SIGNED_LLVM21_PACKAGES"
+        else:
+            cc=shutil.which("clang-21");cxx=shutil.which("clang++-21");lld=shutil.which("ld.lld-21")
+            report["compilerOrigin"]="INSTALLED_HOST_TOOLS"
         if not all((cc,cxx,lld)):raise ValueError("Native clang/clang++/lld 21 not available")
         for name,exe in [("clang",cc),("clang++",cxx),("lld",lld)]:
             with pathlib.Path(exe).open("rb") as f:
@@ -116,7 +127,7 @@ def main():
                 preflight='python3 -c "import socket,os,json,subprocess; assert os.geteuid()!=0 and os.readlink(\\"/proc/self/ns/net\\")!=os.environ[\\"R543_HOST_NETNS\\"]; assert sorted(n for _,n in socket.if_nameindex())==[\\"lo\\"]; routes=[r for f in (\\"-4\\",\\"-6\\") for r in json.loads(subprocess.check_output([\\"ip\\",\\"-j\\",f,\\"route\\",\\"show\\",\\"table\\",\\"all\\"]))]; assert all(r.get(\\"dev\\")==\\"lo\\" and r.get(\\"dst\\")!=\\"default\\" and not any(k in r for k in (\\"gateway\\",\\"via\\",\\"multipath\\")) for r in routes),routes"; exec "$@"'
                 command=["sudo","unshare","--net","--","bash","-euc",'ip link set dev lo up; exec "$@"',"bash",
                          "runuser","-u",os.environ["USER"],"--","env","-i",
-                         *[k+"="+env[k] for k in ("PATH","HOME","CARGO_HOME","CARGO_NET_OFFLINE","APPFORGE_R532_STABLE_NATIVE_PATH","R543_HOST_NETNS")],
+                         *[k+"="+env[k] for k in ("PATH","HOME","CARGO_HOME","CARGO_NET_OFFLINE","APPFORGE_R532_STABLE_NATIVE_PATH","R543_HOST_NETNS","LD_LIBRARY_PATH") if k in env],
                          "bash","-euc",preflight,"bash",sys.executable,"-I","-S",str(builder),str(project),
                          "--target","aarch64-linux-android","--prefix",str(rustc.parent.parent),"--linker",str(wrapper),
                          "--source-execution-consent"]

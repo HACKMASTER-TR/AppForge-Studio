@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/r543-rust-python-study.yml'
       - 'scripts/r543-arm64-ndk-study.py'
+      - 'scripts/r543-llvm21-closure.py'
       - 'scripts/r543_rust_target_study.py'
       - 'android-app/app/src/main/assets/device-build/rust-project.py'
       - 'android-app/app/src/main/assets/device-build/rust-layout.py'
@@ -63,7 +64,12 @@ jobs:
           assert module['build'].__globals__['sys'].stderr is not None
           print('R543_CARGO_REPORTING_IMPORT=PASS')
           PY
-      - run: python3 scripts/r543-arm64-ndk-study.py arm64-ndk-evidence --rust
+      - name: Authenticate and extract private LLVM 21 packages
+        run: python3 scripts/r543-llvm21-closure.py llvm21-evidence "$RUNNER_TEMP/r543-private-llvm21"
+      - name: Real NDK r30 and Rust replay using private LLVM
+        run: |
+          export R543_PRIVATE_LLVM_ROOT="$RUNNER_TEMP/r543-private-llvm21"
+          python3 scripts/r543-arm64-ndk-study.py arm64-ndk-evidence --rust
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -71,6 +77,7 @@ jobs:
           path: |
             arm64-ndk-evidence/
             arm64-compiler-evidence/
+            llvm21-evidence/
           if-no-files-found: warn
   python:
     runs-on: ubuntu-24.04
