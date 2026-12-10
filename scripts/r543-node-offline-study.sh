@@ -60,7 +60,7 @@ run_case() {
  start="$(python3 -c 'import time; print(time.monotonic_ns())')"
  printf 'NODE_CASE_BEGIN=%s\n' "$name"
  local status=0
- sudo unshare --net -- runuser -u "$(id -un)" -- env "PATH=$PATH" "HOME=$HOME" APPFORGE_DEVICE_OFFLINE=1 bash -euc '
+ sudo unshare --net -- runuser -u "$(id -un)" -- env "PATH=$PATH" "HOME=$HOME" APPFORGE_DEVICE_OFFLINE=1 "APPFORGE_R544_NPM_CACHE=${APPFORGE_R544_NPM_CACHE:-0}" bash -euc '
    echo NETWORK_PREFLIGHT_BEGIN
    python3 -c "import socket; names=sorted(name for _,name in socket.if_nameindex()); print(names,flush=True); assert names == [\"lo\"], names"
    ipv4="$(ip -4 route show table all)"
@@ -140,11 +140,14 @@ run_case native-cold original
 scope="$(printf '%s\n' "$arch" "$version" "$npmVersion" "$(cut -d' ' -f1 "$lockProof")" | sha256sum | cut -d' ' -f1)"
 python3 "$repo/scripts/r544-scoped-cache.py" publish "$NPM_CONFIG_CACHE/_cacache" "$work/npm-cache-slot" "$scope" | tee "$out/npm-cache-publish.json"
 mv "$NPM_CONFIG_CACHE/_cacache" "$work/npm-cache-original"
-python3 "$repo/scripts/r544-scoped-cache.py" restore "$work/npm-cache-slot" "$NPM_CONFIG_CACHE/_cacache" "$scope" | tee "$out/npm-cache-restore.json"
+mkdir /workspace/r544-npm-cache
+python3 "$repo/scripts/r544-scoped-cache.py" restore "$work/npm-cache-slot" /workspace/r544-npm-cache/_cacache "$scope" | tee "$out/npm-cache-restore.json"
+export APPFORGE_R544_NPM_CACHE=1
 run_case native-repeat original
 cmp "$out/native-cold.sha256" "$out/native-repeat.sha256"
 printf 'changed\n' > source.txt
 run_case native-changed changed
+unset APPFORGE_R544_NPM_CACHE
 ! cmp -s "$out/native-cold.sha256" "$out/native-changed.sha256"
 for case in native-cold native-repeat native-changed; do
  grep -Fx APPFORGE_ESBUILD_BINARY=PASS "$out/$case.log"

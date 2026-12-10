@@ -1,0 +1,35 @@
+name: R545 pre-physical readiness (no APK)
+on:
+  push:
+    branches: [candidate/r539-unified-stable-engines]
+    paths:
+      - '.github/workflows/r545-readiness.yml'
+      - 'scripts/r545-verify-ndk30-extension.py'
+      - 'quality/tests/test_r545_verify_ndk30_extension.py'
+      - 'quality/acceptance/r545-samsung-dual-install-plan.json'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  readiness:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 quality/tests/test_r545_verify_ndk30_extension.py
+      - name: Report physical blockers without issuing an APK
+        run: |
+          python3 - <<'PY'
+          import json,pathlib
+          p=json.loads(pathlib.Path("quality/acceptance/r545-samsung-dual-install-plan.json").read_text())
+          assert p["candidate"]["status"]=="NOT_BUILT"
+          assert not p["backupGate"]["destructiveActionAllowed"]
+          assert p["activation"]=="NO" and not p["productionEligible"]
+          assert len(p["modules"])==10 and p["device"]["model"]=="SM-S928B"
+          print("R545_PLAN_CONTRACT=PASS")
+          print("R545_SIGNER_RESPONSE=MISSING")
+          print("R545_PHYSICAL_GATE=BLOCKED")
+          print("APK_BUILT=NO ACTIVATION=NO")
+          PY

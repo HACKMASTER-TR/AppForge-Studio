@@ -21,6 +21,7 @@ on:
       - 'android-app/app/src/main/assets/device-build/rust-git.py'
       - 'scripts/r543-python-study.py'
       - 'scripts/r543-python-template-study.py'
+      - 'scripts/r544-wheel-fixture.py'
       - 'scripts/r543_python_prepare_retry.py'
       - 'quality/tests/test_r543_python_prepare_retry.py'
       - 'android-app/app/src/main/assets/device-build/python-template/**'

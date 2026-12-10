@@ -53,6 +53,18 @@ def main():
         text=app.read_text()
         assert text.count('"/usr/bin/python3.12"')==1
         app.write_text(text.replace('"/usr/bin/python3.12"',json.dumps(py)))
+        import runpy
+        wheels=runpy.run_path(str(ROOT/"scripts/r544-wheel-fixture.py"))
+        wheelhouse=work/"wheelhouse"
+        requirements=wheels["fixture"](wheelhouse)
+        # Use the same options as the device-generated Gradle script.
+        (project/"app/requirements.txt").write_text(requirements)
+        text=app.read_text()
+        old='        pip {'
+        assert text.count(old)==1
+        app.write_text(text.replace(old,old+'\n            options("--no-index", "--find-links", '+json.dumps(str(wheelhouse))+', "--require-hashes")'))
+        report["wheelRequirementsSha256"]=hashlib.sha256(requirements.encode()).hexdigest()
+        report["wheelCount"]=2
         env=os.environ.copy()
         env["GRADLE_USER_HOME"]=str(work/"gradle-home")
         args=["gradle","--no-daemon","--max-workers=2","--console=plain"]
@@ -71,6 +83,11 @@ def main():
         report["chaquopyCachePublish"]=cache["publish"](group,slot,scope)
         group.rename(work/"chaquopy-cache-original")
         report["chaquopyCacheRestore"]=cache["restore"](slot,group,scope)
+        wheelScope=hashlib.sha256(requirements.encode()).hexdigest()
+        wheelSlot=work/"wheel-cache-slot"
+        report["wheelCachePublish"]=cache["publish"](wheelhouse,wheelSlot,wheelScope)
+        wheelhouse.rename(work/"wheel-original")
+        report["wheelCacheRestore"]=cache["restore"](wheelSlot,wheelhouse,wheelScope)
         for phase in ("cold","repeat","changed"):
             if phase=="changed":
                 main=project/"app/src/main/python/main.py"
@@ -90,7 +107,8 @@ def main():
             ms=run(cmd,project,env,out/(phase+".log"))
             apk=project/"app/build/outputs/apk/release/app-release-unsigned.apk"
             aab=project/"app/build/outputs/bundle/release/app-release.aab"
-            report[phase]={"ms":ms,"apk":inspect(apk,""),"aab":inspect(aab,"base/")}
+            wheels["inspect_archive"](apk,"");wheels["inspect_archive"](aab,"base/")
+            report[phase]={"ms":ms,"apk":inspect(apk,""),"aab":inspect(aab,"base/"),"wheelClosure":"PASS"}
         assert inventory(TEMPLATE)==original
         report["status"]="REAL_TEMPLATE_OFFLINE_PASS"
     except Exception as e:report["error"]=str(e)

@@ -2399,6 +2399,11 @@ object DeviceBuildEngine {
                 state.logs.add("R544_DIRECTORY_CACHE_RESTORE python-wheel="+hit)
                 if(hit=="HIT"){
                     require(R528SourceSeal.digest(probe){checkCancelled(state)}==R528SourceSeal.digest(wheelhouse){checkCancelled(state)}){"R544_WHEEL_CACHE_SOURCE_MISMATCH"}
+                    // Both are fresh private copies, verified against source pins.
+                    // Use the restored wheel bytes, not merely report a cache hit.
+                    val checkedOriginal=File(workspace,"r544-wheelhouse-source-verified")
+                    java.nio.file.Files.move(wheelhouse.toPath(),checkedOriginal.toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+                    java.nio.file.Files.move(probe.toPath(),wheelhouse.toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE)
                 }else{
                     runCatching{R544ScopedDirectoryCache.capture(wheelhouse,File(scratch,"wheel-cache.bin"),"python-wheel",scope){checkCancelled(state)}}
                         .onSuccess{state.r544Pending.add(it)}

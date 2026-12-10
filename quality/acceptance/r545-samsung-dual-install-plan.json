@@ -79,5 +79,17 @@
   ],
   "activation": "NO",
   "productionEligible": false,
-  "physicalAcceptance": "NOT_RUN"
+  "physicalAcceptance": "NOT_RUN",
+  "prePhysicalStatus": {
+    "hostRegression": "1180/1180 PASS at d045c7f",
+    "pending": [
+      "Real hash-pinned transitive wheel APK/AAB CI",
+      "Device npm override CI",
+      "Genuine NDK30 external signer response",
+      "Signed NDK30 candidate installer and route",
+      "Remaining stable Expo dependency closure",
+      "Full user backup verification",
+      "Physical APK original signer"
+    ]
+  }
 }
