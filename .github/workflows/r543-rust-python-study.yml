@@ -7,6 +7,7 @@ on:
       - 'scripts/r543-arm64-ndk-study.py'
       - 'scripts/r543-llvm21-closure.py'
       - 'scripts/r543-llvm21-baseline.py'
+      - 'scripts/r543-read-baseline-r2.py'
       - 'scripts/r543-stage-llvm21.py'
       - 'quality/acceptance/r543-llvm21-arm64-package-study.json'
       - 'scripts/r543_rust_target_study.py'
@@ -84,9 +85,16 @@ jobs:
           PY
       - name: Authenticate and extract private LLVM 21 packages
         run: python3 scripts/r543-llvm21-closure.py llvm21-evidence "$RUNNER_TEMP/r543-private-llvm21"
+      - name: Read exact existing Ubuntu packages from R2 (no writes)
+        if: github.repository == 'HACKMASTER-TR/AppForge-Studio' && github.ref == 'refs/heads/candidate/r539-unified-stable-engines'
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: python3 -I scripts/r543-read-baseline-r2.py "$RUNNER_TEMP/r543-baseline-debs"
       - name: Real NDK r30 and Rust replay using private LLVM
         run: |
           export R543_PRIVATE_LLVM_ROOT="$RUNNER_TEMP/r543-private-llvm21"
+          export R543_BASELINE_DEBS="$RUNNER_TEMP/r543-baseline-debs"
           python3 scripts/r543-arm64-ndk-study.py arm64-ndk-evidence --rust
       - uses: actions/upload-artifact@v4
         if: always()

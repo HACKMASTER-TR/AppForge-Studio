@@ -101,7 +101,20 @@ def main(work,out,llvm,target):
         # Existing module catalog can contain a shared identity under multiple owners.
         ids={tuple(r[2:8]) for r in matches}
         check(len(ids)==1,"Ambiguous or absent pinned system package "+name)
-        deb,receipt=get_package(matches[0],root,download)
+        retained=os.environ.get("R543_BASELINE_DEBS")
+        if retained:
+            _,_,pkg,version,arch,digest,size,*_=matches[0]
+            local=pathlib.Path(retained)/(digest+".deb")
+            check(local.is_file() and not local.is_symlink() and local.stat().st_size==int(size),"Retained R2 object absent")
+            with local.open("rb") as f:check(hashlib.file_digest(f,"sha256").hexdigest()==digest,"Retained R2 object hash mismatch")
+            for field,expected in (("Package",pkg),("Version",version),("Architecture",arch)):
+                check(run(["dpkg-deb","-f",local,field]).strip()==expected,"Retained R2 package identity mismatch")
+            deb=root/(pkg+".deb")
+            import shutil
+            shutil.copyfile(local,deb)
+            receipt={"package":pkg,"version":version,"arch":arch,"sha256":digest,"bytes":int(size),"source":"AUTHENTICATED_CI_R2_GET_REVERIFIED"}
+        else:
+            deb,receipt=get_package(matches[0],root,download)
         run(["dpkg-deb","-x",deb,system]);deb.unlink()
         receipts.append(receipt)
         report["privateSystemPackages"]=receipts
