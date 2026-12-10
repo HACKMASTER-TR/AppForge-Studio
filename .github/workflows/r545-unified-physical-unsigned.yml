@@ -50,12 +50,16 @@ jobs:
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
           "$SDKMANAGER" --channel=3 'platforms;android-37.0' 'build-tools;36.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
           if [ ! -e "$ANDROID_HOME/platforms/android-37" ]; then ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"; fi
-      - name: Verify original package and prepare exact Termux inputs
+      - name: Verify original package and replay exact previously verified Termux inputs
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           python3 quality/tools/verify-r31-original-identity.py
-          python3 scripts/r540-prepare-unified-native.py "$RUNNER_TEMP/r540-native"
+          gh api /repos/HACKMASTER-TR/AppForge-Studio/actions/artifacts/16257707117/zip > "$RUNNER_TEMP/r540-prior-apk.zip"
+          gh api /repos/HACKMASTER-TR/AppForge-Studio/actions/artifacts/16257083343/zip > "$RUNNER_TEMP/r540-prior-source.zip"
+          python3 scripts/r545-replay-termux-native.py "$RUNNER_TEMP/r540-prior-apk.zip" "$RUNNER_TEMP/r540-prior-source.zip" "$RUNNER_TEMP/r540-native"
       - name: Acquire and verify exact Expo inputs and signed NDK extension
         env:
           GH_TOKEN: ${{ github.token }}
