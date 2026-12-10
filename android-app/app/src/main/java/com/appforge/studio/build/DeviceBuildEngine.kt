@@ -419,18 +419,23 @@ object DeviceBuildEngine {
                 state.logs.add("R542_SOURCE_POSTCHECK=PASS")
                 require(selection.read()==initialSelection){"R542_SELECTION_CHANGED"}
                 if(state.apk!=null || state.aab!=null){
-                    state.r527TaskCache?.let{session->
-                        val started=System.nanoTime()
-                        val result=runCatching{R527TaskCache.publish(session,checkpoint)}.getOrDefault("PRESERVED")
-                        checkpoint()
-                        state.logs.add("R544_CANDIDATE_CACHE_PUBLISH="+result)
-                        state.logs.add("R535_CACHE_PUBLISH_MS R544_CANDIDATE="+((System.nanoTime()-started)/1_000_000L))
+                    listOf("R544_CANDIDATE" to state.r527TaskCache,
+                        "R544_CANDIDATE_NATIVE" to state.r528NativeCache).forEach{(label,session)->
+                        if(session!=null){
+                            checkpoint()
+                            val started=System.nanoTime()
+                            val result=runCatching{R527TaskCache.publish(session,checkpoint)}.getOrDefault("PRESERVED")
+                            checkpoint()
+                            state.logs.add(label+"_CACHE_PUBLISH="+result)
+                            state.logs.add("R535_CACHE_PUBLISH_MS "+label+"="+((System.nanoTime()-started)/1_000_000L))
+                        }
                     }
                 }
             }finally{
                 state.r542Handoff=null
                 state.r544CandidateCacheIdentity=null
                 state.r527TaskCache=null
+                state.r528NativeCache=null
                 state.shell=null;state.shellSessionId=null
                 val cleaned=R516WorkspaceCleanup.clean(app.cacheDir,state.id,listOfNotNull(state.apk,state.aab,state.exe))
                 check(scratch.deleteRecursively() && cleaned){"R542_WORKSPACE_CLEANUP_FAILED"}
@@ -2512,12 +2517,16 @@ object DeviceBuildEngine {
                 checkCancelled(state)
                 state.r527TaskCache=session
                 state.logs.add((if(candidateCache)"R544_CANDIDATE_CACHE_RESTORE=" else "R527_TASK_CACHE_RESTORE=")+result)
-                if(state.packedExpoClone && nodeRequired) {
+                if(nodeRequired && (state.packedExpoClone || (candidateCache && draft.sourceBuildEngine=="expo"))) {
+                    val label=if(candidateCache)"R544_CANDIDATE_NATIVE_CACHE_RESTORE" else "R528_NATIVE_CACHE_RESTORE"
                     runCatching {
-                        val (native,nativeResult)=R527TaskCache.prepareNative(context.noBackupFilesDir,safeWorkspace,scope){checkCancelled(state)}
+                        val (native,nativeResult)=if(candidateCache)
+                            R527TaskCache.prepareCandidateNative(context.noBackupFilesDir,safeWorkspace,scope){checkCancelled(state)}
+                        else R527TaskCache.prepareNative(context.noBackupFilesDir,safeWorkspace,scope){checkCancelled(state)}
+                        checkCancelled(state)
                         state.r528NativeCache=native
-                        state.logs.add("R528_NATIVE_CACHE_RESTORE=$nativeResult")
-                    }.onFailure { state.logs.add("R528_NATIVE_CACHE_RESTORE=UNAVAILABLE") }
+                        state.logs.add(label+"="+nativeResult)
+                    }.onFailure { state.logs.add(label+"=UNAVAILABLE") }
                 }
                 true
             }.getOrElse { state.logs.add("R527_TASK_CACHE_RESTORE=UNAVAILABLE"); false }

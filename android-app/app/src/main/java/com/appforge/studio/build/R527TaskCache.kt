@@ -182,6 +182,14 @@ internal object R527TaskCache {
         return session to restore(session,canceled)
     }
 
+    /** Independent native-object slot; never shares a legacy Expo cache. */
+    internal fun prepareCandidateNative(privateRoot:File,workspace:File,scope:String,
+                                        canceled:()->Unit={}):Pair<Session,String> {
+        val root=File(RecoveryPathAnchor.checkedAndroidPath(privateRoot),"r544-candidate-cache-v1")
+        RecoveryPathAnchor.check(root)
+        return prepareNative(root,workspace,scope,canceled)
+    }
+
     internal val INIT = """
         gradle.settingsEvaluated { settings ->
             settings.buildCache.local.directory = new File('/workspace/r527-gradle-cache')

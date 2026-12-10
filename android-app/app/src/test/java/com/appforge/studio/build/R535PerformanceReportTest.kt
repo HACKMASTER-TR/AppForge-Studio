@@ -4,6 +4,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class R535PerformanceReportTest {
+    @Test fun candidateAndCargoTelemetryIsBounded(){
+        val good=listOf("R544_CANDIDATE_CACHE_RESTORE=HIT FILES=3 BYTES=120",
+            "R544_CANDIDATE_NATIVE_CACHE_PUBLISH=STORED FILES=2 BYTES=80",
+            "R535_CACHE_PUBLISH_MS R544_CANDIDATE_NATIVE=14",
+            "R531_CARGO_TASKS FRESH=1 COMPILED=0")
+        org.junit.Assert.assertEquals(good,R535PerformanceReport.evidence(good+listOf(
+            "R531_CARGO_TASKS FRESH=1 COMPILED=0 /private/source",
+            "R544_CANDIDATE_NATIVE_CACHE_PUBLISH=STORED token=secret",
+            "R535_CACHE_PUBLISH_MS R544_CANDIDATE_NATIVE=-1")))
+    }
     @Test fun acceptsOnlyExactBoundedMetrics() {
         val valid=listOf("R527_TASK_CACHE_RESTORE=MISS","R528_NATIVE_CACHE_RESTORE=SCOPE_MISS","R527_TASK_CACHE_RESTORE=INVALID","R535_CACHE_PUBLISH_MS R528_NATIVE_CACHE=43",
             "R528_NATIVE_CACHE_OBSERVED HIT=0 MISS=2 STORED=2","R522_JOB_TOTAL_MS=534000 STATUS=success OFFLINE=true PREPARATION=false")

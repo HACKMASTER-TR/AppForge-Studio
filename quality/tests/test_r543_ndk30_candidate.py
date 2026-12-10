@@ -2,6 +2,19 @@ import pathlib,runpy,tempfile,unittest,json
 ROOT=pathlib.Path(__file__).resolve().parents[2]
 M=runpy.run_path(str(ROOT/"android-app/app/src/main/assets/device-build/r543-ndk30-candidate.py"))
 class CandidateLinkerTests(unittest.TestCase):
+    def test_arm64_only_resource_filter(self):
+        for path in ("sysroot/usr/lib/x86_64-linux-android/26/libc.so",
+                     "sysroot/usr/lib/arm-linux-androideabi/26/libc.so",
+                     "lib/clang/21/lib/linux/i386/libunwind.a",
+                     "lib/clang/21/lib/linux/libclang_rt.builtins-x86_64-android.a"):
+            self.assertTrue(M["other_target"](path),path)
+        for path in ("sysroot/usr/lib/aarch64-linux-android/26/libc.so",
+                     "sysroot/usr/include/jni.h",
+                     "sysroot/usr/lib/libc++.so",
+                     "lib/clang/21/lib/linux/aarch64/libunwind.a",
+                     "lib/clang/21/lib/linux/libclang_rt.builtins-aarch64-android.a",
+                     "lib/clang/21/include/stddef.h"):
+            self.assertFalse(M["other_target"](path),path)
     def test_wrapper_fixed_target_and_private_paths(self):
         s=M["wrapper_text"]()
         for expected in ("--target=aarch64-linux-android26","--rtlib=compiler-rt","--unwindlib=libunwind","--ld-path=", "max-page-size=16384", "unset PROROOT_GUEST_EXE"):

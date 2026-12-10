@@ -15,9 +15,21 @@ def sha(path):
     with path.open("rb") as f:return hashlib.file_digest(f,"sha256").hexdigest()
 def verify(path,digest,size):
     need(path.is_file() and not path.is_symlink() and path.stat().st_size==size and sha(path)==digest,"R543_INPUT_INTEGRITY:"+path.name)
+def other_target(rel):
+    # This candidate exclusively serves aarch64-linux-android. Preserve shared
+    # headers/resources and all unknown paths; omit only known foreign ABI libs.
+    parts=pathlib.PurePosixPath(rel).parts
+    if len(parts)>=4 and parts[:3]==("sysroot","usr","lib"):
+        return parts[3] in {"arm-linux-androideabi","i686-linux-android","x86_64-linux-android","riscv64-linux-android"}
+    if len(parts)>=5 and parts[:4]==("lib","clang","21","lib") and parts[4]=="linux":
+        if len(parts)>=6 and parts[5] in {"arm","i386","x86_64","riscv64"}:return True
+        if len(parts)==6 and parts[5].startswith("libclang_rt."):
+            return any(("-"+arch+"-android.") in parts[5] for arch in ("arm","i686","i386","x86_64","riscv64"))
+    return False
+
 def extract_target(archive,dest):
     prefix="android-ndk-r30/toolchains/llvm/prebuilt/linux-x86_64/"
-    total=0;count=0
+    total=0;count=0;omitted=0;omitted_bytes=0
     with zipfile.ZipFile(archive) as z:
         for member in z.infolist():
             if not member.filename.startswith(prefix):continue
@@ -25,6 +37,8 @@ def extract_target(archive,dest):
             if not rel.startswith(("sysroot/","lib/clang/")):continue
             p=pathlib.PurePosixPath(rel)
             need(not p.is_absolute() and ".." not in p.parts and "\\" not in rel and not stat.S_ISLNK(member.external_attr>>16),"Unsafe NDK member")
+            if other_target(rel):
+                omitted+=1;omitted_bytes+=member.file_size;continue
             total+=member.file_size;count+=1
             need(total<=2347519582 and count<=10134,"NDK extraction budget")
             target=dest.joinpath(*p.parts)
@@ -36,7 +50,7 @@ def extract_target(archive,dest):
       ("lib/clang/21/lib/linux/libclang_rt.builtins-aarch64-android.a","7e900bcdd0bb6f05824fd7e96c9309ee9c47c22751a1b3c98242d1f4902e4632"),
       ("lib/clang/21/lib/linux/aarch64/libunwind.a","bfbe474acf75b59fd2f19f0b7210588aa662410d5d8d0996812fe50e9e0143ab")):
         need(sha(dest/rel)==digest,"Target runtime pin mismatch")
-    return {"entries":count,"bytes":total}
+    return {"entries":count,"bytes":total,"foreignAbiEntriesOmitted":omitted,"foreignAbiBytesOmitted":omitted_bytes}
 def wrapper_text():
     # Relative to the verified assembled prefix, never PATH-selected clang.
     return r'''#!/bin/sh
