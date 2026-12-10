@@ -1,0 +1,46 @@
+name: R545 independent Expo dual-mode experiment
+on:
+  push:
+    branches: [candidate/r539-unified-stable-engines]
+    paths:
+      - 'scripts/r545-dual-mode*.cjs'
+      - '.github/workflows/r545-expo-dual-mode.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    if: github.repository == 'HACKMASTER-TR/AppForge-Studio' && github.ref == 'refs/heads/candidate/r539-unified-stable-engines'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.14.0'
+      - name: Independent runtime unit tests
+        run: node --test scripts/r545-dual-mode.test.cjs
+      - name: Exact published comparator lock
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 48562962550 --repo HACKMASTER-TR/AppForge-Studio --name r543-lock-studies --dir "$RUNNER_TEMP/locks"
+          cd "$RUNNER_TEMP/locks/expo58-matched-dom"
+          echo '00b1bb1e0322e7d5b3ecb89f9087de64864ebc2544f6a9259ea0894ba13f4f5d  package-lock.json' | sha256sum -c -
+          npm ci --ignore-scripts --strict-peer-deps --engine-strict --no-audit --no-fund --registry=https://registry.npmjs.org/
+      - name: Separate comparator and replacement execution
+        run: |
+          mkdir -p dual-mode-evidence
+          root="$RUNNER_TEMP/locks/expo58-matched-dom"
+          node scripts/r545-dual-mode-probe.cjs "$root" baseline dual-mode-evidence/baseline.json
+          node scripts/r545-dual-mode-probe.cjs "$root" candidate dual-mode-evidence/candidate.json
+          node -e 'const a=require("./dual-mode-evidence/baseline.json"),b=require("./dual-mode-evidence/candidate.json");require("node:assert/strict").deepEqual(a.evidence,b.evidence);console.log("R545_DUAL_MODE_TRANSFORM_PARITY=PASS STABLE_ADMISSION=BLOCKED NATIVE_BUILD=NOT_RUN ACTIVATION=NO")'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r545-dual-mode-evidence
+          path: dual-mode-evidence/
+          if-no-files-found: warn
