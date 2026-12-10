@@ -324,7 +324,8 @@ internal object IsolatedModuleInstallerV3 {
         val sharedArchiveRoot=R70SharedArchives.directory(app.noBackupFilesDir)
         val androidArchives=R68PinnedAndroidArchives.plan(
             app.assets.open("device-build/verified-toolchain-sources-v4.json").bufferedReader().use { it.readText() },
-            installOrder,Build.SUPPORTED_ABIS.contains("arm64-v8a"))
+            installOrder,Build.SUPPORTED_ABIS.contains("arm64-v8a")) +
+            if(migrationStage!=null && target==OfflineModuleId.ANDROID_CORE) R543AndroidCore.archives else emptyList()
         for (archive in androidArchives) {
             currentCoroutineContext().ensureActive()
             control.checkpoint()
@@ -570,6 +571,19 @@ internal object IsolatedModuleInstallerV3 {
                     check(result.exitCode == 0 && !result.timedOut) {
                         "ISOLATED_LINUX_RUNTIME_PROBE_FAILED:" + result.output.takeLast(1000)
                     }
+                }
+                if(migrationStage!=null && target==OfflineModuleId.ANDROID_CORE){
+                    job.ensureActive();control.checkpoint()
+                    DownloadNetwork.requireExternalConsent()
+                    for(command in listOf(
+                        "APPFORGE_R543_ANDROID_CANDIDATE=1 APPFORGE_DEVICE_OFFLINE=0 /bin/sh /workspace/runtime/r543-install-android-core.sh",
+                        "APPFORGE_R543_ANDROID_CANDIDATE=1 APPFORGE_DEVICE_OFFLINE=0 /bin/sh /workspace/runtime/prepare-offline-pack.sh android",
+                        "APPFORGE_R543_ANDROID_CANDIDATE=1 APPFORGE_DEVICE_OFFLINE=1 /bin/sh /workspace/runtime/prepare-offline-pack.sh android")){
+                        job.ensureActive();control.checkpoint()
+                        OfflineBuildPackManager.executeIsolatedForAcceptance(app,staged,workspace,target,operation,command,
+                            {onProgress(observed(it))},control,migrationStage=migrationStage,owner=target)
+                    }
+                    R543AndroidCore.recordAccepted(staged)
                 }
                 if(candidatePython) R543PythonCandidate.recordAccepted(staged)
                 val seal = File(staged, RECEIPT)

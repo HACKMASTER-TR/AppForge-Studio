@@ -183,7 +183,7 @@ internal object R540ArchivePrefetch {
         val order=R540MigrationStage.order
         val android=R68PinnedAndroidArchives.plan(
             app.assets.open("device-build/verified-toolchain-sources-v4.json").bufferedReader().use{it.readText()},
-            order,Build.SUPPORTED_ABIS.contains("arm64-v8a"))
+            order,Build.SUPPORTED_ABIS.contains("arm64-v8a")) + R543AndroidCore.archives
         for(pin in android) {
             job.ensureActive();control.checkpoint()
             val source=R70SharedArchives.objectFile(root,pin.sha256)

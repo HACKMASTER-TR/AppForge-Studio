@@ -16,6 +16,12 @@ ROOT="/opt/appforge-device"
 SDK="$ROOT/android-sdk"
 GRADLE="$ROOT/gradle-9.3.1/bin/gradle"
 BASE="/workspace/.appforge-offline-prewarm"
+if [ "${APPFORGE_R543_ANDROID_CANDIDATE:-0}" = 1 ]; then
+  test "$MODE" = android
+  GRADLE="$ROOT/gradle-9.9.3/bin/gradle"
+  BASE="/workspace/.appforge-r543-android-prewarm"
+  test -s "$SDK/platforms/android-37.2/android.jar"
+fi
 
 export JAVA_HOME="$ROOT/jdk-17"
 export PATH="$JAVA_HOME/bin:$PATH"
@@ -171,7 +177,9 @@ gradle_warmup() {
     fi
 
     set -- "$@" :app:assembleDebug
-    if [ "${APPFORGE_R539_BUNDLE:-0}" = 1 ]; then
+    if [ "${APPFORGE_R543_ANDROID_CANDIDATE:-0}" = 1 ]; then
+      set -- "$@" :app:bundleDebug
+    elif [ "${APPFORGE_R539_BUNDLE:-0}" = 1 ]; then
       [ "${APPFORGE_DEVICE_OFFLINE:-0}" = 1 ] || return 61
       set -- "$@" :app:bundleDebug
     fi
@@ -374,6 +382,12 @@ EOF
     write_gradle_properties \
       "$PROJECT"
 
+    if [ "${APPFORGE_R543_ANDROID_CANDIDATE:-0}" = 1 ]; then
+      sed -i 's/version "9.1.1"/version "9.5.3"/' "$PROJECT/build.gradle.kts"
+      sed -i 's/compileSdk = 37/compileSdk { version = release(37) { minorApiLevel = 2 } }; buildToolsVersion = "36.0.0"/' "$PROJECT/app/build.gradle.kts"
+      grep -F 'version "9.5.3"' "$PROJECT/build.gradle.kts"
+      grep -F 'minorApiLevel = 2' "$PROJECT/app/build.gradle.kts"
+    fi
     LOG="$BASE/android-gradle.log"
     gradle_warmup "$PROJECT" "$LOG" "ANDROID" 62
     grep -Eq '^> Task :app:compileDebugKotlin([[:space:]]|$)' "$LOG" || {

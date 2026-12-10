@@ -1999,6 +1999,11 @@ object DeviceBuildEngine {
     ) {
         val stages = BuildStageTimings { state.logs.add(it) }
         val project=prepareWebWrapperProject(context,draft,workspace,siteRoot,nodeWebAssets,fastWebBuild,stages)
+        val updatedCore=state.r542CandidateStage!=null && R543AndroidCore.enabled(rootfs)
+        if(updatedCore){
+            R543AndroidCore.prepareWrapper(project)
+            state.logs.add("R543_ANDROID_CORE_CANDIDATE=SDK37.2_AGP9.5.3_GRADLE9.9.3")
+        }
         state.logs.add("🤖 Android paketi cihazda oluşturuluyor.")
         stages.measure(BuildStageTimings.Stage.PACKAGING) {
             buildGradleProject(
@@ -2009,7 +2014,7 @@ object DeviceBuildEngine {
                 rootfs = rootfs,
                 shell = shell,
                 state = state,
-                gradleVersion = "9.3.1",
+                gradleVersion = if(updatedCore) R543AndroidCore.GRADLE else "9.3.1",
                 useBuildCache =
                     fastWebBuild
             )
