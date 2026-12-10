@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "baseRevision": "cc9bafa139922bcf87ed7d8bc72df73648ea6ed0",
-  "status": "INTEGRATED_SOURCE_CANDIDATE_PHYSICAL_ACCEPTANCE_PENDING",
+  "status": "R544_DEVICE_SOURCE_INTEGRATION_CI_AND_PHYSICAL_ACCEPTANCE_PENDING",
   "releaseEligible": false,
   "requiredEvidence": [
     "cold offline after one module installation",
@@ -27,8 +27,8 @@
       "id": "LINUX_RUNTIME",
       "firstTargetSeconds": 30,
       "repeatTargetSeconds": 15,
-      "status": "CANDIDATE_SHARED_INVENTORY_AND_COPY",
-      "pending": "cold/warm overhead and disk measurement"
+      "status": "CANDIDATE_DISPOSABLE_COPY_BATCHED_IO",
+      "pending": "physical storage and clone timing; no active-root deduplication"
     },
     {
       "id": "ANDROID_CORE",
@@ -41,15 +41,15 @@
       "id": "NODE_WEB",
       "firstTargetSeconds": 120,
       "repeatTargetSeconds": 45,
-      "status": "CANDIDATE_PACKED_GRADLE_CACHE_AND_OUTPUT_SCAN",
-      "pending": "npm dependency-tree and web-output incremental cache not implemented"
+      "status": "CANDIDATE_EXACT_SCOPE_NPM_CACHE",
+      "pending": "physical hit and timing; npm ci still validates dependency tree; node_modules reuse not enabled"
     },
     {
       "id": "PYTHON_ANDROID",
       "firstTargetSeconds": 240,
       "repeatTargetSeconds": 90,
-      "status": "CANDIDATE_PACKED_GRADLE_CACHE_AND_SOURCE_COPY",
-      "pending": "persistent wheel reuse not implemented"
+      "status": "CANDIDATE_HASH_PINNED_LOCAL_WHEELHOUSE",
+      "pending": "real Chaquopy local wheel build and physical cache validation; arbitrary transitive wheel closure not enabled"
     },
     {
       "id": "EXPO_REACT_NATIVE",
@@ -62,29 +62,29 @@
       "id": "RUST",
       "firstTargetSeconds": 180,
       "repeatTargetSeconds": 60,
-      "status": "CANDIDATE_STREAM_DIGEST_AND_FRESHNESS_TELEMETRY",
-      "pending": "persistent Cargo target across separate preparations not implemented"
+      "status": "CANDIDATE_PACKED_SINGLE_TARGET_CARGO_CACHE",
+      "pending": "physical cross-preparation hit and exact runtime/compiler scope; signed NDK30 admission still blocked"
     },
     {
       "id": "RUST_ANDROID_NDK",
       "firstTargetSeconds": 300,
       "repeatTargetSeconds": 120,
-      "status": "CANDIDATE_PACKED_GRADLE_CACHE_AND_STABLE_LAUNCHER",
-      "pending": "persistent Cargo target and NDK-wide compiler cache not implemented"
+      "status": "CANDIDATE_PACKED_SINGLE_TARGET_CARGO_CACHE",
+      "pending": "physical cross-preparation hit and exact runtime/compiler scope; signed NDK30 admission still blocked"
     },
     {
       "id": "WINDOWS_PORTABLE",
       "firstTargetSeconds": 60,
       "repeatTargetSeconds": 30,
-      "status": "DEFERRED_WINDOWS_LAST",
-      "pending": "last phase"
+      "status": "CANDIDATE_CANCELLABLE_HASHED_HOST_COPY",
+      "pending": "physical EXE output, execution and signing acceptance"
     },
     {
       "id": "WINDOWS_NATIVE",
       "firstTargetSeconds": 240,
       "repeatTargetSeconds": 90,
-      "status": "DEFERRED_WINDOWS_LAST",
-      "pending": "last phase"
+      "status": "CANDIDATE_VERIFIED_ATOMIC_EXPORT_AND_TIMING",
+      "pending": "physical Windows x64 execution and timing"
     }
   ],
   "baselineExpo": {
@@ -97,6 +97,7 @@
     "Targets are not measured results.",
     "No source-change reuse is enabled in R527/R528.",
     "No module reinstallation or cloud publication.",
-    "Windows last."
+    "Windows last.",
+    "R544 directory cache 256MiB per lane, three lanes; no production admission or cross-source cache reuse."
   ]
 }

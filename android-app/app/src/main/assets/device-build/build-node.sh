@@ -13,6 +13,10 @@ cd /workspace/source
 OFFLINE="${APPFORGE_DEVICE_OFFLINE:-0}"
 
 CACHE="/opt/appforge-device/npm-cache-v1"
+if [ "${APPFORGE_R544_NPM_CACHE:-0}" = "1" ]; then
+  [ "$OFFLINE" = "1" ] && [ -d /workspace/r544-npm-cache/_cacache ] && [ ! -L /workspace/r544-npm-cache ] && [ ! -L /workspace/r544-npm-cache/_cacache ] || exit 33
+  CACHE="/workspace/r544-npm-cache"
+fi
 
 mkdir -p "$CACHE"
 

@@ -257,6 +257,8 @@ currentCoroutineContext().ensureActive();if(offlineVerification && connectivity!
                     } else error("Doğrulanmış Python modülü veya pinli Python hedef arşivi yok.")
                 }
                 val guardHash=RustProjectPolicy.digest(File(runtime,R493RustNetworkGuard.ASSET))
+                val cargoPending=mutableListOf<R544ScopedDirectoryCache.Pending>()
+                val cargoPackedOwner=isolatedOwner!=null && R87PersistentContent.packedAvailable(context,isolatedOwner)
                 val currentJob=currentCoroutineContext()[Job]!!
                 mark("RUST_RUNTIME_RESTORE")
                 suspend fun runInRoot(root:File,workRoot:File) {
@@ -387,6 +389,23 @@ currentCoroutineContext().ensureActive();if(offlineVerification && connectivity!
                 val trustedRuntime=RuntimeGenerationStore(workRoot).snapshot()
                 val compilerSnapshot=if(native)RuntimeGenerationStore(File(workspace,compilerName)).snapshot()else null
                 val helperHashes=helpers.associateWith{RustProjectPolicy.digest(File(runtime,it))}
+                // Only the verified packed owner, single-target, exact project
+                // and compiler identity can use this optional private cache.
+                val cargoScope=if(isolatedOwner!=null && projects.size==1 && !windows &&
+                    cargoPackedOwner && com.appforge.studio.BuildConfig.DEBUG){
+                    R525Digest.linesSha(sequenceOf("r544-cargo-v1",plan.fingerprint,
+                        requireNotNull(draft.importedFolder),targetId,
+                        context.packageManager.getPackageInfo(context.packageName,0).lastUpdateTime.toString(),
+                        RuntimeGenerationStore(workRoot).treeDigest(trustedRuntime),
+                        compilerSnapshot?.let{RuntimeGenerationStore(File(workspace,compilerName)).treeDigest(it)}.orEmpty())+
+                        helperHashes.toSortedMap().asSequence().map{it.key+":"+it.value})
+                }else null
+                val cargoTarget=File(source,"target")
+                if(cargoScope!=null && !cargoTarget.exists()){
+                    R544ScopedDirectoryCache.restore(context.noBackupFilesDir,"cargo",cargoScope,cargoTarget){
+                        currentJob.ensureActive();control.checkpoint()
+                    }
+                }
                 mark("RUST_OFFLINE_BUILD")
                 phase(ModulePhase.OFFLINE_TEST,"Onaylı Cargo --frozen --offline hedef derlemesi; indirme yapılmaz. Toplam iş miktarı bilinmiyor.")
                 val command=if(native)"/usr/bin/python3.12 -I -S /workspace/runtime/$targetHelper $projectArgument --prefix /workspace/$compilerName --source-execution-consent --vendor /workspace/vendor-$targetIndex"+(if(python)" --cache /workspace/crate-cache" else "")+
@@ -416,6 +435,11 @@ currentCoroutineContext().ensureActive();if(offlineVerification && connectivity!
                     }){"Rust hazırlığı doğrulanmış izole araçları değiştirdi."}
                 } else OfflineBuildPackManager.verifyProtectedTools(workRoot,protected)
                 require(AndroidRuntimeTrust.ready(workRoot)){"Rust hazırlığı runtime güven yapılandırmasını değiştirdi."}
+                if(cargoScope!=null){
+                    runCatching{R544ScopedDirectoryCache.capture(cargoTarget,File(workspace,".r544-cargo-cache.bin"),"cargo",cargoScope){currentJob.ensureActive();control.checkpoint()}}
+                        .onSuccess{cargoPending.add(it)}
+                    currentJob.ensureActive();control.checkpoint()
+                }
                 }
                 }
                 // A packed owner is restored in a disposable verified clone only.
@@ -441,6 +465,11 @@ currentCoroutineContext().ensureActive();if(offlineVerification && connectivity!
                 phase(ModulePhase.VERIFYING,"Rust hedef çıktısı ve kaynak kimliği doğrulanıyor; runtime stage etkinleştirilmeyecek.")
                 mark("RUST_RECEIPT_PUBLISH")
                 RustPreparedProjects(storeRoot).publish(draft,workspace,plan.fingerprint){currentJob.isActive && control.request==DownloadControl.Request.NONE}
+                for(pending in cargoPending){
+                    try{runCatching{R544ScopedDirectoryCache.publish(context.noBackupFilesDir,pending){currentJob.ensureActive();control.checkpoint()}}}
+                    finally{pending.file.delete()}
+                    currentJob.ensureActive();control.checkpoint()
+                }
                 phase(ModulePhase.PREPARING,if(RustProjectPolicy.isWindowsLibrary(draft))"DLL kitaplığı doğrulandı; uygulama Hazır değildir. Hazırlık kartından ayrı dosya olarak dışa aktarın."else "Rust çıktısı özel kopyada doğrulandı. Kopyayı ayrıca seçin; fiziksel çalışma kabulü yapılmadı.")
             }catch(e:CancellationException){phase(ModulePhase.PAUSED,"Rust hazırlığı durdu; yarım çıktı hazır kabul edilmez.");throw e}
             catch(e:Exception){

@@ -232,7 +232,7 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
             val outer=Files.createTempDirectory(scratchParent.toPath(),"r78b-native-").toFile()
             val clone=File(outer,"rootfs")
             try {
-                copyTree(active,clone,canceled,availableBytes={scratchParent.usableSpace},probeParent=outer,sourceFor=sourceFor)
+                copyTree(active,clone,canceled,availableBytes={scratchParent.usableSpace},probeParent=outer,sourceFor=sourceFor,durable=stableSeal==null)
                 require(inventory(clone,canceled)==before){"R78B_CLONE_MISMATCH"}
                 if(stableSeal==null)reviewArchiveSeal(canceled) else {
                     require(candidateSeal!!.invoke()==stableSeal)

@@ -52,6 +52,9 @@ object DeviceBuildEngine {
         @Volatile var r542Checkpoint:(()->Unit)?=null,
         @Volatile var r542Handoff:Pair<File,R542WebHandoff.Proof>?=null,
         @Volatile var r544CandidateCacheIdentity:String?=null,
+        @Volatile var r544CacheHome:File?=null,
+        @Volatile var r544CacheScratch:File?=null,
+        val r544Pending=mutableListOf<R544ScopedDirectoryCache.Pending>(),
         @Volatile var r527TaskCache: R527TaskCache.Session? = null,
         @Volatile var r528NativeCache: R527TaskCache.Session? = null,
         @Volatile var r528SourceSeal: String? = null,
@@ -382,9 +385,12 @@ object DeviceBuildEngine {
                     R542UniversalTargets.validate(snapshot,requestedOutputs(frozen))
                 // The snapshot was already independently verified against copied.
                 val frozenSeal=copied
+                state.r544CacheHome=app.noBackupFilesDir
+                state.r544CacheScratch=scratch
                 state.logs.add("R542_EXECUTION_OWNERS="+plan.owners.joinToString(","){it.name}+" ACTIVATION=NO")
                 R542CandidateExecution.sequential(plan,checkpoint,runProducer={owner->
-                    R87PersistentContent.projectEvidenceCopy(app,owner,checkpoint,timing={state.logs.add(it)},migrationStage=stage){clone,workspace->
+                    R87PersistentContent.projectEvidenceCopy(app,owner,checkpoint,timing={state.logs.add(it)},migrationStage=stage,
+                        onCandidateSeal={seal->state.r544CandidateCacheIdentity=R525Digest.linesSha(sequenceOf("r544-node-v1",stageId,owner.name,seal,original.path,frozenSeal,app.applicationInfo.sourceDir,app.packageManager.getPackageInfo(app.packageName,0).lastUpdateTime.toString()))}){clone,workspace->
                         copyRuntimeAssets(app,File(workspace,"runtime"))
                         requireNotNull(R530SourceCopy.copyAndSeal(snapshot,File(workspace,"source"),checkpoint))
                         val shell=LinuxShellEngine(app,candidateTermux=true)
@@ -418,6 +424,13 @@ object DeviceBuildEngine {
                 checkpoint()
                 state.logs.add("R542_SOURCE_POSTCHECK=PASS")
                 require(selection.read()==initialSelection){"R542_SELECTION_CHANGED"}
+                if(state.apk!=null || state.aab!=null || state.exe!=null){
+                    for(pending in state.r544Pending){
+                        checkpoint()
+                        val result=runCatching{R544ScopedDirectoryCache.publish(app.noBackupFilesDir,pending,checkpoint)}.getOrDefault("PRESERVED")
+                        checkpoint();state.logs.add("R544_DIRECTORY_CACHE_PUBLISH "+pending.lane+"="+result)
+                    }
+                }
                 if(state.apk!=null || state.aab!=null){
                     listOf("R544_CANDIDATE" to state.r527TaskCache,
                         "R544_CANDIDATE_NATIVE" to state.r528NativeCache).forEach{(label,session)->
@@ -434,6 +447,7 @@ object DeviceBuildEngine {
             }finally{
                 state.r542Handoff=null
                 state.r544CandidateCacheIdentity=null
+                state.r544CacheHome=null;state.r544CacheScratch=null;state.r544Pending.clear()
                 state.r527TaskCache=null
                 state.r528NativeCache=null
                 state.shell=null;state.shellSessionId=null
@@ -1981,7 +1995,27 @@ object DeviceBuildEngine {
         val source=File(workspace,"source")
         if(candidate)require(File(source,"package-lock.json").isFile){"R542_NODE_LOCK_REQUIRED"}
         val pin=if(candidate)"export PATH=/opt/appforge-device/node-26.14.0/bin:\$PATH; " else ""
-        runShellBlocking(shell,rootfs,workspace,state,pin+"APPFORGE_DEVICE_OFFLINE="+(if(state.offline)1 else 0)+" /bin/sh /workspace/runtime/build-node.sh","node-web")
+        val scope=state.r544CandidateCacheIdentity
+        val home=state.r544CacheHome
+        val scratch=state.r544CacheScratch
+        val cacheDir=File(workspace,"r544-npm-cache")
+        val restored=if(candidate && state.offline && scope!=null && home!=null && scratch!=null){
+            val result=runCatching{
+                require(cacheDir.mkdir())
+                R544ScopedDirectoryCache.restore(home,"node",scope,File(cacheDir,"_cacache")){checkCancelled(state)}
+            }.getOrDefault("INVALID")
+            checkCancelled(state);state.logs.add("R544_DIRECTORY_CACHE_RESTORE node="+result)
+            result=="HIT"
+        }else false
+        val override=if(restored)"APPFORGE_R544_NPM_CACHE=1 " else ""
+        runShellBlocking(shell,rootfs,workspace,state,pin+override+"APPFORGE_DEVICE_OFFLINE="+(if(state.offline)1 else 0)+" /bin/sh /workspace/runtime/build-node.sh","node-web")
+        if(candidate && state.offline && scope!=null && scratch!=null){
+            val data=if(restored)File(cacheDir,"_cacache")else File(rootfs,"opt/appforge-device/npm-cache-v1/_cacache")
+            runCatching{R544ScopedDirectoryCache.capture(data,File(scratch,"node-cache.bin"),"node",scope){checkCancelled(state)}}
+                .onSuccess{state.r544Pending.add(it)}
+                .onFailure{state.logs.add("R544_DIRECTORY_CACHE_CAPTURE node=UNAVAILABLE")}
+            checkCancelled(state)
+        }
         val relative=File(workspace,".appforge-web-output").readText().trim()
         require(relative.isNotBlank()){"Web build çıktısı belirlenemedi."}
         val site=if(candidate)R542WebHandoff.resolveOutput(source,relative) else File(source,relative).canonicalFile
@@ -2350,7 +2384,30 @@ object DeviceBuildEngine {
         }?.copyTo(File(project, "app/requirements.txt"), overwrite = true)
 
         RustProjectPolicy.stagePythonModule(draft,project)
-        File(project, "app/build.gradle.kts").writeText(pythonAppGradle(draft))
+        var localWheels=false
+        if(state.r542CandidateStage!=null && state.offline && File(source,"appforge-wheelhouse").exists()){
+            val wheelhouse=File(workspace,"r544-wheelhouse")
+            // Validate source pins even on a cache hit; the source copy owns the
+            // requirements and wheel bytes. Only identical verified data is used.
+            localWheels=R544Wheelhouse.stage(source,File(project,"app/requirements.txt"),wheelhouse){checkCancelled(state)}
+            val scope=state.r544CandidateCacheIdentity
+            val home=state.r544CacheHome
+            val scratch=state.r544CacheScratch
+            if(localWheels && scope!=null && home!=null && scratch!=null){
+                val probe=File(workspace,"r544-wheelhouse-restored")
+                val hit=R544ScopedDirectoryCache.restore(home,"python-wheel",scope,probe){checkCancelled(state)}
+                state.logs.add("R544_DIRECTORY_CACHE_RESTORE python-wheel="+hit)
+                if(hit=="HIT"){
+                    require(R528SourceSeal.digest(probe){checkCancelled(state)}==R528SourceSeal.digest(wheelhouse){checkCancelled(state)}){"R544_WHEEL_CACHE_SOURCE_MISMATCH"}
+                }else{
+                    runCatching{R544ScopedDirectoryCache.capture(wheelhouse,File(scratch,"wheel-cache.bin"),"python-wheel",scope){checkCancelled(state)}}
+                        .onSuccess{state.r544Pending.add(it)}
+                        .onFailure{state.logs.add("R544_DIRECTORY_CACHE_CAPTURE python-wheel=UNAVAILABLE")}
+                }
+                checkCancelled(state)
+            }
+        }
+        File(project, "app/build.gradle.kts").writeText(pythonAppGradle(draft,localWheels))
         val manifest = File(project, "app/src/main/AndroidManifest.xml")
         manifest.writeText(
             manifest.readText().replace(
@@ -3145,7 +3202,7 @@ object DeviceBuildEngine {
         }
         """.trimIndent()
 
-    private fun pythonAppGradle(draft: ProjectDraft): String =
+    private fun pythonAppGradle(draft: ProjectDraft,localWheels:Boolean=false): String =
         """
         plugins {
             id("com.android.application")
@@ -3167,7 +3224,7 @@ object DeviceBuildEngine {
             defaultConfig {
                 version = "3.12"
                 buildPython("/usr/bin/python3.12")
-                pip { install("-r", "requirements.txt") }
+                pip { install("-r", "requirements.txt") ${if(localWheels) """; options("--no-index", "--find-links", "/workspace/r544-wheelhouse", "--require-hashes")""" else ""} }
             }
         }
         """.trimIndent()

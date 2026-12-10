@@ -59,6 +59,7 @@ set(CMAKE_RC_COMPILER x86_64-w64-mingw32-windres)
 set(CMAKE_TRY_COMPILE_TARGET_TYPE EXECUTABLE)
 EOF
 
+configure_started=$(date +%s)
 cmake \
   -S "$SOURCE" \
   -B "$BUILD" \
@@ -68,7 +69,10 @@ cmake \
   -DCMAKE_RUNTIME_OUTPUT_DIRECTORY="$OUT" \
   -DAPPFORGE_WINDOWS_NATIVE=ON
 
+echo "R544_WINDOWS_CONFIGURE_SEC=$(( $(date +%s) - configure_started ))"
+build_started=$(date +%s)
 cmake --build "$BUILD" --parallel 2
+echo "R544_WINDOWS_BUILD_SEC=$(( $(date +%s) - build_started ))"
 
 LIST="$BUILD_ROOT/.appforge-native-exes.txt"
 find "$OUT" -type f -iname '*.exe' -print | sort > "$LIST"
@@ -106,7 +110,10 @@ esac
 
 TARGET="$EXPORT/$NAME"
 
-cp "$EXE" "$TARGET"
+cp "$EXE" "$TARGET.part"
+test -s "$TARGET.part"
+cmp -s "$EXE" "$TARGET.part"
+mv "$TARGET.part" "$TARGET"
 
 test -s "$TARGET"
 

@@ -568,10 +568,13 @@ internal object WindowsPortableExePackager {
         }
     }
 
-    private fun copyHost(
+    private suspend fun copyHost(
         source: File,
         target: File
     ) {
+        val job=currentCoroutineContext()
+        val digest=java.security.MessageDigest.getInstance("SHA-256")
+        var copied=0L
         target.parentFile?.mkdirs()
 
         source
@@ -582,10 +585,18 @@ internal object WindowsPortableExePackager {
                     target,
                     false
                 ).use { output ->
-                    input.copyTo(
-                        output,
-                        COPY_BUFFER
-                    )
+                    val buffer=ByteArray(COPY_BUFFER)
+                    while(true){
+                        job.ensureActive()
+                        val n=input.read(buffer)
+                        if(n<0)break
+                        require(n>0)
+                        copied=Math.addExact(copied,n.toLong())
+                        require(copied<=WindowsPortableHostStore.HOST_BYTES)
+                        digest.update(buffer,0,n);output.write(buffer,0,n)
+                    }
+                    require(copied==WindowsPortableHostStore.HOST_BYTES &&
+                        R525Digest.hex(digest.digest())==WindowsPortableHostStore.HOST_SHA256){"Windows host copy SHA-256 mismatch"}
                     output.fd.sync()
                 }
             }
