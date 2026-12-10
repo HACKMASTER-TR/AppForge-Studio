@@ -70,6 +70,23 @@ def summarize(lock):
                 missingLicense=[r for r in rows if not r["license"]],
                 sourceStable=all(r["kind"]=="STABLE_SEMVER" and r["sourcePinValid"] and r["license"] for r in rows))
 
+def matching_virtualized_lists(pair):
+    rn=pair["react-native"]
+    name="@react-native/virtualized-lists"
+    if audit.release_kind(rn)!="STABLE_SEMVER":
+        raise ValueError("React Native is not stable")
+    meta=json.loads(get("https://registry.npmjs.org/react-native/"+rn,4*1024*1024))
+    if meta.get("name")!="react-native" or meta.get("version")!=rn or meta.get("deprecated"):
+        raise ValueError("React Native publisher identity")
+    if meta.get("dependencies",{}).get(name)!=rn:
+        raise ValueError("Virtualized lists not an exact matching publisher dependency")
+    dep=json.loads(get("https://registry.npmjs.org/"+urllib.parse.quote(name,safe="")+"/"+rn,4*1024*1024))
+    dist=dep.get("dist",{})
+    if (dep.get("name")!=name or dep.get("version")!=rn or dep.get("deprecated")
+            or not audit.integrity_ok(dist.get("integrity")) or not audit.registry_url(dist.get("tarball"))):
+        raise ValueError("Virtualized lists publisher identity or source pin")
+    return dict(pair, **{name:rn}), {"name":name,"version":rn,"integrity":dist["integrity"],"tarball":dist["tarball"]}
+
 def resolution_codes(output):
     # Only bounded npm error codes, never arbitrary command output or credentials.
     return sorted(set(re.findall(r"(?m)^npm (?:error|ERR!) code ([A-Z][A-Z0-9_]{1,39})\s*$", output)))[:20]
@@ -203,6 +220,16 @@ def main():
                 candidate=study(root,"expo-stable-sdk-"+str(major),dict(pair,**{"react-dom":pair["react"]}))
                 candidate["publisherProvenance"]=proof
                 results.append(candidate)
+                if major in (54,55) and "ERESOLVE" in candidate.get("resolutionCodes",[]):
+                    lane_name="expo-stable-sdk-"+str(major)+"-exact-lists"
+                    try:
+                        direct,lists_proof=matching_virtualized_lists(dict(pair,**{"react-dom":pair["react"]}))
+                        lane=study(root,lane_name,direct)
+                        lane["publisherProvenance"]=proof
+                        lane["virtualizedListsPublisherPin"]=lists_proof
+                        results.append(lane)
+                    except (OSError,ValueError,KeyError,subprocess.TimeoutExpired) as exc:
+                        results.append({"name":lane_name,"status":"STUDY_BLOCKED","reason":str(exc)})
             except (OSError,ValueError,KeyError,subprocess.TimeoutExpired) as exc:
                 results.append({"name":"expo-stable-sdk-"+str(major),"status":"STUDY_BLOCKED","reason":str(exc)})
     except (OSError,ValueError,KeyError,subprocess.TimeoutExpired) as exc:

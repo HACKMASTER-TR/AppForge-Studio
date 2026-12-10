@@ -50,5 +50,23 @@ class LockStudyTests(unittest.TestCase):
         self.assertEqual(rows[1]["field"],"peerDependencies")
         self.assertEqual(study.prerelease_requesters(lock,[]),[])
 
+    def test_exact_virtualized_lists_pin_requires_publisher_match(self):
+        from unittest.mock import patch
+        import json
+        name="@react-native/virtualized-lists"
+        rn={"name":"react-native","version":"0.81.5","dependencies":{name:"0.81.5"}}
+        dep={"name":name,"version":"0.81.5","dist":{
+            "integrity":"sha512-"+base64.b64encode(bytes(64)).decode(),
+            "tarball":"https://registry.npmjs.org/@react-native/virtualized-lists/-/virtualized-lists-0.81.5.tgz"}}
+        pair={"expo":"54.0.38","react":"19.1.0","react-native":"0.81.5"}
+        with patch.object(study,"get",side_effect=[json.dumps(rn).encode(),json.dumps(dep).encode()]):
+            direct,proof=study.matching_virtualized_lists(pair)
+            self.assertEqual(direct[name],"0.81.5")
+            self.assertEqual(proof["version"],"0.81.5")
+        rn["dependencies"][name]="^0.81.5"
+        with patch.object(study,"get",return_value=json.dumps(rn).encode()):
+            with self.assertRaises(ValueError):
+                study.matching_virtualized_lists(pair)
+
 if __name__=="__main__":
     unittest.main()
