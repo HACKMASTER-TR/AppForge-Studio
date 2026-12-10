@@ -12,7 +12,8 @@ class TestRetry(unittest.TestCase):
             self.assertLess(result.index(retry.MIRROR),result.index("google()"))
             self.assertIn('includeVersion("com.chaquo.python", "com.chaquo.python.gradle.plugin", "17.2.0")',result)
             self.assertIn('includeVersion("com.chaquo.python", "gradle", "17.2.0")',result)
-            self.assertEqual(2,result.count("includeVersion("))
+            self.assertIn('includeVersion("org.apache.httpcomponents", "httpmime", "4.5.6")',result)
+            self.assertEqual(3,result.count("includeVersion("))
             self.assertIn("google(); mavenCentral(); gradlePluginPortal()",result)
             with self.assertRaises(ValueError):retry.with_ci_mirror(result,"17.2.0",kotlin)
             with self.assertRaises(ValueError):retry.with_ci_mirror(original,"17.3.0-beta",kotlin)
@@ -23,6 +24,14 @@ class TestRetry(unittest.TestCase):
         for x in ("checksum mismatch","PKIX","403 Forbidden","Dependency verification failed","Execution failed for task"):
             self.assertFalse(retry.retryable(marker("17.2.0")+x,"17.2.0"))
         self.assertFalse(retry.retryable("HTTP 429","17.2.0"))
+    def test_exact_maven_rate_limit_only(self):
+        detail="Could not resolve org.apache.httpcomponents:httpmime:4.5.6.\nCould not GET 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'. Received status code 429 from server: Too Many Requests"
+        self.assertTrue(retry.retryable(detail,"17.0.0"))
+        self.assertTrue(retry.retryable(detail,"17.2.0"))
+        self.assertFalse(retry.retryable(detail.replace("4.5.6","4.5.5"),"17.0.0"))
+        self.assertFalse(retry.retryable(detail.replace("429","503"),"17.0.0"))
+        self.assertFalse(retry.retryable(detail.replace("repo.maven.apache.org","example.com"),"17.0.0"))
+        self.assertFalse(retry.retryable(detail+"\nDependency verification failed","17.0.0"))
     def test_bounded_success_and_exhaustion(self):
         calls=[];sleeps=[]
         def run(name,refresh):
