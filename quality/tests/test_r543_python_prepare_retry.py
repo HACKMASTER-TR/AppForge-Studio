@@ -5,6 +5,17 @@ retry=importlib.util.module_from_spec(spec);spec.loader.exec_module(retry)
 def marker(v):
     return "Plugin [id: 'com.chaquo.python', version: '"+v+"', apply: false] was not found\n(could not resolve plugin artifact 'com.chaquo.python:com.chaquo.python.gradle.plugin:"+v+"')"
 class TestRetry(unittest.TestCase):
+    def test_mirror_exact_coordinates_and_preserves_repositories(self):
+        for kotlin in (True,False):
+            original="pluginManagement {\n repositories { google(); mavenCentral(); gradlePluginPortal() } }\n"
+            result=retry.with_ci_mirror(original,"17.2.0",kotlin)
+            self.assertLess(result.index(retry.MIRROR),result.index("google()"))
+            self.assertIn('includeVersion("com.chaquo.python", "com.chaquo.python.gradle.plugin", "17.2.0")',result)
+            self.assertIn('includeVersion("com.chaquo.python", "gradle", "17.2.0")',result)
+            self.assertEqual(2,result.count("includeVersion("))
+            self.assertIn("google(); mavenCentral(); gradlePluginPortal()",result)
+            with self.assertRaises(ValueError):retry.with_ci_mirror(result,"17.2.0",kotlin)
+            with self.assertRaises(ValueError):retry.with_ci_mirror(original,"17.3.0-beta",kotlin)
     def test_exact_version(self):
         for v in ("17.0.0","17.2.0"):self.assertTrue(retry.retryable(marker(v),v))
         self.assertFalse(retry.retryable(marker("17.0.0"),"17.2.0"))

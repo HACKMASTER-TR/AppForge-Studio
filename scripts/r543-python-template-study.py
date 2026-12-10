@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Research copy of the real AppForge Python template; no APK release or device mutation."""
 import hashlib, json, os, pathlib, shutil, subprocess, sys, time, zipfile
-from r543_python_prepare_retry import prepare
+from r543_python_prepare_retry import prepare,with_ci_mirror
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 TEMPLATE=ROOT/"android-app/app/src/main/assets/device-build/python-template"
 def digest(p):
@@ -43,6 +43,9 @@ def main():
         old='id("com.chaquo.python") version "17.0.0"'
         assert text.count(old)==1
         root.write_text(text.replace(old,'id("com.chaquo.python") version "'+version+'"'))
+        settings=project/"settings.gradle.kts"
+        settings.write_text(with_ci_mirror(settings.read_text(),version,True))
+        report["pluginRepository"]="CI_CHAQUOPY_COORDINATE_MIRROR"
         # Only adapt the build host Python path in the disposable copy.
         py=shutil.which("python3.12")
         assert py

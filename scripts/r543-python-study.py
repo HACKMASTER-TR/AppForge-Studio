@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Standalone Chaquopy candidate build. Does not modify the active app/template."""
 import hashlib,json,os,pathlib,shutil,subprocess,sys,zipfile
-from r543_python_prepare_retry import prepare
+from r543_python_prepare_retry import prepare,with_ci_mirror
 def run(cmd,cwd,out,name,env):
     with (out/(name+".log")).open("w") as log:
         p=subprocess.run(cmd,cwd=cwd,env=env,stdout=log,stderr=subprocess.STDOUT,timeout=900)
@@ -25,6 +25,9 @@ def main():
     report={"scope":"CHAQUOPY_HOST_BUILD_AND_OFFLINE_REPLAY","activation":"NO","physicalAcceptance":"NOT_RUN","chaquopy":"17.2.0","agp":"9.1.1","gradle":"9.3.1","python":"3.12","status":"FAIL"}
     try:
         (root/"settings.gradle").write_text("pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }\ndependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }\nrootProject.name='r543-python-study'\ninclude ':app'\n")
+        settings=root/"settings.gradle"
+        settings.write_text(with_ci_mirror(settings.read_text(),"17.2.0",False))
+        report["pluginRepository"]="CI_CHAQUOPY_COORDINATE_MIRROR"
         (root/"build.gradle").write_text("plugins { id 'com.android.application' version '9.1.1' apply false; id 'com.chaquo.python' version '17.2.0' apply false }\n")
         app=root/"app";app.mkdir()
         py=shutil.which("python3.12")
