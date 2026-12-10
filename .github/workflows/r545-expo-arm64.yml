@@ -1,0 +1,73 @@
+name: R545 Expo ARM64 candidate host compatibility
+on:
+  push:
+    branches: [candidate/r539-unified-stable-engines]
+    paths:
+      - '.github/workflows/r545-expo-arm64.yml'
+      - 'scripts/r545-expo-arm64-study.cjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  arm64:
+    if: github.repository == 'HACKMASTER-TR/AppForge-Studio' && github.ref == 'refs/heads/candidate/r539-unified-stable-engines'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.14.0'
+      - name: Exact source bundle and ARM64 npm cache warmup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          test "$(node -p process.arch)" = arm64
+          mkdir -p arm-evidence "$RUNNER_TEMP/arm-project"
+          gh run download 48582339152 --repo HACKMASTER-TR/AppForge-Studio --name r545-expo-candidate-research-bundle --dir "$RUNNER_TEMP/bundle"
+          cp "$RUNNER_TEMP/bundle/package.json" "$RUNNER_TEMP/arm-project/package.json"
+          node android-app/app/src/main/assets/device-build/r545-expo-admit.cjs prepare "$RUNNER_TEMP/bundle" "$RUNNER_TEMP/arm-project" | tee arm-evidence/admission.json
+          cd "$RUNNER_TEMP/arm-project"
+          sha256sum package.json package-lock.json vendor/*.tgz > "$RUNNER_TEMP/source.sha"
+          npm ci --cache "$RUNNER_TEMP/arm-npm-cache" --ignore-scripts --strict-peer-deps --engine-strict --no-audit --no-fund --registry=https://registry.npmjs.org/
+          npm ls --all --json > "$GITHUB_WORKSPACE/arm-evidence/npm-tree.json"
+          sha256sum -c "$RUNNER_TEMP/source.sha"
+      - name: ARM64 offline installation and actual Metro and Hermes invocation
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/arm-project"
+          # Keep the lock exact. Main entry is non-dependency fixture metadata.
+          node "$GITHUB_WORKSPACE/scripts/r545-expo-arm64-study.cjs" fixture "$PWD"
+          sha256sum package-lock.json vendor/*.tgz > "$RUNNER_TEMP/export-input.sha"
+          sudo unshare --net -- bash -c '
+            set -euo pipefail
+            ip link set lo up
+            test "$(ip -o link show | wc -l)" -eq 1
+            test -z "$(ip -4 route show table main)"
+            test -z "$(ip -6 route show table main)"
+            user="$1"; shift
+            exec runuser -u "$user" -- "$@"
+          ' _ "$(id -un)" env "PATH=$PATH" "HOME=$HOME" CI=1 EXPO_OFFLINE=1 EXPO_NO_TELEMETRY=1 bash -e -o pipefail -c '
+            test "$(id -u)" -ne 0
+            project="$1"; cache="$2"; script="$3"; out="$4"
+            cd "$project"
+            npm ci --offline --cache "$cache" --ignore-scripts --strict-peer-deps --engine-strict --no-audit --no-fund --registry=https://registry.npmjs.org/
+            node "$script" inventory "$project" "$out/hermes-host.json"
+            node node_modules/expo/bin/cli export --platform android --output-dir "$out/js" --no-bytecode --source-maps external --max-workers 2
+            node "$script" verify "$out/js" JS
+            node node_modules/expo/bin/cli export --platform android --output-dir "$out/hermes" --source-maps external --max-workers 2
+            node "$script" verify "$out/hermes" HERMES
+          ' _ "$PWD" "$RUNNER_TEMP/arm-npm-cache" "$GITHUB_WORKSPACE/scripts/r545-expo-arm64-study.cjs" "$GITHUB_WORKSPACE/arm-evidence" 2>&1 | tee "$GITHUB_WORKSPACE/arm-evidence/offline.log"
+          sha256sum -c "$RUNNER_TEMP/export-input.sha"
+          echo R545_ARM64_EXPO_OFFLINE_HOST=PASS PHYSICAL=NOT_RUN ACTIVATION=NO
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r545-expo-arm64-host-evidence
+          path: arm-evidence/
+          if-no-files-found: warn
