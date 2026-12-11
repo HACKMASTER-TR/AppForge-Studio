@@ -25,8 +25,10 @@ test('R540 all reviewed static pins are prepared before new root creation and ca
  const prep=p.slice(p.indexOf('internal suspend fun prepareAdditionalPins'));
  assert.match(prep,/R68PinnedAndroidArchives\.plan/);
  assert.match(prep,/IsolatedModuleInstallerV3\.toolArchives/);
- assert.equal(prep.split('!Files.exists(source.toPath(),LinkOption.NOFOLLOW_LINKS)').length-1,2);
- assert.equal(prep.split('pin.sha256 !in delta').length-1,2);
+ assert.match(prep,/for\(pin in R548ArchiveDemand.coalesce\(demands\)\)/);
+ assert.equal(prep.split('!Files.exists(source.toPath(),LinkOption.NOFOLLOW_LINKS)').length-1,1);
+ assert.equal(prep.split('pin.sha !in delta').length-1,1);
+ assert.match(prep,/if\(pin.sha !in delta && !Files.exists\(source.toPath\(\),LinkOption.NOFOLLOW_LINKS\)\) \{[\s\S]*?if\(pin.redirect\)VerifiedModuleDownload.download[\s\S]*?else VerifiedModuleDownload.download[\s\S]*?\n            \}\n            requirePinned\(source,pin.sha,pin.bytes,pin.maxBytes\)/);
  const i=read('IsolatedModuleInstallerV3.kt');
  assert.equal(i.split('R540ArchivePrefetch.requirePinned(archiveSource').length-1,2);
 });
