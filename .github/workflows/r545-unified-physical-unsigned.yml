@@ -1,5 +1,6 @@
 name: R545 unified v202 physical test candidate (unsigned)
 # R547 v202: candidate-specific Python pin, Hermes alias, focused Expo diagnostic and measured resource timing.
+# Re-run with the exact expanded timing and live-stage source contract.
 on:
   push:
     branches: [candidate/r539-unified-stable-engines]
