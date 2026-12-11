@@ -464,3 +464,23 @@ test('R547 Expo native acceptance uses admitted JDK and Node, not a separate Pyt
  assert.ok(smoke.indexOf('R547ExpoArchiveCheck.java --preflight')<smoke.indexOf('npm ci'));
  for(const marker of ['CRC32','SHA-256','duplicate ZIP entry','PT_LOAD alignment/congruence','Hermes bytecode header/version mismatch','zipalign rejected APK'])assert.ok(gate.includes(marker));
 });
+
+
+test('R548 broad Maven Central release mirror is opt-in and CI-only',()=>{
+ const s=readFileSync(new URL('../../android-app/settings.gradle.kts',import.meta.url),'utf8');
+ const blocks=s.split('if (providers.gradleProperty("appforgeCIMavenGcsFull").orNull == "true") {').slice(1);
+ assert.equal(blocks.length,2);
+ for(const tail of blocks){
+   const block=tail.slice(0,tail.indexOf('mavenCentral()'));
+   assert.match(block,/System.getenv\("GITHUB_ACTIONS"\) == "true"/);
+   assert.match(block,/System.getenv\("GITHUB_REPOSITORY"\) == "HACKMASTER-TR\/AppForge-Studio"/);
+   assert.match(block,/providers.gradleProperty\("appforgeCIMavenGcs"\).orNull == "true"/);
+   assert.match(block,/https:\/\/maven-central.storage-download.googleapis.com\/maven2\//);
+   assert.match(block,/mavenContent \{ releasesOnly\(\) \}/);
+ }
+ const w=readFileSync(new URL('../../.github/workflows/r545-unified-physical-unsigned.yml',import.meta.url),'utf8');
+ assert.match(w,/-PappforgeCIMavenGcs=true -PappforgeCIMavenGcsFull=true/);
+ assert.match(w,/v9_pinned_kotlin_compiler.py/);
+ assert.match(w,/v549_r23_kotlin_bom.py/);
+ assert.doesNotMatch(w,/--dependency-verification[= ]off/);
+});

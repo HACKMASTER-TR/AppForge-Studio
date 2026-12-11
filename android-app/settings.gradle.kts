@@ -50,6 +50,21 @@ pluginManagement {
             }
         }
         google()
+        // R548: opt-in full release mirror for the physical APK CI only.
+        // Keep the pinned repositories and Google Maven ahead of this route;
+        // retain Central as fallback. Never enable this in device builds.
+        if (providers.gradleProperty("appforgeCIMavenGcsFull").orNull == "true") {
+            require(
+                System.getenv("GITHUB_ACTIONS") == "true" &&
+                System.getenv("GITHUB_REPOSITORY") == "HACKMASTER-TR/AppForge-Studio" &&
+                providers.gradleProperty("appforgeCIMavenGcs").orNull == "true"
+            ) { "R548 full Maven mirror requires trusted GitHub CI" }
+            maven {
+                name = "appforgeR548CiCentralReleases"
+                url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+                mavenContent { releasesOnly() }
+            }
+        }
         mavenCentral()
         gradlePluginPortal()
     }
@@ -83,6 +98,21 @@ dependencyResolutionManagement {
             }
         }
         google()
+        // R548: opt-in full release mirror for the physical APK CI only.
+        // Keep the pinned repositories and Google Maven ahead of this route;
+        // retain Central as fallback. Never enable this in device builds.
+        if (providers.gradleProperty("appforgeCIMavenGcsFull").orNull == "true") {
+            require(
+                System.getenv("GITHUB_ACTIONS") == "true" &&
+                System.getenv("GITHUB_REPOSITORY") == "HACKMASTER-TR/AppForge-Studio" &&
+                providers.gradleProperty("appforgeCIMavenGcs").orNull == "true"
+            ) { "R548 full Maven mirror requires trusted GitHub CI" }
+            maven {
+                name = "appforgeR548CiCentralReleases"
+                url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+                mavenContent { releasesOnly() }
+            }
+        }
         mavenCentral()
         maven(url = "https://jitpack.io")
     }

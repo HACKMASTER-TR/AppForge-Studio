@@ -1,6 +1,6 @@
 name: R545 unified v203 physical test candidate (unsigned)
 # R548 first runtime and clone measurement candidate; production activation remains disabled.
-# Retry: valid empty Termux store fixture and exact Apache parent CI mirror.
+# Retry: full Central release mirror scoped to physical APK CI; pinned inputs unchanged.
 on:
   push:
     branches: [candidate/r539-unified-stable-engines]
@@ -88,9 +88,10 @@ jobs:
           python3 scripts/generate-second-brain-snapshot.py
           python3 scripts/generate-second-brain-snapshot.py --check
           # Retry only the previously observed Central classpath rate limit.
+          # All Central releases may use the existing GCS mirror before Central.
           log="$RUNNER_TEMP/r547-v203-apk.log"
           for attempt in 1 2 3; do
-            if gradle -p android-app :app:testDebugUnitTest :html-apk-template:testDebugUnitTest :app:assembleDebug -PappforgeR539UnifiedEngineCandidate=true -PappforgeR31OriginalIdentity=true -PappforgeR539UnsignedLocal=true -PappforgeR540TermuxInputDir="$RUNNER_TEMP/r540-native" -PappforgeR545PhysicalInputDir="$RUNNER_TEMP/r545-assets" -PappforgePinnedKotlinCompilerRepo="$RUNNER_TEMP/r540-kotlin-maven" -PappforgeCIKotlinBomRepo="$RUNNER_TEMP/r540-kotlin-bom" -PappforgeCIMavenGcs=true --no-daemon --max-workers=2 --no-configuration-cache --console=plain 2>&1 | tee "$log"; then
+            if gradle -p android-app :app:testDebugUnitTest :html-apk-template:testDebugUnitTest :app:assembleDebug -PappforgeR539UnifiedEngineCandidate=true -PappforgeR31OriginalIdentity=true -PappforgeR539UnsignedLocal=true -PappforgeR540TermuxInputDir="$RUNNER_TEMP/r540-native" -PappforgeR545PhysicalInputDir="$RUNNER_TEMP/r545-assets" -PappforgePinnedKotlinCompilerRepo="$RUNNER_TEMP/r540-kotlin-maven" -PappforgeCIKotlinBomRepo="$RUNNER_TEMP/r540-kotlin-bom" -PappforgeCIMavenGcs=true -PappforgeCIMavenGcsFull=true --no-daemon --max-workers=2 --no-configuration-cache --console=plain 2>&1 | tee "$log"; then
               break
             else
               result=${PIPESTATUS[0]}
