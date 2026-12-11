@@ -95,6 +95,30 @@ class R540TermuxStorageResearchTest {
         assertEquals(before,RuntimeGenerationStore(root).snapshot())
         assertEquals("original backing",File(root,backing).readText())
     }
+    @Test fun candidateCloneUsesTermuxRawGateAndRetainsIndependentProjection()=fixture{root,cas,plan->
+        val store=RuntimeGenerationStore(root)
+        val before=store.acceptanceInventory()
+        val scratch=File(cas.parentFile,"scratch").apply{check(mkdir())}
+        val events=mutableListOf<String>()
+        var scans=0
+        runBlocking{
+            store.withDiagnosticClone(scratch,candidateInventory={
+                scans++
+                val entries=store.acceptanceInventory()
+                assertEquals(before,entries)
+                R540PathStableGeneration.VerifiedInventory(plan.seal,entries)
+            },timing={events.add(it)}){clone->
+                assertEquals("original backing",File(clone,members.first()).readText())
+                assertFalse(Files.isSameFile(File(root,backing).toPath(),File(clone,backing).toPath()))
+                File(clone,members.first()).writeText("disposable")
+                assertEquals("original backing",File(root,backing).readText())
+            }
+        }
+        assertEquals(3,scans)
+        assertTrue(events.contains("R548_CLONE_RAW_INVENTORY_GATE=TERMUX_VERIFIER"))
+        assertEquals(before,store.acceptanceInventory())
+        assertTrue(scratch.listFiles().orEmpty().isEmpty())
+    }
     @Test fun packedBackingRejectedBeforeCopy()=fixture{root,cas,plan->
         val store=RuntimeGenerationStore(root)
         val before=store.snapshot()

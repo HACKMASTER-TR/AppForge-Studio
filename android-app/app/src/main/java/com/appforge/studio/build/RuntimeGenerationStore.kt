@@ -254,13 +254,18 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
                 copyTree(active,clone,canceled,availableBytes={scratchParent.usableSpace},probeParent=outer,sourceFor=sourceFor,durable=stableSeal==null)
                 measured("COPY",copyStart)
                 val cloneInventoryStart=System.nanoTime()
-                require(inventory(clone,canceled)==before){"R78B_CLONE_MISMATCH"}
+                val requiresRebase=stableSeal!=null && before.keys.any{it.startsWith(".l2s/")}
+                // The Termux verifier itself independently reads and compares
+                // the raw clone, then re-reads the projected tree. Do not hash
+                // the same raw clone twice; never skip its independent check.
+                if(!requiresRebase)require(inventory(clone,canceled)==before){"R78B_CLONE_MISMATCH"}
+                else runCatching{timing("R548_CLONE_RAW_INVENTORY_GATE=TERMUX_VERIFIER")}
                 measured("CLONE_INVENTORY",cloneInventoryStart)
                 val preActionStart=System.nanoTime()
                 if(stableSeal==null)reviewArchiveSeal(canceled) else {
                     require(recheckCandidate()==stableSeal)
                     require(treeDigest(before)==stableSeal)
-                    if(before.keys.any{it.startsWith(".l2s/")})R540TermuxCopySeal.verifyAndRebase(active,clone,stableSeal,canceled)
+                    if(requiresRebase)R540TermuxCopySeal.verifyAndRebase(active,clone,stableSeal,canceled,expectedRaw=before)
                     else require(TermuxLinkRebase.validatedLocalMembers(clone.toPath()).isEmpty())
                 }
                 measured("PRE_ACTION_SEAL_REBASE",preActionStart)

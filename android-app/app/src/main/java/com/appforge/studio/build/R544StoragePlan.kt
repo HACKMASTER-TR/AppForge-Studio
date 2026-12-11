@@ -68,6 +68,7 @@ internal object R544StoragePlan {
                 val byOwner=all.groupBy{it.owner}
                 val owners=ownerIds.associateWith{id->summarize(byOwner[id].orEmpty(),protectedInodes)}
                 val result=summarize(all,protectedInodes)
+                val references=R548ToolReferencePlan.analyze(all,protectedInodes,canceled)
                 buildString {
                     appendLine("APPFORGE_R544_STORAGE_V1")
                     appendLine("STAGE="+stageId)
@@ -82,6 +83,7 @@ internal object R544StoragePlan {
                     appendLine("DUPLICATE_LOGICAL_UPPER_BOUND="+result.duplicateLogicalUpperBound)
                     appendLine("DUPLICATE_GROUPS="+result.candidateGroups)
                     appendLine("REFLINK_SHARED_EXTENTS=NOT_MEASURED")
+                    references.lines().forEach{appendLine(it)}
                     appendLine("USER_DATA_MUTATION=NO")
                     appendLine("ROOT_MUTATION=NO")
                     appendLine("ACTIVATION=NO")

@@ -23,7 +23,8 @@ internal object R540TermuxCopySeal {
         return path
     }
 
-    internal fun verifyAndRebase(source:File,clone:File,seal:String,canceled:()->Unit={}):Proof {
+    internal fun verifyAndRebase(source:File,clone:File,seal:String,canceled:()->Unit={},
+        expectedRaw:Map<String,RuntimeGenerationStore.Entry>?=null):Proof {
         val original=checkedRoot(source)
         val copy=checkedRoot(clone)
         require(original!=copy && !original.startsWith(copy) && !copy.startsWith(original))
@@ -31,6 +32,7 @@ internal object R540TermuxCopySeal {
         val store=RuntimeGenerationStore(clone)
         val before=store.acceptanceInventory(canceled)
         require(store.treeDigest(before)==seal){"R540_TERMUX_RAW_SEAL_MISMATCH"}
+        if(expectedRaw!=null)require(before==expectedRaw){"R78B_CLONE_MISMATCH"}
         val sourceStore=original.resolve(".l2s")
         val cloneStore=copy.resolve(".l2s")
         require(before[".l2s"]?.kind=="directory")
