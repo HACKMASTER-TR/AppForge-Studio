@@ -1,5 +1,5 @@
 name: R545 unified v201 physical test candidate (unsigned)
-# R547 v201 JDK-only archive acceptance gate; no production activation.
+# R547 v201 JDK-only archive gate; update exclusive export contract and exercise exact Node snippet.
 on:
   push:
     branches: [candidate/r539-unified-stable-engines]
@@ -86,7 +86,25 @@ jobs:
           set -euo pipefail
           python3 scripts/generate-second-brain-snapshot.py
           python3 scripts/generate-second-brain-snapshot.py --check
-          gradle -p android-app :app:testDebugUnitTest :html-apk-template:testDebugUnitTest :app:assembleDebug -PappforgeR539UnifiedEngineCandidate=true -PappforgeR31OriginalIdentity=true -PappforgeR539UnsignedLocal=true -PappforgeR540TermuxInputDir="$RUNNER_TEMP/r540-native" -PappforgeR545PhysicalInputDir="$RUNNER_TEMP/r545-assets" -PappforgePinnedKotlinCompilerRepo="$RUNNER_TEMP/r540-kotlin-maven" -PappforgeCIKotlinBomRepo="$RUNNER_TEMP/r540-kotlin-bom" -PappforgeCIMavenGcs=true --no-daemon --max-workers=2 --no-configuration-cache --console=plain
+          # Retry only the previously observed Central classpath rate limit.
+          log="$RUNNER_TEMP/r547-v201-apk.log"
+          for attempt in 1 2 3; do
+            if gradle -p android-app :app:testDebugUnitTest :html-apk-template:testDebugUnitTest :app:assembleDebug -PappforgeR539UnifiedEngineCandidate=true -PappforgeR31OriginalIdentity=true -PappforgeR539UnsignedLocal=true -PappforgeR540TermuxInputDir="$RUNNER_TEMP/r540-native" -PappforgeR545PhysicalInputDir="$RUNNER_TEMP/r545-assets" -PappforgePinnedKotlinCompilerRepo="$RUNNER_TEMP/r540-kotlin-maven" -PappforgeCIKotlinBomRepo="$RUNNER_TEMP/r540-kotlin-bom" -PappforgeCIMavenGcs=true --no-daemon --max-workers=2 --no-configuration-cache --console=plain 2>&1 | tee "$log"; then
+              break
+            else
+              result=${PIPESTATUS[0]}
+              if [ "$result" -eq 0 ]; then exit 1; fi
+            fi
+            if [ "$attempt" -eq 3 ] ||
+               ! grep -Eq 'Could not resolve all artifacts for configuration .classpath.' "$log" ||
+               ! grep -Eq 'repo\.maven\.apache\.org/maven2/' "$log" ||
+               ! grep -Eq 'Received status code 429|HTTP[^[:digit:]]+429' "$log" ||
+               grep -Eqi 'checksum mismatch|hash mismatch|signature invalid|PKIX|SSLHandshakeException|^e: |There were failing tests|Compilation error' "$log"; then
+              exit "$result"
+            fi
+            echo "R547_APK_MAVEN_RATE_LIMIT_RETRY=$attempt"
+            sleep "$((attempt * 30))"
+          done
       - name: Exact physical candidate test totals
         shell: bash
         run: |

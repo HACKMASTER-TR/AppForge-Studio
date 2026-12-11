@@ -308,6 +308,30 @@ test('R545 sealed Expo matrix must rebuild the exact SDK58 candidate and export 
  assert.match(block,/test -s \/workspace\/r88-output\.apk/);
  assert.match(block,/test -s \/workspace\/r539-output\.aab/);
  assert.match(smoke,/com\.appforge\.r88offline/);
- assert.match(native,/dst\.open\("xb"\)/);
+ assert.match(native,/fs\.copyFileSync\(src,dst,fs\.constants\.COPYFILE_EXCL\)/);
  for(const token of ['R88 {6 * 7}','SAFE AREA TOP','SAFE AREA BOTTOM','Klavye testi','registerRootComponent(App)'])assert.ok(fixture.includes(token));
+});
+
+test('R547 exact Node matrix export preserves existing outputs and rejects symlinks',async()=>{
+ const fs=await import('node:fs'),path=await import('node:path'),os=await import('node:os'),cp=await import('node:child_process');
+ const native=readFileSync(new URL('../../android-app/app/src/main/assets/device-build/r545-expo-native-candidate.sh',import.meta.url),'utf8');
+ const snippet=native.match(/node - "\$apk" "\$aab" <<'COPY'\n([\s\S]+?)\nCOPY\n/);
+ assert.ok(snippet,'Exact device exporter must be present');
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'r547-copy-'));
+ try{
+  const apk=path.join(dir,'src.apk'),aab=path.join(dir,'src.aab'),outApk=path.join(dir,'out.apk'),outAab=path.join(dir,'out.aab');
+  fs.writeFileSync(apk,'APK bytes');fs.writeFileSync(aab,'AAB bytes');
+  // Relocate only the two fixed output paths into the disposable test directory.
+  const program=snippet[1].replace('"/workspace/r88-output.apk"',JSON.stringify(outApk)).replace('"/workspace/r539-output.aab"',JSON.stringify(outAab));
+  const run=()=>cp.spawnSync(process.execPath,['--input-type=commonjs','-',apk,aab],{input:program,encoding:'utf8'});
+  const read=p=>fs.readFileSync(p,'utf8');
+  let result=run();assert.equal(result.status,0,result.stderr);
+  assert.equal(read(outApk),'APK bytes');assert.equal(read(outAab),'AAB bytes');
+  fs.unlinkSync(outApk);fs.writeFileSync(outAab,'existing');
+  result=run();assert.notEqual(result.status,0);assert.ok(!fs.existsSync(outApk));assert.equal(read(outAab),'existing');
+  fs.unlinkSync(outAab);fs.symlinkSync(path.join(dir,'absent'),outAab);
+  result=run();assert.notEqual(result.status,0);assert.ok(!fs.existsSync(outApk));assert.ok(fs.lstatSync(outAab).isSymbolicLink());
+  fs.unlinkSync(outAab);fs.unlinkSync(aab);fs.symlinkSync(apk,aab);
+  result=run();assert.notEqual(result.status,0);assert.ok(!fs.existsSync(outApk));assert.ok(!fs.existsSync(outAab));
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
