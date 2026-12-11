@@ -452,3 +452,14 @@ test('R547 signed ICU closure is limited to the Expo guest and verified before n
  assert.ok(smoke.indexOf('/workspace/runtime/r547-hermes-icu.sh')<smoke.indexOf('npm ci'));
  assert.ok(smoke.indexOf('/workspace/runtime/r545-hermes-guest-smoke.sh')<smoke.indexOf('npm ci'));
 });
+
+test('R547 Expo native acceptance uses admitted JDK and Node, not a separate Python engine',()=>{
+ const asset=n=>readFileSync(new URL('../../android-app/app/src/main/assets/device-build/'+n,import.meta.url),'utf8');
+ const native=asset('r545-expo-native-candidate.sh'),smoke=asset('r545-expo-candidate-smoke.sh'),gate=asset('R547ExpoArchiveCheck.java');
+ assert.doesNotMatch(native,/\bpython3\b/);
+ assert.match(native,/R547ExpoArchiveCheck\.java audit "\$apk"/);
+ assert.match(native,/R547ExpoArchiveCheck\.java audit "\$aab"/);
+ assert.match(native,/COPYFILE_EXCL/);
+ assert.ok(smoke.indexOf('R547ExpoArchiveCheck.java --preflight')<smoke.indexOf('npm ci'));
+ for(const marker of ['CRC32','SHA-256','duplicate ZIP entry','PT_LOAD alignment/congruence','Hermes bytecode header/version mismatch','zipalign rejected APK'])assert.ok(gate.includes(marker));
+});

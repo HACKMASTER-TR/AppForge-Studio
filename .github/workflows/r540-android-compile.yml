@@ -52,6 +52,8 @@ jobs:
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
           "$SDKMANAGER" --channel=3 'platforms;android-37.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
           if [ ! -e "$ANDROID_HOME/platforms/android-37" ]; then ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"; fi
+      - name: JDK archive gate parity and negative fixtures
+        run: python3 quality/tests/r547_expo_archive_gate_test.py
       - name: Prepare verified Kotlin CI dependencies
         shell: bash
         run: |

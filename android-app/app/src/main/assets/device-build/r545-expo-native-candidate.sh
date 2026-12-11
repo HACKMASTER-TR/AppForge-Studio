@@ -57,6 +57,7 @@ if "$gradle" "$@" :app:assembleRelease :app:bundleRelease > "$log" 2>&1; then
   grep -Eq '^R189_BUILD_TOOLS_MODULE=:expo PREVIOUS=.* SELECTED=36\.0\.0$' "$log"
   grep '^R189_BUILD_TOOLS_MODULE=' "$log" | head -n 40
   tail -n 15 "$log"
+  echo APPFORGE_R547_EXPO_GRADLE_BUILD=PASS MODE="$mode"
 else
   grep -Ei 'R189_BUILD_TOOLS_MODULE=|What went wrong|Failed to find Build Tools|CMake Error|Caused by:|error:' "$log" | head -n 65 || true
   tail -n 30 "$log"
@@ -65,29 +66,23 @@ fi
 apk=app/build/outputs/apk/release/app-release.apk
 aab=app/build/outputs/bundle/release/app-release.aab
 test -s "$apk" && test -s "$aab"
-python3 /workspace/runtime/r545-check-16k.py "$apk" --zipalign "$ANDROID_HOME/build-tools/36.0.0/zipalign" --report apk-16k.json
-python3 /workspace/runtime/r545-check-16k.py "$aab" --report aab-16k.json
-python3 - "$apk" "$aab" <<'PY'
-import struct,sys,zipfile
-for name in sys.argv[1:]:
-    with zipfile.ZipFile(name) as z:
-        assert z.testzip() is None
-        prefix="base/" if name.endswith(".aab") else ""
-        b=z.read(prefix+"assets/index.android.bundle")
-        assert b[:8]==bytes.fromhex("c61fbc03c103191f") and struct.unpack_from("<I",b,8)[0]==99
-        names=z.namelist()
-        assert any(prefix+"lib/arm64-v8a/"+n in names for n in ("libhermesvm.so","libhermes.so"))
-PY
+"$JAVA_HOME/bin/java" -Xmx256m --source 17 /workspace/runtime/R547ExpoArchiveCheck.java audit "$apk" apk-16k.json "$ANDROID_HOME/build-tools/36.0.0/zipalign"
+"$JAVA_HOME/bin/java" -Xmx256m --source 17 /workspace/runtime/R547ExpoArchiveCheck.java audit "$aab" aab-16k.json
 # Export only a new offline matrix output from this disposable workspace.
 if [ "$mode" = offline ] && [ "$APPFORGE_DEVICE_OFFLINE" = 1 ] && [ "${APPFORGE_R545_MATRIX_EXPORT:-0}" = 1 ]; then
   "$aapt2" dump badging "$apk" > /workspace/r545-expo-matrix-badging.txt
   grep -F "package: name='com.appforge.r88offline'" /workspace/r545-expo-matrix-badging.txt
-  python3 - "$apk" "$aab" <<'COPY'
-import pathlib,shutil,sys
-pairs=[(pathlib.Path(sys.argv[1]),pathlib.Path("/workspace/r88-output.apk")),(pathlib.Path(sys.argv[2]),pathlib.Path("/workspace/r539-output.aab"))]
-assert all(s.is_file() and not s.is_symlink() and not d.exists() and not d.is_symlink() for s,d in pairs)
-for src,dst in pairs:
-    with src.open("rb") as i,dst.open("xb") as o:shutil.copyfileobj(i,o,1024*1024)
+  node - "$apk" "$aab" <<'COPY'
+const fs=require("node:fs"),assert=require("node:assert/strict");
+const pairs=[[process.argv[2],"/workspace/r88-output.apk"],[process.argv[3],"/workspace/r539-output.aab"]];
+for(const [src,dst] of pairs){
+  assert.ok(fs.lstatSync(src).isFile());
+  try{fs.lstatSync(dst);throw Error("matrix output collision");}catch(e){if(e.code!=="ENOENT")throw e;}
+}
+const created=[];
+try{
+  for(const [src,dst] of pairs){fs.copyFileSync(src,dst,fs.constants.COPYFILE_EXCL);created.push(dst);}
+}catch(e){for(const dst of created)fs.unlinkSync(dst);throw e;}
 COPY
 fi
 echo "R545_EXPO58_DEVICE_NATIVE_BUILD=PASS MODE=$mode RUNTIME_INVOCATION=NOT_RUN AAB_CONFIG=PENDING ACTIVATION=NO"

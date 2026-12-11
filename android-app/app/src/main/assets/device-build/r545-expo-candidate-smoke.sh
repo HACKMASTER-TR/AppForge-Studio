@@ -13,6 +13,10 @@ PREFIX="$ROOT/r545-expo-candidate"
 export PATH="$ROOT/node-26.14.0/bin:$PATH"
 test "$(node -p process.arch)" = arm64
 test "$(node -p process.versions.node)" = 26.14.0
+# Prove archive verifier launch and zipalign availability before any expensive work.
+test -x "$ROOT/jdk-17/bin/java"
+test -x "$ROOT/android-sdk/build-tools/36.0.0/zipalign"
+"$ROOT/jdk-17/bin/java" -Xmx256m --source 17 /workspace/runtime/R547ExpoArchiveCheck.java --preflight
 export CI=1 EXPO_NO_TELEMETRY=1 NPM_CONFIG_UPDATE_NOTIFIER=false
 export NPM_CONFIG_CACHE="$PREFIX/npm-cache"
 workers="${APPFORGE_R546_WORKERS:-2}"
