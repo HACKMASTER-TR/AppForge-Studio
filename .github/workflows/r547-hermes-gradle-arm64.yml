@@ -1,0 +1,48 @@
+name: R547 pinned Hermes Gradle binding ARM64 host (no APK)
+on:
+  push:
+    branches: [candidate/r539-unified-stable-engines]
+    paths:
+      - '.github/workflows/r547-hermes-gradle-arm64.yml'
+      - 'android-app/app/src/main/assets/device-build/r545-expo-native-prebuild.cjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.14.0'
+      - name: Exact candidate input and real ARM64 Expo prebuild
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI: '1'
+          EXPO_NO_TELEMETRY: '1'
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          gh run download 48646138031 --repo HACKMASTER-TR/AppForge-Studio --name r545-verified-debug-expo-inputs --dir "$RUNNER_TEMP/verified"
+          runtime="$GITHUB_WORKSPACE/android-app/app/src/main/assets/device-build"
+          work="$RUNNER_TEMP/project"
+          mkdir "$work"
+          cp "$RUNNER_TEMP/verified/expo/package.json" "$work/package.json"
+          node "$runtime/r545-expo-admit.cjs" prepare "$RUNNER_TEMP/verified/expo" "$work"
+          cd "$work"
+          node -e 'const fs=require("fs");const p=JSON.parse(fs.readFileSync("package.json"));p.main="index.js";fs.writeFileSync("package.json",JSON.stringify(p));'
+          printf '%s\n' '{"expo":{"name":"R545 candidate smoke","slug":"r545-candidate-smoke","jsEngine":"hermes","android":{"package":"com.appforge.research.r545"}}}' > app.json
+          printf '%s\n' 'import React from "react"; import {Text} from "react-native"; import {registerRootComponent} from "expo"; function App(){return <Text>APPFORGE_R545_DEVICE_EXPORT</Text>} registerRootComponent(App);' > index.js
+          npm ci --ignore-scripts --strict-peer-deps --engine-strict --no-audit --no-fund --registry=https://registry.npmjs.org/
+          node "$runtime/r545-hermes-arm64-admit.cjs" install "$RUNNER_TEMP/verified/hermes" "$work"
+          node "$runtime/r545-expo-native-prebuild.cjs" | tee "$RUNNER_TEMP/prebuild.log"
+          grep -Fx 'R547_HERMES_ARM64_COMPILER_PROOF=PASS BYTECODE=99' "$RUNNER_TEMP/prebuild.log"
+          grep -Fx 'R547_HERMES_GRADLE_BINDING=PASS HOST=ARM64 PLACEHOLDER=NO' "$RUNNER_TEMP/prebuild.log"
+          grep -F 'hermesCommand = new File(rootDir, "../node_modules/hermes-compiler/hermesc/linux64-bin/hermesc").canonicalPath' android/app/build.gradle
+          test -x node_modules/hermes-compiler/hermesc/linux64-bin/hermesc
+          echo R547_ARM64_GRADLE_BINDING_HOST=PASS NATIVE_GRADLE_TASK=NOT_RUN PHYSICAL=NOT_RUN ACTIVATION=NO

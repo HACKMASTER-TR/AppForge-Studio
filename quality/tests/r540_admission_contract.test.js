@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
+import {createRequire} from 'node:module';
 const read=name=>readFileSync(new URL('../../android-app/app/src/main/java/com/appforge/studio/build/'+name,import.meta.url),'utf8');
 test('R540 verified delta admission precedes candidate creation; existing stages require explicit resume',()=>{
  const s=read('R540MigrationStage.kt');
@@ -412,4 +413,23 @@ test('R547 Expo recovery never converts preservation into execution authority',(
  assert.doesNotMatch(r,/verifiedDigest\(|recordNativeBuild\(|requirePreparing\(\)|deleteRecursively/);
  assert.ok(i.indexOf('if(target==OfflineModuleId.EXPO_REACT_NATIVE)R545ExpoCandidateInputs.requireNativeBuild(root)')<i.indexOf('R540PathStableGeneration.open(home,target,architecture).verifiedDigest()'));
  assert.match(m,/internal fun expoStageLabel/);
+});
+
+test('R547 ARM64 Hermes Gradle binding replaces generated placeholder and rejects ambiguity',()=>{
+ const require=createRequire(import.meta.url);
+ const {bindHermes}=require('../../android-app/app/src/main/assets/device-build/r545-expo-native-prebuild.cjs');
+ const template='react {\n    hermesCommand = new File(["node", "--print", "require.resolve(\\\'hermes-compiler/package.json\\\')"].execute(null, rootDir).text.trim()).getParentFile().getAbsolutePath() + "/hermesc/%OS-BIN%/hermesc"\n    bundleCommand = "export:embed"\n}\n';
+ const result=bindHermes(template);
+ assert.match(result,/hermesCommand = new File\(rootDir, "\.\.\/node_modules\/hermes-compiler\/hermesc\/linux64-bin\/hermesc"\)\.canonicalPath/);
+ assert.doesNotMatch(result,/%OS-BIN%/);
+ assert.match(result,/bundleCommand = "export:embed"/);
+ assert.match(bindHermes('react {\n    // hermesCommand = "example"\n}\n'),/hermesCommand = new File/);
+ assert.throws(()=>bindHermes('react {\n    hermesCommand = "/unknown"\n}\n'));
+ assert.throws(()=>bindHermes('react {\n    hermesCommand = "/%OS-BIN%/hermesc"\n    hermesCommand = "/%OS-BIN%/hermesc"\n}\n'));
+ assert.throws(()=>bindHermes('android {\n}\n'));
+ const src=readFileSync(new URL('../../android-app/app/src/main/assets/device-build/r545-expo-native-prebuild.cjs',import.meta.url),'utf8');
+ assert.match(src,/assert\.equal\(sha\(bytes\),pin\.compilerSha256\)/);
+ assert.match(src,/assert\.equal\(sha\(hbc\),pin\.referenceFixtureSha256\)/);
+ assert.match(src,/assert\.equal\(hbc\.readUInt32LE\(8\),pin\.bytecodeVersion\)/);
+ assert.ok(src.indexOf('verifyInstalledCompiler();')<src.indexOf('cp.execFileSync(process.execPath'));
 });

@@ -1,5 +1,5 @@
-name: R545 unified v198 physical test candidate (unsigned)
-# R547 v198 preserves exact Expo Gradle failure evidence before disposable workspace cleanup; no production activation.
+name: R545 unified v199 physical test candidate (unsigned)
+# R547 v199 explicit pinned ARM64 Hermes Gradle binding; no production activation.
 on:
   push:
     branches: [candidate/r539-unified-stable-engines]
@@ -112,7 +112,7 @@ jobs:
           test "${#apks[@]}" -eq 1
           APK="${apks[0]}"
           "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$APK" > "$RUNNER_TEMP/r540-badging"
-          grep -F "package: name='com.appforge.studio' versionCode='724' versionName='v198'" "$RUNNER_TEMP/r540-badging"
+          grep -F "package: name='com.appforge.studio' versionCode='725' versionName='v199'" "$RUNNER_TEMP/r540-badging"
           grep -Fx "targetSdkVersion:'37'" "$RUNNER_TEMP/r540-badging"
           if "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$APK" >/dev/null 2>&1; then
             echo R540_UNEXPECTED_SIGNED_APK=BLOCKED
@@ -149,13 +149,13 @@ jobs:
           print("R545_APK_EXPO_AND_NDK_INPUTS=PASS")
           PY
           mkdir -p r545-unified
-          cp "$APK" r545-unified/AppForgeStudio-v198-R545-UNSIGNED.apk
+          cp "$APK" r545-unified/AppForgeStudio-v199-R545-UNSIGNED.apk
           (cd r545-unified && sha256sum *.apk > SHA256SUMS)
-          printf 'SOURCE=%s\nPACKAGE=com.appforge.studio\nVERSION_CODE=724\nVERSION_NAME=v198\nAPK_SIGNED=NO\nPHYSICAL_ACCEPTANCE=NOT_RUN\nSOURCE_LICENSE_CLOSURE=NOT_VERIFIED\nPRODUCTION_ACTIVATION=NO\n' "$GITHUB_SHA" > r545-unified/ACCEPTANCE.txt
+          printf 'SOURCE=%s\nPACKAGE=com.appforge.studio\nVERSION_CODE=725\nVERSION_NAME=v199\nAPK_SIGNED=NO\nPHYSICAL_ACCEPTANCE=NOT_RUN\nSOURCE_LICENSE_CLOSURE=NOT_VERIFIED\nPRODUCTION_ACTIVATION=NO\n' "$GITHUB_SHA" > r545-unified/ACCEPTANCE.txt
           echo R545_UNIFIED_UNSIGNED_APK=PASS_NOT_INSTALLABLE
       - uses: actions/upload-artifact@v4
         with:
-          name: r545-unified-v198-unsigned
+          name: r545-unified-v199-unsigned
           path: r545-unified/
           retention-days: 14
           if-no-files-found: error
