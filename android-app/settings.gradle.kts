@@ -41,6 +41,8 @@ pluginManagement {
                     includeVersion("org.apache.httpcomponents", "httpmime", "4.5.6")
                     // R547: httpmime inherits this exact parent POM; Central repeatedly returned HTTP 429.
                     includeVersion("org.apache.httpcomponents", "httpcomponents-client", "4.5.6")
+                    // R547 v200: httpcomponents-client inherits this exact parent POM; Central returned HTTP 429.
+                    includeVersion("org.apache.httpcomponents", "httpcomponents-parent", "10")
                 }
             }
         }

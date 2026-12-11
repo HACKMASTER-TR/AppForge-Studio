@@ -1,5 +1,5 @@
 name: R545 unified v200 physical test candidate (unsigned)
-# R547 v200 signed ICU guest closure and early Hermes proof; no production activation.
+# R547 v200 retry with exact CI-only HTTP components parent POM mirror; unchanged ICU guest code, no production activation.
 on:
   push:
     branches: [candidate/r539-unified-stable-engines]
