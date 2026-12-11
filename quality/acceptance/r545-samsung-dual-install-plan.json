@@ -81,7 +81,7 @@
   "productionEligible": false,
   "physicalAcceptance": "NOT_RUN",
   "prePhysicalStatus": {
-    "hostRegression": "1192/1192 PASS at 84da4cff8065c91f31b0c6891931c47e7c0963d8 (48620754082)",
+    "hostRegression": "1193/1193 PASS at fa9088aac18ad42f3066afbd555c8e6f631e64a3 (48646138194); 48/48 source contracts",
     "pending": [
       "Expo derived source and license admission plus native Gradle closure, runtime and device integration",
       "Signed NDK30 device acquisition and actual compiler route",
@@ -90,7 +90,8 @@
       "Windows Native and Portable updated host research plus device route",
       "Full user backup verification",
       "Physical APK original signer",
-      "Internal physical test packaging v194/code720 with exact verified assets; detached original signer verification before install; normal imported project routes for Expo58 and NDK30 still not enabled, optional R546 research inactive."
+      "Internal physical test packaging v194/code720 with exact verified assets; detached original signer verification before install; normal imported project routes for Expo58 and NDK30 still not enabled, optional R546 research inactive.",
+      "v196/code722 physical repair/performance packaging supersedes v195; resume existing v194 interrupted candidate after local original signer verification. Physical normal-route and timing remain unverified."
     ],
     "verified": [
       "Genuine NDK30 signer response verified by run 48561412877; device admission pending",
@@ -115,7 +116,8 @@
       "48614542585 45/45 source contracts and 1192/1192 JVM regression PASS; 48614542616 readiness/signature PASS, physical BLOCKED.",
       "48617434027/48617434015/48617433848/48617433869/48617434058 PASS: ARM64 native prebuild Gradle9.4.1, exact seven assets 4221362 bytes and tamper reject, 45/45 source and 1192/1192 JVM, signature PASS, Samsung native NOT_RUN.",
       "48619128641/48619128685/48619128649 PASS. 48619129002 ARM64 NDK and Python 17.0.0 PASS; two Python17.2.0 host studies HTTP429 dependency acquisition failure, retry failed jobs only; no version change or PASS claim.",
-      "48619129002 failed jobs rerun PASS (Python17.2.0), 48620754082/48620754000/48620754133/48620754117/48620754132 PASS, 46/46 source contracts, 1192/1192 JVM. Exact 7 Expo inputs artifact 16440827412 verified."
+      "48619129002 failed jobs rerun PASS (Python17.2.0), 48620754082/48620754000/48620754133/48620754117/48620754132 PASS, 46/46 source contracts, 1192/1192 JVM. Exact 7 Expo inputs artifact 16440827412 verified.",
+      "48646138050/48646138194/48646138038/48646138031/48646138216 PASS; SDK36-only host warm/offline native APK/AAB, Build Tools override and 17+17 ELF, 1193/1193 JVM and 48/48 contracts; Samsung device recovery and speed NOT_RUN."
     ]
   }
 }
