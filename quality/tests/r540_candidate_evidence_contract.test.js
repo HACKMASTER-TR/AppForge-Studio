@@ -93,7 +93,8 @@ test('R540 unified operation exposes no manual stop or pause and rejects stale m
 test('R541 opt-in fixed artifacts are copied before cleanup and published only after full input revalidation',()=>{
  const evidence=read('R539DeviceEvidence.kt'), matrix=read('R88ProjectMatrix.kt'), archive=read('R541ArtifactExport.kt'), screen=read('../OfflineBuildPackScreen.kt');
  assert.match(evidence,/if\(retainArtifacts\)R541ArtifactExport/);
- assert.match(evidence,/export\?\.add\(id,artifact,artifact.length\(\),hash\)[\s\S]*?workspace.deleteRecursively\(\)/);
+ assert.match(evidence,/deliver\(id,artifact,artifact.length\(\),hash\)[\s\S]*?workspace.deleteRecursively\(\)/);
+ assert.match(evidence,/fun deliver\([\s\S]*?export\?\.add\(id,file,size,sha\)/);
  assert.match(matrix,/onArtifact\(id,aab,size,sha\)/);
  assert.match(matrix,/onArtifact\(id,file,size,sha\)/);
  assert.match(evidence,/require\(inputs==after\)[\s\S]*?R540BuildEvidenceBinding.requireMatchingDiagnostic[\s\S]*?export.publish/);
@@ -407,4 +408,17 @@ test('R548 candidate inventory reuse retains independent clone and final seal ch
  assert.match(clone,/R540TermuxCopySeal.verifyAndRebase/);
  assert.match(clone,/R548_CLONE_SOURCE_INVENTORY_REUSED=YES/);
  assert.match(read('R87PersistentContent.kt'),/stage.stableInventory\(app,id,canceled\)/);
+});
+
+
+test('R548 full candidate checkpoint commits only complete rows and still verifies all final inputs',()=>{
+ const e=read('R539DeviceEvidence.kt'), m=read('R88ProjectMatrix.kt'), c=read('R548MatrixCheckpoint.kt');
+ assert.match(e,/val inputs=migrationStage\?\.evidenceInputs\(app,::checkOffline\)[\s\S]*?R548MatrixCheckpoint.open/);
+ assert.match(e,/if\(row.startsWith\(id.name\+" PROJECT=PASS "\)\)saved\?\.complete\(id,row\)/);
+ assert.match(m,/strictOffline && migrationStage!=null && targets.size==7\)resume\(id\)/);
+ assert.match(c,/R540BuildEvidenceBinding.lines\(inputs\)/);
+ assert.match(c,/R541ArtifactExport.digest\(input,it.size,checkpoint\)/);
+ assert.match(c,/require\(proof\(id,rows\)==row\)/);
+ assert.match(c,/StandardCopyOption.ATOMIC_MOVE/);
+ assert.match(e,/require\(inputs==after\)[\s\S]*?export.publish[\s\S]*?saved\?\.clearAfterPublication/);
 });

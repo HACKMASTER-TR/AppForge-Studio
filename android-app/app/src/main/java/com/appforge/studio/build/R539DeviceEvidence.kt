@@ -50,24 +50,44 @@ internal object R539DeviceEvidence {
                 val inputs=migrationStage?.evidenceInputs(app,::checkOffline)
                 val results = StringBuilder(if(migrationStage==null) "APPFORGE_R539_OFFLINE_EVIDENCE_V1\n" else "APPFORGE_R540_CANDIDATE_EVIDENCE_V1\n")
                 if(migrationStage!=null)results.appendLine("R540_STAGE="+migrationStage.checkedHome(app).name)
-                val export=if(retainArtifacts)R541ArtifactExport(R541ArtifactExport.directory(app.noBackupFilesDir),requireNotNull(migrationStage).checkedHome(app).name,::checkOffline) else null
+                // Resume only the full, explicit artifact-producing candidate test.
+                // All roots and the installed Studio APK were freshly verified above.
+                val saved=if(retainArtifacts)R548MatrixCheckpoint.open(app.noBackupFilesDir,
+                    requireNotNull(migrationStage).checkedHome(app).name,requireNotNull(inputs),::checkOffline) else null
                 val integrationRoot=if(migrationStage!=null)File(RecoveryPathAnchor.checkedAndroidPath(app.cacheDir),"r541-integration-"+UUID.randomUUID()) else null
+                val export=if(retainArtifacts)R541ArtifactExport(R541ArtifactExport.directory(app.noBackupFilesDir),requireNotNull(migrationStage).checkedHome(app).name,::checkOffline) else null
+                fun deliver(id:OfflineModuleId,file:File,size:Long,sha:String){
+                    export?.add(id,file,size,sha)
+                    if(integrationRoot!=null)R541AndroidIntegration.capture(integrationRoot,id,file,size,sha,::checkOffline)
+                }
                 try {
                 if(integrationRoot!=null)check(integrationRoot.mkdir())
                 var completed = 0
                 suspend fun fixture(id: OfflineModuleId, build: suspend (File) -> File) {
                     onStage("BUILD_"+id.name)
                     checkOffline()
-                    val workspace = File(app.cacheDir, "r539-evidence-${UUID.randomUUID()}")
                     val start = System.nanoTime()
+                    val restored=saved?.restore(id){file,size,sha->deliver(id,file,size,sha)}
+                    if(restored!=null){
+                        results.appendLine("R548_MATRIX_REUSED="+id.name)
+                        results.appendLine(restored)
+                        onResult(id,restored)
+                        results.appendLine("R99_FIXTURE_ELAPSED_MS=${id.name} ${(System.nanoTime()-start)/1_000_000}")
+                        progress(++completed,10)
+                        return
+                    }
+                    val workspace = File(app.cacheDir, "r539-evidence-${UUID.randomUUID()}")
                     try {
                         check(workspace.mkdir())
                         val artifact = build(workspace)
                         checkOffline()
                         require(artifact.isFile && artifact.length() > 0)
                         val hash = VerifiedModuleDownload.sha(artifact)
-                        export?.add(id,artifact,artifact.length(),hash)
-                        results.appendLine("${id.name} PROJECT=PASS ARTIFACT=${artifact.name} BYTES=${artifact.length()} SHA256=$hash")
+                        saved?.capture(id,artifact,artifact.length(),hash)
+                        deliver(id,artifact,artifact.length(),hash)
+                        val row="${id.name} PROJECT=PASS ARTIFACT=${artifact.name} BYTES=${artifact.length()} SHA256=$hash"
+                        saved?.complete(id,row)
+                        results.appendLine(row)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -76,6 +96,7 @@ internal object R539DeviceEvidence {
                             ?: "UNSPECIFIED"
                         results.appendLine("${id.name} PROJECT=FAIL TYPE=${e.javaClass.simpleName} REASON=$reason")
                     } finally {
+                        saved?.discardPending(id)
                         workspace.deleteRecursively()
                     }
                     results.lineSequence().lastOrNull{it.startsWith(id.name+" PROJECT=")}?.let{onResult(id,it)}
@@ -138,10 +159,16 @@ internal object R539DeviceEvidence {
                     output
                 }
 
-                results.append(R88ProjectMatrix.run(app, canceled = ::checkOffline, strictOffline = true,migrationStage=migrationStage,onStage={onStage("BUILD_"+it.name)},onResult=onResult,onArtifact={id,file,size,sha->
-                    export?.add(id,file,size,sha)
-                    if(integrationRoot!=null)R541AndroidIntegration.capture(integrationRoot,id,file,size,sha,::checkOffline)
-                }) { count, _ ->
+                results.append(R88ProjectMatrix.run(app, canceled = ::checkOffline, strictOffline = true,migrationStage=migrationStage,onStage={onStage("BUILD_"+it.name)},onResult={id,row->
+                    // Called only after projectEvidenceCopy has returned through
+                    // its final original-root verification and scratch cleanup.
+                    if(row.startsWith(id.name+" PROJECT=PASS "))saved?.complete(id,row)
+                    else saved?.discardPending(id)
+                    onResult(id,row)
+                },onArtifact={id,file,size,sha->
+                    saved?.capture(id,file,size,sha)
+                    deliver(id,file,size,sha)
+                },resume={id->saved?.restore(id){file,size,sha->deliver(id,file,size,sha)}}) { count, _ ->
                     progress(completed + count, 10)
                 })
                 checkOffline()
@@ -180,6 +207,7 @@ internal object R539DeviceEvidence {
                         onStage("ARTIFACT_EXPORT")
                         R540BuildEvidenceBinding.requireMatchingDiagnostic(results.toString(),migrationStage.checkedHome(app).name,after)
                         val archive=export.publish(results.toString())
+                        saved?.clearAfterPublication()
                         val marker="APPFORGE_R540_CANDIDATE_EVIDENCE_END"
                         results.insert(results.lastIndexOf(marker),"R541_EXPORT=READY\nR541_EXPORT_FILE="+archive.name+"\nR541_EXPORT_BYTES="+archive.length()+"\n")
                     }

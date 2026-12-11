@@ -3,6 +3,7 @@ name: R545 unified v203 physical test candidate (unsigned)
 # Retry: full Central release mirror scoped to physical APK CI; pinned inputs unchanged.
 # R548 durable R2 prefix recovery; final signed-content SHA-256 remains mandatory.
 # Revalidate identical source with matching Maven route in independent regression CI.
+# R548 full-matrix durable output checkpoint (candidate only).
 on:
   push:
     branches: [candidate/r539-unified-stable-engines]

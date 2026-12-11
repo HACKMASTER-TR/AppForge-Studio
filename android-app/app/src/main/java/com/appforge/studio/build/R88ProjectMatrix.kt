@@ -117,7 +117,7 @@ internal object R88ProjectMatrix {
         }
         return stage+"_"+kind
     }
-    suspend fun run(app:Context,canceled:()->Unit={},selected:Set<OfflineModuleId> = R76AptStorageReview.owners.toSet(),nativeOnly:Boolean=false,strictOffline:Boolean=false,migrationStage:R540MigrationStage?=null,onStage:(OfflineModuleId)->Unit={},onResult:(OfflineModuleId,String)->Unit={_,_->},onArtifact:(OfflineModuleId,File,Long,String)->Unit={_,_,_,_->},progress:(Int,Int)->Unit={_,_->}):String {
+    suspend fun run(app:Context,canceled:()->Unit={},selected:Set<OfflineModuleId> = R76AptStorageReview.owners.toSet(),nativeOnly:Boolean=false,strictOffline:Boolean=false,migrationStage:R540MigrationStage?=null,onStage:(OfflineModuleId)->Unit={},onResult:(OfflineModuleId,String)->Unit={_,_->},onArtifact:(OfflineModuleId,File,Long,String)->Unit={_,_,_,_->},resume:(OfflineModuleId)->String?={null},progress:(Int,Int)->Unit={_,_->}):String {
         require(migrationStage==null || (strictOffline && !nativeOnly))
         val log=StringBuilder("AppForge R88 — offline project matrix\n")
         val before=app.noBackupFilesDir.usableSpace
@@ -130,6 +130,19 @@ internal object R88ProjectMatrix {
             canceled()
             log.appendLine("BEGIN="+id.name)
             val started=System.nanoTime()
+            // A caller may replay only an already verified full-candidate output.
+            // All other matrix modes retain the original build path.
+            val reused=if(strictOffline && migrationStage!=null && targets.size==7)resume(id) else null
+            if(reused!=null){
+                require(reused.startsWith(id.name+" PROJECT=PASS ORIGINAL_SEAL=PASS "))
+                log.appendLine("R548_MATRIX_REUSED="+id.name)
+                log.appendLine(reused)
+                passed++
+                log.appendLine("R99_FIXTURE_ELAPSED_MS="+id.name+" "+((System.nanoTime()-started)/1_000_000L))
+                onResult(id,reused)
+                progress(i+1,targets.size)
+                continue
+            }
             try {
                 val fast=targets.size==1 && id==OfflineModuleId.EXPO_REACT_NATIVE
                 val build:suspend (File,File)->String={clone,workspace->
