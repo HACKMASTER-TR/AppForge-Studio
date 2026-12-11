@@ -11,15 +11,20 @@ class RuntimeGenerationStoreTest {
         try{
             val owner=File(base,"owner").apply{mkdir()}
             val active=File(owner,"rootfs").apply{mkdir()}
+            // Even an empty Termux central store must exist: the production
+            // validator rejects absent stores and foreign backing links.
+            val central=File(active,".l2s").apply{check(mkdir())}
             val source=File(active,"source.txt").apply{writeText("original")}
             val scratch=File(base,"scratch").apply{mkdir()}
             val store=RuntimeGenerationStore(active)
+            val expected=store.treeDigest(store.acceptanceInventory())
             var scans=0
             val times=mutableListOf<String>()
             val result=store.withDiagnosticClone(scratch,candidateInventory={
                 scans++
                 val entries=store.acceptanceInventory()
-                R540PathStableGeneration.VerifiedInventory(store.treeDigest(entries),entries)
+                assertEquals(expected,store.treeDigest(entries))
+                R540PathStableGeneration.VerifiedInventory(expected,entries)
             },timing={times.add(it)}){clone->
                 val copy=File(clone,"source.txt")
                 assertFalse(Files.isSameFile(source.toPath(),copy.toPath()))
@@ -32,6 +37,21 @@ class RuntimeGenerationStoreTest {
             assertTrue(times.contains("R548_CLONE_SOURCE_INVENTORY_REUSED=YES"))
             assertTrue(times.any{it.startsWith("R548_CLONE_FINAL_SEAL_MS=")})
             assertEquals("original",source.readText())
+            // Negative fixture must remain rejected, not bypass validation.
+            assertTrue(central.delete())
+            val missingStoreDigest=store.treeDigest(store.acceptanceInventory())
+            var invoked=false
+            val error=runCatching {
+                store.withDiagnosticClone(scratch,candidateInventory={
+                    val entries=store.acceptanceInventory()
+                    assertEquals(missingStoreDigest,store.treeDigest(entries))
+                    R540PathStableGeneration.VerifiedInventory(missingStoreDigest,entries)
+                }){invoked=true}
+            }.exceptionOrNull()
+            assertTrue("Expected missing-store IOException, got "+error,error is java.io.IOException)
+            assertFalse(invoked)
+            assertEquals("original",source.readText())
+            assertTrue(scratch.listFiles().orEmpty().isEmpty())
         }finally{base.deleteRecursively()}
     }
 

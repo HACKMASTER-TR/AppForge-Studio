@@ -43,6 +43,9 @@ pluginManagement {
                     includeVersion("org.apache.httpcomponents", "httpcomponents-client", "4.5.6")
                     // R547 v200: httpcomponents-client inherits this exact parent POM; Central returned HTTP 429.
                     includeVersion("org.apache.httpcomponents", "httpcomponents-parent", "10")
+                    // R548: the same parent chain reaches Apache 18; CI Central
+                    // returned HTTP 429 for this exact POM in all three attempts.
+                    includeVersion("org.apache", "apache", "18")
                 }
             }
         }

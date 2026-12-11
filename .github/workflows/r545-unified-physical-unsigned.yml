@@ -1,5 +1,6 @@
 name: R545 unified v203 physical test candidate (unsigned)
 # R548 first runtime and clone measurement candidate; production activation remains disabled.
+# Retry: valid empty Termux store fixture and exact Apache parent CI mirror.
 on:
   push:
     branches: [candidate/r539-unified-stable-engines]
