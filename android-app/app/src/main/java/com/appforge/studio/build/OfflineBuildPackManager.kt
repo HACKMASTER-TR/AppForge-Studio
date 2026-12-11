@@ -1106,7 +1106,8 @@ internal object OfflineBuildPackManager {
         }
         if(result.exitCode!=0 && diagnosticBase!=null && suffix.startsWith("isolated-")) {
             throw R540FailureDiagnostic.CommandFailure(result.exitCode,
-                R540FailureDiagnostic.commandLabel(command),lastAptPhase.get()?.name,result.output)
+                R540FailureDiagnostic.commandLabel(command),lastAptPhase.get()?.name,result.output,
+                R540FailureDiagnostic.expoGradleEvidence(workspace,command))
         }
         check(
             result.exitCode ==
