@@ -24,6 +24,14 @@ class R70SharedArchivesTest {
             assertEquals("payload",unknown.readText())
         } finally {home.deleteRecursively()}
     }
+    @Test fun pinMergeRetainsKnownLengthAndRejectsConflicts(){
+        val sha="a".repeat(64)
+        val a=R70SharedArchives.Pin("a.zip",sha)
+        val b=R70SharedArchives.Pin("b.zip",sha,12L)
+        assertEquals(listOf(a.copy(bytes=12L),b),R70SharedArchives.mergePins(listOf(a,b,a)))
+        assertThrows(IllegalArgumentException::class.java){R70SharedArchives.mergePins(listOf(a,b.copy(bytes=13L),a.copy(bytes=12L)))}
+        assertThrows(IllegalArgumentException::class.java){R70SharedArchives.mergePins(listOf(a,a.copy(sha="b".repeat(64))))}
+    }
     @Test fun corruptCentralObjectIsNeverOverwritten() {
         val home=Files.createTempDirectory("r70-bad").toFile().canonicalFile
         try {

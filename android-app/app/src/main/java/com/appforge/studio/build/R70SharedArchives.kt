@@ -55,8 +55,27 @@ internal object R70SharedArchives {
         }
         // Candidate archives participate in reviewed CAS accounting, without
         // changing legacy installer selection or the original ten-delta plan.
-        val candidate=(R543AndroidCore.archives+R545Ndk30Install.archive).map{Pin(it.name,it.sha256,it.bytes)}
-        return (android+toolchains+candidate).distinctBy{it.name}
+        val candidate=(R543AndroidCore.archives+R545Ndk30Install.archive+R545ExpoCandidateInputs.gradleArchive).map{Pin(it.name,it.sha256,it.bytes)}
+        return mergePins(android+toolchains+candidate)
+    }
+    internal fun mergePins(pins:List<Pin>):List<Pin>{
+        require(pins.size<=4096)
+        for(pin in pins){
+            require(pin.name.matches(Regex("[A-Za-z0-9_.-]+")) && pin.name !in setOf(".","..") &&
+                pin.sha.matches(Regex("[a-f0-9]{64}")) && (pin.bytes==null || pin.bytes in 1..MAX))
+        }
+        // A single digest can legitimately have multiple names. No caller
+        // may silently discard a conflicting name or known byte length.
+        val lengths=pins.groupBy{it.sha}.mapValues{(_,rows)->
+            val sizes=rows.mapNotNull{it.bytes}.distinct()
+            require(sizes.size<=1){"R548_PIN_LENGTH_CONFLICT"}
+            sizes.singleOrNull()
+        }
+        return pins.groupBy{it.name}.values.map{rows->
+            val first=rows.first()
+            require(rows.all{it.sha==first.sha}){"R548_PIN_NAME_CONFLICT"}
+            first.copy(bytes=lengths.getValue(first.sha))
+        }
     }
     /** Known directories only, not a recursive search, no guest/rootfs files. */
     fun migrateInstalled(app:Context,canceled:()->Unit={},progress:(Int,Int)->Unit={_,_->}):Migration {

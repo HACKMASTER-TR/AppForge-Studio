@@ -38,6 +38,9 @@ internal object R129ZipSource {
             Ref(sha,name,bytes)
         }
     }
+    internal fun referencedArchive(f:File,size:Long):String? =
+        if(isReference(f))parse(f,size).archive else null
+
     /** Only within one locked, synchronous restore/verification phase.
      * A stream closes its entry, not the shared ZIP; the session closes all
      * archives. No archive handle is retained across a guest shell run. */

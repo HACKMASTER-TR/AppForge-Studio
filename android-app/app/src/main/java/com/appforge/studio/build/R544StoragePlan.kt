@@ -43,6 +43,7 @@ internal object R544StoragePlan {
         return BuildModuleUsage.mutationLease().use {
             RuntimeMutationLock.acquire(requireNotNull(home.parentFile)).use {
                 val selection=R540SelectionStore(home.parentFile!!).read()
+                val stages=R540MigrationStage.existingStageIds(context)
                 val all=ArrayList<Item>()
                 val ownerIds=ArrayList<OfflineModuleId>()
                 for(id in R540MigrationStage.order.filter{it !in setOf(OfflineModuleId.FAST_HTML,OfflineModuleId.WINDOWS_PORTABLE)}){
@@ -69,6 +70,10 @@ internal object R544StoragePlan {
                 val owners=ownerIds.associateWith{id->summarize(byOwner[id].orEmpty(),protectedInodes)}
                 val result=summarize(all,protectedInodes)
                 val references=R548ToolReferencePlan.analyze(all,protectedInodes,canceled)
+                val archives=R548ArchiveRetentionReview.report(RecoveryPathAnchor.checkedAndroidPath(context.noBackupFilesDir),
+                    R70SharedArchives.pins(context),stages,selection,canceled)
+                require(R540MigrationStage.existingStageIds(context)==stages &&
+                    R540SelectionStore(home.parentFile!!).read()==selection){"R548_STAGE_SET_CHANGED"}
                 buildString {
                     appendLine("APPFORGE_R544_STORAGE_V1")
                     appendLine("STAGE="+stageId)
@@ -84,6 +89,7 @@ internal object R544StoragePlan {
                     appendLine("DUPLICATE_GROUPS="+result.candidateGroups)
                     appendLine("REFLINK_SHARED_EXTENTS=NOT_MEASURED")
                     references.lines().forEach{appendLine(it)}
+                    archives.forEach{appendLine(it)}
                     appendLine("USER_DATA_MUTATION=NO")
                     appendLine("ROOT_MUTATION=NO")
                     appendLine("ACTIVATION=NO")

@@ -76,6 +76,33 @@ internal object R87PersistentContent {
         require(entries.length() in 1..8192)
         return Plan(digest,entries.keys().asSequence().associateWith{decode(it,entries.getJSONObject(it))})
     }
+    /** Diagnostic only. Report references from the current legacy packed
+     * catalog, including interrupted PACKING/RESTORING. Retained sources
+     * outside this catalog still remain protected; no GC permission. */
+    internal fun archiveSourceReferences(cas:File,canceled:()->Unit={}):Map<String,Int>{
+        val file=catalog(cas)
+        RecoveryPathAnchor.check(file)
+        if(!exists(file))return emptyMap()
+        require(Files.isRegularFile(file.toPath(),nofollow) && file.length() in 1..MAX_PLAN)
+        val raw=file.readBytes()
+        val j=JSONObject(raw.toString(Charsets.UTF_8))
+        val all=R76AptStorageReview.owners.flatMap{id->plan(j,id).entries.values}
+        val objects=all.groupBy{it.digest}
+        val refs=linkedMapOf<String,Int>()
+        for((_,rows) in objects){
+            canceled()
+            val entry=rows.first()
+            require(rows.all{it.size==entry.size})
+            val objectFile=objectFile(cas,entry)
+            require(Files.isRegularFile(objectFile.toPath(),nofollow)){"R548_LEGACY_OBJECT_MISSING"}
+            val archive=R129ZipSource.referencedArchive(objectFile,entry.size)?:continue
+            val source=R129ZipSource.retainedPath(cas,archive)
+            require(Files.isRegularFile(source.toPath(),nofollow)){"R548_RETAINED_SOURCE_MISSING"}
+            refs[archive]=Math.addExact(refs[archive]?:0,rows.size)
+        }
+        require(file.readBytes().contentEquals(raw)){"R548_LEGACY_CATALOG_CHANGED"}
+        return refs
+    }
     private fun objectFile(cas:File,e:RuntimeGenerationStore.Entry):File {
         require(shaPattern.matches(e.digest))
         return File(objects(cas),e.digest).also{RecoveryPathAnchor.check(it)}
