@@ -422,3 +422,16 @@ test('R548 full candidate checkpoint commits only complete rows and still verifi
  assert.match(c,/StandardCopyOption.ATOMIC_MOVE/);
  assert.match(e,/require\(inputs==after\)[\s\S]*?export.publish[\s\S]*?saved\?\.clearAfterPublication/);
 });
+
+
+test('R548 fixed candidate artifact audit preserves signature and CRC gates and reports unverified policy',()=>{
+ const a=read('R548ArtifactAudit.kt'), m=read('R88ProjectMatrix.kt'), e=read('R539DeviceEvidence.kt'), i=read('R541AndroidIntegration.kt');
+ assert.match(a,/crc.value==e.crc/);
+ assert.match(a,/ApkVerifier.Builder\(file\).build\(\).verify\(\).isVerified/);
+ assert.match(a,/R548_AAB_SIGNER_POLICY=NOT_CHECKED BUNDLETOOL_VALIDATE=NOT_RUN/);
+ assert.match(a,/R548_ELF_STRTAB_MAPPING/);
+ assert.match(m,/R548ArtifactAudit.inspect\(aab,canceled\)/);
+ assert.match(m,/R548ArtifactAudit.inspect\(file,canceled\)/);
+ assert.match(e,/saved\?\.restore[\s\S]*?R548ArtifactAudit.inspect/);
+ assert.match(i,/R548ArtifactAudit.inspect\(dest,checkpoint\)/);
+});

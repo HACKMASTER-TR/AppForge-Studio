@@ -262,11 +262,13 @@ internal object R88ProjectMatrix {
                             require(listOf("BundleConfig.pb", "base/manifest/AndroidManifest.xml", "base/dex/classes.dex")
                                 .all { zip.getEntry(it)?.size?.let { size -> size > 0 } == true }) { "R88_BUNDLE_INVALID" }
                         }
+                        if(migrationStage!=null)R548ArtifactAudit.inspect(aab,canceled).forEach{log.appendLine(it)}
                         val size=aab.length()
                         val sha=VerifiedModuleDownload.sha(aab)
                         onArtifact(id,aab,size,sha)
                         " AAB_BYTES=$size AAB_SHA256=$sha"
                     } else ""
+                    if(migrationStage!=null)R548ArtifactAudit.inspect(file,canceled).forEach{log.appendLine(it)}
                     val size=file.length()
                     val sha=VerifiedModuleDownload.sha(file)
                     onArtifact(id,file,size,sha)

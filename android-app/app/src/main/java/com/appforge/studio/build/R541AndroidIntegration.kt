@@ -97,6 +97,7 @@ internal object R541AndroidIntegration {
                     }
                 }
                 checkpoint()
+                R548ArtifactAudit.inspect(dest,checkpoint).forEach(log)
                 val sha=VerifiedModuleDownload.sha(dest)
                 onArtifact(id,dest,dest.length(),sha)
                 rows.add("R541_INTEGRATION_ARTIFACT="+id.name+"/"+dest.name+" BYTES="+dest.length()+" SHA256="+sha)

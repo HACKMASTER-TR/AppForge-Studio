@@ -67,7 +67,10 @@ internal object R539DeviceEvidence {
                     onStage("BUILD_"+id.name)
                     checkOffline()
                     val start = System.nanoTime()
-                    val restored=saved?.restore(id){file,size,sha->deliver(id,file,size,sha)}
+                    val restored=saved?.restore(id){file,size,sha->
+                        R548ArtifactAudit.inspect(file,::checkOffline).forEach{results.appendLine(it)}
+                        deliver(id,file,size,sha)
+                    }
                     if(restored!=null){
                         results.appendLine("R548_MATRIX_REUSED="+id.name)
                         results.appendLine(restored)
@@ -82,6 +85,7 @@ internal object R539DeviceEvidence {
                         val artifact = build(workspace)
                         checkOffline()
                         require(artifact.isFile && artifact.length() > 0)
+                        if(migrationStage!=null)R548ArtifactAudit.inspect(artifact,::checkOffline).forEach{results.appendLine(it)}
                         val hash = VerifiedModuleDownload.sha(artifact)
                         saved?.capture(id,artifact,artifact.length(),hash)
                         deliver(id,artifact,artifact.length(),hash)
@@ -168,7 +172,10 @@ internal object R539DeviceEvidence {
                 },onArtifact={id,file,size,sha->
                     saved?.capture(id,file,size,sha)
                     deliver(id,file,size,sha)
-                },resume={id->saved?.restore(id){file,size,sha->deliver(id,file,size,sha)}}) { count, _ ->
+                },resume={id->saved?.restore(id){file,size,sha->
+                    R548ArtifactAudit.inspect(file,::checkOffline).forEach{results.appendLine(it)}
+                    deliver(id,file,size,sha)
+                }}) { count, _ ->
                     progress(completed + count, 10)
                 })
                 checkOffline()

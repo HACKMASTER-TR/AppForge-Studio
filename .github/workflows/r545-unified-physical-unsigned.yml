@@ -191,3 +191,5 @@ jobs:
           path: ${{ runner.temp }}/r540-native/verified/termux-evidence/corresponding-source/
           retention-days: 14
           if-no-files-found: error
+
+# R548 candidate APK/AAB full entry integrity and native ELF evidence.
