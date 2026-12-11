@@ -6,6 +6,35 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RuntimeGenerationStoreTest {
+    @Test fun candidateVerifiedInventoryReusedWithoutSharingOrSkippingRechecks() = kotlinx.coroutines.runBlocking {
+        val base=Files.createTempDirectory("r548-clone-inventory").toFile().canonicalFile
+        try{
+            val owner=File(base,"owner").apply{mkdir()}
+            val active=File(owner,"rootfs").apply{mkdir()}
+            val source=File(active,"source.txt").apply{writeText("original")}
+            val scratch=File(base,"scratch").apply{mkdir()}
+            val store=RuntimeGenerationStore(active)
+            var scans=0
+            val times=mutableListOf<String>()
+            val result=store.withDiagnosticClone(scratch,candidateInventory={
+                scans++
+                val entries=store.acceptanceInventory()
+                R540PathStableGeneration.VerifiedInventory(store.treeDigest(entries),entries)
+            },timing={times.add(it)}){clone->
+                val copy=File(clone,"source.txt")
+                assertFalse(Files.isSameFile(source.toPath(),copy.toPath()))
+                copy.writeText("disposable")
+                assertEquals("original",source.readText())
+                "done"
+            }
+            assertEquals("done",result)
+            assertEquals(3,scans)
+            assertTrue(times.contains("R548_CLONE_SOURCE_INVENTORY_REUSED=YES"))
+            assertTrue(times.any{it.startsWith("R548_CLONE_FINAL_SEAL_MS=")})
+            assertEquals("original",source.readText())
+        }finally{base.deleteRecursively()}
+    }
+
     @Test fun stagingDoesNotTouchActiveAndCommitCanRollBackWholeOwnedEnvironment() {
         val base=Files.createTempDirectory("generation").toFile()
         try {

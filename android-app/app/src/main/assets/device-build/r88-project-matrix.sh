@@ -113,8 +113,26 @@ R541_NODE_FIXTURE
    ;;
  WINDOWS_NATIVE)
    mkdir /workspace/source
-   printf '%s\n' 'cmake_minimum_required(VERSION 3.16)' 'project(R88 LANGUAGES CXX)' 'add_executable(r88 main.cpp)' > /workspace/source/CMakeLists.txt
-   printf '%s\n' '#include <windows.h>' 'int main(){return sizeof(void*)==8?0:1;}' > /workspace/source/main.cpp
+   # R548 fixed visible Win32 probe: a zero-exit console fixture was not a
+   # useful double-click acceptance test. No changes to user CMake projects.
+   cat > /workspace/source/CMakeLists.txt <<'R548_CMAKE'
+cmake_minimum_required(VERSION 3.16)
+project(R88 LANGUAGES CXX)
+add_executable(r88 WIN32 main.cpp)
+target_link_libraries(r88 PRIVATE user32)
+target_link_options(r88 PRIVATE -static-libgcc -static-libstdc++)
+R548_CMAKE
+   cat > /workspace/source/main.cpp <<'R548_WIN32'
+#include <windows.h>
+int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
+    static_assert(sizeof(void*) == 8, "Windows x64 required");
+    const int answer = 6 * 7;
+    if (answer != 42) return 2;
+    const int clicked = MessageBoxW(nullptr, L"APPFORGE_R548_WINDOWS_NATIVE_42",
+        L"AppForge Windows Native x64", MB_OK | MB_ICONINFORMATION);
+    return clicked == IDOK ? 0 : 3;
+}
+R548_WIN32
    echo R88_STAGE=CMAKE_WINDOWS
    /bin/sh /workspace/runtime/build-windows-native.sh
    test "$(cat /workspace/.appforge-windows-native-output)" = windows-native-out/r88.exe

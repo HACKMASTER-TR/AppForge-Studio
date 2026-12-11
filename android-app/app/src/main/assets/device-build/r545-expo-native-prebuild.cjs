@@ -48,7 +48,35 @@ function verifyInstalledCompiler(){
  }finally{fs.rmSync(scratch,{recursive:true,force:true});}
  console.log("R547_HERMES_ARM64_COMPILER_PROOF=PASS BYTECODE=99");
 }
-module.exports={bindHermes};
+// The SDK58 fixed fixture bypassed the previous SDK54 activity inset hook.
+ // Apply the platform inset contract only to the generated matrix activity.
+function bindMatrixInsets(source){
+ const anchor=/^[ \t]*super\.onCreate\(null\)[ \t]*$/gm;
+ const matches=[...source.matchAll(anchor)];
+ assert.equal(matches.length,1,"R548_EXPO_ACTIVITY_ANCHOR");
+ assert.ok(!source.includes("APPFORGE_R548_MATRIX_INSETS"),"R548_EXPO_INSETS_DUPLICATE");
+ const code=`
+    // APPFORGE_R548_MATRIX_INSETS
+    window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
+    window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+    if (android.os.Build.VERSION.SDK_INT >= 30) {
+      window.setDecorFitsSystemWindows(false)
+      window.insetsController?.show(android.view.WindowInsets.Type.systemBars())
+      val root = findViewById<android.view.View>(android.R.id.content)
+      root.setOnApplyWindowInsetsListener { view, insets ->
+        val bars = insets.getInsetsIgnoringVisibility(android.view.WindowInsets.Type.systemBars() or
+            android.view.WindowInsets.Type.displayCutout() or android.view.WindowInsets.Type.mandatorySystemGestures())
+        val ime = insets.getInsets(android.view.WindowInsets.Type.ime())
+        view.setPadding(maxOf(bars.left, ime.left), maxOf(bars.top, ime.top),
+            maxOf(bars.right, ime.right), maxOf(bars.bottom, ime.bottom))
+        insets
+      }
+      root.post { root.requestApplyInsets() }
+    }
+`;
+ return source.replace(matches[0][0],matches[0][0]+"\n"+code);
+}
+module.exports={bindHermes,bindMatrixInsets};
 function main(){
 const lockHash=sha(fs.readFileSync("package-lock.json"));
 const pkg=JSON.parse(fs.readFileSync("package.json"));
@@ -79,6 +107,14 @@ assert.deepEqual(ids,[packageId]);
 const bound=bindHermes(gradle);
 fs.writeFileSync("android/app/build.gradle",bound);
 assert.equal(fs.readFileSync("android/app/build.gradle","utf8"),bound);
+if(matrix){
+ const activity=path.join("android/app/src/main/java",...packageId.split("."),"MainActivity.kt");
+ const beforeActivity=fs.readFileSync(activity,"utf8");
+ const fixed=bindMatrixInsets(beforeActivity);
+ fs.writeFileSync(activity,fixed);
+ assert.equal(fs.readFileSync(activity,"utf8"),fixed);
+ console.log("R548_EXPO_MATRIX_INSETS=APPLIED_RUNTIME_NOT_RUN");
+}
 console.log("R547_HERMES_GRADLE_BINDING=PASS HOST=ARM64 PLACEHOLDER=NO");
 console.log("R545_EXPO58_NATIVE_PREBUILD=PASS GRADLE=9.4.1 ACTIVATION=NO");
 }

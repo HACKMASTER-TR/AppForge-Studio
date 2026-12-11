@@ -220,29 +220,54 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
         }
     /** Use a disposable independent copy for native probes; never activate it.
      * Both original digest and full clone inventory must match before execution. */
-    internal suspend fun <T> withDiagnosticClone(scratchParent:File,canceled:()->Unit={},sourceFor:(String)->File?={null},candidateSeal:(()->String)?=null,action:suspend(File)->T):T =
-        RuntimeMutationLock.acquire(parent).use {
-            val stableSeal=candidateSeal?.invoke()
+    internal suspend fun <T> withDiagnosticClone(scratchParent:File,canceled:()->Unit={},sourceFor:(String)->File?={null},candidateSeal:(()->String)?=null,candidateInventory:(()->R540PathStableGeneration.VerifiedInventory)?=null,timing:(String)->Unit={},action:suspend(File)->T):T {
+        require(candidateSeal==null || candidateInventory==null)
+        fun recheckCandidate():String= candidateInventory?.invoke()?.digest ?: requireNotNull(candidateSeal).invoke()
+        fun measured(name:String,started:Long){
+            runCatching{timing("R548_CLONE_"+name+"_MS="+((System.nanoTime()-started)/1_000_000L))}
+        }
+        val leaseStart=System.nanoTime()
+        return RuntimeMutationLock.acquire(parent).use {
+            measured("LOCK_WAIT",leaseStart)
+            val initialSealStart=System.nanoTime()
+            // Same attempt, same locked root, full verified inventory. No
+            // metadata-only shortcut and no persisted trust across attempts.
+            val initialVerified=candidateInventory?.invoke()
+            val stableSeal=initialVerified?.digest ?: candidateSeal?.invoke()
             if(stableSeal==null)reviewArchiveSeal(canceled)
+            measured("INITIAL_SEAL",initialSealStart)
             RecoveryPathAnchor.check(scratchParent)
             require(scratchParent.isDirectory && !scratchParent.toPath().startsWith(active.toPath()) &&
                 !scratchParent.toPath().startsWith(parent.toPath()))
-            val before=inventory(active,canceled)
+            val sourceInventoryStart=System.nanoTime()
+            val before=initialVerified?.entries ?: inventory(active,canceled)
+            if(initialVerified!=null){
+                require(treeDigest(before)==stableSeal){"R548_VERIFIED_INVENTORY_DIGEST"}
+                runCatching{timing("R548_CLONE_SOURCE_INVENTORY_REUSED=YES")}
+            }
+            measured("SOURCE_INVENTORY",sourceInventoryStart)
             require(scratchParent.usableSpace>before.values.sumOf{it.size}+256L*1024*1024){"R78B_CLONE_SPACE"}
             val outer=Files.createTempDirectory(scratchParent.toPath(),"r78b-native-").toFile()
             val clone=File(outer,"rootfs")
             try {
+                val copyStart=System.nanoTime()
                 copyTree(active,clone,canceled,availableBytes={scratchParent.usableSpace},probeParent=outer,sourceFor=sourceFor,durable=stableSeal==null)
+                measured("COPY",copyStart)
+                val cloneInventoryStart=System.nanoTime()
                 require(inventory(clone,canceled)==before){"R78B_CLONE_MISMATCH"}
+                measured("CLONE_INVENTORY",cloneInventoryStart)
+                val preActionStart=System.nanoTime()
                 if(stableSeal==null)reviewArchiveSeal(canceled) else {
-                    require(candidateSeal!!.invoke()==stableSeal)
+                    require(recheckCandidate()==stableSeal)
                     require(treeDigest(before)==stableSeal)
                     if(before.keys.any{it.startsWith(".l2s/")})R540TermuxCopySeal.verifyAndRebase(active,clone,stableSeal,canceled)
                     else require(TermuxLinkRebase.validatedLocalMembers(clone.toPath()).isEmpty())
                 }
+                measured("PRE_ACTION_SEAL_REBASE",preActionStart)
                 canceled()
                 action(clone)
             } finally {
+                val cleanupStart=System.nanoTime()
                 try {
                     // Walk without following any guest symlink.
                     Files.walkFileTree(outer.toPath(),object:SimpleFileVisitor<Path>() {
@@ -256,9 +281,15 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
                         override fun visitFile(file:Path,attrs:BasicFileAttributes):FileVisitResult {Files.delete(file);return FileVisitResult.CONTINUE}
                         override fun postVisitDirectory(dir:Path,error:java.io.IOException?):FileVisitResult {if(error!=null)throw error;Files.delete(dir);return FileVisitResult.CONTINUE}
                     })
-                } finally {if(stableSeal==null)reviewArchiveSeal() else require(candidateSeal!!.invoke()==stableSeal)}
+                } finally {
+                    measured("CLEANUP",cleanupStart)
+                    val finalSealStart=System.nanoTime()
+                    if(stableSeal==null)reviewArchiveSeal() else require(recheckCandidate()==stableSeal)
+                    measured("FINAL_SEAL",finalSealStart)
+                }
             }
         }
+    }
     /**
      * Compact only caller-approved pinned install archives. Reconstruct the exact
      * old inventory from the journal and current tree on every resumed invocation.

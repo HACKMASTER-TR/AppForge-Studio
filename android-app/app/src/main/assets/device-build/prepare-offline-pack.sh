@@ -449,6 +449,18 @@ EOF
     write_gradle_properties \
       "$PROJECT"
 
+    # Fixed candidate normal-runtime fixture: trace exact startup boundaries
+    # without changing the regular user-project Python template.
+    if [ "${APPFORGE_R548_PYTHON_NORMAL_PROBE:-0}" = 1 ]; then
+      test "${APPFORGE_R541_PYTHON_PROBE:-0}" = 0
+      test "${APPFORGE_DEVICE_OFFLINE:-0}" = 1
+      cp /workspace/runtime/r548-python-normal/MainActivity.kt "$PROJECT/app/src/main/java/com/appforge/pythonruntime/MainActivity.kt"
+      cat > "$PROJECT/app/src/main/python/main.py" <<'R548_PYTHON'
+def main():
+    return "APPFORGE_R548_PYTHON_42" if 6 * 7 == 42 else "FAIL"
+R548_PYTHON
+    fi
+
     # Fixed Python diagnostic only. The regular Python template stays untouched.
     if [ "${APPFORGE_R541_PYTHON_PROBE:-0}" = 1 ]; then
       sed -i 's/applicationId = "com.appforge.pythonruntime"/applicationId = "com.appforge.r541.python193"/' "$PROJECT/app/build.gradle.kts"

@@ -174,6 +174,7 @@ internal object R88ProjectMatrix {
                         " APPFORGE_R545_EXPO58_MATRIX="+(if(migrationStage!=null && id==OfflineModuleId.EXPO_REACT_NATIVE)"1" else "0")+
                         " APPFORGE_R545_NDK30_CANDIDATE="+(if(migrationStage!=null && id==OfflineModuleId.RUST_ANDROID_NDK)"1" else "0")+
                         " APPFORGE_R541_PYTHON_PROBE="+(if(strictOffline && migrationStage!=null && targets==listOf(OfflineModuleId.PYTHON_ANDROID))"1" else "0")+
+                         " APPFORGE_R548_PYTHON_NORMAL_PROBE="+(if(strictOffline && migrationStage!=null && id==OfflineModuleId.PYTHON_ANDROID && targets.size>1)"1" else "0")+
                         " APPFORGE_R91_NETWORK="+(if(online)"1" else "0")+" /bin/sh /workspace/runtime/r88-project-matrix.sh "+id.name,
                         confirmed=true,timeoutMs=if(nativeOnly)180_000L else 3_600_000L)
                     log.appendLine("R159_SHELL_ELAPSED_MS="+((System.nanoTime()-shellStart)/1_000_000L))

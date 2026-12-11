@@ -360,3 +360,51 @@ test('R547 v202 candidate fixture pin, Expo aliases and scoped evidence preserve
  assert.match(timing,/R547_GUEST_CPU=NOT_MEASURED/);
  assert.match(timing,/R547_CPU_SCOPE=APP_PROCESS_ONLY_INCLUDES_OTHER_APP_THREADS/);
 });
+
+
+test('R548 fixed Windows GUI and Python runtime traces remain distinct from ordinary projects',()=>{
+ const assets='../../android-app/app/src/main/assets/device-build/';
+ const shell=readFileSync(new URL(assets+'r88-project-matrix.sh',import.meta.url),'utf8');
+ const windows=shell.slice(shell.indexOf('\n WINDOWS_NATIVE)'),shell.indexOf('\n EXPO_REACT_NATIVE)'));
+ assert.match(windows,/add_executable\(r88 WIN32 main.cpp\)/);
+ assert.match(windows,/target_link_options\(r88 PRIVATE -static-libgcc -static-libstdc\+\+\)/);
+ assert.match(windows,/MessageBoxW\(/);
+ assert.match(windows,/APPFORGE_R548_WINDOWS_NATIVE_42/);
+ assert.match(windows,/clicked == IDOK \? 0 : 3/);
+ const python=readFileSync(new URL(assets+'prepare-offline-pack.sh',import.meta.url),'utf8');
+ assert.match(python,/APPFORGE_R548_PYTHON_NORMAL_PROBE:-0/);
+ assert.match(python,/r548-python-normal\/MainActivity.kt/);
+ assert.match(python,/APPFORGE_R541_PYTHON_PROBE:-0/);
+ const matrix=read('R88ProjectMatrix.kt');
+ assert.match(matrix,/id==OfflineModuleId.PYTHON_ANDROID && targets.size>1/);
+ const probe=readFileSync(new URL(assets+'r548-python-normal/MainActivity.kt',import.meta.url),'utf8');
+ for(const stage of ['PYTHON_CLASS_BEGIN','PYTHON_START_BEGIN','PYTHON_MODULE_BEGIN','PYTHON_CALL_BEGIN','PYTHON_RESULT_42_PASS'])
+   assert.ok(probe.includes(stage));
+ assert.match(probe,/AndroidPlatform\(applicationContext\)/);
+ assert.match(probe,/getHistoricalProcessExitReasons/);
+ assert.match(probe,/prefs.getString\("stage",null\)==null/);
+ assert.match(probe,/result=="APPFORGE_R548_PYTHON_42"/);
+});
+test('R548 Expo matrix inset binding rejects ambiguous generated activities',async()=>{
+ const {default:helper}=await import('../../android-app/app/src/main/assets/device-build/r545-expo-native-prebuild.cjs');
+ const input='override fun onCreate(state: Bundle?) {\n  super.onCreate(null)\n}';
+ const fixed=helper.bindMatrixInsets(input);
+ assert.match(fixed,/APPFORGE_R548_MATRIX_INSETS/);
+ assert.match(fixed,/mandatorySystemGestures\(\)/);
+ assert.match(fixed,/WindowInsets.Type.ime\(\)/);
+ assert.match(fixed,/root.requestApplyInsets\(\)/);
+ assert.throws(()=>helper.bindMatrixInsets('no anchor'));
+ assert.throws(()=>helper.bindMatrixInsets(input+'\n'+input));
+ assert.throws(()=>helper.bindMatrixInsets(fixed));
+});
+test('R548 candidate inventory reuse retains independent clone and final seal checks',()=>{
+ const store=read('RuntimeGenerationStore.kt');
+ const clone=store.slice(store.indexOf('internal suspend fun <T> withDiagnosticClone'),store.indexOf('internal fun compactInstallArchives'));
+ assert.match(clone,/val before=initialVerified\?\.entries \?: inventory\(active,canceled\)/);
+ assert.match(clone,/require\(treeDigest\(before\)==stableSeal\)/);
+ assert.match(clone,/require\(inventory\(clone,canceled\)==before\)/);
+ assert.equal((clone.match(/require\(recheckCandidate\(\)==stableSeal\)/g)||[]).length,2);
+ assert.match(clone,/R540TermuxCopySeal.verifyAndRebase/);
+ assert.match(clone,/R548_CLONE_SOURCE_INVENTORY_REUSED=YES/);
+ assert.match(read('R87PersistentContent.kt'),/stage.stableInventory\(app,id,canceled\)/);
+});

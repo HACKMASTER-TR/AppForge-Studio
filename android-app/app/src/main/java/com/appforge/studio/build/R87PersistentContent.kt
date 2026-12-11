@@ -476,8 +476,8 @@ internal object R87PersistentContent {
         val workspace=Files.createTempDirectory(scratch.toPath(),"r539-project-").toFile()
         try {
             var verifiedSeal:String?=null
-            val candidateSeal:(()->String)?=migrationStage?.let{stage->{stage.stableDigest(app,id,canceled).also{verifiedSeal=it}}}
-            return RuntimeGenerationStore(active).withDiagnosticClone(scratch,canceled,candidateSeal=candidateSeal){clone->
+            val candidateInventory:(()->R540PathStableGeneration.VerifiedInventory)?=migrationStage?.let{stage->{stage.stableInventory(app,id,canceled).also{verifiedSeal=it.digest}}}
+            return RuntimeGenerationStore(active).withDiagnosticClone(scratch,canceled,candidateInventory=candidateInventory,timing=timing){clone->
                 verifiedSeal?.let(onCandidateSeal)
                 action(clone,workspace)
             }
