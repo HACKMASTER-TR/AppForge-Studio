@@ -163,6 +163,21 @@ internal class R540MigrationStage private constructor(private val home:File) {
             }.sorted()
         }
 
+        // Read-only display metadata, not a readiness or selection credential.
+        internal fun expoStageLabel(context:Context,id:String):String=runCatching{
+            val home=reopen(context,id).checkedHome(context)
+            val arch=requireNotNull(LinuxArchitecture.fromAndroidAbis(Build.SUPPORTED_ABIS.toList()))
+            val generation=R540PathStableGeneration.open(home,OfflineModuleId.EXPO_REACT_NATIVE,arch)
+            val base=File(home,"isolated-modules-v1/expo_react_native")
+            RecoveryPathAnchor.check(base)
+            if(!Files.exists(base.toPath(),LinkOption.NOFOLLOW_LINKS))return@runCatching "Expo henüz yok"
+            val state=generation.preservationRecordState()
+            val native=runCatching{R545ExpoCandidateInputs.requireNativeBuild(generation.root)}.isSuccess
+            val record=File(generation.root.parentFile,".r540-path-stable-v1.json")
+            val stamp=java.text.SimpleDateFormat("dd.MM HH:mm:ss",java.util.Locale.ROOT).format(java.util.Date(record.lastModified()))
+            "Expo: "+state+(if(native)" / SDK58 kanıtı var" else " / SDK58 kanıtı yok")+" / "+stamp
+        }.getOrDefault("Expo kaydı korumalı veya okunamadı")
+
         private fun create(context:Context):R540MigrationStage {
             val appHome=RecoveryPathAnchor.checkedAndroidPath(context.applicationContext.noBackupFilesDir)
             val parent=File(appHome,"r540-migration-v1")
@@ -255,6 +270,7 @@ internal class R540MigrationStage private constructor(private val home:File) {
                         }
                         if(retryInterruptedExpo && id==OfflineModuleId.EXPO_REACT_NATIVE){
                             onStep("R545_EXPO_PRESERVE_INTERRUPTED")
+                            onProgress(ModuleProgress(id,UUID.randomUUID().toString(),ModulePhase.PREPARING,detail="Expo aday kaydı kontrol ediliyor; etkin ortam değişmeyecek."))
                             R545ExpoRetry.preserveInterrupted(app,candidate){job.ensureActive();control.checkpoint()}
                             onStep("INSTALL_"+id.name)
                         }

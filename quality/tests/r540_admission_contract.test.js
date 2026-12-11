@@ -370,8 +370,10 @@ test('R545 Expo retry only preserves an explicitly selected interrupted owner an
  assert.match(m,/if\(retryInterruptedExpo && id==OfflineModuleId.EXPO_REACT_NATIVE\)/);
  assert.match(r,/RuntimeMutationLock.acquire/);
  assert.match(r,/stage.requireUnselected/);
- assert.match(r,/generation.requirePreparing\(\)/);
- assert.match(r,/R545ExpoCandidateInputs.requireInterruptedInputs/);
+ assert.match(r,/generation.preservationRecordState\(\)/);
+ assert.match(r,/if\(recordState=="VERIFIED"\)/);
+ assert.match(r,/R547_EXPO_VERIFIED_CURRENT_PROOF_NOT_READY/);
+ assert.match(read('R540PathStableGeneration.kt'),/R547_EXPO_RECORD_IDENTITY_INVALID/);
  assert.match(r,/Files.move\(base.toPath\(\),dst.toPath\(\),StandardCopyOption.ATOMIC_MOVE\)/);
  assert.doesNotMatch(r,/deleteRecursively|REPLACE_EXISTING|\.delete\(/);
  assert.match(p,/R545_EXPO_RETRY_ALREADY_ATTESTED/);
@@ -396,4 +398,17 @@ test('R546 candidate installation avoids redundant legacy fixtures but retains n
  assert.match(r,/currentThermalStatus/);
  assert.match(r,/getMemoryInfo/);
  assert.match(r,/R546ResourcePolicy.decide/);
+});
+
+test('R547 Expo recovery never converts preservation into execution authority',()=>{
+ const g=read('R540PathStableGeneration.kt'),r=read('R545ExpoRetry.kt'),i=read('IsolatedModuleInstallerV3.kt'),m=read('R540MigrationStage.kt');
+ assert.match(g,/require\(read\(\).contentEquals\(bytes\("PREPARING",""\)\)\)/);
+ assert.match(g,/state=="PREPARING" && digest.isEmpty\(\)/);
+ assert.match(g,/state=="VERIFIED" && SHA.matches\(digest\)/);
+ assert.match(g,/obj.getString\("root"\)==root.absolutePath/);
+ assert.match(r,/if\(IsolatedModuleInstallerV3.ready\(app,owner,migrationStage=stage\)\)return false/);
+ assert.match(r,/require\(!currentProof\)/);
+ assert.doesNotMatch(r,/verifiedDigest\(|recordNativeBuild\(|requirePreparing\(\)|deleteRecursively/);
+ assert.ok(i.indexOf('if(target==OfflineModuleId.EXPO_REACT_NATIVE)R545ExpoCandidateInputs.requireNativeBuild(root)')<i.indexOf('R540PathStableGeneration.open(home,target,architecture).verifiedDigest()'));
+ assert.match(m,/internal fun expoStageLabel/);
 });

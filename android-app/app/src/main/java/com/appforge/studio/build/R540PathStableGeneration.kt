@@ -104,6 +104,29 @@ internal class R540PathStableGeneration private constructor(
         require(read().contentEquals(bytes("PREPARING",""))){"R540_STABLE_PREPARATION_CHANGED"}
     }
 
+    // Preservation admission is deliberately separate from execution admission.
+    // A verified but outdated owner may be retained as opaque evidence, not run
+    // or trusted. Validate every identity field; JSON key order is immaterial
+    // here only. requirePreparing() and verifiedInventory() stay strict.
+    internal fun preservationRecordState():String{
+        checkPaths();unselected()
+        val raw=read()
+        val obj=JSONObject(raw.toString(Charsets.UTF_8))
+        require(obj.keys().asSequence().toSet()==setOf("schema","stage","owner","architecture","root","state","digest")){
+            "R547_EXPO_RECORD_FIELDS_INVALID"
+        }
+        require(obj.getInt("schema")==1 && obj.getString("stage")==stage.name &&
+            obj.getString("owner")==owner.name && obj.getString("architecture")==arch.id &&
+            obj.getString("root")==root.absolutePath){"R547_EXPO_RECORD_IDENTITY_INVALID"}
+        val state=obj.getString("state")
+        val digest=obj.getString("digest")
+        require((state=="PREPARING" && digest.isEmpty()) || (state=="VERIFIED" && SHA.matches(digest))){
+            "R547_EXPO_RECORD_STATE_INVALID"
+        }
+        require(read().contentEquals(raw)){"R547_EXPO_RECORD_CHANGED"}
+        return state
+    }
+
     /** Read-only verification. Caller holds the app-wide mutation lease or
      * the selection store's family lease; this method never takes it again. */
     internal data class VerifiedInventory(val digest:String,val entries:Map<String,RuntimeGenerationStore.Entry>)

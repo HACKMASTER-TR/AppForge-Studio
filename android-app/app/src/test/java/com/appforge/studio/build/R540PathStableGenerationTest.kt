@@ -98,6 +98,22 @@ class R540PathStableGenerationTest {
         assertThrows(IllegalArgumentException::class.java){begin(s)}
         assertNull(R540SelectionStore(family).read().current)
     }
+    @Test fun preservationDistinguishesPreparingAndVerifiedWithoutExecutionAdmission()=fixture{family,_->
+        val s=stage(family,1)
+        begin(s).use{assertEquals("PREPARING",open(s).preservationRecordState())}
+        val other=stage(family,2);complete(other)
+        assertEquals("VERIFIED",open(other).preservationRecordState())
+        assertThrows(IllegalArgumentException::class.java){open(other).requirePreparing()}
+        val record=File(open(other).root.parentFile,".r540-path-stable-v1.json")
+        val original=record.readText()
+        record.writeText(original.replace(other.name,s.name))
+        assertThrows(IllegalArgumentException::class.java){open(other).preservationRecordState()}
+        record.writeText(original)
+        assertEquals("VERIFIED",open(other).preservationRecordState())
+        val pointer=File(family,"selection-v1.txt")
+        pointer.writeText("R540_SELECTION_V1\n1\n"+other.name+" "+"a".repeat(64)+"\nLEGACY\n")
+        assertThrows(IllegalArgumentException::class.java){open(other).preservationRecordState()}
+    }
     @Test fun failedAtomicReceiptPublicationIsNotVerified()=fixture{family,_->
         val s=stage(family,1)
         begin(s).use{

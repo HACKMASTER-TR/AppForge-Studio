@@ -27,8 +27,17 @@ internal object R545ExpoRetry {
             val base=RecoveryPathAnchor.checkedAndroidPath(File(home,"isolated-modules-v1/expo_react_native"))
             if(!Files.exists(base.toPath(),nf))return false
             val generation=R540PathStableGeneration.open(home,owner,LinuxArchitecture.ARM64)
-            generation.requirePreparing()
-            R545ExpoCandidateInputs.requireInterruptedInputs(generation.root,check)
+            val recordState=generation.preservationRecordState()
+            // An obsolete sealed Expo54 generation has no Expo58 native proof.
+            // Preserve it rather than changing its receipt or reusing its files.
+            // A current Expo58 proof with a failing readiness check is an
+            // integrity investigation, not permission to replace that owner.
+            if(recordState=="VERIFIED"){
+                val currentProof=runCatching{R545ExpoCandidateInputs.requireNativeBuild(generation.root)}.isSuccess
+                require(!currentProof){"R547_EXPO_VERIFIED_CURRENT_PROOF_NOT_READY"}
+            }
+            // PREPARING may have stopped before all seven inputs were copied.
+            // Nothing from this namespace is admitted to the replacement.
             check()
             val dst=RecoveryPathAnchor.checkedAndroidPath(File(home,"r545-expo-quarantine-"+UUID.randomUUID()))
             require(Files.isDirectory(base.toPath(),nf) && !Files.exists(dst.toPath(),nf))

@@ -117,9 +117,11 @@ internal object IsolatedModuleInstallerV3 {
             }
         }
         if(migrationStage!=null) {
-            R540PathStableGeneration.open(home,target,architecture).verifiedDigest()
-            if(target==OfflineModuleId.RUST_ANDROID_NDK)R545Ndk30Install.requireInstalled(context,root)
+            // Cheap version-specific proof first: obsolete Expo owners cannot
+            // be READY and need not hash their entire multi-GB tree to find out.
             if(target==OfflineModuleId.EXPO_REACT_NATIVE)R545ExpoCandidateInputs.requireNativeBuild(root)
+            if(target==OfflineModuleId.RUST_ANDROID_NDK)R545Ndk30Install.requireInstalled(context,root)
+            R540PathStableGeneration.open(home,target,architecture).verifiedDigest()
         }
         true
     }.getOrDefault(false)

@@ -4,6 +4,8 @@ package com.appforge.studio
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -50,9 +52,10 @@ internal object ModuleInstallOperations {
     internal fun acknowledgeR540Clipboard(item:ClipboardReport){
         r540PendingClipboard.compareAndSet(item,null)
     }
-    private fun r540Failure(context:android.content.Context,stage:String,event:ModuleProgress?,error:Exception) {
+    private fun r540Failure(context:android.content.Context,stage:String,event:ModuleProgress?,error:Exception,selectedStageId:String?=null) {
         val report=R540FailureDiagnostic.report(stage,event?.moduleId?.name,event?.phase?.name,error)
-        publishR540Report(report)
+        val selected=selectedStageId?.takeIf{it.matches(Regex("stage-[0-9a-f-]{36}"))}
+        publishR540Report(report+(if(selected!=null)"R540_SELECTED_STAGE="+selected+"\n" else ""))
         r540Result.value="R540 başarısız • "+stage+" • "+error.javaClass.simpleName
         // Explicit debug module-center operation only. Never put candidate errors in active journal.
         android.util.Log.e("AppForgeR540",r540Evidence.value)
@@ -290,7 +293,7 @@ internal object ModuleInstallOperations {
                 r540Result.value="İşlem durduruldu; doğrulanmış arşivler korundu."
                 publishR540Report("R540_PREPARATION=CANCELED\nSTAGE="+stage+"\nPRODUCTION_ACTIVATION=NO")
             } catch(e:Exception) {
-                r540Failure(context,stage,activeProgress.value,e)
+                r540Failure(context,stage,activeProgress.value,e,selectedStageId=resumeStageId)
             } finally {
                 activeProgress.value=null;r540Prefetch.value=false;busy.value=false;stopPending.value=false
                 DownloadNetwork.restorePreference()
@@ -445,6 +448,7 @@ internal object ModuleInstallOperations {
     LaunchedEffect(busy){if(busy)r540ClipboardStatus=""}
     var r540Confirm by remember{mutableStateOf(false)}
     var r540Stages by remember{mutableStateOf<List<String>>(emptyList())}
+    var r547StageLabels by remember{mutableStateOf<Map<String,String>>(emptyMap())}
     var r540Selected by remember{mutableStateOf<String?>(null)}
     var r540Fresh by remember{mutableStateOf(false)}
     var r545RetryExpo by remember{mutableStateOf(false)}
@@ -1002,11 +1006,14 @@ internal object ModuleInstallOperations {
         confirmButton={TextButton(onClick={windowsTestDialog=false}){Text("Kapat")}})
     if(r540Confirm)AlertDialog(onDismissRequest={r540Confirm=false},
         title={Text("R540 birleşik aday")},
-        text={Column {
+        text={Column(Modifier.heightIn(max=400.dp).verticalScroll(rememberScrollState())) {
             Text("Yalnız tanılama: eksik imzalı/sabit paketler ve kilitli proje bağımlılıkları hazırlanır. Mobil veri kullanılabilir; mevcut motorlar etkin kalır.")
             for(id in r540Stages)Row(verticalAlignment=Alignment.CenterVertically) {
                 RadioButton(selected=r540Selected==id,onClick={r540Selected=id;r540Fresh=false})
-                Text(id,style=MaterialTheme.typography.bodySmall)
+                Column(Modifier.weight(1f)){
+                    Text(id,style=MaterialTheme.typography.bodySmall)
+                    Text(r547StageLabels[id].orEmpty(),style=MaterialTheme.typography.labelSmall)
+                }
             }
             if(r540Stages.isNotEmpty())Row(verticalAlignment=Alignment.CenterVertically) {
                 RadioButton(selected=r540Fresh,onClick={r540Fresh=true;r540Selected=null})
@@ -1017,7 +1024,7 @@ internal object ModuleInstallOperations {
             }
             if(r540Selected!=null)Row(verticalAlignment=Alignment.CenterVertically) {
                 Checkbox(r545RetryExpo,{r545RetryExpo=it})
-                Text("Yarım Expo58 adayını silmeden ayır ve yalnız başarısız motoru yeniden hazırla")
+                Text("Hazır olmayan Expo adayını silmeden ayır ve yalnız Expo motorunu yeniden hazırla")
             }
             if(r540Selected!=null)Row(verticalAlignment=Alignment.CenterVertically) {
                 Checkbox(r541Retain,{r541Retain=it})
@@ -1064,7 +1071,11 @@ internal object ModuleInstallOperations {
                                 r540Inspecting=true
                                 scope.launch {
                                     try {
-                                        r540Stages=withContext(Dispatchers.IO){R540MigrationStage.existingStageIds(context)}
+                                        val candidates=withContext(Dispatchers.IO){
+                                            val ids=R540MigrationStage.existingStageIds(context)
+                                            ids to ids.associateWith{R540MigrationStage.expoStageLabel(context,it)}
+                                        }
+                                        r540Stages=candidates.first;r547StageLabels=candidates.second
                                         r540Selected=null;r540Fresh=false;r540SdkConsent=false;r545RetryExpo=false;r540Confirm=true
                                     } catch(e:Exception){detail="R540 aday listesi doğrulanamadı."}
                                     finally {r540Inspecting=false}
