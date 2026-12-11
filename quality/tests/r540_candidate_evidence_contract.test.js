@@ -435,3 +435,19 @@ test('R548 fixed candidate artifact audit preserves signature and CRC gates and 
  assert.match(e,/saved\?\.restore[\s\S]*?R548ArtifactAudit.inspect/);
  assert.match(i,/R548ArtifactAudit.inspect\(dest,checkpoint\)/);
 });
+
+
+test('R548 disposable reflink keeps native durability for published copies and full clone verification',()=>{
+ const c=read('RuntimeFileClone.kt'), s=read('RuntimeGenerationStore.kt');
+ const n=readFileSync(new URL('../../android-app/app/src/main/cpp/runtime_clone.c',import.meta.url),'utf8');
+ assert.match(n,/clone_regular\(env, source, target, 1\)/);
+ assert.match(n,/clone_regular\(env, source, target, 0\)/);
+ assert.match(n,/O_EXCL/);
+ assert.match(n,/!durable \|\| fsync\(out\) == 0/);
+ assert.match(c,/check\(!Files.isSameFile\(source,target\)\)/);
+ assert.match(s,/if\(durable\)RuntimeFileClone.copy\(file,dst,reflink\)/);
+ assert.match(s,/RuntimeFileClone.copyScratch\(file,dst,reflink && attrs.size\(\)>=65536L\)/);
+ assert.match(s,/requireCopySpace\(attrs.size\(\)\)/);
+ assert.match(s,/R540TermuxCopySeal.verifyAndRebase/);
+ assert.match(s,/require\(inventory\(clone,canceled\)==before\)/);
+});

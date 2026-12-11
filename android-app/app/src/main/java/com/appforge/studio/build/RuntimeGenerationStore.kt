@@ -251,7 +251,7 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
             val clone=File(outer,"rootfs")
             try {
                 val copyStart=System.nanoTime()
-                copyTree(active,clone,canceled,availableBytes={scratchParent.usableSpace},probeParent=outer,sourceFor=sourceFor,durable=stableSeal==null)
+                copyTree(active,clone,canceled,availableBytes={scratchParent.usableSpace},probeParent=outer,sourceFor=sourceFor,durable=stableSeal==null,scratchReport={line->runCatching{timing(line)}})
                 measured("COPY",copyStart)
                 val cloneInventoryStart=System.nanoTime()
                 val requiresRebase=stableSeal!=null && before.keys.any{it.startsWith(".l2s/")}
@@ -883,9 +883,13 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
         require(!destination.toPath().startsWith(parent.toPath()) && !parent.toPath().startsWith(destination.toPath()))
         copyTree(active,destination,canceled,availableBytes={destination.parentFile!!.usableSpace},probeParent=destination.parentFile!!,durable=false)
     }
-    private fun copyTree(from:File,to:File,canceled:()->Unit,availableBytes:()->Long=defaultAvailableBytes,probeParent:File=parent,sourceFor:(String)->File?={null},durable:Boolean=true) {
+    private fun copyTree(from:File,to:File,canceled:()->Unit,availableBytes:()->Long=defaultAvailableBytes,probeParent:File=parent,sourceFor:(String)->File?={null},durable:Boolean=true,scratchReport:(String)->Unit={}) {
         require(!to.exists() && !Files.isSymbolicLink(to.toPath()))
-        val reflink=durable && RuntimeFileClone.supported(probeParent)
+        val reflink=RuntimeFileClone.supported(probeParent,durable)
+        var cowFiles=0L;var cowBytes=0L;var copiedFiles=0L;var copiedBytes=0L
+        // Count logical bytes only; shared extents and physical savings are
+        // not established by a successful ioctl.
+        if(!durable)scratchReport("R548_SCRATCH_REFLINK_SUPPORTED="+reflink)
         // Scratch copies are unpublished: batch statfs calls, while retaining
         // a conservative byte budget and independent ENOSPC failure/cleanup.
         var scratchBudget=0L
@@ -913,7 +917,15 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
                     val source=sourceFor(from.toPath().relativize(file).toString())
                     if(source==null) {
                         if(durable)RuntimeFileClone.copy(file,dst,reflink)
-                        else Files.copy(file,dst,StandardCopyOption.COPY_ATTRIBUTES)
+                        else {
+                            // Avoid JNI overhead for tiny files. No storage
+                            // reservation is reduced on the basis of reflink.
+                            if(RuntimeFileClone.copyScratch(file,dst,reflink && attrs.size()>=65536L)){
+                                cowFiles++;cowBytes=Math.addExact(cowBytes,attrs.size())
+                            }else{
+                                copiedFiles++;copiedBytes=Math.addExact(copiedBytes,attrs.size())
+                            }
+                        }
                     }
                     else {
                         RecoveryPathAnchor.check(source)
@@ -923,6 +935,7 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
                         Files.setPosixFilePermissions(dst,Files.getPosixFilePermissions(file,LinkOption.NOFOLLOW_LINKS))
                         Files.setLastModifiedTime(dst,attrs.lastModifiedTime())
                         RuntimeFileClone.sync(dst.toFile())
+                        if(!durable){copiedFiles++;copiedBytes=Math.addExact(copiedBytes,attrs.size())}
                     }
                 }
                 return FileVisitResult.CONTINUE
@@ -932,6 +945,8 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
                 val dst=to.toPath().resolve(from.toPath().relativize(dir));Files.setPosixFilePermissions(dst,Files.getPosixFilePermissions(dir));return FileVisitResult.CONTINUE
             }
         })
+        if(!durable)scratchReport("R548_SCRATCH_COPY COW_FILES="+cowFiles+" COW_LOGICAL_BYTES="+cowBytes+
+            " COPY_FILES="+copiedFiles+" COPY_LOGICAL_BYTES="+copiedBytes+" PHYSICAL_SAVINGS=NOT_MEASURED")
     }
     private fun removeOwned(root:File) {
         if(!root.exists() && !Files.isSymbolicLink(root.toPath()))return
