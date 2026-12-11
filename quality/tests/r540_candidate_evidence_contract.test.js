@@ -335,3 +335,28 @@ test('R547 exact Node matrix export preserves existing outputs and rejects symli
   result=run();assert.notEqual(result.status,0);assert.ok(!fs.existsSync(outApk));assert.ok(!fs.existsSync(outAab));
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+
+test('R547 v202 candidate fixture pin, Expo aliases and scoped evidence preserve admission',()=>{
+ const matrix=read('R88ProjectMatrix.kt');
+ assert.match(matrix,/preparePythonFixture\(clone,File\(workspace,"runtime"\)\)/);
+ assert.match(matrix,/R543PythonCandidate\.version\(root\)/);
+ assert.match(matrix,/R543PythonCandidate\.prepareTemplate\(runtime,version\)/);
+ assert.match(matrix,/migrationStage!=null && id==OfflineModuleId\.EXPO_REACT_NATIVE/);
+ assert.match(matrix,/libhermesvm\.so/);
+ assert.match(matrix,/R547_EXPO_MISSING_ENTRIES=/);
+ assert.match(matrix,/ApkVerifier\.Builder\(file\)\.build\(\)\.verify\(\)\.isVerified/);
+ const evidence=read('R539DeviceEvidence.kt');
+ const focused=evidence.slice(evidence.indexOf('internal suspend fun runExpoOnly'),evidence.indexOf('internal suspend fun runIntegrationOnly'));
+ assert.match(focused,/selected=setOf\(target\)/);
+ assert.match(focused,/require\(before==after\)/);
+ assert.match(focused,/R540_BUILD_MATRIX=NOT_RUN/);
+ assert.match(focused,/R540_ACTIVATION=NOT_AUTHORIZED/);
+ assert.doesNotMatch(focused,/recordEvidence\(|\.publish\(|\.select\(/);
+ const screen=read('../OfflineBuildPackScreen.kt');
+ assert.match(screen,/Ağlar kapalı — yalnız Expo testi/);
+ assert.match(screen,/Aday hazırlığı • /);
+ const timing=read('R540OperationTiming.kt');
+ assert.match(timing,/R547_GUEST_CPU=NOT_MEASURED/);
+ assert.match(timing,/R547_CPU_SCOPE=APP_PROCESS_ONLY_INCLUDES_OTHER_APP_THREADS/);
+});

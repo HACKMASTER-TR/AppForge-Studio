@@ -20,13 +20,31 @@ internal object R88ProjectMatrix {
         OfflineModuleId.WINDOWS_NATIVE->"r88-output.exe"
         else->error("R88_UNSUPPORTED")
     }
-    internal fun validOutput(file:File,id:OfflineModuleId):Boolean=runCatching {
+    /** SDK58 accepts either upstream Hermes runtime name; legacy stays strict. */
+    internal fun missingApkEntries(zip:ZipFile,id:OfflineModuleId,expo58:Boolean=false):List<String>{
+        fun present(name:String)=zip.getEntry(name)?.let{!it.isDirectory && it.size>0}==true
+        val required=mutableListOf("AndroidManifest.xml","classes.dex","resources.arsc")
+        if(id==OfflineModuleId.EXPO_REACT_NATIVE){
+            required.addAll(listOf("assets/index.android.bundle","lib/arm64-v8a/libexpo-modules-core.so","lib/arm64-v8a/libreactnative.so"))
+            if(!expo58)required.add("lib/arm64-v8a/libhermes.so")
+        }
+        val missing=required.filterNot(::present).toMutableList()
+        if(id==OfflineModuleId.EXPO_REACT_NATIVE && expo58 &&
+            !present("lib/arm64-v8a/libhermes.so") && !present("lib/arm64-v8a/libhermesvm.so"))
+            missing.add("lib/arm64-v8a/libhermes.so|libhermesvm.so")
+        return missing
+    }
+    internal fun preparePythonFixture(root:File,runtime:File):String{
+        val version=R543PythonCandidate.version(root)
+        R543PythonCandidate.prepareTemplate(runtime,version)
+        return version
+    }
+    internal fun validOutput(file:File,id:OfflineModuleId,expo58:Boolean=false):Boolean=runCatching {
         RecoveryPathAnchor.check(file)
         require(Files.isRegularFile(file.toPath(),LinkOption.NOFOLLOW_LINKS) && file.length() in 1..(1024L*1024*1024))
         when(outputName(id)) {
             "r88-output.apk"->ZipFile(file).use{z->
-                val required=if(id==OfflineModuleId.EXPO_REACT_NATIVE)listOf("AndroidManifest.xml","classes.dex","resources.arsc","assets/index.android.bundle","lib/arm64-v8a/libexpo-modules-core.so","lib/arm64-v8a/libreactnative.so","lib/arm64-v8a/libhermes.so") else listOf("AndroidManifest.xml","classes.dex","resources.arsc")
-                required.all{name->z.getEntry(name)?.let{!it.isDirectory && it.size>0}==true}
+                missingApkEntries(z,id,expo58).isEmpty()
             }
             "r88-output.html"->file.length()<=65536 && file.readText().contains("APPFORGE_R88_NODE_42")
             "r88-output.wasm"->file.inputStream().use{it.readNBytes(8).contentEquals(byteArrayOf(0,97,115,109,1,0,0,0))}
@@ -117,7 +135,13 @@ internal object R88ProjectMatrix {
                 val build:suspend (File,File)->String={clone,workspace->
                     log.appendLine("RESTORE="+id.name+" FULL_ORIGINAL_SEAL=PASS")
                     log.appendLine("R159_RESTORE_ELAPSED_MS="+((System.nanoTime()-started)/1_000_000L))
+                    val fixtureStart=System.nanoTime()
                     prepare(app,workspace,id,strictOffline)
+                    if(migrationStage!=null && id==OfflineModuleId.PYTHON_ANDROID){
+                        val pin=preparePythonFixture(clone,File(workspace,"runtime"))
+                        log.appendLine("R547_PYTHON_FIXTURE_PIN="+pin)
+                    }
+                    log.appendLine("R547_FIXTURE_SETUP_MS="+((System.nanoTime()-fixtureStart)/1_000_000L))
                     if(migrationStage!=null && id==OfflineModuleId.EXPO_REACT_NATIVE)
                         R545ExpoCandidateInputs.requireNativeBuild(clone)
                     val repair=id in setOf(OfflineModuleId.EXPO_REACT_NATIVE,OfflineModuleId.RUST_ANDROID_NDK)
@@ -193,7 +217,20 @@ internal object R88ProjectMatrix {
                     }
                     require(result.output.lineSequence().count{it==sentinel+id.name}==1){"R88_MISSING_SENTINEL"}
                     val file=File(workspace,if(nativeOnly)"r159-native.so" else outputName(id))
-                    require(validOutput(file,if(nativeOnly)OfflineModuleId.RUST_ANDROID_NDK else id)){"R88_ARTIFACT_INVALID"}
+                    val validationStart=System.nanoTime()
+                    val modernExpo=migrationStage!=null && id==OfflineModuleId.EXPO_REACT_NATIVE
+                    if(!validOutput(file,if(nativeOnly)OfflineModuleId.RUST_ANDROID_NDK else id,modernExpo)){
+                        if(id==OfflineModuleId.EXPO_REACT_NATIVE && !nativeOnly){
+                            val problems=runCatching{
+                                RecoveryPathAnchor.check(file)
+                                require(Files.isRegularFile(file.toPath(),LinkOption.NOFOLLOW_LINKS) && file.length() in 1..(1024L*1024*1024))
+                                ZipFile(file).use{missingApkEntries(it,id,modernExpo).joinToString(",")}
+                            }.getOrDefault("APK_UNREADABLE")
+                            log.appendLine("R547_EXPO_MISSING_ENTRIES="+problems.ifEmpty{"NONE_OTHER_FAILURE"})
+                        }
+                        log.appendLine("R547_ARTIFACT_VALIDATION_MS="+((System.nanoTime()-validationStart)/1_000_000L))
+                        throw IllegalArgumentException("R88_ARTIFACT_INVALID")
+                    }
                     if(migrationStage!=null && id==OfflineModuleId.EXPO_REACT_NATIVE){
                         require(com.android.apksig.ApkVerifier.Builder(file).build().verify().isVerified){"R545_EXPO58_MATRIX_APK_SIGNATURE"}
                     }
@@ -219,6 +256,7 @@ internal object R88ProjectMatrix {
                     val size=file.length()
                     val sha=VerifiedModuleDownload.sha(file)
                     onArtifact(id,file,size,sha)
+                    log.appendLine("R547_ARTIFACT_VALIDATION_MS="+((System.nanoTime()-validationStart)/1_000_000L))
                     "ARTIFACT="+file.name+" BYTES="+size+" SHA256="+sha + bundle
                 }
                 val row=if(strictOffline) {

@@ -1,5 +1,5 @@
-name: R545 unified v201 physical test candidate (unsigned)
-# R547 v201 JDK-only archive gate; update exclusive export contract and exercise exact Node snippet.
+name: R545 unified v202 physical test candidate (unsigned)
+# R547 v202: candidate-specific Python pin, Hermes alias, focused Expo diagnostic and measured resource timing.
 on:
   push:
     branches: [candidate/r539-unified-stable-engines]
@@ -87,7 +87,7 @@ jobs:
           python3 scripts/generate-second-brain-snapshot.py
           python3 scripts/generate-second-brain-snapshot.py --check
           # Retry only the previously observed Central classpath rate limit.
-          log="$RUNNER_TEMP/r547-v201-apk.log"
+          log="$RUNNER_TEMP/r547-v202-apk.log"
           for attempt in 1 2 3; do
             if gradle -p android-app :app:testDebugUnitTest :html-apk-template:testDebugUnitTest :app:assembleDebug -PappforgeR539UnifiedEngineCandidate=true -PappforgeR31OriginalIdentity=true -PappforgeR539UnsignedLocal=true -PappforgeR540TermuxInputDir="$RUNNER_TEMP/r540-native" -PappforgeR545PhysicalInputDir="$RUNNER_TEMP/r545-assets" -PappforgePinnedKotlinCompilerRepo="$RUNNER_TEMP/r540-kotlin-maven" -PappforgeCIKotlinBomRepo="$RUNNER_TEMP/r540-kotlin-bom" -PappforgeCIMavenGcs=true --no-daemon --max-workers=2 --no-configuration-cache --console=plain 2>&1 | tee "$log"; then
               break
@@ -133,7 +133,7 @@ jobs:
           test "${#apks[@]}" -eq 1
           APK="${apks[0]}"
           "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$APK" > "$RUNNER_TEMP/r540-badging"
-          grep -F "package: name='com.appforge.studio' versionCode='727' versionName='v201'" "$RUNNER_TEMP/r540-badging"
+          grep -F "package: name='com.appforge.studio' versionCode='728' versionName='v202'" "$RUNNER_TEMP/r540-badging"
           grep -Fx "targetSdkVersion:'37'" "$RUNNER_TEMP/r540-badging"
           if "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$APK" >/dev/null 2>&1; then
             echo R540_UNEXPECTED_SIGNED_APK=BLOCKED
@@ -170,13 +170,13 @@ jobs:
           print("R545_APK_EXPO_AND_NDK_INPUTS=PASS")
           PY
           mkdir -p r545-unified
-          cp "$APK" r545-unified/AppForgeStudio-v201-R545-UNSIGNED.apk
+          cp "$APK" r545-unified/AppForgeStudio-v202-R545-UNSIGNED.apk
           (cd r545-unified && sha256sum *.apk > SHA256SUMS)
-          printf 'SOURCE=%s\nPACKAGE=com.appforge.studio\nVERSION_CODE=727\nVERSION_NAME=v201\nAPK_SIGNED=NO\nPHYSICAL_ACCEPTANCE=NOT_RUN\nSOURCE_LICENSE_CLOSURE=NOT_VERIFIED\nPRODUCTION_ACTIVATION=NO\n' "$GITHUB_SHA" > r545-unified/ACCEPTANCE.txt
+          printf 'SOURCE=%s\nPACKAGE=com.appforge.studio\nVERSION_CODE=728\nVERSION_NAME=v202\nAPK_SIGNED=NO\nPHYSICAL_ACCEPTANCE=NOT_RUN\nSOURCE_LICENSE_CLOSURE=NOT_VERIFIED\nPRODUCTION_ACTIVATION=NO\n' "$GITHUB_SHA" > r545-unified/ACCEPTANCE.txt
           echo R545_UNIFIED_UNSIGNED_APK=PASS_NOT_INSTALLABLE
       - uses: actions/upload-artifact@v4
         with:
-          name: r545-unified-v201-unsigned
+          name: r545-unified-v202-unsigned
           path: r545-unified/
           retention-days: 14
           if-no-files-found: error

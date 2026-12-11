@@ -30,6 +30,23 @@ class R540OperationTimingTest {
         assertTrue(report.contains("R540_ELAPSED_HMS=00:02:03"))
         assertTrue(report.endsWith("APPFORGE_R540_CANDIDATE_EVIDENCE_END\n"))
     }
+    @Test fun resourcesSeparateAwakeAndAppCpuWithoutInventingGuestIdle(){
+        var now=0L
+        var awake=10L
+        var cpu=20L
+        val timer=R540OperationTiming("PREPARATION"){now}.trackResources({awake},{cpu})
+        timer.step("INSTALL_EXPO_REACT_NATIVE")
+        now+=1000;awake+=700;cpu+=300
+        timer.step("INSTALL_RUST")
+        now+=2000;awake+=1200;cpu+=900
+        val report=timer.decorate("PASS")
+        assertTrue(report.contains("R547_AWAKE_ELAPSED_MS=1900"))
+        assertTrue(report.contains("R547_DEVICE_SLEEP_ESTIMATE_MS=1100"))
+        assertTrue(report.contains("R547_APP_PROCESS_CPU_MS=1200"))
+        assertTrue(report.contains("R547_STAGE_RESOURCE_MS=INSTALL_EXPO_REACT_NATIVE AWAKE=700 APP_CPU=300"))
+        assertTrue(report.contains("R547_GUEST_CPU=NOT_MEASURED"))
+        assertEquals(report,timer.decorate("PASS"))
+    }
     @Test fun repeatedStageAndFreshAttemptAreNotDoubleCounted(){
         var now=0L
         val first=R540OperationTiming("PREPARATION"){now}

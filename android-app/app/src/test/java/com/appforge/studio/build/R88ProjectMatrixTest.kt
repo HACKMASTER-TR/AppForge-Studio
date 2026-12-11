@@ -35,6 +35,41 @@ class R88ProjectMatrixTest {
             assertFalse(R88ProjectMatrix.validOutput(apk,OfflineModuleId.EXPO_REACT_NATIVE))
             write(entries)
             assertTrue(R88ProjectMatrix.validOutput(apk,OfflineModuleId.EXPO_REACT_NATIVE))
+            assertTrue(R88ProjectMatrix.validOutput(apk,OfflineModuleId.EXPO_REACT_NATIVE,true))
+            val modern=entries.dropLast(1)+"lib/arm64-v8a/libhermesvm.so"
+            write(modern)
+            assertFalse(R88ProjectMatrix.validOutput(apk,OfflineModuleId.EXPO_REACT_NATIVE))
+            assertTrue(R88ProjectMatrix.validOutput(apk,OfflineModuleId.EXPO_REACT_NATIVE,true))
+            for(name in modern){
+                write(modern.filterNot{it==name})
+                assertFalse("Missing "+name,R88ProjectMatrix.validOutput(apk,OfflineModuleId.EXPO_REACT_NATIVE,true))
+            }
+            write(modern.dropLast(1)+"lib/x86_64/libhermesvm.so")
+            assertFalse(R88ProjectMatrix.validOutput(apk,OfflineModuleId.EXPO_REACT_NATIVE,true))
+        }finally{home.deleteRecursively()}
+    }
+    @Test fun candidatePythonFixtureFollowsSealedRootPin(){
+        val home=Files.createTempDirectory("r547-python-matrix").toFile().canonicalFile
+        try{
+            val root=File(home,"root").apply{mkdir()}
+            val runtime=File(home,"runtime")
+            val template=File(runtime,"python-template/build.gradle.kts").apply{
+                parentFile!!.mkdirs()
+                writeText("plugins { id(\"com.chaquo.python\") version \"17.0.0\" apply false }")
+            }
+            val baseline=template.readText()
+            assertEquals("17.0.0",R88ProjectMatrix.preparePythonFixture(root,runtime))
+            assertEquals(baseline,template.readText())
+            R543PythonCandidate.recordAccepted(root)
+            val marker=File(root,"opt/appforge-device/isolated-v3/r543-python-version.txt")
+            val pin=marker.readText()
+            assertEquals("17.2.0",R88ProjectMatrix.preparePythonFixture(root,runtime))
+            assertTrue(template.readText().contains("17.2.0"))
+            assertEquals(pin,marker.readText())
+            template.writeText(baseline)
+            marker.writeText("17.2.1\n")
+            assertThrows(IllegalArgumentException::class.java){R88ProjectMatrix.preparePythonFixture(root,runtime)}
+            assertEquals(baseline,template.readText())
         }finally{home.deleteRecursively()}
     }
     @Test fun rejectsMissingWrongAndLinkedArtifacts() {

@@ -256,6 +256,57 @@ internal object R539DeviceEvidence {
         }finally{networks.unregisterNetworkCallback(callback)}
     }
 
+    /** Focused SDK58 acceptance. No full matrix record or activation authority.
+     * Outputs remain disposable; the full acceptance owns the 15-output archive. */
+    internal suspend fun runExpoOnly(context:Context,stage:R540MigrationStage,
+        onStage:(String)->Unit,onResult:(OfflineModuleId,String)->Unit,checkpoint:()->Unit,
+        progress:(Int,Int)->Unit):String {
+        check(BuildConfig.DEBUG)
+        val app=context.applicationContext
+        val networks=requireNotNull(app.getSystemService(ConnectivityManager::class.java))
+        val reconnected=AtomicBoolean(false)
+        val callback=object:ConnectivityManager.NetworkCallback(){
+            override fun onAvailable(network:Network){reconnected.set(true)}
+        }
+        val job=currentCoroutineContext()
+        fun offline(){
+            job.ensureActive();checkpoint()
+            check(!reconnected.get() && networks.allNetworks.isEmpty()){"R541_NETWORK_ON"}
+        }
+        networks.registerNetworkCallback(NetworkRequest.Builder().clearCapabilities().build(),callback)
+        try{
+            offline()
+            return BuildModuleUsage.mutationLease().use{
+                stage.requireUnselected(app)
+                val target=OfflineModuleId.EXPO_REACT_NATIVE
+                fun inputs():Map<String,String>{
+                    val root=stage.stableDigest(app,target,::offline)
+                    offline()
+                    return mapOf(target.name to root,"STUDIO_APK" to VerifiedModuleDownload.sha(File(app.applicationInfo.sourceDir)))
+                }
+                onStage("TARGET_INPUT_VERIFY")
+                val before=inputs()
+                val report=StringBuilder("APPFORGE_R547_TARGETED_EXPO_V1\nR540_STAGE="+stage.checkedHome(app).name+"\n")
+                report.append(R88ProjectMatrix.run(app,canceled=::offline,selected=setOf(target),strictOffline=true,
+                    migrationStage=stage,onStage={onStage("BUILD_"+it.name)},onResult=onResult){done,_->progress(done*7,10)})
+                onStage("TARGET_FINAL_INPUT_VERIFY")
+                val after=inputs()
+                require(before==after){"R541_TARGET_INPUT_CHANGED"}
+                stage.requireUnselected(app)
+                after.toSortedMap().forEach{(key,value)->report.appendLine("R541_TARGET_INPUT_"+key+"="+value)}
+                report.appendLine("R541_TARGET_ROOTS_UNCHANGED=PASS")
+                val passed=report.lineSequence().count{it.startsWith("EXPO_REACT_NATIVE PROJECT=PASS ")}==1
+                report.appendLine("R547_EXPO_BUILD="+(if(passed)"PASS" else "FAIL"))
+                report.appendLine("R540_BUILD_MATRIX=NOT_RUN")
+                report.appendLine("PHYSICAL_ARTIFACT_EXECUTION=NOT_RUN")
+                report.appendLine("R540_STABLE_CLOSURE=NOT_VERIFIED")
+                report.appendLine("R540_ACTIVATION=NOT_AUTHORIZED")
+                progress(10,10)
+                report.toString()
+            }
+        }finally{networks.unregisterNetworkCallback(callback)}
+    }
+
     /** A separate, deliberately non-promotable checkpoint. Only rebuild two
      * fixed inputs and the two Android probes; never overwrite full evidence. */
     internal suspend fun runIntegrationOnly(context:Context,stage:R540MigrationStage,
