@@ -39,6 +39,8 @@ pluginManagement {
                     includeVersion("org.jetbrains.kotlin.plugin.compose", "org.jetbrains.kotlin.plugin.compose.gradle.plugin", "2.4.10")
                     // R543: exact failing classpath coordinate (Central HTTP 429).
                     includeVersion("org.apache.httpcomponents", "httpmime", "4.5.6")
+                    // R547: httpmime inherits this exact parent POM; Central repeatedly returned HTTP 429.
+                    includeVersion("org.apache.httpcomponents", "httpcomponents-client", "4.5.6")
                 }
             }
         }

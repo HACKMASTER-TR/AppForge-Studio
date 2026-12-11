@@ -1,5 +1,5 @@
 name: R540 compile and regression (no APK)
-# R542: exact Compose marker and pinned Kotlin CI repositories.
+# R547: exact Compose marker, pinned Kotlin CI repositories and HTTP client parent POM mirror.
 on:
   push:
     branches: [candidate/r539-unified-stable-engines]
@@ -7,6 +7,7 @@ on:
       - '.github/workflows/r540-android-compile.yml'
       - 'android-app/app/src/**'
       - 'android-app/app/build.gradle.kts'
+      - 'android-app/settings.gradle.kts'
       - 'quality/tests/r540*'
   workflow_dispatch:
 permissions:
