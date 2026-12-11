@@ -22,6 +22,17 @@ work="$(mktemp -d "$ROOT/.r545-expo-smoke.XXXXXXXX")"
 trap 'rm -rf -- "$work"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+case "$1" in
+  warm) test "${APPFORGE_DEVICE_OFFLINE:-1}" = 0 ;;
+  offline) test "${APPFORGE_DEVICE_OFFLINE:-0}" = 1 ;;
+  *) exit 64 ;;
+esac
+# The signed R2 Expo catalog and archive are already admitted by the isolated
+# installer. Repair only this candidate root; offline acceptance verifies only.
+icu_deb="$ROOT/apt-snapshot-v1/arm64-20261018T000000Z/archives/48f93acf50dcf237a8d58ce366730a28438ce52d3f06d7a2a88b51261dd791f7.deb"
+/bin/sh /workspace/runtime/r547-hermes-icu.sh "$icu_deb" /usr/lib/aarch64-linux-gnu "$1" "$work"
+# Prove the actual guest loader and HBC output BEFORE npm/Gradle can spend minutes.
+/bin/sh /workspace/runtime/r545-hermes-guest-smoke.sh "$PREFIX/hermes"
 cp "$PREFIX/expo/package.json" "$work/package.json"
 node /workspace/runtime/r545-expo-admit.cjs prepare "$PREFIX/expo" "$work"
 cd "$work"
@@ -44,7 +55,6 @@ case "$1" in
     export EXPO_OFFLINE=1
     npm ci --offline --ignore-scripts --strict-peer-deps --engine-strict --no-audit --no-fund --registry=https://registry.npmjs.org/
     node /workspace/runtime/r545-hermes-arm64-admit.cjs install "$PREFIX/hermes" "$work"
-    /bin/sh /workspace/runtime/r545-hermes-guest-smoke.sh "$PREFIX/hermes"
     node node_modules/expo/bin/cli export --platform android --output-dir "$work/export" --source-maps external --max-workers "$workers"
     node -e '
       const fs=require("fs"),path=require("path"),assert=require("assert/strict");

@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/r547-hermes-gradle-arm64.yml'
       - 'android-app/app/src/main/assets/device-build/r545-expo-native-prebuild.cjs'
+      - 'android-app/app/src/main/assets/device-build/r547-hermes-icu.sh'
   workflow_dispatch:
 permissions:
   contents: read
@@ -30,6 +31,31 @@ jobs:
           test "$(uname -m)" = aarch64
           gh run download 48646138031 --repo HACKMASTER-TR/AppForge-Studio --name r545-verified-debug-expo-inputs --dir "$RUNNER_TEMP/verified"
           runtime="$GITHUB_WORKSPACE/android-app/app/src/main/assets/device-build"
+          # Exercise the exact production helper against an empty private library
+          # directory, including offline no-write and a tampered collision.
+          icu="$RUNNER_TEMP/libicu74.deb"
+          curl -fL --retry 3 --connect-timeout 20 'https://snapshot.ubuntu.com/ubuntu/20261018T000000Z/pool/main/i/icu/libicu74_74.2-1ubuntu3.1_arm64.deb' -o "$icu"
+          mkdir "$RUNNER_TEMP/icu-lib" "$RUNNER_TEMP/icu-scratch"
+          sh "$runtime/r547-hermes-icu.sh" "$icu" "$RUNNER_TEMP/icu-lib" warm "$RUNNER_TEMP/icu-scratch"
+          sha256sum "$RUNNER_TEMP/icu-lib/"*.so.74 > "$RUNNER_TEMP/icu-before.sha"
+          sh "$runtime/r547-hermes-icu.sh" "$icu" "$RUNNER_TEMP/icu-lib" offline "$RUNNER_TEMP/icu-scratch"
+          sha256sum -c "$RUNNER_TEMP/icu-before.sha"
+          mkdir "$RUNNER_TEMP/icu-collision"
+          printf wrong > "$RUNNER_TEMP/icu-collision/libicuuc.so.74"
+          if sh "$runtime/r547-hermes-icu.sh" "$icu" "$RUNNER_TEMP/icu-collision" warm "$RUNNER_TEMP/icu-scratch"; then exit 1; fi
+          test "$(find "$RUNNER_TEMP/icu-collision" -type f | wc -l)" = 1
+          mkdir "$RUNNER_TEMP/icu-empty"
+          if sh "$runtime/r547-hermes-icu.sh" "$icu" "$RUNNER_TEMP/icu-empty" offline "$RUNNER_TEMP/icu-scratch"; then exit 1; fi
+          test -z "$(ls -A "$RUNNER_TEMP/icu-empty")"
+          cp "$RUNNER_TEMP/verified/hermes/hermesc" "$RUNNER_TEMP/hermesc"
+          chmod 700 "$RUNNER_TEMP/hermesc"
+          LD_LIBRARY_PATH="$RUNNER_TEMP/icu-lib" ldd "$RUNNER_TEMP/hermesc" | tee "$RUNNER_TEMP/hermes-ldd.log"
+          for lib in libicui18n libicuuc libicudata; do
+            grep -F "$lib.so.74 => $RUNNER_TEMP/icu-lib/$lib.so.74" "$RUNNER_TEMP/hermes-ldd.log"
+          done
+          ! grep -F 'not found' "$RUNNER_TEMP/hermes-ldd.log"
+          LD_LIBRARY_PATH="$RUNNER_TEMP/icu-lib" sh "$runtime/r545-hermes-guest-smoke.sh" "$RUNNER_TEMP/verified/hermes"
+          echo APPFORGE_R547_HERMES_ICU_HOST=PASS
           work="$RUNNER_TEMP/project"
           mkdir "$work"
           cp "$RUNNER_TEMP/verified/expo/package.json" "$work/package.json"

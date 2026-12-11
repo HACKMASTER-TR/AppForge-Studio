@@ -433,3 +433,22 @@ test('R547 ARM64 Hermes Gradle binding replaces generated placeholder and reject
  assert.match(src,/assert\.equal\(hbc\.readUInt32LE\(8\),pin\.bytecodeVersion\)/);
  assert.ok(src.indexOf('verifyInstalledCompiler();')<src.indexOf('cp.execFileSync(process.execPath'));
 });
+
+test('R547 signed ICU closure is limited to the Expo guest and verified before npm',()=>{
+ const readAsset=name=>readFileSync(new URL('../../android-app/app/src/main/assets/device-build/'+name,import.meta.url),'utf8');
+ const smoke=readAsset('r545-expo-candidate-smoke.sh'),icu=readAsset('r547-hermes-icu.sh');
+ const sha='48f93acf50dcf237a8d58ce366730a28438ce52d3f06d7a2a88b51261dd791f7';
+ const rows=readAsset('apt-module-packages-v1.tsv').split('\n').map(l=>l.split('\t'));
+ assert.ok(rows.some(r=>r[0]==='EXPO_REACT_NATIVE'&&r[1]==='arm64'&&r[2]==='libicu74'&&r[3]==='74.2-1ubuntu3.1'&&r[5]===sha&&r[6]==='10806898'));
+ const release=JSON.parse(readFileSync(new URL('../../android-app/app/src/debug/assets/v9-r2/release-v1.json',import.meta.url),'utf8'));
+ assert.ok(release.objects.some(o=>o.kind==='deb'&&o.sha256===sha&&o.size===10806898));
+ assert.ok(icu.includes(sha));
+ assert.match(icu,/sha256sum -c/);
+ assert.match(icu,/for name in libicui18n libicuuc libicudata/);
+ assert.match(icu,/if \[ "\$mode" = warm \]/);
+ assert.match(icu,/OFFLINE_MISSING/);
+ assert.match(icu,/COLLISION/);
+ assert.doesNotMatch(icu,/\bapt-get\b|\bdpkg -i\b|\bcurl\b/);
+ assert.ok(smoke.indexOf('/workspace/runtime/r547-hermes-icu.sh')<smoke.indexOf('npm ci'));
+ assert.ok(smoke.indexOf('/workspace/runtime/r545-hermes-guest-smoke.sh')<smoke.indexOf('npm ci'));
+});

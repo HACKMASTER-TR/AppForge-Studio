@@ -7,7 +7,11 @@ HERE="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 test "$(uname -m)" = aarch64
 node "$HERE/r545-hermes-arm64-admit.cjs" verify "$BUNDLE"
 getconf GNU_LIBC_VERSION
-work="$(mktemp -d)"
+if [ "${APPFORGE_R540_TERMUX_CANDIDATE:-0}" = 1 ];then
+  work="$(mktemp -d /opt/appforge-device/.r547-hermes-proof.XXXXXXXX)"
+else
+  work="$(mktemp -d)"
+fi
 trap 'rm -rf -- "$work"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
