@@ -1,5 +1,5 @@
 name: R545 unified v197 physical test candidate (unsigned)
-# R546 performance changes and v195 recovery in one internal physical test APK; no production activation.
+# R547 v197 recovery; retry after exact diagnostic contract synchronization; no production activation.
 on:
   push:
     branches: [candidate/r539-unified-stable-engines]

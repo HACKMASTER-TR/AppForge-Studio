@@ -168,9 +168,10 @@ test('R540 offline diagnostic cannot overwrite evidence for selected or rollback
 
 test('R540 diagnostic failure keeps stage and bounded cause without active READY journal',()=>{
  const s=readFileSync(new URL('../../android-app/app/src/main/java/com/appforge/studio/OfflineBuildPackScreen.kt',import.meta.url),'utf8');
- assert.match(s,/r540Failure\(context,stage,activeProgress.value,e\)/);
+ assert.match(s,/r540Failure\(context,stage,activeProgress.value,e,selectedStageId=resumeStageId\)/);
  assert.match(s,/R540FailureDiagnostic.report\(stage,event\?\.moduleId\?\.name,event\?\.phase\?\.name,error\)/);
- assert.match(s,/publishR540Report\(report\)/);
+ assert.match(s,/val selected=selectedStageId\?\.takeIf\{it.matches\(Regex\("stage-\[0-9a-f-\]\{36\}"\)\)\}/);
+ assert.match(s,/publishR540Report\(report\+\(if\(selected!=null\)"R540_SELECTED_STAGE="\+selected\+"\\n" else ""\)\)/);
  assert.match(s,/clipboard.setPrimaryClip\(android.content.ClipData.newPlainText\("R540 raporu",pending.report\)\)/);
  const m=read('R540MigrationStage.kt');
  for(const phase of ['SIGNED_RELEASE','DELTA_REVERIFY','SIGNED_APT','STATIC_TOOL_PINS','ROOTFS_PYO3','STAGE_CREATE'])assert.ok(m.includes('onStep("'+phase+'")'));
