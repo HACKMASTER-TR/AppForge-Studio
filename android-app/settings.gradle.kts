@@ -50,7 +50,7 @@ pluginManagement {
             }
         }
         google()
-        // R548: opt-in full release mirror for the physical APK CI only.
+        // R548: opt-in full release mirror for APK and independent regression CI only.
         // Keep the pinned repositories and Google Maven ahead of this route;
         // retain Central as fallback. Never enable this in device builds.
         if (providers.gradleProperty("appforgeCIMavenGcsFull").orNull == "true") {
@@ -98,7 +98,7 @@ dependencyResolutionManagement {
             }
         }
         google()
-        // R548: opt-in full release mirror for the physical APK CI only.
+        // R548: opt-in full release mirror for APK and independent regression CI only.
         // Keep the pinned repositories and Google Maven ahead of this route;
         // retain Central as fallback. Never enable this in device builds.
         if (providers.gradleProperty("appforgeCIMavenGcsFull").orNull == "true") {

@@ -1,5 +1,6 @@
 name: R540 compile and regression (no APK)
 # R547: exact Compose marker, pinned Kotlin CI repositories and HTTP client parent POM mirror.
+# R548: use the same opt-in Central release mirror as the physical APK workflow.
 on:
   push:
     branches: [candidate/r539-unified-stable-engines]
@@ -70,7 +71,7 @@ jobs:
           # retry a compilation, test, checksum or certificate failure.
           log="$RUNNER_TEMP/r540-regression.log"
           for attempt in 1 2 3; do
-            if gradle -p android-app :app:testDebugUnitTest :html-apk-template:testDebugUnitTest -PappforgePinnedKotlinCompilerRepo="$RUNNER_TEMP/r540-kotlin-maven" -PappforgeCIKotlinBomRepo="$RUNNER_TEMP/r540-kotlin-bom" -PappforgeCIMavenGcs=true --no-daemon --max-workers=2 --no-configuration-cache --console=plain 2>&1 | tee "$log"; then
+            if gradle -p android-app :app:testDebugUnitTest :html-apk-template:testDebugUnitTest -PappforgePinnedKotlinCompilerRepo="$RUNNER_TEMP/r540-kotlin-maven" -PappforgeCIKotlinBomRepo="$RUNNER_TEMP/r540-kotlin-bom" -PappforgeCIMavenGcs=true -PappforgeCIMavenGcsFull=true --no-daemon --max-workers=2 --no-configuration-cache --console=plain 2>&1 | tee "$log"; then
               break
             else
               result=${PIPESTATUS[0]}

@@ -480,6 +480,9 @@ test('R548 broad Maven Central release mirror is opt-in and CI-only',()=>{
  }
  const w=readFileSync(new URL('../../.github/workflows/r545-unified-physical-unsigned.yml',import.meta.url),'utf8');
  assert.match(w,/-PappforgeCIMavenGcs=true -PappforgeCIMavenGcsFull=true/);
+ const regression=readFileSync(new URL('../../.github/workflows/r540-android-compile.yml',import.meta.url),'utf8');
+ assert.match(regression,/-PappforgeCIMavenGcs=true -PappforgeCIMavenGcsFull=true/);
+ assert.doesNotMatch(regression,/--dependency-verification[= ]off/);
  assert.match(w,/v9_pinned_kotlin_compiler.py/);
  assert.match(w,/v549_r23_kotlin_bom.py/);
  assert.doesNotMatch(w,/--dependency-verification[= ]off/);
