@@ -147,19 +147,8 @@ internal class R548MatrixCheckpoint private constructor(
         private const val MAX_FILE=1024L*1024*1024
         private const val MAX_TOTAL=4L*1024*1024*1024
         private val hash=Regex("[0-9a-f]{64}")
-        private val simple=setOf(OfflineModuleId.FAST_HTML,OfflineModuleId.LINUX_RUNTIME,OfflineModuleId.WINDOWS_PORTABLE)
-        private val names=mapOf(
-            OfflineModuleId.FAST_HTML to listOf("html-output.apk"),
-            OfflineModuleId.LINUX_RUNTIME to listOf("linux-runtime.txt"),
-            OfflineModuleId.WINDOWS_PORTABLE to listOf("windows-portable.exe"),
-            OfflineModuleId.ANDROID_CORE to listOf("r88-output.apk","r539-output.aab"),
-            OfflineModuleId.EXPO_REACT_NATIVE to listOf("r88-output.apk","r539-output.aab"),
-            OfflineModuleId.PYTHON_ANDROID to listOf("r88-output.apk","r539-output.aab"),
-            OfflineModuleId.NODE_WEB to listOf("r88-output.html"),
-            OfflineModuleId.RUST to listOf("r88-output.wasm"),
-            OfflineModuleId.RUST_ANDROID_NDK to listOf("r88-output.so"),
-            OfflineModuleId.WINDOWS_NATIVE to listOf("r88-output.exe")
-        )
+        private val simple=R548EngineSpec.all.filter{!it.matrixShell}.map{it.id}.toSet()
+        private val names=R548EngineSpec.all.associate{it.id to it.matrixOutputs}
         private fun removeOwned(dir:File){
             // Caller constructs only fixed names under the one owned slot.
             RecoveryPathAnchor.check(dir)

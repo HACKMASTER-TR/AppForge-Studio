@@ -184,29 +184,25 @@ internal object R540ArchivePrefetch {
         val android=R68PinnedAndroidArchives.plan(
             app.assets.open("device-build/verified-toolchain-sources-v4.json").bufferedReader().use{it.readText()},
             order,Build.SUPPORTED_ABIS.contains("arm64-v8a")) + R543AndroidCore.archives + R545ExpoCandidateInputs.gradleArchive
-        for(pin in android) {
+        val demands=android.map{R548ArchiveDemand.Request(OfflineModuleId.ANDROID_CORE,it.name,it.url,it.sha256,it.bytes,2L*1024*1024*1024,true)}+
+            order.flatMap{id->IsolatedModuleInstallerV3.toolArchives(app,id).map{
+                R548ArchiveDemand.Request(id,it.name,it.url,it.sha256,null,1024L*1024*1024,false)
+            }}
+        // Keep exactly the admitted static archive scope; one acquisition and
+        // verification per digest. Do not infer new authorization from an alias.
+        for(pin in R548ArchiveDemand.coalesce(demands)) {
             job.ensureActive();control.checkpoint()
-            val source=R70SharedArchives.objectFile(root,pin.sha256)
-            if(pin.sha256 !in delta && !Files.exists(source.toPath(),LinkOption.NOFOLLOW_LINKS)) {
-                VerifiedModuleDownload.download(pin.url,pin.sha256,source,OfflineModuleId.ANDROID_CORE,operation,
-                    canceled={ !job.isActive || control.request!=DownloadControl.Request.NONE },
-                    open={ ModuleArtifactBroker.Companion.RedirectConnection(it) },
-                    progress={progress(it.copy(acquisitionPending=true))},
-                    maxBytes=2L*1024*1024*1024,expectedBytes=pin.bytes)
+            val source=R70SharedArchives.objectFile(root,pin.sha)
+            if(pin.sha !in delta && !Files.exists(source.toPath(),LinkOption.NOFOLLOW_LINKS)) {
+                val report:(ModuleProgress)->Unit={progress(it.copy(acquisitionPending=true))}
+                val canceled={!job.isActive || control.request!=DownloadControl.Request.NONE}
+                if(pin.redirect)VerifiedModuleDownload.download(pin.url,pin.sha,source,pin.owner,operation,
+                    canceled=canceled,open={ModuleArtifactBroker.Companion.RedirectConnection(it)},
+                    progress=report,maxBytes=pin.maxBytes,expectedBytes=pin.bytes)
+                else VerifiedModuleDownload.download(pin.url,pin.sha,source,pin.owner,operation,
+                    canceled=canceled,progress=report,maxBytes=pin.maxBytes,expectedBytes=pin.bytes)
             }
-            requirePinned(source,pin.sha256,pin.bytes)
-        }
-        for(id in order) {
-            for(pin in IsolatedModuleInstallerV3.toolArchives(app,id)) {
-                job.ensureActive();control.checkpoint()
-                val source=R70SharedArchives.objectFile(root,pin.sha256)
-                if(pin.sha256 !in delta && !Files.exists(source.toPath(),LinkOption.NOFOLLOW_LINKS)) {
-                    VerifiedModuleDownload.download(pin.url,pin.sha256,source,id,operation,
-                        canceled={ !job.isActive || control.request!=DownloadControl.Request.NONE },
-                        progress={progress(it.copy(acquisitionPending=true))})
-                }
-                requirePinned(source,pin.sha256,maxBytes=1024L*1024*1024)
-            }
+            requirePinned(source,pin.sha,pin.bytes,pin.maxBytes)
         }
     }
 }

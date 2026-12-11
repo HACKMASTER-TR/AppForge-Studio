@@ -1,0 +1,6 @@
+# R548 EngineSpec and static shared archive acquisition
+
+Baseline af41148ee2f22ee3283ed088a220f09653d76ae3: APK and independent JVM CI PASS.
+The fixed candidate's ten engine descriptors now share one ordered contract for preparation, checkpoint output sets, matrix primary names and the final 15-file export allowlist. Logical prerequisites derive from existing OfflineModules, without changing legacy project dispatch or version selection. Eight sealed guest owners remain independent; Fast HTML and Windows Portable retain their separate boundaries.
+
+Static archive prefetch now coalesces already-admitted requests by SHA-256 before acquisition and verification. Conflicting names, lengths, routes or bounds fail closed. Known lengths are retained and the strictest byte bound wins. No new download source, mutable hard link, root mutation, tool version or production activation is introduced. This covers static requests currently collected by R540ArchivePrefetch, not all APT, Maven, npm or Python dependency closure. The existing archive CAS remains authoritative; no new installed-tool CAS or garbage collection is enabled. Actual storage/time savings are not measured. Tests verify graph/outputs, deduplication, conflict rejection and source admission. Physical verification pending.

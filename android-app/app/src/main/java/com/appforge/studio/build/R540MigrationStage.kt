@@ -140,10 +140,7 @@ internal class R540MigrationStage private constructor(private val home:File) {
         R539DeviceEvidence.runCandidate(context,this,progress,onStage,onResult,checkpoint,retainArtifacts)
 
     companion object {
-        internal val order=listOf(OfflineModuleId.FAST_HTML,OfflineModuleId.LINUX_RUNTIME,
-            OfflineModuleId.NODE_WEB,OfflineModuleId.ANDROID_CORE,OfflineModuleId.PYTHON_ANDROID,
-            OfflineModuleId.EXPO_REACT_NATIVE,OfflineModuleId.RUST,OfflineModuleId.RUST_ANDROID_NDK,
-            OfflineModuleId.WINDOWS_PORTABLE,OfflineModuleId.WINDOWS_NATIVE)
+        internal val order=R548EngineSpec.installOrder
 
         internal fun reopen(context:Context,id:String):R540MigrationStage {
             require(id.matches(Regex("stage-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))){"R540_STAGE_ID_INVALID"}

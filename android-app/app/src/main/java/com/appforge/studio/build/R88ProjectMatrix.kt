@@ -12,14 +12,8 @@ import kotlinx.coroutines.CancellationException
 /** Fixed app-authored offline projects. The live packed tree is never used
  * as a shell root; project mutation and dependency caches stay disposable. */
 internal object R88ProjectMatrix {
-    internal fun outputName(id:OfflineModuleId):String=when(id) {
-        OfflineModuleId.ANDROID_CORE,OfflineModuleId.PYTHON_ANDROID,OfflineModuleId.EXPO_REACT_NATIVE->"r88-output.apk"
-        OfflineModuleId.NODE_WEB->"r88-output.html"
-        OfflineModuleId.RUST->"r88-output.wasm"
-        OfflineModuleId.RUST_ANDROID_NDK->"r88-output.so"
-        OfflineModuleId.WINDOWS_NATIVE->"r88-output.exe"
-        else->error("R88_UNSUPPORTED")
-    }
+    internal fun outputName(id:OfflineModuleId):String =
+        R548EngineSpec.get(id).let{require(it.matrixShell){"R88_UNSUPPORTED"};it.matrixOutputs.first()}
     /** SDK58 accepts either upstream Hermes runtime name; legacy stays strict. */
     internal fun missingApkEntries(zip:ZipFile,id:OfflineModuleId,expo58:Boolean=false):List<String>{
         fun present(name:String)=zip.getEntry(name)?.let{!it.isDirectory && it.size>0}==true

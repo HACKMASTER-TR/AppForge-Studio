@@ -337,7 +337,8 @@ test('R540 candidate Node atomic uses exact signed Expo records and pinned APT o
  assert.match(node,/APPFORGE_R540_NODE_LIBATOMIC=PASS/);
  assert.match(node,/APPFORGE_R540_NODE_GCC_RUNTIME=PASS/);
  assert.match(apt,/APPFORGE_APT_CATALOG_REJECT:module=/);
- assert.match(read('R540MigrationStage.kt'),/OfflineModuleId.LINUX_RUNTIME,\s*OfflineModuleId.NODE_WEB,OfflineModuleId.ANDROID_CORE/);
+ assert.match(read('R540MigrationStage.kt'),/internal val order=R548EngineSpec.installOrder/);
+ assert.match(read('R548EngineSpec.kt'),/Spec\(OfflineModuleId.LINUX_RUNTIME,[^\n]*\n\s*Spec\(OfflineModuleId.NODE_WEB,[^\n]*\n\s*Spec\(OfflineModuleId.ANDROID_CORE,/);
 });
 
 test('External telemetry snapshots immutable timestamp keys and bounded nofollow reads',()=>{
@@ -486,4 +487,18 @@ test('R548 broad Maven Central release mirror is opt-in and CI-only',()=>{
  assert.match(w,/v9_pinned_kotlin_compiler.py/);
  assert.match(w,/v549_r23_kotlin_bom.py/);
  assert.doesNotMatch(w,/--dependency-verification[= ]off/);
+});
+
+
+test('R548 engine contract unifies candidate order and artifact paths without changing legacy dispatch',()=>{
+ const s=read('R548EngineSpec.kt');
+ assert.match(s,/OfflineModules.spec\(id\).dependencies/);
+ assert.match(s,/visited.containsAll\(get\(id\).dependencies\)/);
+ assert.match(read('R541ArtifactExport.kt'),/R548EngineSpec.exportPaths.associateWith/);
+ assert.match(read('R548MatrixCheckpoint.kt'),/R548EngineSpec.all.associate/);
+ assert.match(read('R88ProjectMatrix.kt'),/R548EngineSpec.get\(id\)/);
+ const a=read('R540ArchivePrefetch.kt');
+ assert.match(a,/R548ArchiveDemand.coalesce\(demands\)/);
+ assert.match(a,/requirePinned\(source,pin.sha,pin.bytes,pin.maxBytes\)/);
+ assert.match(a,/pin.sha !in delta/);
 });

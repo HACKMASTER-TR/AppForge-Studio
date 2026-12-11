@@ -99,15 +99,7 @@ internal class R541ArtifactExport(private val root:File,private val stage:String
         private val stagePattern=Regex("stage-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
         private val namePattern=Regex("R541-(?:target-|python-)?stage-[0-9a-f-]{36}-[0-9a-f-]{36}\\.zip")
         private val hashPattern=Regex("[0-9a-f]{64}")
-        private val expected=mapOf(
-            "FAST_HTML/html-output.apk" to 1,"LINUX_RUNTIME/linux-runtime.txt" to 1,
-            "WINDOWS_PORTABLE/windows-portable.exe" to 1,
-            "ANDROID_CORE/r88-output.apk" to 1,"ANDROID_CORE/r539-output.aab" to 1,
-            "EXPO_REACT_NATIVE/r88-output.apk" to 1,"EXPO_REACT_NATIVE/r539-output.aab" to 1,
-            "NODE_WEB/r88-output.html" to 1,"NODE_WEB/r541-node-android.apk" to 1,
-            "PYTHON_ANDROID/r88-output.apk" to 1,"PYTHON_ANDROID/r539-output.aab" to 1,
-            "RUST/r88-output.wasm" to 1,"RUST_ANDROID_NDK/r88-output.so" to 1,"RUST_ANDROID_NDK/r541-rust-jni.apk" to 1,
-            "WINDOWS_NATIVE/r88-output.exe" to 1)
+        private val expected=R548EngineSpec.exportPaths.associateWith{1}
         fun directory(noBackup:File):File {
             val parent=RecoveryPathAnchor.checkedAndroidPath(noBackup)
             val dir=File(parent,"r541-artifact-exports")

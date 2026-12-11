@@ -193,3 +193,5 @@ jobs:
           if-no-files-found: error
 
 # R548 candidate APK/AAB full entry integrity and native ELF evidence.
+
+# R548 shared candidate engine contract and content-addressed static acquisition plan.
