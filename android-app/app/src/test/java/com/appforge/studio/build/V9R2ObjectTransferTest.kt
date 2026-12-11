@@ -87,6 +87,53 @@ class V9R2ObjectTransferTest {
         assertFalse(target.exists())
         assertEquals(17L,File(target.path+".part").length())
     }
+    @Test fun restartTrimsUncheckpointedTailAndResumesVerifiedPrefix()=fixture {target,bytes,sha->
+        assertThrows(java.util.concurrent.CancellationException::class.java){
+            var paused=false
+            V9R2ObjectTransfer.download(target,sha,bytes.size.toLong(),canceled={paused},
+                open={Response(it,bytes,truncate=true)},progress={_,_->paused=true})
+        }
+        val part=File(target.path+".part")
+        assertEquals(17L,part.length())
+        assertTrue(File(part.path+".checkpoint").isFile)
+        part.appendBytes(byteArrayOf(1,2,3))
+        val ranges=mutableListOf<String>()
+        V9R2ObjectTransfer.download(target,sha,bytes.size.toLong(),open={url->
+            object:HttpURLConnection(url){
+                override fun getResponseCode():Int {ranges+=getRequestProperty("Range");return 206}
+                override fun getContentLengthLong()=bytes.size.toLong()-17
+                override fun getHeaderField(name:String?)=if(name=="Content-Range")"bytes 17-${bytes.size-1}/${bytes.size}" else null
+                override fun getInputStream()=bytes.copyOfRange(17,bytes.size).inputStream()
+                override fun connect(){};override fun disconnect(){};override fun usingProxy()=false
+            }
+        })
+        assertEquals(listOf("bytes=17-${bytes.size-1}"),ranges)
+        assertArrayEquals(bytes,target.readBytes())
+        assertFalse(File(part.path+".checkpoint").exists())
+    }
+    @Test fun damagedOrLegacyPartialCannotAuthorizeResume()=fixture {target,bytes,sha->
+        target.parentFile.mkdirs()
+        val part=File(target.path+".part").apply{writeBytes(bytes.copyOfRange(0,17))}
+        var opens=0
+        V9R2ObjectTransfer.download(target,sha,bytes.size.toLong(),open={url->
+            assertFalse(part.exists())
+            opens++;Response(url,bytes)
+        })
+        assertEquals(1,opens)
+        assertArrayEquals(bytes,target.readBytes())
+        assertTrue(target.delete())
+        assertThrows(java.util.concurrent.CancellationException::class.java){
+            var paused=false
+            V9R2ObjectTransfer.download(target,sha,bytes.size.toLong(),canceled={paused},
+                open={Response(it,bytes,truncate=true)},progress={_,_->paused=true})
+        }
+        java.io.RandomAccessFile(part,"rw").use{it.seek(0);it.write(0)}
+        V9R2ObjectTransfer.download(target,sha,bytes.size.toLong(),open={url->
+            assertFalse(part.exists())
+            Response(url,bytes)
+        })
+        assertArrayEquals(bytes,target.readBytes())
+    }
     @Test fun digestFailureNeverPromotesOrPoisonsRetry()=fixture {target,bytes,sha->
         val bad=bytes.copyOf().apply{this[0]=(this[0].toInt() xor 1).toByte()}
         assertThrows(SecurityException::class.java){V9R2ObjectTransfer.download(target,sha,bytes.size.toLong(),open={Response(it,bad)})}

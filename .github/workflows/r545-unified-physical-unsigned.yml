@@ -1,6 +1,7 @@
 name: R545 unified v203 physical test candidate (unsigned)
 # R548 first runtime and clone measurement candidate; production activation remains disabled.
 # Retry: full Central release mirror scoped to physical APK CI; pinned inputs unchanged.
+# R548 durable R2 prefix recovery; final signed-content SHA-256 remains mandatory.
 on:
   push:
     branches: [candidate/r539-unified-stable-engines]

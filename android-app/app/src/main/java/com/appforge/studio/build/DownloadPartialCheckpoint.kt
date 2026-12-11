@@ -15,6 +15,7 @@ internal object DownloadPartialCheckpoint {
         val file=File(part.path+".checkpoint");val temp=File(file.path+".tmp");safe(part,file,temp)
         FileOutputStream(temp).use{it.write("$bytes\n$digest\n$source\n$expected".toByteArray(Charsets.UTF_8));it.fd.sync()}
         Files.move(temp.toPath(),file.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)
+        RuntimeFileClone.sync(requireNotNull(file.absoluteFile.parentFile),true)
     }
     fun recover(part:File,source:String,expected:String,maxBytes:Long,trim:Boolean=false):Long? {
         val file=File(part.path+".checkpoint");safe(part,file)

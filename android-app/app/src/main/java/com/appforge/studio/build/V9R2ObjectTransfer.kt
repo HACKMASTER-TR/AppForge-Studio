@@ -7,6 +7,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.io.RandomAccessFile
+import java.security.MessageDigest
 
 /** Transport primitive, not trust authority. Callers supply signed size/SHA-256.
  * R2's gateway caps ranges at 16 MiB; each request below is at most 8 MiB.
@@ -63,7 +65,16 @@ internal object V9R2ObjectTransfer {
         var gets=0L;var networkBytes=0L
         onNetwork(0,0)
         val partial = File(target.path + ".part")
-        for (file in listOf(target, partial)) require(!Files.isSymbolicLink(file.toPath()))
+        val checkpoint=File(partial.path+".checkpoint")
+        val checkpointTmp=File(checkpoint.path+".tmp")
+        for (file in listOf(target, partial, checkpoint, checkpointTmp)) RecoveryPathAnchor.check(file)
+        val sourceHash=MessageDigest.getInstance("SHA-256")
+            .digest(("R548_R2_PREFIX_V1\n"+url.toExternalForm()+"\n"+bytes).toByteArray(Charsets.UTF_8))
+            .joinToString(""){"%02x".format(it)}
+        fun clearCheckpoint(){
+            Files.deleteIfExists(checkpoint.toPath())
+            Files.deleteIfExists(checkpointTmp.toPath())
+        }
         if (VerifiedArtifactCache.reuse(target,sha256,bytes,maxObjectBytes)) {
             progress(bytes,bytes)
             return target
@@ -76,6 +87,36 @@ internal object V9R2ObjectTransfer {
             return target
         }
         require(!partial.exists() || partial.isFile && partial.length() <= bytes)
+        // A legacy prefix without a durable record is not a resumable prefix.
+        // The only bytes discarded here are this object's private scratch bytes.
+        val recovered=DownloadPartialCheckpoint.recover(partial,sourceHash,sha256,bytes,trim=true)
+        if(recovered==null){
+            Files.deleteIfExists(partial.toPath())
+            clearCheckpoint()
+        }
+        var digest=MessageDigest.getInstance("SHA-256")
+        fun hashPrefix():MessageDigest {
+            val state=MessageDigest.getInstance("SHA-256")
+            if(partial.isFile)partial.inputStream().use{input->
+                val buf=ByteArray(64*1024)
+                while(true){
+                    if(canceled())throw java.util.concurrent.CancellationException("R2 paused during prefix verification")
+                    val n=input.read(buf)
+                    if(n<0)break
+                    if(n>0)state.update(buf,0,n)
+                }
+            }
+            return state
+        }
+        if(recovered!=null)digest=hashPrefix()
+        fun checkpointPrefix(){
+            if(partial.length()==0L)return
+            // Reuse the rolling digest; only fall back to one full read if
+            // the platform digest provider cannot snapshot its state.
+            val snapshot=try{(digest.clone() as MessageDigest).digest().joinToString(""){"%02x".format(it)}}
+                catch(_:CloneNotSupportedException){VerifiedModuleDownload.sha(partial)}
+            DownloadPartialCheckpoint.write(partial,partial.length(),snapshot,sourceHash,sha256)
+        }
         var transientFailures=0
         while (partial.length() < bytes) {
             if (canceled()) throw java.util.concurrent.CancellationException("R2 paused at transfer checkpoint")
@@ -97,6 +138,8 @@ internal object V9R2ObjectTransfer {
                 require(connection.getHeaderField("Content-Range") == "bytes $start-$end/$bytes") { "R2 Content-Range mismatch" }
                 require(connection.contentLengthLong == end - start + 1) { "R2 Content-Length mismatch" }
                 require(connection.getHeaderField("Content-Encoding") in listOf(null, "identity"))
+                var invalidBody=false
+                var written=0L
                 FileOutputStream(partial, true).use { output ->
                     try {
                         connection.inputStream.use { input ->
@@ -112,12 +155,35 @@ internal object V9R2ObjectTransfer {
                                 stalls = 0
                                 require(available(parent) > n + 64L * 1024 * 1024) { "Insufficient R2 storage" }
                                 output.write(buffer, 0, n)
+                                digest.update(buffer,0,n)
+                                written+=n
                                 remaining -= n
                                 progress(start + (end - start + 1 - remaining), bytes)
                             }
-                            require(input.read() == -1) { "R2 oversized body" }
+                            if(input.read()!=-1){
+                                invalidBody=true
+                                throw IllegalArgumentException("R2 oversized body")
+                            }
                         }
-                    } finally { output.fd.sync() }
+                    } finally {
+                        // Only publish a checkpoint after the bytes are durable.
+                        // A malformed oversized range must never be checkpointed.
+                        if(invalidBody){
+                            output.channel.truncate(start)
+                            output.fd.sync()
+                            digest=hashPrefix()
+                        }else{
+                            output.fd.sync()
+                            // If write() failed after a partial kernel write,
+                            // retain only the bytes acknowledged by the digest.
+                            if(partial.length()!=start+written){
+                                require(partial.length()>=start+written){"R2 prefix unexpectedly shortened"}
+                                output.channel.truncate(start+written)
+                                output.fd.sync()
+                            }
+                            checkpointPrefix()
+                        }
+                    }
                 }
                 } finally { connection.disconnect(); DownloadNetwork.release(connection) }
                 transientFailures=0
@@ -137,11 +203,14 @@ internal object V9R2ObjectTransfer {
         }
         require(partial.length() == bytes)
         if (VerifiedModuleDownload.sha(partial) != sha256) {
-            partial.delete() // Invalid complete prefixes must never poison retry or become READY.
+            Files.deleteIfExists(partial.toPath()) // Never promote invalid complete prefixes.
+            clearCheckpoint()
             throw SecurityException("R2 SHA-256 mismatch; installation denied")
         }
         require(!target.exists() && !Files.isSymbolicLink(target.toPath()))
         Files.move(partial.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
+        RuntimeFileClone.sync(parent,true)
+        clearCheckpoint()
         return target
         }
     }
