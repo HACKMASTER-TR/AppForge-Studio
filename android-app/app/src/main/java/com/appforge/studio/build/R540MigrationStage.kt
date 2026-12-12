@@ -402,9 +402,16 @@ internal class R540MigrationStage private constructor(private val home:File) {
                         require(R549GenerationReferences.read(donorHome)==donorLedger){"R549_DONOR_REFERENCES_CHANGED"}
                         if(donorLedger!=null)require(R549ReferenceResolver.readReport(donorHome)==donorReport){"R549_DONOR_REPORT_CHANGED"}
                     }
+                    val probed=if(previous!=null && donorHome!=null && donorLedger!=null && donorReport!=null &&
+                        previous.identity.apk!=plan.apk && R549DonorProbe.targets(resolved).isNotEmpty()){
+                        val binding=R549DonorProbeReceipt.binding(previous,donorLedger,donorReport,plan,resolved)
+                        R549DonorProbeReceipt.review(donorHome,binding)
+                    }else emptySet()
                     for(row in resolved){
                         onProgress(ModuleProgress(row.owner,UUID.randomUUID().toString(),ModulePhase.PREPARING,
-                            detail="R549 reference resolution="+row.status.name+" ROOT_REUSE=NOT_AUTHORIZED"))
+                            detail="R549 reference resolution="+row.status.name+
+                                " CURRENT_APK_PROBE="+(if(row.owner in probed)"PASS" else "NOT_VERIFIED")+
+                                " ROOT_REUSE=NOT_AUTHORIZED"))
                     }
                     updateRecord=R549UpdateTransaction.begin(candidateHome,updateIdentity)
                     R549EngineInputPlan.record(candidateHome,updateIdentity,plan)

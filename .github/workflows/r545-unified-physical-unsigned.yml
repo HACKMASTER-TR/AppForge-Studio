@@ -254,3 +254,5 @@ jobs:
 # R549 candidate file delta verified skip and independent atomic seed.
 
 # R549 verified prior-pin atomic file replacement, retained source and conflict tests.
+
+# R549 persist and revalidate exact current-APK donor fixture receipts, no activation.

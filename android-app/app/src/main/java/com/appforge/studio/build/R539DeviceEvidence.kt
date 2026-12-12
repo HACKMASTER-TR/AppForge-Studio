@@ -307,12 +307,18 @@ internal object R539DeviceEvidence {
                     onArtifact={_,file,_,_->R548ArtifactAudit.inspect(file,::offline).forEach{report.appendLine(it)}}){done,total->progress(done*9/total,10)})
                 onStage("R549_DONOR_PROBE_FINAL_VERIFY")
                 verify()
-                report.appendLine("R549_DONOR_PROBE="+(if(R549DonorProbe.passed(targets,report.toString()))"PASS" else "FAIL"))
+                val passed=R549DonorProbe.passed(targets,report.toString())
+                report.appendLine("R549_DONOR_PROBE="+(if(passed)"PASS" else "FAIL"))
                 report.appendLine("R549_DONOR_ORIGINALS_UNCHANGED=PASS")
                 report.appendLine("R540_BUILD_MATRIX=NOT_RUN")
                 report.appendLine("PHYSICAL_ARTIFACT_EXECUTION=NOT_RUN")
                 report.appendLine("R540_ACTIVATION=NOT_AUTHORIZED")
                 report.appendLine("ROOT_REUSE=NOT_AUTHORIZED")
+                if(passed){
+                    val binding=R549DonorProbeReceipt.binding(old,ledger,prior,plan,resolved)
+                    R549DonorProbeReceipt.record(home,binding,report.toString())
+                    report.appendLine("R549_DONOR_PROBE_RECEIPT=RECORDED")
+                }
                 progress(10,10)
                 report.toString()
             }
