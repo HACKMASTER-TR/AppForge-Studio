@@ -297,7 +297,7 @@ test('R540 every terminal clipboard report includes monotonic attempt duration a
  const s=readFileSync(new URL('../../android-app/app/src/main/java/com/appforge/studio/OfflineBuildPackScreen.kt',import.meta.url),'utf8');
  assert.match(s,/val report=r540Timing\?\.decorate\(rawReport\)/);
  assert.match(s,/R540OperationTiming\("PREPARATION",android.os.SystemClock::elapsedRealtime\)/);
- assert.match(s,/R540OperationTiming\(if\(integrationOnly\)"TARGETED_INTEGRATION" else if\(pythonOnly\)"TARGETED_PYTHON" else if\(expoOnly\)"TARGETED_EXPO" else "OFFLINE_MATRIX",android.os.SystemClock::elapsedRealtime\)/);
+ assert.match(s,/R540OperationTiming\(if\(integrationOnly\)"TARGETED_INTEGRATION" else if\(pythonOnly\)"TARGETED_PYTHON" else if\(expoOnly\)"TARGETED_EXPO" else if\(donorProbe\)"DONOR_PROBE" else "OFFLINE_MATRIX",android.os.SystemClock::elapsedRealtime\)/);
  assert.match(s,/fun advance\(next:String\)\{timing\.step\(next\);stage=next;r540Result\.value="Aday hazırlığı • "\+next\}/);
  assert.match(s,/onStep=\{advance\(it\)\}/);
  assert.equal((s.match(/\.trackResources\(android\.os\.SystemClock::uptimeMillis,android\.os\.Process::getElapsedCpuTime\)/g)||[]).length,2);
@@ -520,4 +520,18 @@ test('R549 tool projection keeps physical seal and original content proof before
  assert.doesNotMatch(p,/Files.createLink\(|Files.createSymbolicLink\(/);
  assert.match(m,/generation.verifiedInventory\(canceled\)[\s\S]*?R549ArchiveProjection.verify\(context,generation.root,canceled\)[\s\S]*?R549ToolProjection.verify\(context,generation.root,verified.entries,canceled\)/);
  assert.match(r,/withDiagnosticClone\(scratch,canceled,candidateInventory=candidateInventory,timing=timing,scratchOwner=scratchOwner\)\{clone->[\s\S]*?R549ToolProjection.restoreDisposable\(app,clone,canceled\)[\s\S]*?R549ArchiveProjection.restoreDisposable\(app,clone,canceled\)[\s\S]*?action\(clone,workspace\)/);
+});
+
+test('R549 donor probe is separately timed, offline, and non-promotable',()=>{
+ const s=readFileSync(new URL('../../android-app/app/src/main/java/com/appforge/studio/OfflineBuildPackScreen.kt',import.meta.url),'utf8');
+ const e=read('R539DeviceEvidence.kt');
+ const probe=e.slice(e.indexOf('internal suspend fun runDonorProbe('),e.indexOf('internal suspend fun runPythonOnly('));
+ assert.match(s,/startR540Offline\(context,id,donorProbe=true\)/);
+ assert.match(s,/require\(!donorProbe \|\| !retainArtifacts\)/);
+ assert.match(probe,/networks\.allNetworks\.isEmpty\(\)/);
+ assert.match(probe,/BuildModuleUsage\.mutationLease\(\)\.use/);
+ assert.match(probe,/selected=targets,strictOffline=true/);
+ assert.match(probe,/R549_DONOR_ORIGINALS_UNCHANGED=PASS/);
+ assert.match(probe,/ROOT_REUSE=NOT_AUTHORIZED/);
+ assert.doesNotMatch(probe,/recordEvidence\(|recordGenerationReferences\(|R548MatrixCheckpoint\.open|\.select\(/);
 });

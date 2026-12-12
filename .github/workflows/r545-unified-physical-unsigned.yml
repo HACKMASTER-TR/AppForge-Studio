@@ -248,3 +248,5 @@ jobs:
 # R549 read-only donor reference resolver binds prior matrix report and current root seal.
 
 # R549 explicit cross-APK offline donor fixture probe, no install skip or activation.
+
+# R549 donor probe timing source contract and non-promotion regression.
