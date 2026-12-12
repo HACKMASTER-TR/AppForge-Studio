@@ -258,3 +258,5 @@ jobs:
 # R549 persist and revalidate exact current-APK donor fixture receipts, no activation.
 
 # R549 mixed diagnostic candidate: original generation routing and verified selective install.
+
+# R549 isolated atomic selection and rollback rehearsal, bound full matrix and mixed route.

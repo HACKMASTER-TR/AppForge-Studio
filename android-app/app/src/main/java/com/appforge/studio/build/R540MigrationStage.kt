@@ -197,8 +197,15 @@ internal class R540MigrationStage private constructor(private val home:File) {
             report.length() in 1..(2L*1024*1024))
         val bytes=report.readBytes()
         val inputs=evidenceInputs(context,canceled)
-        R540BuildEvidenceBinding.requireMatchingDiagnostic(bytes.toString(Charsets.UTF_8),parent.name,inputs)
+        val text=bytes.toString(Charsets.UTF_8)
+        R540BuildEvidenceBinding.requireMatchingDiagnostic(text,parent.name,inputs)
+        require(text.lineSequence().filter{it.startsWith("R541_INTEGRATION_BUILD=")}.toList()==listOf("R541_INTEGRATION_BUILD=PASS")){"R549_SELECTION_INTEGRATION_REQUIRED"}
+        val route=R549MixedGeneration.read(parent)
+        val routeLines=if(route==null)emptyList() else listOf("R549_MIXED_DONOR="+route.donor)+
+            route.refs.map{"R549_MIXED_OWNER_"+it.owner.name+"="+it.seal}
+        require(text.lineSequence().filter{it.startsWith("R549_MIXED_DONOR=") || it.startsWith("R549_MIXED_OWNER_")}.toList()==routeLines){"R549_SELECTION_ROUTE_MISMATCH"}
         canceled()
+        require(R549MixedGeneration.read(parent)==route){"R549_SELECTION_ROUTE_CHANGED"}
         require(report.readBytes().contentEquals(bytes)){"R540_REPORT_CHANGED"}
         return java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it.toInt() and 255)}
     }

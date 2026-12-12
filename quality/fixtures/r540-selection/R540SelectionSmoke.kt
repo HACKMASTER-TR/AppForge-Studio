@@ -26,6 +26,16 @@ fun main() {
         test("second selection and reopen"){store.select(b,1,true,{});check(R540SelectionStore(parent).read()==R540SelectionStore.State(2,b,a))}
         test("rollback validation failure"){denied{store.rollback(2,true,{error("gate")})};check(store.read().current==b)}
         test("rollback"){check(store.rollback(2,true,{check(it==a)}).current==a);check(store.read().previous==b)}
+        test("rehearsal pointer isolated from production"){
+            val rehearsal=R540SelectionStore(parent,rehearsal=true)
+            check(rehearsal.read()==R540SelectionStore.State(0,null,null))
+            val production=store.read()
+            rehearsal.select(b,0,true,{check(it==b)})
+            check(store.read()==production)
+            rehearsal.rollback(1,true,{check(it==null)})
+            check(rehearsal.read()==R540SelectionStore.State(2,null,b))
+            check(store.read()==production)
+        }
         test("roots untouched"){check(File(ar,"sentinel").readText()=="old" && File(br,"sentinel").readText()=="new")}
         test("malformed pointer fails closed"){File(parent,"selection-v1.txt").writeText("bad");denied{store.read()}}
         test("symlink pointer rejected"){val ptr=File(parent,"selection-v1.txt");check(ptr.delete());Files.createSymbolicLink(ptr.toPath(),File(ar,"sentinel").toPath());denied{store.read()};check(File(ar,"sentinel").readText()=="old")}

@@ -9,10 +9,11 @@ import java.nio.file.StandardCopyOption
 /** Atomic selection metadata only. No build dispatch or approval policy is wired here.
  * The caller must hold the app mutation lease and independently verify the complete
  * generation and its evidence. Legacy is null; rollback never deletes a root. */
-internal class R540SelectionStore(private val parent:File) {
+internal class R540SelectionStore(private val parent:File,private val rehearsal:Boolean=false) {
     internal data class Ref(val stage:String,val proofSha256:String)
     internal data class State(val revision:Long,val current:Ref?,val previous:Ref?)
-    private val pointer=File(parent,"selection-v1.txt")
+    private val pointer=File(parent,if(rehearsal)"r549-selection-rehearsal-v1.txt" else "selection-v1.txt")
+    private val header=if(rehearsal)"R549_SELECTION_REHEARSAL_V1" else "R540_SELECTION_V1"
     private val stagePattern=Regex("stage-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
     private val hashPattern=Regex("[0-9a-f]{64}")
 
@@ -34,7 +35,7 @@ internal class R540SelectionStore(private val parent:File) {
         require(fields.size==2)
         return Ref(fields[0],fields[1]).also(::checkRef)
     }
-    private fun bytes(state:State)=listOf("R540_SELECTION_V1",state.revision.toString(),
+    private fun bytes(state:State)=listOf(header,state.revision.toString(),
         encode(state.current),encode(state.previous)).joinToString("\n",postfix="\n").toByteArray(Charsets.UTF_8)
 
     /** A missing pointer is the initial legacy state; a damaged pointer is not. */
@@ -44,7 +45,7 @@ internal class R540SelectionStore(private val parent:File) {
         require(Files.isRegularFile(pointer.toPath(),LinkOption.NOFOLLOW_LINKS) && pointer.length() in 1..1024)
         val raw=pointer.readBytes()
         val lines=raw.toString(Charsets.UTF_8).split('\n')
-        require(lines.size==5 && lines[0]=="R540_SELECTION_V1" && lines[4].isEmpty())
+        require(lines.size==5 && lines[0]==header && lines[4].isEmpty())
         val revision=lines[1].toLong()
         require(revision>0)
         val state=State(revision,decode(lines[2]),decode(lines[3]))

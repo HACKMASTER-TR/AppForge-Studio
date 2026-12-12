@@ -388,6 +388,35 @@ internal object ModuleInstallOperations {
         }
     }
 
+    /** Explicit diagnostic pointer exercise only; no production dispatch changes. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Synchronized fun startR549SelectionRehearsal(context:android.content.Context,stageId:String){
+        if(busy.value || !BuildConfig.DEBUG)return
+        val app=context.applicationContext
+        val timing=R540OperationTiming("SELECTION_REHEARSAL",android.os.SystemClock::elapsedRealtime)
+        r540Timing=timing
+        startedAt.value=android.os.SystemClock.elapsedRealtime()
+        installTarget.value=null;completedInstall.value=null;diagnosticOperation.value=null
+        activeProgress.value=null;busy.value=true;r540Prefetch.value=true;r540OfflineProgress.value=null
+        r540Result.value="Atomik geçiş provası";r540Evidence.value="";r540PendingClipboard.value=null
+        pauseRequested=false;downloadControl=DownloadControl();stopPending.value=false
+        job=scope.launch(start=CoroutineStart.ATOMIC){
+            try{
+                val report=R549SelectionRehearsal.run(app,stageId,true,
+                    onStep={timing.step(it);r540Result.value="Atomik geçiş provası • "+it})
+                publishR540Report(report)
+                r540Result.value="Atomik geçiş ve geri alma provası: PASS • Üretim değişmedi"
+            }catch(e:CancellationException){
+                publishR540Report("R549_SELECTION_REHEARSAL=CANCELED\nPRODUCTION_ACTIVATION=NO")
+                r540Result.value="Geçiş provası durduruldu"
+            }catch(e:Exception){
+                r540Failure(app,"SELECTION_REHEARSAL",null,e,stageId)
+            }finally{
+                busy.value=false;r540Prefetch.value=false;r540OfflineProgress.value=null;stopPending.value=false
+            }
+        }
+    }
+
     @Synchronized fun lifecycle(context:android.content.Context,id:OfflineModuleId,action:String) {
         require(action in setOf("remove","rollback"));if(busy.value)return
         try{restore(context)}catch(e:Exception){journalError.value="İndirme kaydı reddedildi; yaşam döngüsü işlemi başlamadı: ${e.message}";return}
@@ -1069,6 +1098,11 @@ internal object ModuleInstallOperations {
                 r540Confirm=false
                 ModuleInstallOperations.startR540Offline(context,id,donorProbe=true)
             }){Text("Ağlar kapalı — eski motor uyumluluğunu test et")}
+            if(r540Selected!=null)TextButton(enabled=!busy && !preparing,onClick={
+                val id=requireNotNull(r540Selected)
+                r540Confirm=false
+                ModuleInstallOperations.startR549SelectionRehearsal(context,id)
+            }){Text("Atomik geçiş ve geri alma provası — üretim değişmez")}
         }},
         confirmButton={TextButton(enabled=!busy && !preparing && r540SdkConsent && (r540Stages.isEmpty() || r540Selected!=null || r540Fresh),onClick={
             r540Confirm=false
