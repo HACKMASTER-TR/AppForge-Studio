@@ -52,6 +52,7 @@ internal object R69StorageInventory {
             isolated -> if(id in OfflineModuleId.entries.map { it.name }) id else "İzole diğer"
             root=="no_backup" && privateArea=="device-build" && parts.getOrNull(2)=="runtime-v3" -> "Ortak Linux"
             root=="no_backup" && privateArea=="offline-build-pack" && parts.getOrNull(2)=="windows-host-v1" -> "Windows Portable Host"
+            root=="no_backup" && privateArea==R87PersistentContent.DIRECTORY && parts.getOrNull(2)==R549ToolProjection.DIRECTORY -> "Aday ortak araç deposu"
             root=="no_backup" && privateArea in setOf("module-downloads","v9-signed-r2-canary","verified-rootfs-downloads",R70SharedArchives.DIRECTORY,R72BrokerArchives.DIRECTORY,R87PersistentContent.DIRECTORY) -> "Ortak arşiv deposu"
             root=="cache" || root=="code_cache" -> "Android önbelleği"
             else -> "Diğer özel uygulama verileri"
@@ -108,7 +109,8 @@ internal object R69StorageInventory {
         if(top=="r540-migration-v1")return "CANDIDATE_PROTECTED"
         if(top=="r548-matrix-checkpoint-v1")return "CHECKPOINT_PROTECTED"
         if(top==R87PersistentContent.DIRECTORY)return when(parts.getOrNull(2)){
-            "objects"->"CAS_OBJECT";"blocks-v1"->"CAS_BLOCK";"zip-sources-v1"->"CAS_RETAINED_ARCHIVE";else->"CAS_OTHER"
+            "objects"->"CAS_OBJECT";"blocks-v1"->"CAS_BLOCK";"zip-sources-v1"->"CAS_RETAINED_ARCHIVE"
+            R549ToolProjection.DIRECTORY->"CANDIDATE_OBJECT_PROTECTED";else->"CAS_OTHER"
         }
         if(top==R70SharedArchives.DIRECTORY)return "SHARED_TOOL_ARCHIVE"
         if(top==R72BrokerArchives.DIRECTORY)return "SHARED_BROKER_ARCHIVE"

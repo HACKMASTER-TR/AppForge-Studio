@@ -280,6 +280,7 @@ internal object ModuleInstallOperations {
                 val existing=R540MigrationStage.existingStageIds(app)
                 require(if(freshStageSnapshot!=null)resumeStageId==null && existing.isNotEmpty() && existing==freshStageSnapshot
                     else if(resumeStageId==null)existing.isEmpty() else resumeStageId in existing){"R540_STAGE_CHOICE_CHANGED"}
+                if(resumeStageId==null)R540MigrationStage.requireFreshStageBudget(app,existing)
                 advance("R2_DELTA")
                 val count=R540ArchivePrefetch.fetch(app,true,downloadControl,onStep={advance(it)}){done,_->r540Bytes.value=done}
                 require(count==10)

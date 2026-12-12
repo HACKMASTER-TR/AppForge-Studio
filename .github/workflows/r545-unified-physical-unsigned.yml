@@ -226,3 +226,5 @@ jobs:
 # R549 source contract now verifies complete inventory and both projection gates.
 
 # R549 bounded smaller objects, APT payload projection and verified gzip encoding.
+
+# R549 bound candidate proliferation and account separately for projected tool objects.

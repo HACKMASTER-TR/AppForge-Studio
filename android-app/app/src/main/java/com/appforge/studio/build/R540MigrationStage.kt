@@ -177,6 +177,24 @@ internal class R540MigrationStage private constructor(private val home:File) {
             "Expo: "+state+(if(native)" / SDK58 kanıtı var" else " / SDK58 kanıtı yok")+" / "+stamp
         }.getOrDefault("Expo kaydı korumalı veya okunamadı")
 
+        // Bound unselected diagnostic generations. Selected current/previous
+        // remain protected and don't consume the diagnostic allowance.
+        // Never erase an existing stage to make room for a new one.
+        internal fun requireFreshStageBudget(stages:List<String>,selection:R540SelectionStore.State){
+            require(stages.distinct().size==stages.size)
+            val retained=listOfNotNull(selection.current?.stage,selection.previous?.stage).toSet()
+            require(stages.containsAll(retained)){"R549_STAGE_SELECTION_MISSING"}
+            require(stages.count{it !in retained}<2){"R549_STAGE_BUDGET_EXHAUSTED"}
+        }
+
+        internal fun requireFreshStageBudget(context:Context,stages:List<String>){
+            val family=File(RecoveryPathAnchor.checkedAndroidPath(context.applicationContext.noBackupFilesDir),"r540-migration-v1")
+            RecoveryPathAnchor.check(family)
+            val selection=if(Files.exists(family.toPath(),LinkOption.NOFOLLOW_LINKS))
+                R540SelectionStore(family).read() else R540SelectionStore.State(0,null,null)
+            requireFreshStageBudget(stages,selection)
+        }
+
         private fun create(context:Context):R540MigrationStage {
             val appHome=RecoveryPathAnchor.checkedAndroidPath(context.applicationContext.noBackupFilesDir)
             val parent=File(appHome,"r540-migration-v1")
@@ -227,6 +245,7 @@ internal class R540MigrationStage private constructor(private val home:File) {
                         require(selection.current?.stage!=candidateId && selection.previous?.stage!=candidateId){"R540_SELECTED_STAGE_PROTECTED"}
                     }
                 } else {
+                    requireFreshStageBudget(app,existing)
                     require(existing.isEmpty() || freshStageSnapshot!=null){"R540_EXISTING_STAGE_REQUIRES_EXPLICIT_RESUME"}
                     if(existing.isNotEmpty()) {
                         // Validate the selection pointer, but never change it or any old stage.
@@ -276,6 +295,7 @@ internal class R540MigrationStage private constructor(private val home:File) {
                 job.ensureActive();control.checkpoint()
                 onStep("STAGE_CREATE")
                 require(existingStageIds(app)==existing){"R540_STAGE_CHOICE_CHANGED"}
+                if(resume==null)requireFreshStageBudget(app,existing)
                 val candidate=resume ?: create(app)
                 for(id in order) {
                     onStep("INSTALL_"+id.name)

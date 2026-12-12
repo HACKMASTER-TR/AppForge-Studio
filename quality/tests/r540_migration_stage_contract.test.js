@@ -39,3 +39,10 @@ test('R549 candidate archive seeds use optional independent durable COW and reta
  assert.match(copy,/VerifiedModuleDownload.sha\(temp\) == expectedSha/);
  assert.doesNotMatch(copy,/Files.createLink\(/);
 });
+
+test('R549 bounds new diagnostic stages without deleting old stages or blocking resume',()=>{
+ const s=read('R540MigrationStage.kt');
+ assert.match(s,/stages.count\{it !in retained\}<2/);
+ assert.match(s,/if\(resume==null\)requireFreshStageBudget\(app,existing\)[\s\S]*?val candidate=resume \?: create\(app\)/);
+ assert.doesNotMatch(s,/deleteRecursively\(|Files.delete\(/);
+});
