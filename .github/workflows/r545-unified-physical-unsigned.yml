@@ -270,3 +270,5 @@ jobs:
 # R549 ADB-free persistent offline diagnostics and Android historical process exit report.
 
 # R549 crash journal source contract: locate terminal cancellation relative to preflight catch.
+
+# R550 unified local diagnostics center, bounded events and share-safe report export.

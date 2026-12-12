@@ -21,11 +21,13 @@ internal object R549CrashJournal {
         commit(prefs(app).edit().clear().putString("token",token).putString("stage",stage)
             .putString("mode",mode).putInt("pid",Process.myPid()).putLong("started",System.currentTimeMillis())
             .putString("step","OFFLINE_SERVICE").putString("service","REQUESTED").putString("state","RUNNING"))
+        R550Diagnostics.event(R550Diagnostics.Source.OFFLINE,R550Diagnostics.Outcome.STARTED)
     }
     @Synchronized internal fun step(app:Context,token:String,name:String){
         val p=prefs(app)
         require(p.getString("token",null)==token && p.getString("state",null)=="RUNNING")
         commit(p.edit().putString("step",field(name)).putLong("stepAt",System.currentTimeMillis()))
+        R550Diagnostics.event(R550Diagnostics.Source.OFFLINE,R550Diagnostics.Outcome.PROGRESS)
     }
     @Synchronized internal fun terminal(app:Context,token:String,status:String,error:Throwable?=null){
         require(status in setOf("PASS","FAIL","CANCELED","FATAL"))
@@ -38,6 +40,11 @@ internal object R549CrashJournal {
             if(frame!=null)edit.putString("frame",field(frame.className+"."+frame.methodName)+" line "+frame.lineNumber)
         }
         commit(edit)
+        R550Diagnostics.event(R550Diagnostics.Source.OFFLINE,when(status){
+            "PASS"->R550Diagnostics.Outcome.PASS
+            "CANCELED"->R550Diagnostics.Outcome.CANCELED
+            else->R550Diagnostics.Outcome.FAIL
+        },error?.let{R550Diagnostics.classify(it)}?:R550Diagnostics.Category.NONE)
     }
     internal fun terminalBestEffort(app:Context,token:String,status:String,error:Throwable){
         runCatching{terminal(app,token,status,error)}

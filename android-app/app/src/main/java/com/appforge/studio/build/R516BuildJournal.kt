@@ -34,11 +34,20 @@ internal class R516BuildJournal(context:Context,private val id:String,private va
         if(stages.length()>=64)stages.remove(0)
         stages.put(JSONObject().put("stage",lastStage).put("ms",ms).put("exit",exit).put("timeout",timeout))
         write()
+        R550Diagnostics.event(R550Diagnostics.Source.BUILD,
+            if(exit==0 && !timeout)R550Diagnostics.Outcome.PASS else R550Diagnostics.Outcome.FAIL,
+            if(timeout)R550Diagnostics.Category.TIMEOUT else if(exit!=0)R550Diagnostics.Category.GUEST_EXIT else R550Diagnostics.Category.NONE)
     }
     @Synchronized fun finish(status:String,ms:Long,performance:List<String> = emptyList()) {
         data.put("status",status.takeIf{it in setOf("success","failed","cancelled")}?:"unknown").put("totalMs",ms)
         data.put("performance",JSONArray(R535PerformanceReport.evidence(performance)))
         write()
+        R550Diagnostics.event(R550Diagnostics.Source.BUILD,when(status){
+            "success"->R550Diagnostics.Outcome.PASS
+            "failed"->R550Diagnostics.Outcome.FAIL
+            "cancelled"->R550Diagnostics.Outcome.CANCELED
+            else->R550Diagnostics.Outcome.UNKNOWN
+        })
     }
     companion object {
         private val epoch=UUID.randomUUID().toString()

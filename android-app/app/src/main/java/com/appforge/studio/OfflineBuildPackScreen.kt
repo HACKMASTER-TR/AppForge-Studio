@@ -48,6 +48,7 @@ internal object ModuleInstallOperations {
         require(report.isNotBlank())
         r540Evidence.value=report
         r540PendingClipboard.value=ClipboardReport(clipboardSequence.incrementAndGet(),report)
+        R550Diagnostics.operationReport(rawReport)
     }
     private var recoveredCrashShown=false
     @Synchronized internal fun queueCrashDiagnostic(report:String,automatic:Boolean){
@@ -61,6 +62,7 @@ internal object ModuleInstallOperations {
         r540PendingClipboard.compareAndSet(item,null)
     }
     private fun r540Failure(context:android.content.Context,stage:String,event:ModuleProgress?,error:Exception,selectedStageId:String?=null) {
+        R550Diagnostics.failure(error,event?.moduleId)
         val report=R540FailureDiagnostic.report(stage,event?.moduleId?.name,event?.phase?.name,error)
         val selected=selectedStageId?.takeIf{it.matches(Regex("stage-[0-9a-f-]{36}"))}
         publishR540Report(report+(if(selected!=null)"R540_SELECTED_STAGE="+selected+"\n" else ""))
@@ -96,6 +98,9 @@ internal object ModuleInstallOperations {
         val now=android.os.SystemClock.elapsedRealtime()
         lastEventAt=now
         val timed=elapsedTracker.observe(event,now)
+        val previous=updates.value[timed.moduleId]
+        if(previous?.operationId!=timed.operationId || previous?.phase!=timed.phase)
+            R550Diagnostics.module(timed)
         activeProgress.value=timed;updates.value=updates.value+(timed.moduleId to timed);persist()
     }
     private fun saveTotalElapsed(context:android.content.Context, module:OfflineModuleId) {
@@ -581,6 +586,29 @@ internal object ModuleInstallOperations {
     }
     LaunchedEffect(busy){if(busy)r540ClipboardStatus=""}
     var r549CrashReading by remember{mutableStateOf(false)}
+    var r550Reading by remember{mutableStateOf(false)}
+    var r550Report by remember{mutableStateOf<String?>(null)}
+    var r550Dialog by remember{mutableStateOf(false)}
+    var r550Exporting by remember{mutableStateOf(false)}
+    var r550ExportStatus by remember{mutableStateOf("")}
+    val r550Save=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")){uri->
+        val report=r550Report
+        if(uri!=null && report!=null){
+            r550Exporting=true
+            scope.launch{
+                try{
+                    withContext(Dispatchers.IO){
+                        requireNotNull(context.contentResolver.openOutputStream(uri,"w")).use{out->
+                            R550Diagnostics.writeZip(out,report)
+                        }
+                    }
+                    r550ExportStatus="Teşhis ZIP dışarı aktarıldı"
+                }catch(e:CancellationException){throw e}
+                 catch(e:Exception){r550ExportStatus="Teşhis dışa aktarımı başarısız: "+e.javaClass.simpleName}
+                finally{r550Exporting=false}
+            }
+        }
+    }
     LaunchedEffect(Unit){
         if(BuildConfig.DEBUG && !ModuleInstallOperations.busy.value){
             val report=withContext(Dispatchers.IO){
@@ -1230,6 +1258,18 @@ internal object ModuleInstallOperations {
             }){Text("Doğrula ve sil")}},
             dismissButton={TextButton(onClick={r549GcConfirm=null}){Text("Vazgeç")}})
     }
+    if(r550Dialog)AlertDialog(onDismissRequest={r550Dialog=false},
+        title={Text("AppForge Teşhis Merkezi")},
+        text={Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Text("Yerel, salt okunur teşhis. Ölçülmeyen değerler hazır veya sağlıklı sayılmaz.")
+            Text(r550Report.orEmpty(),style=MaterialTheme.typography.bodySmall)
+            if(r550ExportStatus.isNotBlank())Text(r550ExportStatus)
+            OutlinedButton(enabled=!r550Exporting && r550Report!=null,onClick={
+                r550Save.launch("AppForge-Diagnostics-"+System.currentTimeMillis()+".zip")
+            }){Text("Teşhis ZIP dışarı aktar")}
+        }},
+        confirmButton={TextButton(onClick={r550Report?.let{ModuleInstallOperations.queueCrashDiagnostic(it,false)};r550Dialog=false}){Text("Raporu kopyala")}},
+        dismissButton={TextButton(onClick={r550Dialog=false}){Text("Kapat")}})
     val problem=journalError.ifBlank{detail}
     if(problem.isNotBlank()) AlertDialog(onDismissRequest={detail=""},title={Text("Kurulum bildirimi")},
         text={Text(problem)},confirmButton={TextButton(onClick={detail="";ModuleInstallOperations.journalError.value=""}){Text("Kapat")}})
@@ -1261,6 +1301,18 @@ internal object ModuleInstallOperations {
                                 }
                             },modifier=Modifier.fillMaxWidth()){Text("R540 birleşik aday kabulü")}
                     }
+                    if(!busy)OutlinedButton(enabled=!r550Reading && !preparing && !r550Exporting,onClick={
+                        r550Reading=true;r550ExportStatus=""
+                        scope.launch{
+                            try{
+                                val report=withContext(Dispatchers.IO){R550Diagnostics.report(context.applicationContext)}
+                                r550Report=report;r550Dialog=true
+                                ModuleInstallOperations.queueCrashDiagnostic(report,false)
+                            }catch(e:CancellationException){throw e}
+                             catch(e:Exception){detail="Teşhis merkezi: "+e.javaClass.simpleName}
+                            finally{r550Reading=false}
+                        }
+                    },modifier=Modifier.fillMaxWidth()){Text(if(r550Reading)"Teşhis hazırlanıyor" else "R550 AppForge Teşhis Merkezi")}
                     if(!busy)OutlinedButton(enabled=!r549CrashReading,onClick={
                         r549CrashReading=true
                         scope.launch{
