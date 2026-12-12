@@ -60,14 +60,15 @@ internal class R540MigrationStage private constructor(private val home:File) {
         return root
     }
 
-    internal fun stableDigest(context:Context,id:OfflineModuleId,canceled:()->Unit={}):String {
-        val arch=requireNotNull(LinuxArchitecture.fromAndroidAbis(Build.SUPPORTED_ABIS.toList()))
-        return R540PathStableGeneration.open(checkedHome(context),id,arch).verifiedDigest(canceled)
-    }
+    internal fun stableDigest(context:Context,id:OfflineModuleId,canceled:()->Unit={}):String =
+        stableInventory(context,id,canceled).digest
 
     internal fun stableInventory(context:Context,id:OfflineModuleId,canceled:()->Unit={}):R540PathStableGeneration.VerifiedInventory {
         val arch=requireNotNull(LinuxArchitecture.fromAndroidAbis(Build.SUPPORTED_ABIS.toList()))
-        return R540PathStableGeneration.open(checkedHome(context),id,arch).verifiedInventory(canceled)
+        val generation=R540PathStableGeneration.open(checkedHome(context),id,arch)
+        val verified=generation.verifiedInventory(canceled)
+        R549ArchiveProjection.verify(context,generation.root,canceled)
+        return verified
     }
 
     /** Exact inputs for the fixed build matrix, including the installed test APK.

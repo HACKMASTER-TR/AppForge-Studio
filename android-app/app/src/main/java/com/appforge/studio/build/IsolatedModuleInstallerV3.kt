@@ -122,6 +122,7 @@ internal object IsolatedModuleInstallerV3 {
             if(target==OfflineModuleId.EXPO_REACT_NATIVE)R545ExpoCandidateInputs.requireNativeBuild(root)
             if(target==OfflineModuleId.RUST_ANDROID_NDK)R545Ndk30Install.requireInstalled(context,root)
             R540PathStableGeneration.open(home,target,architecture).verifiedDigest()
+            R549ArchiveProjection.verify(context,root)
         }
         true
     }.getOrDefault(false)
@@ -660,6 +661,11 @@ internal object IsolatedModuleInstallerV3 {
                 onProgress(ModuleProgress(target,operation,ModulePhase.VERIFYING,
                     detail="Yalnız özel rootfs ve doğrulanmış araçlar etkinleştiriliyor.",
                     installUnitsCompleted=totalUnits,installUnitsTotal=totalUnits))
+                if(migrationStage!=null){
+                    val compact=R549ArchiveProjection.compactPreparing(app,staged,target,migrationStage,canceled)
+                    onProgress(ModuleProgress(target,operation,ModulePhase.VERIFYING,
+                        detail="R549 shared archive projection files="+compact.files+" logicalBytes="+compact.logicalBytes))
+                }
                 generation.commit(verify = { candidate ->
                     require(File(candidate, RECEIPT).isFile && AndroidRuntimeTrust.ready(candidate))
                     require(File(candidate, "var/lib/dpkg/status").isFile)

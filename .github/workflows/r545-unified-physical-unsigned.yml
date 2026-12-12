@@ -216,3 +216,5 @@ jobs:
 # R548 PTY startup cancellation and descriptor handoff lifecycle.
 
 # R549 clean install portable host preflight, candidate archive COW and storage accounting.
+
+# R549 compact fresh candidate pinned archives; independently restore to scratch.

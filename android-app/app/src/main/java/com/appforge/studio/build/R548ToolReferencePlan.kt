@@ -18,6 +18,12 @@ internal object R548ToolReferencePlan {
             add("R548_TOOL_REF_INODES="+groups.sumOf{it.independentInodes.toLong()})
             add("R548_TOOL_CROSS_OWNER_LOGICAL_UPPER_BOUND="+logicalUpperBound)
             add("R548_TOOL_UNKNOWN_ALLOCATION="+groups.sumOf{it.unknownAllocation.toLong()})
+            // Category combinations partition groups; no double-counting
+            // of an object that appears under two different tool categories.
+            for((category,rows) in groups.groupBy{it.categories.sorted().joinToString("+")}.toSortedMap()){
+                add("R549_REF_CATEGORY="+category+" GROUPS="+rows.size+" LOGICAL_UPPER_BOUND="+
+                    rows.sumOf{Math.multiplyExact(it.bytes,(it.independentInodes-1).toLong())})
+            }
             // Bounded report. No full file paths or user content.
             for(g in groups.sortedByDescending{Math.multiplyExact(it.bytes,(it.independentInodes-1).toLong())}.take(20)){
                 add("R548_TOOL_REF="+g.sha+" BYTES="+g.bytes+" OWNERS="+g.owners.map{it.name}.sorted().joinToString(",")+
