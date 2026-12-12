@@ -98,6 +98,15 @@ internal object R549ScratchLifecycle {
         }
         return Report(removed,pending,unknown)
     }
+    /** GC must not race surviving diagnostic clones, including unknown ones.
+     * Do not remove anything during this preflight. */
+    internal fun requireNoDiagnosticScratch(app:Context){
+        val cache=RecoveryPathAnchor.checkedAndroidPath(app.cacheDir)
+        Files.newDirectoryStream(cache.toPath()).use{children->
+            require(children.none{it.fileName.toString().startsWith("r78b-native-") ||
+                it.fileName.toString().startsWith("r539-project-")}){"R549_GC_SCRATCH_PROTECTED"}
+        }
+    }
     fun beforeCandidateOperation(app:Context,canceled:()->Unit={},report:(String)->Unit={}){
         val result=recover(RecoveryPathAnchor.checkedAndroidPath(app.cacheDir),boot(app),canceled)
         report("R549_SCRATCH_REMOVED="+result.removed+" PENDING_PROTECTED="+result.pending+" UNKNOWN_PROTECTED="+result.unknown)

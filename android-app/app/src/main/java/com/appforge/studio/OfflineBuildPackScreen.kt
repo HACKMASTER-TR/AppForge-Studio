@@ -417,6 +417,33 @@ internal object ModuleInstallOperations {
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Synchronized fun startR549ObjectReview(context:android.content.Context){
+        if(busy.value || !BuildConfig.DEBUG)return
+        val app=context.applicationContext
+        r540Timing=R540OperationTiming("REFERENCE_GC_REVIEW",android.os.SystemClock::elapsedRealtime)
+        startedAt.value=android.os.SystemClock.elapsedRealtime()
+        installTarget.value=null;completedInstall.value=null;diagnosticOperation.value=null
+        activeProgress.value=null;busy.value=true;r540Prefetch.value=true;r540OfflineProgress.value=null
+        r540Result.value="Aday nesne referansları denetleniyor";r540Evidence.value="";r540PendingClipboard.value=null
+        pauseRequested=false;downloadControl=DownloadControl();stopPending.value=false
+        job=scope.launch(start=CoroutineStart.ATOMIC){
+            try{
+                val coroutine=currentCoroutineContext()
+                val report=R549CandidateObjectGc.review(app){coroutine.ensureActive();downloadControl.checkpoint()}
+                publishR540Report(report)
+                r540Result.value="Referans denetimi: PASS • Silme yapılmadı"
+            }catch(e:CancellationException){
+                publishR540Report("R549_GC_REVIEW=CANCELED\nDELETE=NO")
+                r540Result.value="Referans denetimi durduruldu"
+            }catch(e:Exception){
+                r540Failure(app,"REFERENCE_GC_REVIEW",null,e)
+            }finally{
+                busy.value=false;r540Prefetch.value=false;r540OfflineProgress.value=null;stopPending.value=false
+            }
+        }
+    }
+
     @Synchronized fun lifecycle(context:android.content.Context,id:OfflineModuleId,action:String) {
         require(action in setOf("remove","rollback"));if(busy.value)return
         try{restore(context)}catch(e:Exception){journalError.value="İndirme kaydı reddedildi; yaşam döngüsü işlemi başlamadı: ${e.message}";return}
@@ -1103,6 +1130,10 @@ internal object ModuleInstallOperations {
                 r540Confirm=false
                 ModuleInstallOperations.startR549SelectionRehearsal(context,id)
             }){Text("Atomik geçiş ve geri alma provası — üretim değişmez")}
+            TextButton(enabled=!busy && !preparing && r540Stages.isNotEmpty(),onClick={
+                r540Confirm=false
+                ModuleInstallOperations.startR549ObjectReview(context)
+            }){Text("Referans kontrollü depolama denetimi — silme yok")}
         }},
         confirmButton={TextButton(enabled=!busy && !preparing && r540SdkConsent && (r540Stages.isEmpty() || r540Selected!=null || r540Fresh),onClick={
             r540Confirm=false
