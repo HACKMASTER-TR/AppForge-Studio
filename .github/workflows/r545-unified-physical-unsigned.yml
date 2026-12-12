@@ -232,3 +232,5 @@ jobs:
 # R549 transactional update identity and monotonic candidate owner journal.
 
 # R549 all-stage read-only projection reference census, no cleanup authority.
+
+# R549 exact identity resume, no redundant stage, complete journal evidence gate.

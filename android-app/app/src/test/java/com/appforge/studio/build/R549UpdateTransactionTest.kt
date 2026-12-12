@@ -26,6 +26,18 @@ class R549UpdateTransactionTest {
             assertFalse(File(home.parentFile,"selection-v1.txt").exists())
         }finally{outer.deleteRecursively()}
     }
+    @Test fun exactIdentityRequiresResumeAndIncompleteCannotAuthorizeEvidence(){
+        val stage="stage-00000000-0000-0000-0000-000000000001"
+        val partial=R549UpdateTransaction.Record(stage,id(),emptyList())
+        val full=partial.copy(completed=R548EngineSpec.installOrder)
+        for(record in listOf(partial,full)){
+            assertTrue(runCatching{R549UpdateTransaction.requireDistinctIdentity(listOf(record),id())}.isFailure)
+            R549UpdateTransaction.requireDistinctIdentity(listOf(record),id("e"))
+        }
+        assertTrue(runCatching{R549UpdateTransaction.requireCompleteIdentity(partial,id())}.isFailure)
+        assertTrue(runCatching{R549UpdateTransaction.requireCompleteIdentity(full,id("e"))}.isFailure)
+        R549UpdateTransaction.requireCompleteIdentity(full,id())
+    }
     @Test fun deltaUsesContentIdentityNotFilenameAndNeverAuthorizesRemoval(){
         val old=id(pins=listOf(R70SharedArchives.Pin("old.zip","d".repeat(64),100L),
             R70SharedArchives.Pin("unused.zip","e".repeat(64),200L)))

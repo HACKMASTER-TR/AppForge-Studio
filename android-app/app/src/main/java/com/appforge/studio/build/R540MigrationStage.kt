@@ -77,6 +77,9 @@ internal class R540MigrationStage private constructor(private val home:File) {
     internal fun evidenceInputs(context:Context,canceled:()->Unit={}):Map<String,String> {
         val app=context.applicationContext
         val inputs=linkedMapOf<String,String>()
+        val transaction=R549UpdateTransaction.read(checkedHome(app))
+        if(transaction!=null)R549UpdateTransaction.requireCompleteIdentity(transaction,
+            R549UpdateTransaction.identity(app,canceled))
         for(id in order) {
             canceled()
             when(id) {
@@ -101,6 +104,11 @@ internal class R540MigrationStage private constructor(private val home:File) {
         inputs["STUDIO_APK"]=VerifiedModuleDownload.sha(apk)
         canceled()
         require(inputs.keys==R540BuildEvidenceBinding.keys)
+        if(transaction!=null){
+            require(inputs.getValue("STUDIO_APK")==transaction.identity.apk){"R549_UPDATE_APK_CHANGED"}
+            require(R549UpdateTransaction.read(checkedHome(app))==transaction){"R549_UPDATE_RECORD_CHANGED"}
+            R549UpdateTransaction.requireCompleteIdentity(transaction,R549UpdateTransaction.identity(app,canceled))
+        }
         return inputs
     }
 
@@ -258,6 +266,30 @@ internal class R540MigrationStage private constructor(private val home:File) {
                 // Legacy unjournaled candidates retain their old admission path;
                 // never invent an identity for an already prepared root.
                 var updateRecord=resume?.let{R549UpdateTransaction.requireResume(it.checkedHome(app),updateIdentity)}
+                if(resume==null){
+                    R549UpdateTransaction.requireDistinctIdentity(existing.mapNotNull{
+                        R549UpdateTransaction.read(reopen(app,it).checkedHome(app))
+                    },updateIdentity)
+                }
+                // A complete identical journal is not enough: independently
+                // check all owners again. No tool acquisition or new root
+                // creation is needed when every existing owner is still ready.
+                if(resume!=null && updateRecord?.completed==order){
+                    onStep("R549_VERIFY_EXISTING_COMPLETE")
+                    for(id in order){
+                        job.ensureActive();control.checkpoint()
+                        val ready=if(id==OfflineModuleId.FAST_HTML || id==OfflineModuleId.WINDOWS_PORTABLE)
+                            OfflineBuildPackManager.moduleReady(app,id)
+                        else IsolatedModuleInstallerV3.ready(app,id,migrationStage=resume)
+                        require(ready){"R549_PREVIOUSLY_COMPLETED_OWNER_INVALID:"+id.name}
+                        onStep("REUSE_VERIFIED_"+id.name)
+                    }
+                    R549UpdateTransaction.requireCompleteIdentity(requireNotNull(updateRecord),
+                        R549UpdateTransaction.identity(app){job.ensureActive();control.checkpoint()})
+                    require(R549UpdateTransaction.read(resume.checkedHome(app))==updateRecord)
+                    onStep("R549_EXISTING_COMPLETE_NO_INSTALL")
+                    return@use resume
+                }
                 // The host is an independently pinned shared prerequisite, not
                 // a candidate guest root. Acquire it under explicit unified
                 // consent before expensive guest installation. Never replace
@@ -301,6 +333,9 @@ internal class R540MigrationStage private constructor(private val home:File) {
                 onStep("STAGE_CREATE")
                 require(existingStageIds(app)==existing){"R540_STAGE_CHOICE_CHANGED"}
                 if(resume==null)requireFreshStageBudget(app,existing)
+                require(R549UpdateTransaction.identity(app){job.ensureActive();control.checkpoint()}==updateIdentity){
+                    "R549_UPDATE_INPUTS_CHANGED_PRESERVE_STAGE"
+                }
                 val candidate=resume ?: create(app)
                 val candidateHome=candidate.checkedHome(app)
                 if(resume==null){
@@ -348,6 +383,11 @@ internal class R540MigrationStage private constructor(private val home:File) {
                     recordReady(id)
                 }
                 require(updateRecord==null || updateRecord?.completed==order){"R549_UPDATE_INCOMPLETE"}
+                if(updateRecord!=null){
+                    R549UpdateTransaction.requireCompleteIdentity(requireNotNull(updateRecord),
+                        R549UpdateTransaction.identity(app){job.ensureActive();control.checkpoint()})
+                    require(R549UpdateTransaction.read(candidateHome)==updateRecord)
+                }
                 onStep("R549_PREPARATION_JOURNAL_COMPLETE")
                 candidate // not ACTIVE, not a full offline acceptance result
             }

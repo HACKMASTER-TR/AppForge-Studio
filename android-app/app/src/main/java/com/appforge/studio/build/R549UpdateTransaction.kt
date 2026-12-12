@@ -97,6 +97,18 @@ internal object R549UpdateTransaction {
             require(read(home)==next)
         }finally{Files.deleteIfExists(tmp.toPath())}
     }
+    /** Identical transactions must resume instead of duplicating a complete
+     * or interrupted multi-GB stage. Missing legacy journals grant no reuse. */
+    internal fun requireDistinctIdentity(existing:List<Record>,identity:Identity){
+        validate(identity)
+        require(existing.none{it.identity==identity}){"R549_IDENTICAL_UPDATE_RESUME_EXISTING"}
+    }
+    /** Journal is not a readiness credential. This is only a prerequisite
+     * for the independent per-owner evidence checks that follow. */
+    internal fun requireCompleteIdentity(record:Record,identity:Identity){
+        require(record.identity==identity){"R549_UPDATE_INPUTS_CHANGED_PRESERVE_STAGE"}
+        require(record.completed==R548EngineSpec.installOrder){"R549_UPDATE_INCOMPLETE"}
+    }
     internal fun begin(home:File,i:Identity):Record{
         val r=Record(home.name,i,emptyList())
         write(home,null,r)
