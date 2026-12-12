@@ -202,3 +202,5 @@ jobs:
 # R548 disposable COW scratch cloning with independent verification and fallback.
 
 # R548 read-only archive retention census and exact pin catalogue coverage.
+
+# R548 durable verified cache import COW and retained archive directory sync.

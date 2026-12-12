@@ -124,11 +124,16 @@ internal object R70SharedArchives {
                 require(VerifiedArtifactCache.matches(source,pin.sha,pin.bytes,MAX))
                 if(Files.exists(destination.toPath(),LinkOption.NOFOLLOW_LINKS)) {
                     // Never overwrite a damaged/unowned object. Retain the legacy copy.
-                    if(!VerifiedArtifactCache.matches(destination,pin.sha,pin.bytes,MAX)) {
+                    if(!VerifiedArtifactCache.matches(destination,pin.sha,pin.bytes,MAX) ||
+                        Files.isSameFile(source.toPath(),destination.toPath())) {
+                        // Existing hardlink aliases are outside this reviewed
+                        // independent-copy migration; do not count fake savings.
                         skipped++
                     } else {
                         RuntimeFileClone.sync(destination)
-                        RuntimeFileClone.sync(root,true)
+                        // R129 may resolve the object into its retained-source
+                        // directory, not the logical shared archive root.
+                        RuntimeFileClone.sync(requireNotNull(destination.parentFile),true)
                         val size=source.length()
                         Files.delete(source.toPath())
                         RuntimeFileClone.sync(source.parentFile,true)
@@ -139,7 +144,7 @@ internal object R70SharedArchives {
                     RuntimeFileClone.sync(source)
                     Files.move(source.toPath(),destination.toPath(),StandardCopyOption.ATOMIC_MOVE)
                     require(VerifiedArtifactCache.matches(destination,pin.sha,pin.bytes,MAX))
-                    RuntimeFileClone.sync(root,true)
+                    RuntimeFileClone.sync(requireNotNull(destination.parentFile),true)
                     RuntimeFileClone.sync(source.parentFile,true)
                     moved++
                 }

@@ -32,6 +32,31 @@ class R70SharedArchivesTest {
         assertThrows(IllegalArgumentException::class.java){R70SharedArchives.mergePins(listOf(a,b.copy(bytes=13L),a.copy(bytes=12L)))}
         assertThrows(IllegalArgumentException::class.java){R70SharedArchives.mergePins(listOf(a,a.copy(sha="b".repeat(64))))}
     }
+    @Test fun retainedSourceIsReusedWithoutMovingOrRewritingIt(){
+        val home=Files.createTempDirectory("r548-retained").toFile().canonicalFile
+        try{
+            val a=home.resolve("isolated-modules-v1/node_web/downloads/a").apply{parentFile.mkdirs();writeText("payload")}
+            val pin=R70SharedArchives.Pin("a",VerifiedModuleDownload.sha(a),a.length())
+            val cas=home.resolve(R87PersistentContent.DIRECTORY)
+            val retained=R129ZipSource.retainedPath(cas,pin.sha).apply{parentFile.mkdirs();writeText("payload")}
+            val result=R70SharedArchives.migrate(home,mapOf(a to pin))
+            assertEquals(1,result.redundant);assertFalse(a.exists())
+            assertEquals("payload",retained.readText())
+            assertEquals(retained,R70SharedArchives.objectFile(R70SharedArchives.directory(home),pin.sha))
+        }finally{home.deleteRecursively()}
+    }
+    @Test fun hardlinkAliasIsNotRemovedOrCountedAsSavings(){
+        val home=Files.createTempDirectory("r548-archive-alias").toFile().canonicalFile
+        try{
+            val a=home.resolve("isolated-modules-v1/node_web/downloads/a").apply{parentFile.mkdirs();writeText("payload")}
+            val pin=R70SharedArchives.Pin("a",VerifiedModuleDownload.sha(a),a.length())
+            val central=R70SharedArchives.objectFile(R70SharedArchives.directory(home),pin.sha)
+            Files.createLink(central.toPath(),a.toPath())
+            val result=R70SharedArchives.migrate(home,mapOf(a to pin))
+            assertEquals(1,result.skipped);assertEquals(0L,result.logicalRemoved)
+            assertTrue(a.isFile);assertTrue(central.isFile)
+        }finally{home.deleteRecursively()}
+    }
     @Test fun corruptCentralObjectIsNeverOverwritten() {
         val home=Files.createTempDirectory("r70-bad").toFile().canonicalFile
         try {
