@@ -250,3 +250,5 @@ jobs:
 # R549 explicit cross-APK offline donor fixture probe, no install skip or activation.
 
 # R549 donor probe timing source contract and non-promotion regression.
+
+# R549 candidate file delta verified skip and independent atomic seed.

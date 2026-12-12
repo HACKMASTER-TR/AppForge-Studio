@@ -452,13 +452,30 @@ internal object IsolatedModuleInstallerV3 {
                 // guest archive seeds. Never hardlink a writable root.
                 val seedCache=File(staged,"opt/appforge-device/cache").apply { mkdirs() }
                 val seedReflink=migrationStage!=null && RuntimeFileClone.supported(seedCache)
+                var deltaSkipped=0
+                var deltaCreated=0
+                var deltaSkippedBytes=0L
+                var deltaCreatedBytes=0L
+                val candidateSeed:((File,File,String,Long?)->Unit)?=migrationStage?.let{stage->
+                    {source,destination,sha,bytes->
+                        stage.requireInstallationRoot(app,target,target,staged)
+                        val result=R549VerifiedFileSeed.seed(seedCache,source,destination.name,sha,bytes,seedReflink){
+                            job.ensureActive();control.checkpoint()
+                        }
+                        when(result.action){
+                            R549VerifiedFileSeed.Action.SKIPPED_IDENTICAL->{deltaSkipped++;deltaSkippedBytes=Math.addExact(deltaSkippedBytes,result.bytes)}
+                            R549VerifiedFileSeed.Action.CREATED->{deltaCreated++;deltaCreatedBytes=Math.addExact(deltaCreatedBytes,result.bytes)}
+                        }
+                    }
+                }
                 if(androidArchives.isNotEmpty()) {
                     val cache=seedCache
                     for (archive in androidArchives) {
                         job.ensureActive();control.checkpoint()
                         val source=R70SharedArchives.objectFile(sharedArchiveRoot,archive.sha256)
                         val destination=File(cache,archive.name)
-                        if(destination.exists()) {
+                        if(candidateSeed!=null)candidateSeed(source,destination,archive.sha256,archive.bytes)
+                        else if(destination.exists()) {
                             require(VerifiedArtifactCache.matches(destination,archive.sha256,archive.bytes)) {
                                 "R68_STAGE_ARCHIVE_MISMATCH:${archive.name}"
                             }
@@ -487,7 +504,10 @@ internal object IsolatedModuleInstallerV3 {
                             }
                         }
                     }
-                    seedToolArchive(sharedArchiveRoot, staged, workspace, id, archives.getValue(id),seedReflink)
+                    seedToolArchive(sharedArchiveRoot, staged, workspace, id, archives.getValue(id),seedReflink,candidateSeed)
+                    if(candidateSeed!=null)onProgress(observed(ModuleProgress(id,operation,ModulePhase.PREPARING,
+                        detail="R549 FILE_DELTA SKIPPED="+deltaSkipped+" SKIPPED_BYTES="+deltaSkippedBytes+
+                            " CREATED="+deltaCreated+" CREATED_BYTES="+deltaCreatedBytes+" REPLACE=NO")))
                     val expo58AndroidDependency=migrationStage!=null && target==OfflineModuleId.EXPO_REACT_NATIVE && id==OfflineModuleId.ANDROID_CORE
                     val setupCommands=commands(id,File(staged,
                             "opt/appforge-device/rust-1.100.1/bin/rustc").isFile)
@@ -755,10 +775,15 @@ internal object IsolatedModuleInstallerV3 {
     // This stage is strictly local: if a required archive is missing or changed,
     // copyToStage rejects it. It never silently starts a new network download.
     private fun seedToolArchive(sharedArchiveRoot: File,
-        staged: File, workspace: File, id: OfflineModuleId, archives:List<ToolArchive>,reflink:Boolean=false) {
+        staged: File, workspace: File, id: OfflineModuleId, archives:List<ToolArchive>,reflink:Boolean=false,
+        candidateSeed:((File,File,String,Long?)->Unit)?=null) {
         val destination = File(staged, "opt/appforge-device/cache").apply { mkdirs() }
-        for (archive in archives)
-            copyToStage(R70SharedArchives.objectFile(sharedArchiveRoot,archive.sha256),File(destination,archive.name),archive.sha256,reflink)
+        for (archive in archives){
+            val source=R70SharedArchives.objectFile(sharedArchiveRoot,archive.sha256)
+            val file=File(destination,archive.name)
+            if(candidateSeed!=null)candidateSeed(source,file,archive.sha256,null)
+            else copyToStage(source,file,archive.sha256,reflink)
+        }
         if (id == OfflineModuleId.RUST) {
             val original = File(workspace, "runtime/apt-snapshot-lock.sh").readText()
             require(original.split("as_configure() {").size == 2)
