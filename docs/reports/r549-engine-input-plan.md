@@ -1,0 +1,2 @@
+# R549 observed engine input plan
+Records deterministic per-owner fingerprints from resolved dependencies, reviewed static tool/Android archives, signed APT selection, Ubuntu baseline, pinned Expo/NDK inputs, bundled HTML and Windows host. Comparisons are diagnostics only; matching observations are not installed-root reuse authorization. Dynamic caches, script/native compatibility, full dependency closure, selection and deletion remain unproven. Existing pre-ledger stages remain compatible with previous diagnostic flow. CI and device tests required.

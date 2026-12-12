@@ -350,7 +350,19 @@ internal class R540MigrationStage private constructor(private val home:File) {
                             detail="R549 static delta retained="+delta.retained+" added="+delta.added+
                                 " removedProtected="+delta.removed+" addedKnownBytes="+delta.addedKnownBytes+" addedUnknown="+delta.addedUnknown))
                     }
+                    val plan=R549EngineInputPlan.capture(app,updateIdentity){job.ensureActive();control.checkpoint()}
+                    val baseline=previous?.let{R549EngineInputPlan.read(reopen(app,it.stage).checkedHome(app),it.identity)}
+                    for((owner,difference) in R549EngineInputPlan.compare(baseline,plan)){
+                        onProgress(ModuleProgress(owner,UUID.randomUUID().toString(),ModulePhase.PREPARING,
+                            detail="R549 observed engine inputs="+difference.name+" ROOT_REUSE=NOT_AUTHORIZED"))
+                    }
                     updateRecord=R549UpdateTransaction.begin(candidateHome,updateIdentity)
+                    R549EngineInputPlan.record(candidateHome,updateIdentity,plan)
+                }else if(updateRecord!=null){
+                    val existingPlan=R549EngineInputPlan.read(candidateHome,updateIdentity)
+                    if(existingPlan!=null)require(existingPlan==R549EngineInputPlan.capture(app,updateIdentity){
+                        job.ensureActive();control.checkpoint()
+                    }){"R549_ENGINE_INPUTS_CHANGED"}
                 }
                 fun recordReady(id:OfflineModuleId){
                     updateRecord=updateRecord?.let{R549UpdateTransaction.completeOwner(candidateHome,it,id)}
