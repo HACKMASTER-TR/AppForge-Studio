@@ -13,6 +13,7 @@
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include "pty_child_guard.h"
 
 static void throw_io_exception(JNIEnv *env, const char *message) {
     jclass cls = (*env)->FindClass(env, "java/io/IOException");
@@ -255,22 +256,24 @@ Java_com_appforge_studio_terminal_AppForgePtyBridge_nativeSpawn(
         return NULL;
     }
 
-    jint values[4];
-    values[0] = (jint) pid;
-    values[1] = (jint) input_fd;
-    values[2] = (jint) output_fd;
-    values[3] = (jint) control_fd;
-
-    jintArray result = (*env)->NewIntArray(env, 4);
-    if (result == NULL) {
+    jintArray result = (*env)->NewIntArray(env, 5);
+    int token = result == NULL ? 0 : pty_guard_register(pid);
+    if (result == NULL || token == 0) {
         close(input_fd);
         close(output_fd);
         close(control_fd);
         terminate_and_reap_child(pid);
+        if (result != NULL) throw_io_exception(env, "PTY süreç sahipliği kaydedilemedi.");
         return NULL;
     }
 
-    (*env)->SetIntArrayRegion(env, result, 0, 4, values);
+    jint values[5] = {(jint)pid, input_fd, output_fd, control_fd, token};
+    (*env)->SetIntArrayRegion(env, result, 0, 5, values);
+    if ((*env)->ExceptionCheck(env)) {
+        close(input_fd); close(output_fd); close(control_fd);
+        pty_guard_abort(pid, token);
+        return NULL;
+    }
     return result;
 }
 
@@ -301,55 +304,16 @@ Java_com_appforge_studio_terminal_AppForgePtyBridge_nativeResize(
 
 JNIEXPORT jint JNICALL
 Java_com_appforge_studio_terminal_AppForgePtyBridge_nativeWait(
-    JNIEnv *env,
-    jobject thiz,
-    jint process_id
+    JNIEnv *env, jobject thiz, jint process_id, jint token
 ) {
-    (void) env;
-    (void) thiz;
-
-    if (process_id <= 0) {
-        return 255;
-    }
-
-    int status = 0;
-    pid_t result;
-    do {
-        result = waitpid((pid_t) process_id, &status, 0);
-    } while (result == -1 && errno == EINTR);
-
-    if (result == -1) {
-        return 255;
-    }
-
-    if (WIFEXITED(status)) {
-        return WEXITSTATUS(status);
-    }
-
-    if (WIFSIGNALED(status)) {
-        return 128 + WTERMSIG(status);
-    }
-
-    return 255;
+    (void)env; (void)thiz;
+    return pty_guard_wait((pid_t)process_id, token);
 }
 
 JNIEXPORT void JNICALL
 Java_com_appforge_studio_terminal_AppForgePtyBridge_nativeTerminate(
-    JNIEnv *env,
-    jobject thiz,
-    jint process_id
+    JNIEnv *env, jobject thiz, jint process_id, jint token
 ) {
-    (void) env;
-    (void) thiz;
-
-    if (process_id <= 0) {
-        return;
-    }
-
-    if (kill(-(pid_t) process_id, SIGHUP) != 0 && errno != ESRCH) {
-        return;
-    }
-
-    (void) kill(-(pid_t) process_id, SIGTERM);
-    (void) kill((pid_t) process_id, SIGTERM);
+    (void)env; (void)thiz;
+    pty_guard_terminate((pid_t)process_id, token);
 }

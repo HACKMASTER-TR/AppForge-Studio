@@ -46,6 +46,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
+      - name: PTY native ownership regression
+        run: |
+          bash quality/tests/r548_pty_child_guard_test.sh
+          node --test quality/tests/appforge_terminal_native_pty_cleanup_contract.test.js quality/tests/appforge_terminal_pty_lifecycle_contract.test.js quality/tests/appforge_terminal_pty_reader_lifecycle_contract.test.js
       - name: Pinned SDK
         shell: bash
         run: |

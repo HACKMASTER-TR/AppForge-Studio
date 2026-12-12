@@ -68,25 +68,14 @@ test(
     );
 
     const terminate = source.slice(start);
-
-    assert.match(
-      terminate,
-      /kill\(-\(pid_t\) process_id,\s*SIGHUP\)/
-    );
-
-    assert.match(
-      terminate,
-      /kill\(-\(pid_t\) process_id,\s*SIGTERM\)/
-    );
-
-    assert.match(
-      terminate,
-      /kill\(\(pid_t\) process_id,\s*SIGTERM\)/
-    );
-
-    assert.doesNotMatch(
-      terminate,
-      /SIGKILL/
-    );
+    assert.match(terminate,/pty_guard_terminate\(\(pid_t\)process_id, token\)/);
+    const guard=await readFile(new URL("../../android-app/app/src/main/cpp/pty_child_guard.h",import.meta.url),"utf8");
+    const graceful=guard.slice(guard.indexOf("static void pty_guard_terminate("),guard.indexOf("static int pty_guard_wait("));
+    assert.match(graceful,/kill\(-pid, SIGHUP\)/);
+    assert.match(graceful,/kill\(-pid, SIGTERM\)/);
+    assert.match(graceful,/kill\(pid, SIGTERM\)/);
+    assert.doesNotMatch(graceful,/SIGKILL/);
+    assert.match(graceful,/pty_guard_find\(pid, token\)/);
+    assert.match(guard,/WEXITED \| WNOWAIT/);
   }
 );

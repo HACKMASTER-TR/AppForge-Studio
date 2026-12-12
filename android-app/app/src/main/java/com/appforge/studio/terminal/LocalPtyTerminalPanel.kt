@@ -1510,7 +1510,8 @@ private class LocalInteractivePtySession(
     private val resourcesTracked =
         AtomicBoolean(false)
 
-    private var processId: Int? =
+    @Volatile
+    private var process: AppForgePtyProcess? =
         null
 
     @Volatile
@@ -1802,8 +1803,7 @@ private class LocalInteractivePtySession(
                         )
                     }
 
-                processId =
-                    spawned.processId
+                process = spawned
 
                 if (
                     resourcesTracked
@@ -1944,7 +1944,7 @@ private class LocalInteractivePtySession(
                         val exitCode =
                             AppForgePtyBridge
                                 .waitFor(
-                                    spawned.processId
+                                    spawned
                                 )
 
                         val shouldNotifyExit =
@@ -2012,7 +2012,7 @@ private class LocalInteractivePtySession(
             return trackedLinuxWorkingDirectory
         }
 
-        val pid = processId
+        val pid = process?.processId
             ?: return null
 
         return runCatching {
@@ -2022,7 +2022,7 @@ private class LocalInteractivePtySession(
     }
 
     fun terminate() {
-        processId?.let {
+        process?.let {
             AppForgePtyBridge
                 .terminate(it)
         }
@@ -2089,7 +2089,7 @@ private class LocalInteractivePtySession(
                 .onPtyResourcesReleased()
         }
 
-        processId = null
+        process = null
         linuxMode = false
         linuxRootfs = null
         linuxWorkspace = null

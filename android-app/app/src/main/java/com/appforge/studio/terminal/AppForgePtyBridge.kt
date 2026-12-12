@@ -6,7 +6,8 @@ internal data class AppForgePtyProcess(
     val processId: Int,
     val inputFd: Int,
     val outputFd: Int,
-    val controlFd: Int
+    val controlFd: Int,
+    val ownershipToken: Int
 )
 
 internal object AppForgePtyBridge {
@@ -83,11 +84,11 @@ internal object AppForgePtyBridge {
             )
 
         check(
-            result.size == 4 &&
+            result.size == 5 &&
                 result.all {
                     it >= 0
                 } &&
-                result[0] > 0
+                result[0] > 0 && result[4] > 0
         ) {
             "PTY native motoru geçersiz sonuç döndürdü."
         }
@@ -96,7 +97,8 @@ internal object AppForgePtyBridge {
             processId = result[0],
             inputFd = result[1],
             outputFd = result[2],
-            controlFd = result[3]
+            controlFd = result[3],
+            ownershipToken = result[4]
         )
     }
 
@@ -119,19 +121,11 @@ internal object AppForgePtyBridge {
                 )
         )
 
-    fun waitFor(
-        processId: Int
-    ): Int =
-        nativeWait(
-            processId
-        )
+    fun waitFor(process: AppForgePtyProcess): Int =
+        nativeWait(process.processId, process.ownershipToken)
 
-    fun terminate(
-        processId: Int
-    ) {
-        nativeTerminate(
-            processId
-        )
+    fun terminate(process: AppForgePtyProcess) {
+        nativeTerminate(process.processId, process.ownershipToken)
     }
 
     private external fun nativeSpawn(
@@ -150,11 +144,13 @@ internal object AppForgePtyBridge {
     ): Boolean
 
     private external fun nativeWait(
-        processId: Int
+        processId: Int,
+        ownershipToken: Int
     ): Int
 
     private external fun nativeTerminate(
-        processId: Int
+        processId: Int,
+        ownershipToken: Int
     )
 
     private val SAFE_ENV_NAME =

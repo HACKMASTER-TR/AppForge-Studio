@@ -35,7 +35,8 @@ internal class InteractiveLinuxPtySession(
     private val running =
         AtomicBoolean(false)
 
-    private var processId: Int? =
+    @Volatile
+    private var process: AppForgePtyProcess? =
         null
 
     private var inputDescriptor:
@@ -135,8 +136,7 @@ internal class InteractiveLinuxPtySession(
                         columns = columns
                     )
 
-                processId =
-                    spawned.processId
+                process = spawned
 
                 inputDescriptor =
                     ParcelFileDescriptor
@@ -226,7 +226,7 @@ internal class InteractiveLinuxPtySession(
                         val exitCode =
                             AppForgePtyBridge
                                 .waitFor(
-                                    spawned.processId
+                                    spawned
                                 )
 
                         val shouldNotifyExit =
@@ -297,13 +297,8 @@ internal class InteractiveLinuxPtySession(
         }
 
     fun terminate() {
-        val pid =
-            processId
-                ?: return
-
-        AppForgePtyBridge.terminate(
-            pid
-        )
+        val owned = process ?: return
+        AppForgePtyBridge.terminate(owned)
     }
 
     override fun close() {
@@ -347,6 +342,6 @@ internal class InteractiveLinuxPtySession(
         }
         controlDescriptor = null
 
-        processId = null
+        process = null
     }
 }
