@@ -1,0 +1,118 @@
+package com.appforge.studio.build
+
+import android.content.Context
+import java.io.File
+import java.io.FileOutputStream
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+
+/**
+ * OTA-inspired, candidate-only transaction journal. APK and signed release
+ * identity bind the entire preparation. Completed rows are observations, not
+ * authority: every resumed owner must still pass the existing READY checks.
+ * A pin delta describes static archive identities only, not a complete
+ * dependency graph, installed-root reuse, activation or deletion permission.
+ * Caller holds the app-wide mutation lease.
+ */
+internal object R549UpdateTransaction {
+    private val hash=Regex("[0-9a-f]{64}")
+    private val stageName=Regex("stage-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+    private val nf=LinkOption.NOFOLLOW_LINKS
+    private const val RECORD="r549-update-transaction-v1.txt"
+    private const val MAX=512L*1024
+    internal data class Identity(val apk:String,val manifest:String,val signature:String,val sequence:Long,
+        val pins:List<R70SharedArchives.Pin>)
+    internal data class Record(val stage:String,val identity:Identity,val completed:List<OfflineModuleId>)
+    internal data class Delta(val retained:Int,val added:Int,val removed:Int,val addedKnownBytes:Long,val addedUnknown:Int)
+    private fun sha(bytes:ByteArray)=R525Digest.hex(MessageDigest.getInstance("SHA-256").digest(bytes))
+    fun identity(app:Context,canceled:()->Unit={}):Identity{
+        val release=V9R2ReleaseStore.load(app)
+        val apk=File(app.applicationInfo.sourceDir)
+        require(Files.isRegularFile(apk.toPath(),nf) && apk.length()>0 && app.applicationInfo.splitSourceDirs.isNullOrEmpty())
+        val result=Identity(R525Digest.FileHasher().sha(apk,canceled),sha(release.manifest),
+            sha(release.signature),release.sequence,R70SharedArchives.mergePins(R70SharedArchives.pins(app)).sortedBy{it.name})
+        validate(result)
+        return result
+    }
+    private fun validate(i:Identity){
+        require(listOf(i.apk,i.manifest,i.signature).all{hash.matches(it)} && i.sequence>0)
+        require(i.pins.isNotEmpty() && i.pins.size<=4096 && i.pins==R70SharedArchives.mergePins(i.pins).sortedBy{it.name})
+    }
+    internal fun delta(old:Identity,new:Identity):Delta{
+        validate(old);validate(new)
+        fun objects(i:Identity)=i.pins.groupBy{it.sha}.mapValues{(_,rows)->rows.mapNotNull{it.bytes}.distinct().singleOrNull()}
+        val a=objects(old);val b=objects(new)
+        for(key in a.keys.intersect(b.keys)){
+            val x=a[key];val y=b[key]
+            require(x==null || y==null || x==y){"R549_DELTA_LENGTH_CONFLICT"}
+        }
+        val added=b.filterKeys{it !in a}
+        return Delta(a.keys.intersect(b.keys).size,added.size,a.keys.count{it !in b},
+            added.values.filterNotNull().sum(),added.values.count{it==null})
+    }
+    private fun encode(r:Record):ByteArray{
+        validate(r.identity)
+        require(stageName.matches(r.stage) && r.completed==R548EngineSpec.installOrder.take(r.completed.size))
+        val i=r.identity
+        return buildList{
+            add("APPFORGE_R549_UPDATE_TRANSACTION_V1");add(r.stage)
+            add(i.apk);add(i.manifest);add(i.signature);add(i.sequence.toString())
+            add(r.completed.joinToString(","){it.name})
+            for(p in i.pins)add(listOf(p.name,p.sha,p.bytes?.toString()?:"-").joinToString("\t"))
+        }.joinToString("\n",postfix="\n").toByteArray(Charsets.UTF_8).also{require(it.size.toLong()<=MAX)}
+    }
+    private fun file(home:File):File{
+        RecoveryPathAnchor.check(home)
+        require(home.isDirectory && stageName.matches(home.name) && home.parentFile?.name=="r540-migration-v1")
+        return File(home,RECORD).also{RecoveryPathAnchor.check(it)}
+    }
+    internal fun read(home:File):Record?{
+        val f=file(home)
+        if(!Files.exists(f.toPath(),nf))return null
+        require(Files.isRegularFile(f.toPath(),nf) && f.length() in 1..MAX)
+        val raw=f.readBytes()
+        val lines=raw.toString(Charsets.UTF_8).split('\n')
+        require(lines.size in 9..4104 && lines[0]=="APPFORGE_R549_UPDATE_TRANSACTION_V1" && lines[1]==home.name && lines.last().isEmpty())
+        val pins=lines.subList(7,lines.lastIndex).map{line->
+            val parts=line.split('\t');require(parts.size==3)
+            R70SharedArchives.Pin(parts[0],parts[1],if(parts[2]=="-")null else parts[2].toLong())
+        }
+        val completed=if(lines[6].isEmpty())emptyList() else lines[6].split(',').map{OfflineModuleId.valueOf(it)}
+        val r=Record(lines[1],Identity(lines[2],lines[3],lines[4],lines[5].toLong(),pins),completed)
+        require(raw.contentEquals(encode(r))){"R549_UPDATE_RECORD_INVALID"}
+        return r
+    }
+    private fun write(home:File,expected:Record?,next:Record,beforeRename:()->Unit={}){
+        val target=file(home)
+        require(read(home)==expected && next.stage==home.name){"R549_UPDATE_RECORD_CHANGED"}
+        val tmp=Files.createTempFile(home.toPath(),".r549-update-",".part").toFile()
+        try{
+            FileOutputStream(tmp).use{it.write(encode(next));it.fd.sync()}
+            beforeRename()
+            require(read(home)==expected)
+            Files.move(tmp.toPath(),target.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)
+            RuntimeFileClone.sync(home,true)
+            require(read(home)==next)
+        }finally{Files.deleteIfExists(tmp.toPath())}
+    }
+    internal fun begin(home:File,i:Identity):Record{
+        val r=Record(home.name,i,emptyList())
+        write(home,null,r)
+        return r
+    }
+    internal fun requireResume(home:File,i:Identity):Record?{
+        val r=read(home)?:return null // pre-journal candidate; no new authority
+        require(r.identity==i){"R549_UPDATE_INPUTS_CHANGED_PRESERVE_STAGE"}
+        return r
+    }
+    internal fun completeOwner(home:File,expected:Record,id:OfflineModuleId,beforeRename:()->Unit={}):Record{
+        require(read(home)==expected)
+        if(id in expected.completed)return expected
+        require(R548EngineSpec.installOrder.getOrNull(expected.completed.size)==id){"R549_UPDATE_OWNER_ORDER"}
+        val next=expected.copy(completed=expected.completed+id)
+        write(home,expected,next,beforeRename)
+        return next
+    }
+}

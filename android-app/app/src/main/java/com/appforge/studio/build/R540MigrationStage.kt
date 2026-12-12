@@ -253,6 +253,11 @@ internal class R540MigrationStage private constructor(private val home:File) {
                     }
                     null
                 }
+                onStep("R549_UPDATE_IDENTITY")
+                val updateIdentity=R549UpdateTransaction.identity(app){job.ensureActive();control.checkpoint()}
+                // Legacy unjournaled candidates retain their old admission path;
+                // never invent an identity for an already prepared root.
+                var updateRecord=resume?.let{R549UpdateTransaction.requireResume(it.checkedHome(app),updateIdentity)}
                 // The host is an independently pinned shared prerequisite, not
                 // a candidate guest root. Acquire it under explicit unified
                 // consent before expensive guest installation. Never replace
@@ -297,6 +302,24 @@ internal class R540MigrationStage private constructor(private val home:File) {
                 require(existingStageIds(app)==existing){"R540_STAGE_CHOICE_CHANGED"}
                 if(resume==null)requireFreshStageBudget(app,existing)
                 val candidate=resume ?: create(app)
+                val candidateHome=candidate.checkedHome(app)
+                if(resume==null){
+                    // A static pin comparison is informative only. The existing
+                    // acquisition paths still verify each object before reuse.
+                    val previous=existing.singleOrNull()?.let{
+                        R549UpdateTransaction.read(reopen(app,it).checkedHome(app))
+                    }
+                    if(previous!=null){
+                        val delta=R549UpdateTransaction.delta(previous.identity,updateIdentity)
+                        onProgress(ModuleProgress(OfflineModuleId.LINUX_RUNTIME,UUID.randomUUID().toString(),ModulePhase.PREPARING,
+                            detail="R549 static delta retained="+delta.retained+" added="+delta.added+
+                                " removedProtected="+delta.removed+" addedKnownBytes="+delta.addedKnownBytes+" addedUnknown="+delta.addedUnknown))
+                    }
+                    updateRecord=R549UpdateTransaction.begin(candidateHome,updateIdentity)
+                }
+                fun recordReady(id:OfflineModuleId){
+                    updateRecord=updateRecord?.let{R549UpdateTransaction.completeOwner(candidateHome,it,id)}
+                }
                 for(id in order) {
                     onStep("INSTALL_"+id.name)
                     job.ensureActive();control.checkpoint()
@@ -307,9 +330,11 @@ internal class R540MigrationStage private constructor(private val home:File) {
                         // Existing complete owners are already fully seal-verified by ready().
                         // No install, copy, or repeated compilation on a resumed stage.
                         if(resume!=null && IsolatedModuleInstallerV3.ready(app,id,migrationStage=candidate)){
+                            recordReady(id)
                             onStep("REUSE_VERIFIED_"+id.name)
                             continue
                         }
+                        require(updateRecord?.completed?.contains(id)!=true){"R549_PREVIOUSLY_COMPLETED_OWNER_INVALID"}
                         if(retryInterruptedExpo && id==OfflineModuleId.EXPO_REACT_NATIVE){
                             onStep("R545_EXPO_PRESERVE_INTERRUPTED")
                             onProgress(ModuleProgress(id,UUID.randomUUID().toString(),ModulePhase.PREPARING,detail="Expo aday kaydı kontrol ediliyor; etkin ortam değişmeyecek."))
@@ -320,7 +345,10 @@ internal class R540MigrationStage private constructor(private val home:File) {
                             migrationStage=candidate,onProgress=onProgress)
                         require(IsolatedModuleInstallerV3.ready(app,id,migrationStage=candidate)){"R540_CANDIDATE_NOT_READY_"+id.name}
                     }
+                    recordReady(id)
                 }
+                require(updateRecord==null || updateRecord?.completed==order){"R549_UPDATE_INCOMPLETE"}
+                onStep("R549_PREPARATION_JOURNAL_COMPLETE")
                 candidate // not ACTIVE, not a full offline acceptance result
             }
         }

@@ -228,3 +228,5 @@ jobs:
 # R549 bounded smaller objects, APT payload projection and verified gzip encoding.
 
 # R549 bound candidate proliferation and account separately for projected tool objects.
+
+# R549 transactional update identity and monotonic candidate owner journal.
