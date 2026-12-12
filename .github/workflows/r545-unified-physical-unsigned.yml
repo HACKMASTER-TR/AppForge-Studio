@@ -244,3 +244,5 @@ jobs:
 # R549 read-only cross-release donor audit; no path-bound root reuse.
 
 # R549 local path-bound per-owner generation reference ledger from final matrix inputs.
+
+# R549 read-only donor reference resolver binds prior matrix report and current root seal.

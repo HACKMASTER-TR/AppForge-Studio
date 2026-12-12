@@ -390,9 +390,21 @@ internal class R540MigrationStage private constructor(private val home:File) {
                         require(R549UpdateTransaction.read(donorHome)==previous){"R549_DONOR_JOURNAL_CHANGED"}
                         require(R549EngineInputPlan.read(donorHome,previous.identity)==baseline){"R549_DONOR_PLAN_CHANGED"}
                     }
-                    for(row in audit){
+                    val donorHome=donor?.checkedHome(app)
+                    val donorLedger=donorHome?.let{R549GenerationReferences.read(it)}
+                    val donorReport=if(donorLedger!=null)R549ReferenceResolver.readReport(requireNotNull(donorHome)) else null
+                    val resolved=R549ReferenceResolver.resolve(previous,baseline,donorLedger,donorReport,plan,audit,
+                        check={job.ensureActive();control.checkpoint()},
+                        currentSeal={owner->requireNotNull(donor).stableDigest(app,owner){job.ensureActive();control.checkpoint()}})
+                    if(donorHome!=null){
+                        require(R549UpdateTransaction.read(donorHome)==previous){"R549_DONOR_JOURNAL_CHANGED"}
+                        require(R549EngineInputPlan.read(donorHome,requireNotNull(previous).identity)==baseline){"R549_DONOR_PLAN_CHANGED"}
+                        require(R549GenerationReferences.read(donorHome)==donorLedger){"R549_DONOR_REFERENCES_CHANGED"}
+                        if(donorLedger!=null)require(R549ReferenceResolver.readReport(donorHome)==donorReport){"R549_DONOR_REPORT_CHANGED"}
+                    }
+                    for(row in resolved){
                         onProgress(ModuleProgress(row.owner,UUID.randomUUID().toString(),ModulePhase.PREPARING,
-                            detail="R549 donor audit="+row.status.name+" ROOT_REUSE=NOT_AUTHORIZED"))
+                            detail="R549 reference resolution="+row.status.name+" ROOT_REUSE=NOT_AUTHORIZED"))
                     }
                     updateRecord=R549UpdateTransaction.begin(candidateHome,updateIdentity)
                     R549EngineInputPlan.record(candidateHome,updateIdentity,plan)

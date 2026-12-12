@@ -1,0 +1,3 @@
+# R549 cross-release reference resolver
+
+A previous stage is considered only through its complete original journal, observed input ledger, immutable generation reference ledger and prior full diagnostic matrix plus integration report. The prior report is checked against its original APK and input hashes, never rebound to the new APK. Matching donor roots are checked against their current path-bound physical seals. Missing references confer no authority; changed seals are reported. Source metadata is reread before proceeding. This diagnostic resolver exposes no execution paths and changes neither installation nor production selection. Current APK compatibility closure and physical acceptance remain prerequisites to any actual cross-stage reuse.
