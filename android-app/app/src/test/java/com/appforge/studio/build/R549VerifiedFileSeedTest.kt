@@ -29,6 +29,37 @@ class R549VerifiedFileSeedTest{
             assertEquals("pinned bytes",source.readText())
         }finally{dir.deleteRecursively()}
     }
+    @Test fun onlyVerifiedPriorWithIndependentRetainedObjectCanBeReplaced(){
+        val dir=Files.createTempDirectory("r549-file-replace").toFile()
+        try{
+            val cache=File(dir,"cache").apply{mkdir()}
+            val old=File(dir,"old").apply{writeText("old archive")}
+            val fresh=File(dir,"new").apply{writeText("new archive")}
+            val oldSha=R525Digest.FileHasher().sha(old)
+            val newSha=R525Digest.FileHasher().sha(fresh)
+            val prior=R549VerifiedFileSeed.Prior(old,oldSha,old.length())
+            val name="tool.zip"
+            R549VerifiedFileSeed.seed(cache,old,name,oldSha,null)
+            val dest=File(cache,name)
+            assertTrue(runCatching{R549VerifiedFileSeed.seed(cache,fresh,name,newSha,null)}.isFailure)
+            assertEquals("old archive",dest.readText())
+            assertTrue(runCatching{R549VerifiedFileSeed.seed(cache,fresh,name,newSha,null,prior={prior}){
+                if(dest.readText()!="old archive")error("unexpected write")
+                error("cancel")
+            }}.isFailure)
+            assertEquals("old archive",dest.readText())
+            assertEquals(R549VerifiedFileSeed.Action.REPLACED_VERIFIED_PRIOR,
+                R549VerifiedFileSeed.seed(cache,fresh,name,newSha,null,prior={prior}).action)
+            assertEquals("new archive",dest.readText())
+            assertEquals("old archive",old.readText())
+            assertFalse(Files.isSameFile(dest.toPath(),fresh.toPath()))
+            assertEquals(R549VerifiedFileSeed.Action.SKIPPED_IDENTICAL,
+                R549VerifiedFileSeed.seed(cache,fresh,name,newSha,null,prior={error("not needed")}).action)
+            dest.writeText("bad archive")
+            assertTrue(runCatching{R549VerifiedFileSeed.seed(cache,fresh,name,newSha,null,prior={prior})}.isFailure)
+            assertEquals("bad archive",dest.readText())
+        }finally{dir.deleteRecursively()}
+    }
     @Test fun modeSymlinkAndHardlinkConflictsArePreserved(){
         val dir=Files.createTempDirectory("r549-file-conflict").toFile()
         try{

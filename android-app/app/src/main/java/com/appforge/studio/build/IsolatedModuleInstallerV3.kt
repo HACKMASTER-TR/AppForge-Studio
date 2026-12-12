@@ -456,15 +456,33 @@ internal object IsolatedModuleInstallerV3 {
                 var deltaCreated=0
                 var deltaSkippedBytes=0L
                 var deltaCreatedBytes=0L
+                var deltaReplaced=0
+                var deltaReplacedBytes=0L
                 val candidateSeed:((File,File,String,Long?)->Unit)?=migrationStage?.let{stage->
                     {source,destination,sha,bytes->
                         stage.requireInstallationRoot(app,target,target,staged)
-                        val result=R549VerifiedFileSeed.seed(seedCache,source,destination.name,sha,bytes,seedReflink){
+                        val result=R549VerifiedFileSeed.seed(seedCache,source,destination.name,sha,bytes,seedReflink,
+                            prior={
+                                val home=stage.checkedHome(app)
+                                val current=R549UpdateTransaction.read(home)
+                                val currentPin=current?.identity?.pins?.singleOrNull{it.name==destination.name && it.sha==sha}
+                                if(currentPin==null)null else {
+                                    val other=R540MigrationStage.existingStageIds(app).filter{it!=home.name}.singleOrNull()
+                                    val oldHome=other?.let{R540MigrationStage.reopen(app,it).checkedHome(app)}
+                                    val old=oldHome?.let{R549UpdateTransaction.read(it)}
+                                    val oldPin=old?.takeIf{it.completed==R548EngineSpec.installOrder &&
+                                        it.identity.sequence<=requireNotNull(current).identity.sequence &&
+                                        R549EngineInputPlan.read(requireNotNull(oldHome),it.identity)!=null}
+                                        ?.identity?.pins?.singleOrNull{it.name==destination.name && it.sha!=sha}
+                                    oldPin?.let{R549VerifiedFileSeed.Prior(R70SharedArchives.objectFile(sharedArchiveRoot,it.sha),it.sha,it.bytes)}
+                                }
+                            }){
                             job.ensureActive();control.checkpoint()
                         }
                         when(result.action){
                             R549VerifiedFileSeed.Action.SKIPPED_IDENTICAL->{deltaSkipped++;deltaSkippedBytes=Math.addExact(deltaSkippedBytes,result.bytes)}
                             R549VerifiedFileSeed.Action.CREATED->{deltaCreated++;deltaCreatedBytes=Math.addExact(deltaCreatedBytes,result.bytes)}
+                            R549VerifiedFileSeed.Action.REPLACED_VERIFIED_PRIOR->{deltaReplaced++;deltaReplacedBytes=Math.addExact(deltaReplacedBytes,result.bytes)}
                         }
                     }
                 }
@@ -507,7 +525,8 @@ internal object IsolatedModuleInstallerV3 {
                     seedToolArchive(sharedArchiveRoot, staged, workspace, id, archives.getValue(id),seedReflink,candidateSeed)
                     if(candidateSeed!=null)onProgress(observed(ModuleProgress(id,operation,ModulePhase.PREPARING,
                         detail="R549 FILE_DELTA SKIPPED="+deltaSkipped+" SKIPPED_BYTES="+deltaSkippedBytes+
-                            " CREATED="+deltaCreated+" CREATED_BYTES="+deltaCreatedBytes+" REPLACE=NO")))
+                            " CREATED="+deltaCreated+" CREATED_BYTES="+deltaCreatedBytes+
+                            " REPLACED="+deltaReplaced+" REPLACED_BYTES="+deltaReplacedBytes+" PRIOR_RETAINED=YES")))
                     val expo58AndroidDependency=migrationStage!=null && target==OfflineModuleId.EXPO_REACT_NATIVE && id==OfflineModuleId.ANDROID_CORE
                     val setupCommands=commands(id,File(staged,
                             "opt/appforge-device/rust-1.100.1/bin/rustc").isFile)
