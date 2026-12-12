@@ -451,3 +451,13 @@ test('R548 disposable reflink keeps native durability for published copies and f
  assert.match(s,/R540TermuxCopySeal.verifyAndRebase/);
  assert.match(s,/require\(inventory\(clone,canceled\)==before\)/);
 });
+
+
+test('R548 closed archive readback precedes publication and durable checkpoint clearance',()=>{
+ const a=read('R541ArtifactExport.kt'), e=read('R539DeviceEvidence.kt');
+ assert.match(a,/zip.finish\(\);zip.flush\(\);raw.fd.sync\(\);zip.close\(\);closed=true[\s\S]*?verifyPrepared\(temp,[\s\S]*?Files.move\(temp.toPath\(\),target.toPath\(\),StandardCopyOption.ATOMIC_MOVE\)[\s\S]*?RuntimeFileClone.sync\(root,true\)/);
+ assert.match(a,/crc.value==e.crc/);
+ assert.match(a,/names==proof.keys\+text.keys/);
+ assert.match(e,/val archive=export.publish\(results.toString\(\)\)[\s\S]*?migrationStage.recordEvidence\(app,results.toString\(\)\)[\s\S]*?saved\?\.clearAfterPublication/);
+ assert.match(e,/R548_EXPORT_READBACK=PASS/);
+});

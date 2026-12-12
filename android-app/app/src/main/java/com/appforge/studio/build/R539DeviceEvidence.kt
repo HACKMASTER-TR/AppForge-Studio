@@ -209,15 +209,17 @@ internal object R539DeviceEvidence {
                     results.appendLine("R540_STABLE_CLOSURE=NOT_VERIFIED")
                     results.appendLine("R540_ACTIVATION=NOT_AUTHORIZED")
                     results.appendLine("APPFORGE_R540_CANDIDATE_EVIDENCE_END")
-                    migrationStage.recordEvidence(app,results.toString())
                     if(export!=null && matrixPassed && integrationPassed){
                         onStage("ARTIFACT_EXPORT")
                         R540BuildEvidenceBinding.requireMatchingDiagnostic(results.toString(),migrationStage.checkedHome(app).name,after)
                         val archive=export.publish(results.toString())
+                        // Preserve checkpoints until the independently verified
+                        // archive AND its diagnostic report are durable.
+                        migrationStage.recordEvidence(app,results.toString())
                         saved?.clearAfterPublication()
                         val marker="APPFORGE_R540_CANDIDATE_EVIDENCE_END"
-                        results.insert(results.lastIndexOf(marker),"R541_EXPORT=READY\nR541_EXPORT_FILE="+archive.name+"\nR541_EXPORT_BYTES="+archive.length()+"\n")
-                    }
+                        results.insert(results.lastIndexOf(marker),"R541_EXPORT=READY\nR548_EXPORT_READBACK=PASS\nR541_EXPORT_FILE="+archive.name+"\nR541_EXPORT_BYTES="+archive.length()+"\n")
+                    } else migrationStage.recordEvidence(app,results.toString())
                 } else results.appendLine("APPFORGE_R539_OFFLINE_EVIDENCE_END")
                 results.toString()
                 } finally {export?.close();integrationRoot?.deleteRecursively()}

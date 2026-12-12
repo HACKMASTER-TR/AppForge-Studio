@@ -65,6 +65,36 @@ class R541ArtifactExportTest {
         val hash=R541ArtifactExport.copy(archive,output){}
         assertEquals(hash,R541ArtifactExport.digest(output.toByteArray().inputStream(),archive.length()){})
     }
+    @Test fun finishedArchiveReadbackRejectsChangedBytesMissingEntriesAndReport()=fixture{root,dir->
+        val file=File(root,"verify.zip")
+        val name="FAST_HTML/html-output.apk"
+        val bytes="original".toByteArray()
+        val source=File(root,"source").apply{writeBytes(bytes)}
+        val hash=sha(source)
+        val proof=mapOf(name to (bytes.size.toLong() to hash))
+        val report="fixed diagnostic"
+        fun writeZip(payload:ByteArray=bytes,text:String=report,extra:Boolean=false,missing:Boolean=false){
+            java.util.zip.ZipOutputStream(file.outputStream()).use{zip->
+                val entries=linkedMapOf(name to payload,"build-evidence.txt" to text.toByteArray(),
+                    "SHA256SUMS" to (hash+"  "+name+"\n").toByteArray())
+                if(extra)entries["unexpected"]=byteArrayOf(1)
+                if(missing)entries.remove(name)
+                for((path,value) in entries){
+                    zip.putNextEntry(java.util.zip.ZipEntry(path));zip.write(value);zip.closeEntry()
+                }
+            }
+        }
+        writeZip()
+        R541ArtifactExport.verifyPrepared(file,proof,report)
+        writeZip(payload="tampered".toByteArray())
+        assertThrows(IllegalArgumentException::class.java){R541ArtifactExport.verifyPrepared(file,proof,report)}
+        writeZip(text="other diagnostic")
+        assertThrows(IllegalArgumentException::class.java){R541ArtifactExport.verifyPrepared(file,proof,report)}
+        writeZip(extra=true)
+        assertThrows(IllegalArgumentException::class.java){R541ArtifactExport.verifyPrepared(file,proof,report)}
+        writeZip(missing=true)
+        assertThrows(IllegalArgumentException::class.java){R541ArtifactExport.verifyPrepared(file,proof,report)}
+    }
     @Test fun incompleteArchiveIsNeverPublished()=fixture{root,dir->
         R541ArtifactExport(dir,stage).use{export->
             assertThrows(IllegalArgumentException::class.java){export.publish("incomplete")}

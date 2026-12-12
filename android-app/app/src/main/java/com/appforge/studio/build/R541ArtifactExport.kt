@@ -80,13 +80,18 @@ internal class R541ArtifactExport(private val root:File,private val stage:String
                       else "ARTIFACT="+file+" BYTES="+row.bytes+" SHA256="+row.sha
             require(line.contains(proof) && (line.endsWith(proof) || line.contains(proof+" "))){"R541_EXPORT_REPORT_MISMATCH"}
         }
+        val sums=rows.entries.sortedBy{it.key}.joinToString("\n",postfix="\n"){it.value.sha+"  "+it.key}
         addText("build-evidence.txt",report)
-        addText("SHA256SUMS",rows.entries.sortedBy{it.key}.joinToString("\n",postfix="\n"){it.value.sha+"  "+it.key})
+        addText("SHA256SUMS",sums)
         zip.finish();zip.flush();raw.fd.sync();zip.close();closed=true
+        // Reopen the finished ZIP from disk. Neither a valid central directory
+        // nor successful writes alone prove the published archive's contents.
+        verifyPrepared(temp,rows.mapValues{it.value.bytes to it.value.sha},report,checkpoint)
         checkpoint()
         RecoveryPathAnchor.check(target)
         require(!target.exists())
         Files.move(temp.toPath(),target.toPath(),StandardCopyOption.ATOMIC_MOVE)
+        RuntimeFileClone.sync(root,true)
         published=true
         return target
     }
@@ -118,6 +123,49 @@ internal class R541ArtifactExport(private val root:File,private val stage:String
             .filter{it.name.matches(namePattern)}
             .mapNotNull{runCatching{resolve(noBackup,it.name)}.getOrNull()}
             .maxWithOrNull(compareBy<File>{it.lastModified()}.thenBy{it.name})
+        /** Independent closed-ZIP verification against in-memory build evidence.
+         * It is not a signer, physical execution or activation credential. */
+        internal fun verifyPrepared(file:File,proof:Map<String,Pair<Long,String>>,report:String,checkpoint:()->Unit={}){
+            RecoveryPathAnchor.check(file)
+            require(Files.isRegularFile(file.toPath(),LinkOption.NOFOLLOW_LINKS) &&
+                file.length() in 1..MAX_TOTAL+8L*1024*1024)
+            require(proof.isNotEmpty() && proof.keys.all{it in expected})
+            var total=0L
+            for((size,sha) in proof.values){
+                require(size in 1..MAX_FILE && hashPattern.matches(sha))
+                total=Math.addExact(total,size);require(total<=MAX_TOTAL)
+            }
+            val text=mapOf("build-evidence.txt" to report,
+                "SHA256SUMS" to proof.entries.sortedBy{it.key}.joinToString("\n",postfix="\n"){it.value.second+"  "+it.key})
+            java.util.zip.ZipFile(file).use{archive->
+                val names=hashSetOf<String>()
+                val entries=archive.entries()
+                while(entries.hasMoreElements()){
+                    checkpoint()
+                    val e=entries.nextElement()
+                    require(!e.isDirectory && names.add(e.name) && names.size<=expected.size+2 &&
+                        (e.name in proof || e.name in text)){"R548_EXPORT_ENTRY_SET"}
+                    val crc=java.util.zip.CRC32()
+                    val expectedText=text[e.name]?.toByteArray(Charsets.UTF_8)
+                    if(expectedText!=null){
+                        require(expectedText.size in 1..2*1024*1024 && e.size==expectedText.size.toLong())
+                        archive.getInputStream(e).use{input->
+                            val checked=java.util.zip.CheckedInputStream(input,crc)
+                            require(checked.readNBytes(expectedText.size).contentEquals(expectedText) &&
+                                checked.read()==-1){"R548_EXPORT_TEXT_MISMATCH"}
+                        }
+                    }else{
+                        val (size,sha)=proof.getValue(e.name)
+                        require(e.size==size){"R548_EXPORT_LENGTH"}
+                        archive.getInputStream(e).use{input->
+                            require(digest(java.util.zip.CheckedInputStream(input,crc),size,checkpoint)==sha){"R548_EXPORT_DIGEST"}
+                        }
+                    }
+                    require(crc.value==e.crc){"R548_EXPORT_CRC"}
+                }
+                require(names==proof.keys+text.keys){"R548_EXPORT_ENTRY_SET"}
+            }
+        }
         private fun transfer(input:InputStream,out:OutputStream?,size:Long,checkpoint:()->Unit):String {
             val digest=MessageDigest.getInstance("SHA-256")
             val buffer=ByteArray(65536)

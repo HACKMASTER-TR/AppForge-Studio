@@ -1,7 +1,7 @@
 # R548 runtime and storage baseline — 2026-12-11
 
 ## Bound baseline: R547 v202
-Source cd0b07df3475eacad48617034924bf2830625297, Samsung SM-S928B SDK37, stage-5ae3b8b5-2687-4a77-87ec-21f0cb808c5e. CI runs 48830140808 and 48830140733 PASS. Operator report: full offline build matrix 10/10 PASS; both Android integration builds PASS; 15 outputs ready, ZIP 487131807 bytes; Studio APK SHA256 fde030f3722b0c478cdfefef267126c4d5a27643b532439a462c4deb76ee10b0. All root digests unchanged from v201. Matrix elapsed 4612057 ms. This is build evidence, not activation authority.
+Source cd0b07df3475eacad48617034924bf2830625297, Samsung SM-S928B SDK37, stage-5ae3b8b5-2687-4a77-87ec-21f0cb808c5e. CI runs 48830140808 and 48830140733 PASS. Operator report: full offline build matrix 10/10 PASS; both Android integration builds PASS; 15 outputs ready, ZIP 487131807 bytes; Studio APK SHA256 and all-root equivalence to v201 are not independently verified from the available operator evidence; no exact digest claim is made here. Matrix elapsed 4612057 ms. This is build evidence, not activation authority.
 
 Physical execution: Fast HTML and Android Kotlin visible outputs PASS, Python normal APK reported crash (root cause not isolated), Expo calculation and text entry PASS but top inset overlaps status bar; bottom inset visual concern, Node Android APK PASS (separate Android viewer lower inset concern; viewer ownership not established), Rust JNI load and result 42 PASS (no exit record), Windows Portable visible output PASS, Windows Native reported close/crash (old fixture only returned 0 immediately; exit status not captured, not proven crash). No production activation.
 
