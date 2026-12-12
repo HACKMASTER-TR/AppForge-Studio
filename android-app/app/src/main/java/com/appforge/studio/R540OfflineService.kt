@@ -13,6 +13,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.*
+import com.appforge.studio.build.R549CrashJournal
 
 /** Explicit offline diagnostic only. No network, boot restart or activation authority. */
 class R540OfflineService:Service() {
@@ -28,6 +29,7 @@ class R540OfflineService:Service() {
             return START_NOT_STICKY
         }
         owner=token
+        R549CrashJournal.serviceBestEffort(applicationContext,token,"START_COMMAND")
         val manager=getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL,"Çevrimdışı kabul",NotificationManager.IMPORTANCE_LOW))
         fun notification():android.app.Notification {
@@ -40,11 +42,13 @@ class R540OfflineService:Service() {
         }
         try {
             ServiceCompat.startForeground(this,ID,notification(),ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            R549CrashJournal.serviceBestEffort(applicationContext,token,"FOREGROUND_STARTED")
             wake?.let{if(it.isHeld)it.release()}
             wake=getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"AppForge:R540Offline").apply{
                 setReferenceCounted(false);acquire(6*60*60*1000L)
             }
         }catch(e:RuntimeException){
+            R549CrashJournal.serviceBestEffort(applicationContext,token,"START_FAILED_"+e.javaClass.simpleName)
             ModuleInstallOperations.offlineServiceStopped(token,"OFFLINE_SERVICE_START_FAILED")
             stopSelf(startId);return START_NOT_STICKY
         }
@@ -63,7 +67,10 @@ class R540OfflineService:Service() {
         return START_NOT_STICKY
     }
     override fun onDestroy(){
-        owner?.let{ModuleInstallOperations.offlineServiceStopped(it,"OFFLINE_SERVICE_DESTROYED")}
+        owner?.let{
+            R549CrashJournal.serviceBestEffort(applicationContext,it,"DESTROYED")
+            ModuleInstallOperations.offlineServiceStopped(it,"OFFLINE_SERVICE_DESTROYED")
+        }
         wake?.let{if(it.isHeld)it.release()};wake=null
         scope.cancel();super.onDestroy()
     }

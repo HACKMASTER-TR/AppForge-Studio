@@ -49,6 +49,14 @@ internal object ModuleInstallOperations {
         r540Evidence.value=report
         r540PendingClipboard.value=ClipboardReport(clipboardSequence.incrementAndGet(),report)
     }
+    private var recoveredCrashShown=false
+    @Synchronized internal fun queueCrashDiagnostic(report:String,automatic:Boolean){
+        if(busy.value || (automatic && recoveredCrashShown))return
+        if(automatic && r540PendingClipboard.value!=null)return
+        recoveredCrashShown=true
+        r540Evidence.value=report
+        r540PendingClipboard.value=ClipboardReport(clipboardSequence.incrementAndGet(),report)
+    }
     internal fun acknowledgeR540Clipboard(item:ClipboardReport){
         r540PendingClipboard.compareAndSet(item,null)
     }
@@ -314,40 +322,46 @@ internal object ModuleInstallOperations {
         r540Timing=timing
         startedAt.value=android.os.SystemClock.elapsedRealtime()
         timing.step("OFFLINE_SERVICE")
+        val token=java.util.UUID.randomUUID().toString()
+        val diagnosticMode=if(donorProbe)"DONOR_PROBE" else if(integrationOnly)"TARGETED_INTEGRATION" else if(pythonOnly)"TARGETED_PYTHON" else if(expoOnly)"TARGETED_EXPO" else "OFFLINE_MATRIX"
+        try{R549CrashJournal.begin(app,token,stageId,diagnosticMode)}
+        catch(e:Exception){r540Failure(app,"CRASH_JOURNAL_START",null,e,stageId);return}
         installTarget.value=null;completedInstall.value=null;diagnosticOperation.value=null
         activeProgress.value=null;busy.value=true;r540Prefetch.value=true;r540OfflineProgress.value=0
         r540Result.value="";r540Evidence.value="";r540PendingClipboard.value=null;pauseRequested=false;downloadControl=DownloadControl();stopPending.value=false
-        val token=java.util.UUID.randomUUID().toString()
         offlineToken=token
         offlineStopReason="UNREPORTED"
         val partial=linkedMapOf<String,String>()
         var current="INPUT_VERIFY"
         try {R540OfflineService.start(app,token)} catch(e:RuntimeException){
             offlineToken=null;busy.value=false;r540Prefetch.value=false;r540OfflineProgress.value=null
-            r540Failure(app,"OFFLINE_SERVICE",null,e);return
+            R549CrashJournal.terminalBestEffort(app,token,"FAIL",e)
+            r540Failure(app,"OFFLINE_SERVICE",null,e,stageId);return
         }
         job=scope.launch(start=CoroutineStart.ATOMIC) {
             try {
+                R549CrashJournal.step(app,token,"INPUT_VERIFY")
                 val stage=R540MigrationStage.reopen(app,stageId)
                 val report=if(integrationOnly)R539DeviceEvidence.runIntegrationOnly(app,stage,onStage={name->
-                    current=name;timing.step(name)
+                    current=name;timing.step(name);R549CrashJournal.step(app,token,name)
                     r540Result.value="Hedefli entegrasyon • "+name
                 },onResult={id,row->partial[id.name]=row},checkpoint={downloadControl.checkpoint()}){done,_->r540OfflineProgress.value=done}
                 else if(pythonOnly)R539DeviceEvidence.runPythonOnly(app,stage,onStage={name->
-                    current=name;timing.step(name)
+                    current=name;timing.step(name);R549CrashJournal.step(app,token,name)
                     r540Result.value="Hedefli Python • "+name
                 },onResult={id,row->partial[id.name]=row},checkpoint={downloadControl.checkpoint()}){done,_->r540OfflineProgress.value=done}
                 else if(expoOnly)R539DeviceEvidence.runExpoOnly(app,stage,onStage={name->
-                    current=name;timing.step(name)
+                    current=name;timing.step(name);R549CrashJournal.step(app,token,name)
                     r540Result.value="Hedefli Expo • "+name
                 },onResult={id,row->partial[id.name]=row},checkpoint={downloadControl.checkpoint()}){done,_->r540OfflineProgress.value=done}
                 else if(donorProbe)R539DeviceEvidence.runDonorProbe(app,stage,onStage={name->
-                    current=name;timing.step(name)
+                    current=name;timing.step(name);R549CrashJournal.step(app,token,name)
                     r540Result.value="Eski motor uyumluluk testi • "+name
                 },onResult={id,row->partial[id.name]=row},checkpoint={downloadControl.checkpoint()}){done,_->r540OfflineProgress.value=done}
                 else stage.verifyOffline(app,onStage={name->
                     current=name
                     timing.step(name)
+                    R549CrashJournal.step(app,token,name)
                     r540Result.value="Çevrimdışı kabul • "+name+" • "+partial.size+"/10"
                 },onResult={id,row->partial[id.name]=row},checkpoint={downloadControl.checkpoint()},retainArtifacts=retainArtifacts){done,_->
                     r540OfflineProgress.value=done
@@ -362,7 +376,14 @@ internal object ModuleInstallOperations {
                     if(donorProbe)"Eski motor uyumluluk testi: "+(if(report.lineSequence().any{it=="R549_DONOR_PROBE=PASS"})"PASS" else "FAIL")+" • "+passed+" motor" else
                     "Çevrimdışı çıktı matrisi: "+passed+"/10 • "+(if(matrix)"PASS" else "FAIL")+" • Entegrasyon: "+(if(integration)"PASS" else "FAIL"))+
                     " • Hedef cihazda çıktı çalıştırma yapılmadı; etkinleştirme yok."
+                R549CrashJournal.terminal(app,token,if(donorProbe){
+                    if(report.lineSequence().any{it=="R549_DONOR_PROBE=PASS"})"PASS" else "FAIL"
+                }else if(integrationOnly){if(integration)"PASS" else "FAIL"}
+                else if(pythonOnly){if(report.lineSequence().any{it=="R541_PYTHON_BUILD=PASS"})"PASS" else "FAIL"}
+                else if(expoOnly){if(report.lineSequence().any{it=="R547_EXPO_BUILD=PASS"})"PASS" else "FAIL"}
+                else if(matrix && integration)"PASS" else "FAIL")
             } catch(e:CancellationException) {
+                R549CrashJournal.terminalBestEffort(app,token,"CANCELED",e)
                 r540Result.value="Çevrimdışı kabul durduruldu; aday korundu."
                 val reason=when(downloadControl.request){
                     DownloadControl.Request.CANCEL->"USER_CANCEL"
@@ -380,7 +401,12 @@ internal object ModuleInstallOperations {
                     appendLine("PRODUCTION_ACTIVATION=NO")
                 })
             } catch(e:Exception) {
-                r540Failure(context,current,activeProgress.value,e)
+                R549CrashJournal.terminalBestEffort(app,token,"FAIL",e)
+                r540Failure(context,current,activeProgress.value,e,stageId)
+            } catch(e:Error){
+                // Preserve fatal semantics, but attempt a bounded local record.
+                R549CrashJournal.terminalBestEffort(app,token,"FATAL",e)
+                throw e
             } finally {
                 busy.value=false;offlineToken=null
                 activeProgress.value=null;r540Prefetch.value=false;r540OfflineProgress.value=null;stopPending.value=false
@@ -554,6 +580,15 @@ internal object ModuleInstallOperations {
         }.getOrElse{"Otomatik kopyalama başarısız; R540 raporunu kopyala butonunu kullanın."}
     }
     LaunchedEffect(busy){if(busy)r540ClipboardStatus=""}
+    var r549CrashReading by remember{mutableStateOf(false)}
+    LaunchedEffect(Unit){
+        if(BuildConfig.DEBUG && !ModuleInstallOperations.busy.value){
+            val report=withContext(Dispatchers.IO){
+                runCatching{R549CrashJournal.report(context.applicationContext,interruptedOnly=true)}.getOrNull()
+            }
+            if(report!=null)ModuleInstallOperations.queueCrashDiagnostic(report,true)
+        }
+    }
     var r540Confirm by remember{mutableStateOf(false)}
     var r540Stages by remember{mutableStateOf<List<String>>(emptyList())}
     var r547StageLabels by remember{mutableStateOf<Map<String,String>>(emptyMap())}
@@ -1226,6 +1261,20 @@ internal object ModuleInstallOperations {
                                 }
                             },modifier=Modifier.fillMaxWidth()){Text("R540 birleşik aday kabulü")}
                     }
+                    if(!busy)OutlinedButton(enabled=!r549CrashReading,onClick={
+                        r549CrashReading=true
+                        scope.launch{
+                            try{
+                                val report=withContext(Dispatchers.IO){
+                                    R549CrashJournal.report(context.applicationContext,interruptedOnly=false)
+                                }
+                                ModuleInstallOperations.queueCrashDiagnostic(requireNotNull(report),false)
+                            }catch(e:Exception){
+                                if(e is CancellationException)throw e
+                                detail="Kapanış teşhisi okunamadı: "+e.javaClass.simpleName
+                            }finally{r549CrashReading=false}
+                        }
+                    },modifier=Modifier.fillMaxWidth()){Text("Son kapanış / çökme teşhisini kopyala")}
                     if(r540Result.isNotBlank())Text(r540Result,style=MaterialTheme.typography.bodySmall)
                     if(r540Evidence.isNotBlank() && !r540Prefetch)OutlinedButton(onClick={
                         r540ClipboardStatus=runCatching{
