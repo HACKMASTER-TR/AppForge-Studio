@@ -113,8 +113,19 @@ internal class R540MigrationStage private constructor(private val home:File) {
             require(R549UpdateTransaction.read(checkedHome(app))==transaction){"R549_UPDATE_RECORD_CHANGED"}
             require(R549EngineInputPlan.read(checkedHome(app),transaction.identity)==verifiedPlan){"R549_ENGINE_INPUT_PLAN_CHANGED"}
             R549UpdateTransaction.requireCompleteIdentity(transaction,R549UpdateTransaction.identity(app,canceled))
+            R549GenerationReferences.verifyIfPresent(checkedHome(app),transaction,requireNotNull(verifiedPlan),inputs)
         }
         return inputs
+    }
+
+    /** Persist only local path-bound references from the independently checked
+     * final matrix inputs. Caller holds the mutation lease. No execution routing. */
+    internal fun recordGenerationReferences(context:Context,inputs:Map<String,String>){
+        requireUnselected(context)
+        val home=checkedHome(context)
+        val journal=R549UpdateTransaction.read(home)?:return
+        val plan=requireNotNull(R549EngineInputPlan.read(home,journal.identity))
+        R549GenerationReferences.record(home,journal,plan,inputs)
     }
 
     /** Read-only review of an existing diagnostic report, not an activation credential. */

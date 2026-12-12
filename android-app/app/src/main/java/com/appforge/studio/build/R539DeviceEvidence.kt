@@ -213,6 +213,10 @@ internal object R539DeviceEvidence {
                     results.appendLine("R540_STABLE_CLOSURE=NOT_VERIFIED")
                     results.appendLine("R540_ACTIVATION=NOT_AUTHORIZED")
                     results.appendLine("APPFORGE_R540_CANDIDATE_EVIDENCE_END")
+                    if(matrixPassed && integrationPassed){
+                        R540BuildEvidenceBinding.requireMatchingDiagnostic(results.toString(),migrationStage.checkedHome(app).name,after)
+                        migrationStage.recordGenerationReferences(app,after)
+                    }
                     if(export!=null && matrixPassed && integrationPassed){
                         onStage("ARTIFACT_EXPORT")
                         R540BuildEvidenceBinding.requireMatchingDiagnostic(results.toString(),migrationStage.checkedHome(app).name,after)

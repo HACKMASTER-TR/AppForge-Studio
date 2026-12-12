@@ -242,3 +242,5 @@ jobs:
 # R549 journal-bound input revalidation before resume and evidence; no cross-APK root reuse.
 
 # R549 read-only cross-release donor audit; no path-bound root reuse.
+
+# R549 local path-bound per-owner generation reference ledger from final matrix inputs.
