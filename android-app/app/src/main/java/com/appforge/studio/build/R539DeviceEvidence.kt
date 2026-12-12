@@ -53,7 +53,13 @@ internal object R539DeviceEvidence {
                 onStage("INPUT_VERIFY")
                 val inputs=migrationStage?.evidenceInputs(app,::checkOffline)
                 val results = StringBuilder(if(migrationStage==null) "APPFORGE_R539_OFFLINE_EVIDENCE_V1\n" else "APPFORGE_R540_CANDIDATE_EVIDENCE_V1\n")
-                if(migrationStage!=null)results.appendLine("R540_STAGE="+migrationStage.checkedHome(app).name)
+                if(migrationStage!=null){
+                    results.appendLine("R540_STAGE="+migrationStage.checkedHome(app).name)
+                    R549MixedGeneration.read(migrationStage.checkedHome(app))?.let{route->
+                        results.appendLine("R549_MIXED_DONOR="+route.donor)
+                        for(ref in route.refs)results.appendLine("R549_MIXED_OWNER_"+ref.owner.name+"="+ref.seal)
+                    }
+                }
                 // Resume only the full, explicit artifact-producing candidate test.
                 // All roots and the installed Studio APK were freshly verified above.
                 val saved=if(retainArtifacts)R548MatrixCheckpoint.open(app.noBackupFilesDir,
@@ -263,6 +269,7 @@ internal object R539DeviceEvidence {
                 R549ScratchLifecycle.beforeCandidateOperation(app,::offline)
                 val home=stage.checkedHome(app)
                 onStage("R549_DONOR_PROBE_INPUTS")
+                require(R549MixedGeneration.read(home)==null){"R549_NESTED_DONOR_UNSUPPORTED"}
                 val old=requireNotNull(R549UpdateTransaction.read(home)){"R549_DONOR_JOURNAL_MISSING"}
                 val baseline=requireNotNull(R549EngineInputPlan.read(home,old.identity)){"R549_DONOR_PLAN_MISSING"}
                 val ledger=requireNotNull(R549GenerationReferences.read(home)){"R549_DONOR_LEDGER_MISSING"}

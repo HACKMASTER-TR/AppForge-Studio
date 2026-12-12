@@ -35,6 +35,7 @@ internal class R540MigrationStage private constructor(private val home:File) {
     internal fun requireInstallationRoot(context:Context,owner:OfflineModuleId,
         module:OfflineModuleId,rootfs:File) {
         val home=checkedHome(context)
+        require(R549MixedGeneration.read(home)?.refs?.none{it.owner==owner}!=false){"R549_REFERENCED_OWNER_READ_ONLY"}
         require(owner in order && owner !in setOf(OfflineModuleId.FAST_HTML,OfflineModuleId.WINDOWS_PORTABLE))
         require(module in ModuleIsolationV1.request(owner).dependencyOrder)
         val arch=requireNotNull(LinuxArchitecture.fromAndroidAbis(Build.SUPPORTED_ABIS.toList()))
@@ -53,17 +54,43 @@ internal class R540MigrationStage private constructor(private val home:File) {
     internal fun rootForEvidence(context:Context,id:OfflineModuleId):File {
         require(id in order && id !in setOf(OfflineModuleId.FAST_HTML,OfflineModuleId.WINDOWS_PORTABLE))
         val arch=requireNotNull(LinuxArchitecture.fromAndroidAbis(Build.SUPPORTED_ABIS.toList()))
-        require(IsolatedModuleInstallerV3.ready(context,id,migrationStage=this)){"R540_CANDIDATE_RECEIPT_INVALID"}
-        val root=IsolatedModuleRuntimeV2.layout(checkedHome(context),id,arch).linux.rootfsDirectory
+        val origin=evidenceOrigin(context,id)
+        require(IsolatedModuleInstallerV3.ready(context,id,migrationStage=origin)){"R540_CANDIDATE_RECEIPT_INVALID"}
+        val root=IsolatedModuleRuntimeV2.layout(origin.checkedHome(context),id,arch).linux.rootfsDirectory
         RecoveryPathAnchor.check(root)
         require(!R87PersistentContent.hasMarker(root)){"R540_CANDIDATE_PACKED_UNSUPPORTED"}
         return root
+    }
+
+    /** A mixed diagnostic candidate routes only to an independently verified
+     * original owner. No nested donor routing and no mutation of donor roots. */
+    private fun evidenceOrigin(context:Context,id:OfflineModuleId,canceled:()->Unit={}):R540MigrationStage{
+        val home=checkedHome(context)
+        val mixed=R549MixedGeneration.read(home)?:return this
+        val ref=mixed.refs.singleOrNull{it.owner==id}?:return this
+        val journal=requireNotNull(R549UpdateTransaction.read(home))
+        require(journal.identity.apk==mixed.apk && journal.identity.manifest==mixed.release &&
+            journal.identity.signature==mixed.signature && journal.identity.sequence==mixed.sequence)
+        val donor=reopen(context,mixed.donor)
+        require(R549MixedGeneration.read(donor.checkedHome(context))==null){"R549_NESTED_DONOR_UNSUPPORTED"}
+        require(IsolatedModuleInstallerV3.ready(context,id,migrationStage=donor)){"R549_REFERENCED_OWNER_NOT_READY"}
+        require(donor.localInventory(context,id,canceled).digest==ref.seal){"R549_REFERENCED_OWNER_SEAL_CHANGED"}
+        require(R549MixedGeneration.read(home)==mixed)
+        return donor
     }
 
     internal fun stableDigest(context:Context,id:OfflineModuleId,canceled:()->Unit={}):String =
         stableInventory(context,id,canceled).digest
 
     internal fun stableInventory(context:Context,id:OfflineModuleId,canceled:()->Unit={}):R540PathStableGeneration.VerifiedInventory {
+        val origin=evidenceOrigin(context,id,canceled)
+        val verified=origin.localInventory(context,id,canceled)
+        val ref=R549MixedGeneration.read(checkedHome(context))?.refs?.singleOrNull{it.owner==id}
+        if(ref!=null)require(verified.digest==ref.seal){"R549_REFERENCED_OWNER_SEAL_CHANGED"}
+        return verified
+    }
+
+    private fun localInventory(context:Context,id:OfflineModuleId,canceled:()->Unit={}):R540PathStableGeneration.VerifiedInventory {
         val arch=requireNotNull(LinuxArchitecture.fromAndroidAbis(Build.SUPPORTED_ABIS.toList()))
         val generation=R540PathStableGeneration.open(checkedHome(context),id,arch)
         val verified=generation.verifiedInventory(canceled)
@@ -84,6 +111,8 @@ internal class R540MigrationStage private constructor(private val home:File) {
                 R549EngineInputPlan.capture(app,it.identity,canceled)
             }
         }
+        val mixed=R549MixedGeneration.read(checkedHome(app))
+        if(mixed!=null)verifyMixed(app,requireNotNull(verifiedPlan),canceled)
         for(id in order) {
             canceled()
             when(id) {
@@ -113,7 +142,9 @@ internal class R540MigrationStage private constructor(private val home:File) {
             require(R549UpdateTransaction.read(checkedHome(app))==transaction){"R549_UPDATE_RECORD_CHANGED"}
             require(R549EngineInputPlan.read(checkedHome(app),transaction.identity)==verifiedPlan){"R549_ENGINE_INPUT_PLAN_CHANGED"}
             R549UpdateTransaction.requireCompleteIdentity(transaction,R549UpdateTransaction.identity(app,canceled))
-            R549GenerationReferences.verifyIfPresent(checkedHome(app),transaction,requireNotNull(verifiedPlan),inputs)
+            require(R549MixedGeneration.read(checkedHome(app))==mixed){"R549_MIXED_ROUTE_CHANGED"}
+            if(mixed!=null)verifyMixed(app,requireNotNull(verifiedPlan),canceled)
+            else R549GenerationReferences.verifyIfPresent(checkedHome(app),transaction,requireNotNull(verifiedPlan),inputs)
         }
         return inputs
     }
@@ -123,9 +154,38 @@ internal class R540MigrationStage private constructor(private val home:File) {
     internal fun recordGenerationReferences(context:Context,inputs:Map<String,String>){
         requireUnselected(context)
         val home=checkedHome(context)
+        // V1 local-only ledger cannot describe mixed origins. Do not create
+        // a misleading donor ledger for a mixed stage.
+        if(R549MixedGeneration.read(home)!=null)return
         val journal=R549UpdateTransaction.read(home)?:return
         val plan=requireNotNull(R549EngineInputPlan.read(home,journal.identity))
         R549GenerationReferences.record(home,journal,plan,inputs)
+    }
+
+    /** Re-derive the complete route from the donor's exact current receipt.
+     * A missing/changed route never silently falls back to a different root. */
+    private fun verifyMixed(app:Context,plan:R549EngineInputPlan.Plan,check:()->Unit={}):Set<OfflineModuleId>{
+        val home=checkedHome(app)
+        val route=R549MixedGeneration.read(home)?:return emptySet()
+        val donor=reopen(app,route.donor)
+        val donorHome=donor.checkedHome(app)
+        require(R549MixedGeneration.read(donorHome)==null){"R549_NESTED_DONOR_UNSUPPORTED"}
+        val old=requireNotNull(R549UpdateTransaction.read(donorHome))
+        val baseline=requireNotNull(R549EngineInputPlan.read(donorHome,old.identity))
+        val ledger=requireNotNull(R549GenerationReferences.read(donorHome))
+        val prior=requireNotNull(R549ReferenceResolver.readReport(donorHome))
+        val audit=R549DonorAudit.inspect(old,baseline,plan,check,
+            guestReady={owner->IsolatedModuleInstallerV3.ready(app,owner,migrationStage=donor)},
+            sharedReady={owner->OfflineBuildPackManager.moduleReady(app,owner)})
+        val resolved=R549ReferenceResolver.resolve(old,baseline,ledger,prior,plan,audit,check,
+            currentSeal={owner->donor.localInventory(app,owner,check).digest})
+        val binding=R549DonorProbeReceipt.binding(old,ledger,prior,plan,resolved)
+        val probed=R549DonorProbeReceipt.review(donorHome,binding)
+        require(R549MixedGeneration.expected(home.name,plan,ledger,probed)==route){"R549_MIXED_ROUTE_INVALID"}
+        require(R549UpdateTransaction.read(donorHome)==old && R549EngineInputPlan.read(donorHome,old.identity)==baseline &&
+            R549GenerationReferences.read(donorHome)==ledger && R549ReferenceResolver.readReport(donorHome)==prior &&
+            R549MixedGeneration.read(home)==route){"R549_MIXED_DONOR_CHANGED"}
+        return probed
     }
 
     /** Read-only review of an existing diagnostic report, not an activation credential. */
@@ -300,12 +360,15 @@ internal class R540MigrationStage private constructor(private val home:File) {
                 // A complete identical journal is not enough: independently
                 // check all owners again. No tool acquisition or new root
                 // creation is needed when every existing owner is still ready.
+                val resumedRefs=if(resume!=null && R549MixedGeneration.read(resume.checkedHome(app))!=null)
+                    resume.verifyMixed(app,requireNotNull(resumePlan)){job.ensureActive();control.checkpoint()} else emptySet()
                 if(resume!=null && updateRecord?.completed==order){
                     onStep("R549_VERIFY_EXISTING_COMPLETE")
                     for(id in order){
                         job.ensureActive();control.checkpoint()
                         val ready=if(id==OfflineModuleId.FAST_HTML || id==OfflineModuleId.WINDOWS_PORTABLE)
                             OfflineBuildPackManager.moduleReady(app,id)
+                        else if(id in resumedRefs){resume.stableDigest(app,id){job.ensureActive();control.checkpoint()};true}
                         else IsolatedModuleInstallerV3.ready(app,id,migrationStage=resume)
                         require(ready){"R549_PREVIOUSLY_COMPLETED_OWNER_INVALID:"+id.name}
                         onStep("REUSE_VERIFIED_"+id.name)
@@ -366,6 +429,7 @@ internal class R540MigrationStage private constructor(private val home:File) {
                 val candidate=resume ?: create(app)
                 val candidateHome=candidate.checkedHome(app)
                 var expectedPlan=resumePlan
+                var referencedOwners=resumedRefs
                 if(resume==null){
                     // A static pin comparison is informative only. The existing
                     // acquisition paths still verify each object before reuse.
@@ -416,6 +480,11 @@ internal class R540MigrationStage private constructor(private val home:File) {
                     updateRecord=R549UpdateTransaction.begin(candidateHome,updateIdentity)
                     R549EngineInputPlan.record(candidateHome,updateIdentity,plan)
                     expectedPlan=plan
+                    if(probed.isNotEmpty()){
+                        val route=R549MixedGeneration.expected(candidateHome.name,plan,requireNotNull(donorLedger),probed)
+                        R549MixedGeneration.record(candidateHome,route)
+                        referencedOwners=candidate.verifyMixed(app,plan){job.ensureActive();control.checkpoint()}
+                    }
                 }else if(updateRecord!=null){
                     require(R549EngineInputPlan.read(candidateHome,updateIdentity)==expectedPlan){"R549_ENGINE_INPUT_PLAN_CHANGED"}
                 }
@@ -429,6 +498,14 @@ internal class R540MigrationStage private constructor(private val home:File) {
                         // Bundled HTML and the now preflighted pinned host; no latest-version claim.
                         require(OfflineBuildPackManager.moduleReady(app,id)){"R540_EXISTING_BUNDLED_OR_HOST_NOT_READY_"+id.name}
                     } else {
+                        if(id in referencedOwners){
+                            candidate.stableDigest(app,id){job.ensureActive();control.checkpoint()}
+                            recordReady(id)
+                            onStep("R549_REFERENCE_SKIP_"+id.name)
+                            onProgress(ModuleProgress(id,UUID.randomUUID().toString(),ModulePhase.PREPARING,
+                                detail="R549 OWNER_INSTALL_SKIPPED ORIGINAL_GENERATION=VERIFIED DIAGNOSTIC_ONLY"))
+                            continue
+                        }
                         // Existing complete owners are already fully seal-verified by ready().
                         // No install, copy, or repeated compilation on a resumed stage.
                         if(resume!=null && IsolatedModuleInstallerV3.ready(app,id,migrationStage=candidate)){
@@ -456,6 +533,9 @@ internal class R540MigrationStage private constructor(private val home:File) {
                     require(R549UpdateTransaction.read(candidateHome)==updateRecord)
                     require(R549EngineInputPlan.read(candidateHome,updateIdentity)==expectedPlan){"R549_ENGINE_INPUT_PLAN_CHANGED"}
                 }
+                if(referencedOwners.isNotEmpty())require(candidate.verifyMixed(app,requireNotNull(expectedPlan)){
+                    job.ensureActive();control.checkpoint()
+                }==referencedOwners){"R549_MIXED_ROUTE_CHANGED"}
                 onStep("R549_PREPARATION_JOURNAL_COMPLETE")
                 candidate // not ACTIVE, not a full offline acceptance result
             }

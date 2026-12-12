@@ -23,6 +23,8 @@ internal object R545ExpoRetry {
         RuntimeMutationLock.acquire(requireNotNull(home.parentFile)).use{
             check()
             stage.requireUnselected(app)
+            R549MixedGeneration.requireNotReferenced(home,owner)
+            require(R549MixedGeneration.read(home)?.refs?.none{it.owner==owner}!=false){"R549_REFERENCED_OWNER_READ_ONLY"}
             if(IsolatedModuleInstallerV3.ready(app,owner,migrationStage=stage))return false
             val base=RecoveryPathAnchor.checkedAndroidPath(File(home,"isolated-modules-v1/expo_react_native"))
             if(!Files.exists(base.toPath(),nf))return false

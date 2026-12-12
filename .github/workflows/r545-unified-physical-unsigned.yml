@@ -256,3 +256,5 @@ jobs:
 # R549 verified prior-pin atomic file replacement, retained source and conflict tests.
 
 # R549 persist and revalidate exact current-APK donor fixture receipts, no activation.
+
+# R549 mixed diagnostic candidate: original generation routing and verified selective install.
