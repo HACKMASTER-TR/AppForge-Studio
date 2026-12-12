@@ -210,3 +210,5 @@ jobs:
 # R548 durable verified cache import COW and retained archive directory sync.
 
 # R548 closed diagnostic archive readback and durable report ordering.
+
+# R548 PTY startup cancellation and descriptor handoff lifecycle.

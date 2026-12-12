@@ -128,6 +128,18 @@ internal object AppForgePtyBridge {
         nativeTerminate(process.processId, process.ownershipToken)
     }
 
+    /** Startup failure only, before a waiter was launched. */
+    fun abortStartup(process:AppForgePtyProcess,adopted:Int){
+        require(adopted in 0..3)
+        nativeAbortStartup(process.processId,process.ownershipToken,
+            if(adopted<1)process.inputFd else -1,
+            if(adopted<2)process.outputFd else -1,
+            if(adopted<3)process.controlFd else -1)
+    }
+
+    private external fun nativeAbortStartup(processId:Int,ownershipToken:Int,
+        inputFd:Int,outputFd:Int,controlFd:Int)
+
     private external fun nativeSpawn(
         executable: String,
         arguments: Array<String>,

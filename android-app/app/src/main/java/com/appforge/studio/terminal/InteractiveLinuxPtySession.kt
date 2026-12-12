@@ -39,6 +39,10 @@ internal class InteractiveLinuxPtySession(
     private var process: AppForgePtyProcess? =
         null
 
+    private val startupGate = PtyStartupGate()
+    // Separate ownership/descriptor transition from slow preparation and IO.
+    private val lifecycleLock = Any()
+
     private var inputDescriptor:
         ParcelFileDescriptor? =
         null
@@ -68,6 +72,7 @@ internal class InteractiveLinuxPtySession(
     val isRunning: Boolean
         get() = running.get()
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     suspend fun start(
         rootfs: File,
         workspace: File,
@@ -76,15 +81,15 @@ internal class InteractiveLinuxPtySession(
         onOutput: (String) -> Unit,
         onExit: (Int) -> Unit
     ) {
-        check(
-            running.compareAndSet(
-                false,
-                true
-            )
-        ) {
-            "Linux PTY oturumu zaten çalışıyor."
+        synchronized(lifecycleLock) {
+            check(!running.get()){"PTY already running"}
+            startupGate.begin()
+            check(running.compareAndSet(false,true))
         }
 
+        var pending:AppForgePtyProcess?=null
+        var adopted=0
+        var handedOff=false
         try {
             withContext(
                 Dispatchers.IO
@@ -136,6 +141,9 @@ internal class InteractiveLinuxPtySession(
                         columns = columns
                     )
 
+                pending=spawned
+                synchronized(lifecycleLock) {
+                startupGate.requireHandoff()
                 process = spawned
 
                 inputDescriptor =
@@ -143,18 +151,21 @@ internal class InteractiveLinuxPtySession(
                         .adoptFd(
                             spawned.inputFd
                         )
+                adopted=1
 
                 outputDescriptor =
                     ParcelFileDescriptor
                         .adoptFd(
                             spawned.outputFd
                         )
+                adopted=2
 
                 controlDescriptor =
                     ParcelFileDescriptor
                         .adoptFd(
                             spawned.controlFd
                         )
+                adopted=3
 
                 inputStream =
                     ParcelFileDescriptor
@@ -192,7 +203,7 @@ internal class InteractiveLinuxPtySession(
                                     )
 
                                 while (
-                                    running.get()
+                                    running.get() && process===spawned
                                 ) {
                                     val count =
                                         reader.read(
@@ -215,34 +226,51 @@ internal class InteractiveLinuxPtySession(
                                 }
                             }
                         }.onFailure {
-                            if (running.get()) {
-                                terminate()
+                            if (running.get() && process===spawned) {
+                                AppForgePtyBridge.terminate(spawned)
                             }
                         }
                     }
 
                 waiterJob =
-                    scope.launch {
+                    scope.launch(start=kotlinx.coroutines.CoroutineStart.ATOMIC) {
                         val exitCode =
                             AppForgePtyBridge
                                 .waitFor(
                                     spawned
                                 )
 
-                        val shouldNotifyExit =
-                            running.getAndSet(false)
-
-                        closeDescriptors()
-
+                        val shouldNotifyExit=synchronized(lifecycleLock) {
+                            if(process!==spawned)false
+                            else {
+                                val notify=running.getAndSet(false)
+                                closeDescriptors()
+                                notify
+                            }
+                        }
                         if (shouldNotifyExit) {
                             onExit(exitCode)
                         }
                     }
+                handedOff=true
+                startupGate.handoff()
+                }
             }
         } catch (error: Throwable) {
-            running.set(false)
-            closeDescriptors()
+            synchronized(lifecycleLock){
+                if(!handedOff){
+                    pending?.let{AppForgePtyBridge.abortStartup(it,adopted)}
+                    running.set(false)
+                    closeDescriptors()
+                }else if(process===pending){
+                    // The waiter owns final reaping even if withContext
+                    // delivers cancellation after successful handoff.
+                    pending?.let{AppForgePtyBridge.terminate(it)}
+                }
+            }
             throw error
+        } finally {
+            synchronized(lifecycleLock){startupGate.finish()}
         }
     }
 
@@ -285,34 +313,41 @@ internal class InteractiveLinuxPtySession(
         withContext(
             Dispatchers.IO
         ) {
-            val descriptor =
-                controlDescriptor
-                    ?: return@withContext false
+            synchronized(lifecycleLock){
+                val descriptor =
+                    controlDescriptor
+                        ?: return@synchronized false
 
-            AppForgePtyBridge.resize(
-                controlFd = descriptor.fd,
-                rows = rows,
-                columns = columns
-            )
+                AppForgePtyBridge.resize(
+                    controlFd = descriptor.fd,
+                    rows = rows,
+                    columns = columns
+                )
+            }
         }
 
     fun terminate() {
-        val owned = process ?: return
-        AppForgePtyBridge.terminate(owned)
+        synchronized(lifecycleLock){
+            startupGate.requestStop()
+            process?.let{AppForgePtyBridge.terminate(it)}
+        }
     }
 
     override fun close() {
-        if (running.getAndSet(false)) {
-            terminate()
+        synchronized(lifecycleLock){
+            startupGate.close()
+            if (running.getAndSet(false)) {
+                terminate()
+            }
+
+            readerJob?.cancel()
+            // Never cancel the sole native reaper before it starts.
+            readerJob = null
+            waiterJob = null
+
+            closeDescriptors()
+            scope.cancel()
         }
-
-        readerJob?.cancel()
-        waiterJob?.cancel()
-        readerJob = null
-        waiterJob = null
-
-        closeDescriptors()
-        scope.cancel()
     }
 
     @Synchronized

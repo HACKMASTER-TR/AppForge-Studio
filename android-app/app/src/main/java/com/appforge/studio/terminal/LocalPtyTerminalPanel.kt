@@ -1514,6 +1514,10 @@ private class LocalInteractivePtySession(
     private var process: AppForgePtyProcess? =
         null
 
+    private val startupGate = PtyStartupGate()
+    // Separate ownership/descriptor transition from slow preparation and IO.
+    private val lifecycleLock = Any()
+
     @Volatile
     private var linuxMode =
         false
@@ -1566,6 +1570,7 @@ private class LocalInteractivePtySession(
     private var waiterJob: Job? =
         null
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     suspend fun start(
         workspace: File,
         rows: Int,
@@ -1573,15 +1578,15 @@ private class LocalInteractivePtySession(
         onOutput: (String) -> Unit,
         onExit: (Int) -> Unit
     ) {
-        check(
-            running.compareAndSet(
-                false,
-                true
-            )
-        ) {
-            "PTY zaten çalışıyor."
+        synchronized(lifecycleLock) {
+            check(!running.get()){"PTY already running"}
+            startupGate.begin()
+            check(running.compareAndSet(false,true))
         }
 
+        var pending:AppForgePtyProcess?=null
+        var adopted=0
+        var handedOff=false
         try {
             withContext(Dispatchers.IO) {
                 val runtimeManager =
@@ -1803,6 +1808,9 @@ private class LocalInteractivePtySession(
                         )
                     }
 
+                pending=spawned
+                synchronized(lifecycleLock) {
+                startupGate.requireHandoff()
                 process = spawned
 
                 if (
@@ -1821,18 +1829,21 @@ private class LocalInteractivePtySession(
                         .adoptFd(
                             spawned.inputFd
                         )
+                adopted=1
 
                 outputDescriptor =
                     ParcelFileDescriptor
                         .adoptFd(
                             spawned.outputFd
                         )
+                adopted=2
 
                 controlDescriptor =
                     ParcelFileDescriptor
                         .adoptFd(
                             spawned.controlFd
                         )
+                adopted=3
 
                 inputStream =
                     ParcelFileDescriptor
@@ -1867,7 +1878,7 @@ private class LocalInteractivePtySession(
                                 val buffer =
                                     CharArray(8_192)
 
-                                while (running.get()) {
+                                while (running.get() && process===spawned) {
                                     val count =
                                         reader.read(buffer)
 
@@ -1933,37 +1944,53 @@ private class LocalInteractivePtySession(
                              * failure while active terminates the PTY and lets waiterJob own
                              * the final cleanup/onExit path.
                              */
-                            if (running.get()) {
-                                terminate()
+                            if (running.get() && process===spawned) {
+                                AppForgePtyBridge.terminate(spawned)
                             }
                         }
                     }
 
                 waiterJob =
-                    scope.launch {
+                    scope.launch(start=kotlinx.coroutines.CoroutineStart.ATOMIC) {
                         val exitCode =
                             AppForgePtyBridge
                                 .waitFor(
                                     spawned
                                 )
 
-                        val shouldNotifyExit =
-                            running.getAndSet(false)
-
-                        closeDescriptors()
-
+                        val shouldNotifyExit=synchronized(lifecycleLock) {
+                            if(process!==spawned)false
+                            else {
+                                val notify=running.getAndSet(false)
+                                closeDescriptors()
+                                closeGitCredentialLease()
+                                notify
+                            }
+                        }
                         if (shouldNotifyExit) {
                             onExit(exitCode)
                         }
-
-                        closeGitCredentialLease()
                     }
+                handedOff=true
+                startupGate.handoff()
+                }
             }
         } catch (error: Throwable) {
-            running.set(false)
-            closeDescriptors()
-            closeGitCredentialLease()
+            synchronized(lifecycleLock){
+                if(!handedOff){
+                    pending?.let{AppForgePtyBridge.abortStartup(it,adopted)}
+                    running.set(false)
+                    closeDescriptors()
+                    closeGitCredentialLease()
+                }else if(process===pending){
+                    // The waiter owns final reaping even if withContext
+                    // delivers cancellation after successful handoff.
+                    pending?.let{AppForgePtyBridge.terminate(it)}
+                }
+            }
             throw error
+        } finally {
+            synchronized(lifecycleLock){startupGate.finish()}
         }
     }
 
@@ -1996,15 +2023,17 @@ private class LocalInteractivePtySession(
         columns: Int
     ): Boolean =
         withContext(Dispatchers.IO) {
-            val descriptor =
-                controlDescriptor
-                    ?: return@withContext false
+            synchronized(lifecycleLock){
+                val descriptor =
+                    controlDescriptor
+                        ?: return@synchronized false
 
-            AppForgePtyBridge.resize(
-                controlFd = descriptor.fd,
-                rows = rows,
-                columns = columns
-            )
+                AppForgePtyBridge.resize(
+                    controlFd = descriptor.fd,
+                    rows = rows,
+                    columns = columns
+                )
+            }
         }
 
     fun currentWorkingDirectory(): File? {
@@ -2022,25 +2051,28 @@ private class LocalInteractivePtySession(
     }
 
     fun terminate() {
-        process?.let {
-            AppForgePtyBridge
-                .terminate(it)
+        synchronized(lifecycleLock){
+            startupGate.requestStop()
+            process?.let{AppForgePtyBridge.terminate(it)}
         }
     }
 
     override fun close() {
-        if (running.getAndSet(false)) {
-            terminate()
+        synchronized(lifecycleLock){
+            startupGate.close()
+            if (running.getAndSet(false)) {
+                terminate()
+            }
+
+            readerJob?.cancel()
+            // Never cancel the sole native reaper before it starts.
+            readerJob = null
+            waiterJob = null
+
+            closeDescriptors()
+            closeGitCredentialLease()
+            scope.cancel()
         }
-
-        readerJob?.cancel()
-        waiterJob?.cancel()
-        readerJob = null
-        waiterJob = null
-
-        closeDescriptors()
-        closeGitCredentialLease()
-        scope.cancel()
     }
 
     @Synchronized

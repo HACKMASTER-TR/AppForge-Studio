@@ -317,3 +317,17 @@ Java_com_appforge_studio_terminal_AppForgePtyBridge_nativeTerminate(
     (void)env; (void)thiz;
     pty_guard_terminate((pid_t)process_id, token);
 }
+
+/* Called only for an unreturned-to-waiter startup. The descriptor list
+ * contains exclusively the raw descriptors not yet adopted by Kotlin. */
+JNIEXPORT void JNICALL
+Java_com_appforge_studio_terminal_AppForgePtyBridge_nativeAbortStartup(
+    JNIEnv *env, jobject thiz, jint process_id, jint token,
+    jint input_fd, jint output_fd, jint control_fd
+) {
+    (void)env; (void)thiz;
+    pty_guard_abort((pid_t)process_id, token);
+    if (input_fd >= 0) close(input_fd);
+    if (output_fd >= 0) close(output_fd);
+    if (control_fd >= 0) close(control_fd);
+}

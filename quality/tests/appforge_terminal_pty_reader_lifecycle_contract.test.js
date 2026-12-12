@@ -42,7 +42,7 @@ test(
 
       assert.match(
         reader,
-        /\.onFailure\s*\{[\s\S]*?if\s*\(\s*running\.get\(\)\s*\)\s*\{\s*terminate\(\)\s*\}/
+        /\.onFailure\s*\{[\s\S]*?if \(running.get\(\) && process===spawned\) \{\s*AppForgePtyBridge.terminate\(spawned\)\s*\}/
       );
 
       assert.doesNotMatch(
@@ -61,7 +61,7 @@ test(
 
       assert.match(
         source,
-        /val shouldNotifyExit\s*=\s*running\.getAndSet\(false\)/
+        /val shouldNotifyExit=synchronized\(lifecycleLock\)[\s\S]*?running.getAndSet\(false\)/
       );
 
       assert.match(
