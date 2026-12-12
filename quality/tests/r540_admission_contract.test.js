@@ -245,8 +245,11 @@ test('R540 terminal preparation and matrix results queue automatic clipboard cop
  assert.match(s,/publishR540Report\("R540_PREPARATION=PASS/);
  assert.match(s,/publishR540Report\("R540_PREPARATION=CANCELED/);
  const offline=s.slice(s.indexOf('fun startR540Offline('),s.indexOf('fun lifecycle('));
- const canceled=offline.slice(offline.indexOf('catch(e:CancellationException)'),offline.indexOf('catch(e:Exception)'));
- // The start-service catch is RuntimeException, so the first Exception catch here is the terminal failure branch.
+ const cancelStart=offline.indexOf('catch(e:CancellationException)');
+ const cancelEnd=offline.indexOf('catch(e:Exception)',cancelStart);
+ assert.ok(cancelStart>=0 && cancelEnd>cancelStart);
+ const canceled=offline.slice(cancelStart,cancelEnd);
+ // Preflight also has an Exception catch; find the terminal failure catch after cancellation.
  assert.match(canceled,/publishR540Report\(buildString\{[\s\S]*?appendLine\("R540_BUILD_MATRIX=CANCELED"\)/);
  assert.match(canceled,/appendLine\("R540_CANCEL_REASON="\+reason\)/);
  assert.match(canceled,/appendLine\("R540_LAST_STEP="\+current\)/);
@@ -534,4 +537,17 @@ test('R549 donor probe is separately timed, offline, and non-promotable',()=>{
  assert.match(probe,/R549_DONOR_ORIGINALS_UNCHANGED=PASS/);
  assert.match(probe,/ROOT_REUSE=NOT_AUTHORIZED/);
  assert.doesNotMatch(probe,/recordEvidence\(|recordGenerationReferences\(|R548MatrixCheckpoint\.open|\.select\(/);
+});
+
+test('R549 offline crash diagnostics preserve prior attempt breadcrumbs and foreground clipboard delivery',()=>{
+ const ui=readFileSync(new URL('../../android-app/app/src/main/java/com/appforge/studio/OfflineBuildPackScreen.kt',import.meta.url),'utf8');
+ const journal=read('R549CrashJournal.kt');
+ const offline=ui.slice(ui.indexOf('fun startR540Offline('),ui.indexOf('fun startR549SelectionRehearsal('));
+ assert.ok(offline.indexOf('R549CrashJournal.begin(app,token,stageId,diagnosticMode)')>=0);
+ assert.ok(offline.indexOf('R549CrashJournal.begin(app,token,stageId,diagnosticMode)')<offline.indexOf('R540OfflineService.start(app,token)'));
+ assert.match(offline,/catch\(e:Error\)\{[\s\S]*?terminalBestEffort\(app,token,"FATAL",e\)[\s\S]*?throw e/);
+ assert.match(journal,/getHistoricalProcessExitReasons\(app.packageName,0,16\)/);
+ assert.match(journal,/editor.commit\(\)/);
+ assert.match(ui,/queueCrashDiagnostic\(report,true\)/);
+ assert.match(ui,/Son kapanış \/ çökme teşhisini kopyala/);
 });
