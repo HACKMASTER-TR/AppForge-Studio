@@ -238,3 +238,5 @@ jobs:
 # R549 observed per-engine installer input fingerprints and conservative delta report.
 
 # R549 owned candidate scratch recovery after confirmed reboot.
+
+# R549 journal-bound input revalidation before resume and evidence; no cross-APK root reuse.

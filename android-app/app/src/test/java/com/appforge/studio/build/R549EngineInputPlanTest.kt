@@ -19,6 +19,25 @@ class R549EngineInputPlanTest{
         assertTrue(R549EngineInputPlan.compare(null,next).values.all{it==R549EngineInputPlan.Difference.NO_BASELINE})
         assertEquals(R549EngineInputPlan.fingerprint(listOf("a","b")),R549EngineInputPlan.fingerprint(listOf("b","a","a")))
     }
+    @Test fun currentPlanGateRejectsMissingChangedAndMismatchedIdentity(){
+        val outer=Files.createTempDirectory("r549-engine-current").toFile()
+        try{
+            val home=File(outer,"r540-migration-v1/stage-00000000-0000-0000-0000-000000000001").apply{mkdirs()}
+            val p=plan()
+            var captured=false
+            assertTrue(runCatching{R549EngineInputPlan.requireCurrent(home,identity){captured=true;p}}.isFailure)
+            assertFalse(captured)
+            R549EngineInputPlan.record(home,identity,p)
+            assertEquals(p,R549EngineInputPlan.requireCurrent(home,identity){p})
+            val changed=p.copy(rows=p.rows.map{if(it.owner==OfflineModuleId.NODE_WEB)it.copy(digest="f".repeat(64)) else it})
+            assertTrue(runCatching{R549EngineInputPlan.requireCurrent(home,identity){changed}}.isFailure)
+            assertTrue(runCatching{R549EngineInputPlan.requireCurrent(home,identity){p.copy(apk="e".repeat(64))}}.isFailure)
+            assertTrue(runCatching{R549EngineInputPlan.requireCurrent(home,identity){
+                File(home,"r549-engine-inputs-v1.txt").delete()
+                p
+            }}.isFailure)
+        }finally{outer.deleteRecursively()}
+    }
     @Test fun persistedPlanBindsJournalIdentityAndRejectsReplacement(){
         val outer=Files.createTempDirectory("r549-engine-inputs").toFile()
         try{

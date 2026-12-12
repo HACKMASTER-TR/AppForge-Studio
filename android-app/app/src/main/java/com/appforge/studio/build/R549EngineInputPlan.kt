@@ -125,6 +125,18 @@ internal object R549EngineInputPlan {
         require(raw==encode(p));bind(p,identity)
         return p
     }
+    /** A matching observed plan is necessary, never sufficient for root reuse.
+     * The caller must separately verify the journal, owner readiness and evidence.
+     * Missing ledgers in journaled candidates are not silently reconstructed. */
+    internal fun requireCurrent(home:File,identity:R549UpdateTransaction.Identity,current:()->Plan):Plan{
+        val persisted=requireNotNull(read(home,identity)){"R549_ENGINE_INPUT_PLAN_MISSING"}
+        val observed=current()
+        bind(observed,identity)
+        validate(observed)
+        require(persisted==observed){"R549_ENGINE_INPUTS_CHANGED"}
+        require(read(home,identity)==persisted){"R549_ENGINE_INPUT_PLAN_CHANGED"}
+        return persisted
+    }
     internal fun record(home:File,identity:R549UpdateTransaction.Identity,plan:Plan){
         bind(plan,identity)
         val f=file(home)

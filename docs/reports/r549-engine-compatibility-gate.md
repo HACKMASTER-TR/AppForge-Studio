@@ -1,0 +1,3 @@
+# R549 journal-bound engine input revalidation
+
+Journaled candidates must have a matching persisted observed-input plan before resume (including already-complete transactions) and full matrix evidence. Missing, changed, or identity-mismatched plans fail closed; no replacement ledger is inferred. The persisted plan is checked again after preparation/evidence. Pre-journal diagnostic stages retain their existing path. The existing independent per-owner readiness, archive/tool projection and APK-bound evidence checks remain required. This is a necessary compatibility gate, not a full installer dependency closure, cross-APK installed-root reuse, promotion, or deletion authority. CI and physical acceptance are still required.

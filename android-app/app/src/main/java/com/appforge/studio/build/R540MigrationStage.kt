@@ -78,8 +78,12 @@ internal class R540MigrationStage private constructor(private val home:File) {
         val app=context.applicationContext
         val inputs=linkedMapOf<String,String>()
         val transaction=R549UpdateTransaction.read(checkedHome(app))
-        if(transaction!=null)R549UpdateTransaction.requireCompleteIdentity(transaction,
-            R549UpdateTransaction.identity(app,canceled))
+        val verifiedPlan=transaction?.let{
+            R549UpdateTransaction.requireCompleteIdentity(it,R549UpdateTransaction.identity(app,canceled))
+            R549EngineInputPlan.requireCurrent(checkedHome(app),it.identity){
+                R549EngineInputPlan.capture(app,it.identity,canceled)
+            }
+        }
         for(id in order) {
             canceled()
             when(id) {
@@ -107,6 +111,7 @@ internal class R540MigrationStage private constructor(private val home:File) {
         if(transaction!=null){
             require(inputs.getValue("STUDIO_APK")==transaction.identity.apk){"R549_UPDATE_APK_CHANGED"}
             require(R549UpdateTransaction.read(checkedHome(app))==transaction){"R549_UPDATE_RECORD_CHANGED"}
+            require(R549EngineInputPlan.read(checkedHome(app),transaction.identity)==verifiedPlan){"R549_ENGINE_INPUT_PLAN_CHANGED"}
             R549UpdateTransaction.requireCompleteIdentity(transaction,R549UpdateTransaction.identity(app,canceled))
         }
         return inputs
@@ -275,6 +280,12 @@ internal class R540MigrationStage private constructor(private val home:File) {
                         R549UpdateTransaction.read(reopen(app,it).checkedHome(app))
                     },updateIdentity)
                 }
+                // Check the persisted inputs before any network or owner reuse.
+                val resumePlan=updateRecord?.let{
+                    R549EngineInputPlan.requireCurrent(requireNotNull(resume).checkedHome(app),updateIdentity){
+                        R549EngineInputPlan.capture(app,updateIdentity){job.ensureActive();control.checkpoint()}
+                    }
+                }
                 // A complete identical journal is not enough: independently
                 // check all owners again. No tool acquisition or new root
                 // creation is needed when every existing owner is still ready.
@@ -291,6 +302,7 @@ internal class R540MigrationStage private constructor(private val home:File) {
                     R549UpdateTransaction.requireCompleteIdentity(requireNotNull(updateRecord),
                         R549UpdateTransaction.identity(app){job.ensureActive();control.checkpoint()})
                     require(R549UpdateTransaction.read(resume.checkedHome(app))==updateRecord)
+                    require(R549EngineInputPlan.read(resume.checkedHome(app),updateIdentity)==resumePlan){"R549_ENGINE_INPUT_PLAN_CHANGED"}
                     onStep("R549_EXISTING_COMPLETE_NO_INSTALL")
                     return@use resume
                 }
@@ -342,6 +354,7 @@ internal class R540MigrationStage private constructor(private val home:File) {
                 }
                 val candidate=resume ?: create(app)
                 val candidateHome=candidate.checkedHome(app)
+                var expectedPlan=resumePlan
                 if(resume==null){
                     // A static pin comparison is informative only. The existing
                     // acquisition paths still verify each object before reuse.
@@ -362,11 +375,9 @@ internal class R540MigrationStage private constructor(private val home:File) {
                     }
                     updateRecord=R549UpdateTransaction.begin(candidateHome,updateIdentity)
                     R549EngineInputPlan.record(candidateHome,updateIdentity,plan)
+                    expectedPlan=plan
                 }else if(updateRecord!=null){
-                    val existingPlan=R549EngineInputPlan.read(candidateHome,updateIdentity)
-                    if(existingPlan!=null)require(existingPlan==R549EngineInputPlan.capture(app,updateIdentity){
-                        job.ensureActive();control.checkpoint()
-                    }){"R549_ENGINE_INPUTS_CHANGED"}
+                    require(R549EngineInputPlan.read(candidateHome,updateIdentity)==expectedPlan){"R549_ENGINE_INPUT_PLAN_CHANGED"}
                 }
                 fun recordReady(id:OfflineModuleId){
                     updateRecord=updateRecord?.let{R549UpdateTransaction.completeOwner(candidateHome,it,id)}
@@ -403,6 +414,7 @@ internal class R540MigrationStage private constructor(private val home:File) {
                     R549UpdateTransaction.requireCompleteIdentity(requireNotNull(updateRecord),
                         R549UpdateTransaction.identity(app){job.ensureActive();control.checkpoint()})
                     require(R549UpdateTransaction.read(candidateHome)==updateRecord)
+                    require(R549EngineInputPlan.read(candidateHome,updateIdentity)==expectedPlan){"R549_ENGINE_INPUT_PLAN_CHANGED"}
                 }
                 onStep("R549_PREPARATION_JOURNAL_COMPLETE")
                 candidate // not ACTIVE, not a full offline acceptance result
