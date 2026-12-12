@@ -47,7 +47,7 @@ internal object R549ArchiveProjection {
     private fun encode(rows:List<Row>):String=rows.joinToString("\n",postfix="\n"){
         listOf(it.name,it.sha,it.bytes.toString(),it.mode).joinToString("\t")
     }
-    private fun read(root:File,pins:List<R70SharedArchives.Pin>):List<Row>{
+    internal fun read(root:File,pins:List<R70SharedArchives.Pin>):List<Row>{
         RecoveryPathAnchor.check(root)
         val marker=File(root,MARKER)
         RecoveryPathAnchor.check(marker)

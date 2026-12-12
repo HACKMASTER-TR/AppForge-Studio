@@ -74,6 +74,7 @@ internal object R544StoragePlan {
                 val references=R548ToolReferencePlan.analyze(all,protectedInodes,canceled)
                 val archives=R548ArchiveRetentionReview.report(RecoveryPathAnchor.checkedAndroidPath(context.noBackupFilesDir),
                     R70SharedArchives.pins(context),stages,selection,canceled)
+                val projectedRetention=R549ReferenceCensus.report(context,stages,selection,canceled)
                 require(R540MigrationStage.existingStageIds(context)==stages &&
                     R540SelectionStore(home.parentFile!!).read()==selection){"R548_STAGE_SET_CHANGED"}
                 buildString {
@@ -98,6 +99,7 @@ internal object R544StoragePlan {
                     appendLine("R549_PROJECTED_STORE_SCOPE=REFERENCED_OBJECTS_ONLY GC=DISABLED")
                     references.lines().forEach{appendLine(it)}
                     archives.forEach{appendLine(it)}
+                    projectedRetention.forEach{appendLine(it)}
                     appendLine("USER_DATA_MUTATION=NO")
                     appendLine("ROOT_MUTATION=NO")
                     appendLine("ACTIVATION=NO")
