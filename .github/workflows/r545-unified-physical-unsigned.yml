@@ -262,3 +262,5 @@ jobs:
 # R549 isolated atomic selection and rollback rehearsal, bound full matrix and mixed route.
 
 # R549 bounded candidate object reachability review and exact raw object GC plan.
+
+# R549 explicit candidate CAS cleanup, full plan revalidation and partial result accounting.

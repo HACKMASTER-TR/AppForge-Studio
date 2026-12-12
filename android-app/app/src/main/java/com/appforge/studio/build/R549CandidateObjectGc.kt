@@ -12,7 +12,7 @@ import java.nio.file.FileVisitResult
 import java.nio.file.attribute.BasicFileAttributes
 
 /**
- * Candidate-only GC eligibility, deliberately review-only in this APK.
+ * Candidate-only GC eligibility and explicitly confirmed, revalidated apply.
  * Never infer ownership of the shared archive store, legacy CAS, compressed
  * unknown objects, scratch, a partially installed stage or a quarantine.
  * Every retained stage is a root of reachability, not just selection.current.
@@ -24,6 +24,23 @@ internal object R549CandidateObjectGc {
     private const val MARKER=".r549-tool-projection-v1.json"
     internal data class ObjectRow(val sha:String,val bytes:Long)
     internal data class Plan(val candidates:List<ObjectRow>,val protected:Int,val unknown:Int)
+    internal data class Preview(val stages:List<String>,val active:R540SelectionStore.State,
+        val rehearsal:R540SelectionStore.State,val refs:Set<String>,val plan:Plan){
+        val bytes:Long get()=plan.candidates.sumOf{it.bytes}
+        fun report()=buildString{
+            appendLine("R549_GC_REVIEW=PASS")
+            appendLine("R549_GC_SCOPE=CANDIDATE_RAW_TOOL_OBJECTS_ONLY")
+            appendLine("R549_GC_STAGES_PROTECTED="+stages.size)
+            appendLine("R549_GC_REFERENCED_PROTECTED="+plan.protected)
+            appendLine("R549_GC_UNKNOWN_PROTECTED="+plan.unknown)
+            appendLine("R549_GC_ELIGIBLE_OBJECTS="+plan.candidates.size)
+            appendLine("R549_GC_ELIGIBLE_LOGICAL_BYTES="+bytes)
+            appendLine("R549_GC_SHARED_ARCHIVES=PROTECTED")
+            appendLine("R549_GC_DELETION=EXPLICIT_CONFIRMATION_REQUIRED")
+            appendLine("DELETE=NO")
+        }
+    }
+    internal data class Removal(val objects:Int,val logicalBytes:Long)
     internal fun plan(dir:File,refs:Set<String>,check:()->Unit={}):Plan{
         RecoveryPathAnchor.check(dir)
         require(refs.all{digest.matches(it)})
@@ -122,7 +139,7 @@ internal object R549CandidateObjectGc {
         require(seen==markers)
         return refs
     }
-    internal fun review(context:Context,check:()->Unit={}):String{
+    private fun <T> checked(context:Context,check:()->Unit,action:(File,Preview)->T):T{
         check(BuildConfig.DEBUG)
         val app=context.applicationContext
         return BuildModuleUsage.mutationLease().use{
@@ -135,23 +152,61 @@ internal object R549CandidateObjectGc {
                 val rehearsal=R540SelectionStore(family,rehearsal=true).read()
                 require(listOfNotNull(active.current,active.previous,rehearsal.current,rehearsal.previous).all{it.stage in stages})
                 val refs=references(app,family,stages,check)
-                val result=plan(R549ToolProjection.directory(app),refs,check)
+                val dir=R549ToolProjection.directory(app)
+                val result=plan(dir,refs,check)
                 require(R540MigrationStage.existingStageIds(app)==stages &&
                     R540SelectionStore(family).read()==active && R540SelectionStore(family,rehearsal=true).read()==rehearsal)
                 R549ScratchLifecycle.requireNoDiagnosticScratch(app)
-                buildString{
-                    appendLine("R549_GC_REVIEW=PASS")
-                    appendLine("R549_GC_SCOPE=CANDIDATE_RAW_TOOL_OBJECTS_ONLY")
-                    appendLine("R549_GC_STAGES_PROTECTED="+stages.size)
-                    appendLine("R549_GC_REFERENCED_PROTECTED="+result.protected)
-                    appendLine("R549_GC_UNKNOWN_PROTECTED="+result.unknown)
-                    appendLine("R549_GC_ELIGIBLE_OBJECTS="+result.candidates.size)
-                    appendLine("R549_GC_ELIGIBLE_LOGICAL_BYTES="+result.candidates.sumOf{it.bytes})
-                    appendLine("R549_GC_SHARED_ARCHIVES=PROTECTED")
-                    appendLine("R549_GC_DELETION=DISABLED")
-                    appendLine("DELETE=NO")
-                }
+                check()
+                action(dir,Preview(stages,active,rehearsal,refs,result))
             }
+        }
+    }
+    internal fun preview(context:Context,check:()->Unit={}):Preview=checked(context,check){_,preview->preview}
+    internal fun review(context:Context,check:()->Unit={}):String=preview(context,check).report()
+
+    /** Internal primitive, used only under both leases after full reference
+     * verification. Never accepts a path from a user or a clipboard report.
+     * Validate the complete batch before the first unlink, and each object
+     * again just before unlink. Partial cancellation only removes proven
+     * unreferenced objects; a later apply requires a new preview. */
+    internal fun removeReviewed(dir:File,refs:Set<String>,approved:Plan,userApproved:Boolean,
+        check:()->Unit={},removed:(ObjectRow)->Unit={}):Removal{
+        require(userApproved){"R549_GC_EXPLICIT_CONSENT_REQUIRED"}
+        require(plan(dir,refs,check)==approved){"R549_GC_PREVIEW_CHANGED"}
+        val hasher=R525Digest.FileHasher()
+        fun verify(row:ObjectRow):File{
+            check()
+            require(digest.matches(row.sha) && row.sha !in refs && row.bytes in 1..MAX)
+            val f=File(dir,row.sha)
+            RecoveryPathAnchor.check(f)
+            require(Files.isRegularFile(f.toPath(),nf) && f.length()==row.bytes &&
+                hasher.sha(f,check)==row.sha){"R549_GC_OBJECT_CHANGED"}
+            return f
+        }
+        for(row in approved.candidates)verify(row)
+        var count=0
+        var bytes=0L
+        for(row in approved.candidates){
+            val f=verify(row)
+            check()
+            Files.delete(f.toPath())
+            count++
+            bytes=Math.addExact(bytes,row.bytes)
+            removed(row)
+            RuntimeFileClone.sync(dir,true)
+        }
+        val after=plan(dir,refs,check)
+        require(after==approved.copy(candidates=emptyList())){"R549_GC_POSTCHECK_CHANGED"}
+        return Removal(count,bytes)
+    }
+    internal fun apply(context:Context,approved:Preview,userApproved:Boolean,check:()->Unit={},
+        removed:(ObjectRow)->Unit={}):Removal{
+        require(userApproved){"R549_GC_EXPLICIT_CONSENT_REQUIRED"}
+        return checked(context,check){dir,current->
+            require(current==approved){"R549_GC_PREVIEW_CHANGED"}
+            require(dir.name==R549ToolProjection.DIRECTORY)
+            removeReviewed(dir,current.refs,current.plan,true,check,removed)
         }
     }
 }

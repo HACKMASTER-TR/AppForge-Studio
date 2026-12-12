@@ -417,10 +417,12 @@ internal object ModuleInstallOperations {
         }
     }
 
+    val r549GcPreview=kotlinx.coroutines.flow.MutableStateFlow<R549CandidateObjectGc.Preview?>(null)
     @OptIn(ExperimentalCoroutinesApi::class)
     @Synchronized fun startR549ObjectReview(context:android.content.Context){
         if(busy.value || !BuildConfig.DEBUG)return
         val app=context.applicationContext
+        r549GcPreview.value=null
         r540Timing=R540OperationTiming("REFERENCE_GC_REVIEW",android.os.SystemClock::elapsedRealtime)
         startedAt.value=android.os.SystemClock.elapsedRealtime()
         installTarget.value=null;completedInstall.value=null;diagnosticOperation.value=null
@@ -430,14 +432,50 @@ internal object ModuleInstallOperations {
         job=scope.launch(start=CoroutineStart.ATOMIC){
             try{
                 val coroutine=currentCoroutineContext()
-                val report=R549CandidateObjectGc.review(app){coroutine.ensureActive();downloadControl.checkpoint()}
-                publishR540Report(report)
+                val preview=R549CandidateObjectGc.preview(app){coroutine.ensureActive();downloadControl.checkpoint()}
+                r549GcPreview.value=preview
+                publishR540Report(preview.report())
                 r540Result.value="Referans denetimi: PASS • Silme yapılmadı"
             }catch(e:CancellationException){
                 publishR540Report("R549_GC_REVIEW=CANCELED\nDELETE=NO")
                 r540Result.value="Referans denetimi durduruldu"
             }catch(e:Exception){
                 r540Failure(app,"REFERENCE_GC_REVIEW",null,e)
+            }finally{
+                busy.value=false;r540Prefetch.value=false;r540OfflineProgress.value=null;stopPending.value=false
+            }
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Synchronized fun startR549ObjectApply(context:android.content.Context,approved:R549CandidateObjectGc.Preview){
+        if(busy.value || !BuildConfig.DEBUG || r549GcPreview.value!==approved || approved.plan.candidates.isEmpty())return
+        r549GcPreview.value=null
+        val app=context.applicationContext
+        r540Timing=R540OperationTiming("REFERENCE_GC_APPLY",android.os.SystemClock::elapsedRealtime)
+        startedAt.value=android.os.SystemClock.elapsedRealtime()
+        installTarget.value=null;completedInstall.value=null;diagnosticOperation.value=null
+        activeProgress.value=null;busy.value=true;r540Prefetch.value=true;r540OfflineProgress.value=null
+        r540Result.value="Onaylanan nesneler yeniden doğrulanıyor";r540Evidence.value="";r540PendingClipboard.value=null
+        pauseRequested=false;downloadControl=DownloadControl();stopPending.value=false
+        job=scope.launch(start=CoroutineStart.ATOMIC){
+            var count=0;var bytes=0L
+            fun summary(status:String)="R549_GC_APPLY="+status+"\nR549_GC_REMOVED_OBJECTS="+count+
+                "\nR549_GC_REMOVED_LOGICAL_BYTES="+bytes+"\nR549_GC_SHARED_ARCHIVES=PROTECTED\n"
+            try{
+                val coroutine=currentCoroutineContext()
+                val result=R549CandidateObjectGc.apply(app,approved,true,
+                    check={coroutine.ensureActive();downloadControl.checkpoint()},
+                    removed={row->count++;bytes=Math.addExact(bytes,row.bytes)})
+                require(result.objects==count && result.logicalBytes==bytes)
+                publishR540Report(summary("PASS"))
+                r540Result.value="Temizlik tamamlandı • "+count+" nesne"
+            }catch(e:CancellationException){
+                publishR540Report(summary("CANCELED"))
+                r540Result.value="Temizlik durduruldu • Yeni denetim gerekli"
+            }catch(e:Exception){
+                publishR540Report(summary("FAIL")+"ERROR="+e.javaClass.simpleName+"\nDETAIL="+(e.message?:"UNREPORTED")+"\n")
+                r540Result.value="Temizlik durdu • Yeni denetim gerekli"
             }finally{
                 busy.value=false;r540Prefetch.value=false;r540OfflineProgress.value=null;stopPending.value=false
             }
@@ -524,6 +562,8 @@ internal object ModuleInstallOperations {
     var r545RetryExpo by remember{mutableStateOf(false)}
     var r540SdkConsent by remember{mutableStateOf(false)}
     var r540Inspecting by remember{mutableStateOf(false)}
+    val r549GcPreview by ModuleInstallOperations.r549GcPreview.collectAsState()
+    var r549GcConfirm by remember{mutableStateOf<R549CandidateObjectGc.Preview?>(null)}
     var r541Retain by rememberSaveable{mutableStateOf(false)}
     var r541Latest by remember{mutableStateOf<String?>(null)}
     var r541Pending by rememberSaveable{mutableStateOf<String?>(null)}
@@ -1134,6 +1174,10 @@ internal object ModuleInstallOperations {
                 r540Confirm=false
                 ModuleInstallOperations.startR549ObjectReview(context)
             }){Text("Referans kontrollü depolama denetimi — silme yok")}
+            val gc=r549GcPreview
+            if(gc!=null && gc.plan.candidates.isNotEmpty())TextButton(enabled=!busy && !preparing,onClick={
+                r540Confirm=false;r549GcConfirm=gc
+            }){Text("Denetlenen "+gc.plan.candidates.size+" nesneyi temizle")}
         }},
         confirmButton={TextButton(enabled=!busy && !preparing && r540SdkConsent && (r540Stages.isEmpty() || r540Selected!=null || r540Fresh),onClick={
             r540Confirm=false
@@ -1141,6 +1185,16 @@ internal object ModuleInstallOperations {
             ModuleInstallOperations.startR540Prefetch(context,r540Selected,r540SdkConsent,if(r540Fresh)r540Stages.toList() else null,retryInterruptedExpo=r540Selected!=null && r545RetryExpo)
         }){Text(if(r540Fresh)"Yeni aday oluştur" else if(r540Stages.isEmpty())"Hazırla" else "Seçilen adayı sürdür")}},
         dismissButton={TextButton(onClick={r540Confirm=false}){Text("Vazgeç")}})
+    r549GcConfirm?.let{approved->
+        AlertDialog(onDismissRequest={r549GcConfirm=null},
+            title={Text("Sahipsiz aday nesneleri sil")},
+            text={Text(approved.plan.candidates.size.toString()+" doğrulanmış nesne, "+approved.bytes+
+                " mantıksal bayt. Kalıcı silme öncesi tüm referanslar tekrar denetlenir. Aktif/geri alma motorları ve ortak arşivler korunur. Plan değişirse işlem başlamaz.")},
+            confirmButton={TextButton(enabled=!busy && !preparing && r549GcPreview===approved,onClick={
+                r549GcConfirm=null;ModuleInstallOperations.startR549ObjectApply(context,approved)
+            }){Text("Doğrula ve sil")}},
+            dismissButton={TextButton(onClick={r549GcConfirm=null}){Text("Vazgeç")}})
+    }
     val problem=journalError.ifBlank{detail}
     if(problem.isNotBlank()) AlertDialog(onDismissRequest={detail=""},title={Text("Kurulum bildirimi")},
         text={Text(problem)},confirmButton={TextButton(onClick={detail="";ModuleInstallOperations.journalError.value=""}){Text("Kapat")}})
