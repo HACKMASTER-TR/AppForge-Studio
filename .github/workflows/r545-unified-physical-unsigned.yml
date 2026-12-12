@@ -54,6 +54,8 @@ jobs:
         run: |
           bash quality/tests/r548_pty_child_guard_test.sh
           node --test quality/tests/appforge_terminal_native_pty_cleanup_contract.test.js quality/tests/appforge_terminal_pty_lifecycle_contract.test.js quality/tests/appforge_terminal_pty_reader_lifecycle_contract.test.js
+      - name: R548 independent physical export verifier regression
+        run: python3 quality/tests/r548_physical_export_verify_test.py
       - name: Pinned SDK
         shell: bash
         run: |

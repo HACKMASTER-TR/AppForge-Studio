@@ -1,0 +1,5 @@
+# R548 independent physical export review
+Baseline 288ca9dc72b8dae86f66d3bac01bf73fc2313b7a: both CI jobs PASS.
+A standard-library Python verifier independently reads the complete 15-artifact diagnostic ZIP on a host, validates its exact entry set, full diagnostic inputs and project/integration proof, canonical SHA256SUMS, CRC via zipfile, sizes and artifact hashes. It can bind the exact installed signed Studio APK via --studio-apk, and a stage via --stage. No extraction, no execution, no mutation. A self-consistent archive is not authenticated by these checks; physical observations and signer policy remain separate. Tests are synthetic and run in both workflows.
+Usage: python3 quality/tools/r548_verify_physical_export.py /path/to/full-export.zip --studio-apk /path/to/signed-studio.apk
+Next device gate: verify current preparation and all ten builds, export integrity, runtime execution on Samsung and Windows, keyboard/insets, PTY lifecycle, storage and timing. Do not infer physical PASS from a successful review. Installed toolchain compaction, GC, alternative runtime and activation remain deferred until adequate evidence; no automatic deletion or activation.
