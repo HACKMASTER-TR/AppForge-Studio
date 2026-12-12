@@ -304,11 +304,12 @@ internal object ModuleInstallOperations {
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    @Synchronized fun startR540Offline(context:android.content.Context,stageId:String,retainArtifacts:Boolean=false,integrationOnly:Boolean=false,pythonOnly:Boolean=false,expoOnly:Boolean=false) {
+    @Synchronized fun startR540Offline(context:android.content.Context,stageId:String,retainArtifacts:Boolean=false,integrationOnly:Boolean=false,pythonOnly:Boolean=false,expoOnly:Boolean=false,donorProbe:Boolean=false) {
         if(busy.value || !BuildConfig.DEBUG || !android.os.Build.SUPPORTED_ABIS.contains("arm64-v8a"))return
         val app=context.applicationContext
-        require(listOf(integrationOnly,pythonOnly,expoOnly).count{it}<=1)
-        val timing=R540OperationTiming(if(integrationOnly)"TARGETED_INTEGRATION" else if(pythonOnly)"TARGETED_PYTHON" else if(expoOnly)"TARGETED_EXPO" else "OFFLINE_MATRIX",android.os.SystemClock::elapsedRealtime)
+        require(listOf(integrationOnly,pythonOnly,expoOnly,donorProbe).count{it}<=1)
+        require(!donorProbe || !retainArtifacts)
+        val timing=R540OperationTiming(if(integrationOnly)"TARGETED_INTEGRATION" else if(pythonOnly)"TARGETED_PYTHON" else if(expoOnly)"TARGETED_EXPO" else if(donorProbe)"DONOR_PROBE" else "OFFLINE_MATRIX",android.os.SystemClock::elapsedRealtime)
             .trackResources(android.os.SystemClock::uptimeMillis,android.os.Process::getElapsedCpuTime)
         r540Timing=timing
         startedAt.value=android.os.SystemClock.elapsedRealtime()
@@ -340,6 +341,10 @@ internal object ModuleInstallOperations {
                     current=name;timing.step(name)
                     r540Result.value="Hedefli Expo • "+name
                 },onResult={id,row->partial[id.name]=row},checkpoint={downloadControl.checkpoint()}){done,_->r540OfflineProgress.value=done}
+                else if(donorProbe)R539DeviceEvidence.runDonorProbe(app,stage,onStage={name->
+                    current=name;timing.step(name)
+                    r540Result.value="Eski motor uyumluluk testi • "+name
+                },onResult={id,row->partial[id.name]=row},checkpoint={downloadControl.checkpoint()}){done,_->r540OfflineProgress.value=done}
                 else stage.verifyOffline(app,onStage={name->
                     current=name
                     timing.step(name)
@@ -354,6 +359,7 @@ internal object ModuleInstallOperations {
                 r540Result.value=(if(integrationOnly)"Hedefli Node/JNI: "+(if(integration)"PASS" else "FAIL")+" • Tam matris yeniden çalışmadı" else
                     if(pythonOnly)"Hedefli Python: "+(if(report.lineSequence().any{it=="R541_PYTHON_BUILD=PASS"})"PASS" else "FAIL")+" • Tam matris yeniden çalışmadı" else
                     if(expoOnly)"Hedefli Expo: "+(if(report.lineSequence().any{it=="R547_EXPO_BUILD=PASS"})"PASS" else "FAIL")+" • Tam matris yeniden çalışmadı" else
+                    if(donorProbe)"Eski motor uyumluluk testi: "+(if(report.lineSequence().any{it=="R549_DONOR_PROBE=PASS"})"PASS" else "FAIL")+" • "+passed+" motor" else
                     "Çevrimdışı çıktı matrisi: "+passed+"/10 • "+(if(matrix)"PASS" else "FAIL")+" • Entegrasyon: "+(if(integration)"PASS" else "FAIL"))+
                     " • Hedef cihazda çıktı çalıştırma yapılmadı; etkinleştirme yok."
             } catch(e:CancellationException) {
@@ -1058,6 +1064,11 @@ internal object ModuleInstallOperations {
                 r540Confirm=false
                 ModuleInstallOperations.startR540Offline(context,id,expoOnly=true)
             }){Text("Ağlar kapalı — yalnız Expo testi")}
+            if(r540Selected!=null)TextButton(enabled=!busy && !preparing,onClick={
+                val id=requireNotNull(r540Selected)
+                r540Confirm=false
+                ModuleInstallOperations.startR540Offline(context,id,donorProbe=true)
+            }){Text("Ağlar kapalı — eski motor uyumluluğunu test et")}
         }},
         confirmButton={TextButton(enabled=!busy && !preparing && r540SdkConsent && (r540Stages.isEmpty() || r540Selected!=null || r540Fresh),onClick={
             r540Confirm=false

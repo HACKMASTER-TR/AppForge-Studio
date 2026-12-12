@@ -237,6 +237,88 @@ internal object R539DeviceEvidence {
         }
     }
 
+    /** Explicit current-APK donor probe. Only app-authored fixtures in disposable
+     * copies; never rewrite the donor's original full evidence or checkpoints. */
+    internal suspend fun runDonorProbe(context:Context,stage:R540MigrationStage,
+        onStage:(String)->Unit,onResult:(OfflineModuleId,String)->Unit,checkpoint:()->Unit,
+        progress:(Int,Int)->Unit):String{
+        check(BuildConfig.DEBUG)
+        val app=context.applicationContext
+        val networks=requireNotNull(app.getSystemService(ConnectivityManager::class.java))
+        val reconnected=AtomicBoolean(false)
+        val callback=object:ConnectivityManager.NetworkCallback(){
+            override fun onAvailable(network:Network){reconnected.set(true)}
+        }
+        val job=currentCoroutineContext()
+        fun offline(){
+            job.ensureActive();checkpoint()
+            check(!reconnected.get() && networks.allNetworks.isEmpty()){"R541_NETWORK_ON"}
+        }
+        networks.registerNetworkCallback(NetworkRequest.Builder().clearCapabilities().build(),callback)
+        try{
+            offline()
+            return BuildModuleUsage.mutationLease().use{
+                stage.requireUnselected(app)
+                onStage("R549_SCRATCH_RECOVERY")
+                R549ScratchLifecycle.beforeCandidateOperation(app,::offline)
+                val home=stage.checkedHome(app)
+                onStage("R549_DONOR_PROBE_INPUTS")
+                val old=requireNotNull(R549UpdateTransaction.read(home)){"R549_DONOR_JOURNAL_MISSING"}
+                val baseline=requireNotNull(R549EngineInputPlan.read(home,old.identity)){"R549_DONOR_PLAN_MISSING"}
+                val ledger=requireNotNull(R549GenerationReferences.read(home)){"R549_DONOR_LEDGER_MISSING"}
+                val prior=requireNotNull(R549ReferenceResolver.readReport(home)){"R549_DONOR_REPORT_MISSING"}
+                val current=R549UpdateTransaction.identity(app,::offline)
+                require(current.apk!=old.identity.apk){"R549_DONOR_PROBE_REQUIRES_NEW_APK"}
+                val plan=R549EngineInputPlan.capture(app,current,::offline)
+                val audit=R549DonorAudit.inspect(old,baseline,plan,::offline,
+                    guestReady={owner->IsolatedModuleInstallerV3.ready(app,owner,migrationStage=stage)},
+                    sharedReady={owner->OfflineBuildPackManager.moduleReady(app,owner)})
+                val resolved=R549ReferenceResolver.resolve(old,baseline,ledger,prior,plan,audit,::offline,
+                    currentSeal={owner->stage.stableDigest(app,owner,::offline)})
+                val targets=R549DonorProbe.targets(resolved)
+                require(targets.isNotEmpty()){"R549_DONOR_PROBE_NO_MATCH"}
+                val seals=ledger.refs.filter{it.owner in targets}.associate{it.owner to it.seal}
+                fun verify(){
+                    offline();stage.requireUnselected(app)
+                    require(R549UpdateTransaction.identity(app,::offline)==current){"R549_DONOR_PROBE_APK_CHANGED"}
+                    require(R549EngineInputPlan.capture(app,current,::offline)==plan){"R549_DONOR_PROBE_INPUTS_CHANGED"}
+                    require(R549UpdateTransaction.read(home)==old && R549EngineInputPlan.read(home,old.identity)==baseline &&
+                        R549GenerationReferences.read(home)==ledger && R549ReferenceResolver.readReport(home)==prior){"R549_DONOR_PROBE_METADATA_CHANGED"}
+                    for((owner,seal) in seals){
+                        offline()
+                        require(stage.stableDigest(app,owner,::offline)==seal){"R549_DONOR_PROBE_SEAL_CHANGED"}
+                    }
+                }
+                verify()
+                val report=StringBuilder("APPFORGE_R549_DONOR_PROBE_V1\n")
+                report.appendLine("DONOR_STAGE="+home.name)
+                report.appendLine("DONOR_APK="+old.identity.apk)
+                report.appendLine("CURRENT_APK="+current.apk)
+                report.appendLine("CURRENT_RELEASE="+current.manifest)
+                report.appendLine("CURRENT_SIGNATURE="+current.signature)
+                report.appendLine("CURRENT_SEQUENCE="+current.sequence)
+                for(row in resolved)report.appendLine("R549_RESOLVED_"+row.owner.name+"="+row.status.name)
+                for((owner,seal) in seals){
+                    report.appendLine("R549_DONOR_SEAL_"+owner.name+"="+seal)
+                    report.appendLine("R549_CURRENT_INPUT_"+owner.name+"="+plan.rows.single{it.owner==owner}.digest)
+                }
+                report.append(R88ProjectMatrix.run(app,canceled=::offline,selected=targets,strictOffline=true,
+                    migrationStage=stage,onStage={onStage("BUILD_"+it.name)},onResult=onResult,
+                    onArtifact={_,file,_,_->R548ArtifactAudit.inspect(file,::offline).forEach{report.appendLine(it)}}){done,total->progress(done*9/total,10)})
+                onStage("R549_DONOR_PROBE_FINAL_VERIFY")
+                verify()
+                report.appendLine("R549_DONOR_PROBE="+(if(R549DonorProbe.passed(targets,report.toString()))"PASS" else "FAIL"))
+                report.appendLine("R549_DONOR_ORIGINALS_UNCHANGED=PASS")
+                report.appendLine("R540_BUILD_MATRIX=NOT_RUN")
+                report.appendLine("PHYSICAL_ARTIFACT_EXECUTION=NOT_RUN")
+                report.appendLine("R540_ACTIVATION=NOT_AUTHORIZED")
+                report.appendLine("ROOT_REUSE=NOT_AUTHORIZED")
+                progress(10,10)
+                report.toString()
+            }
+        }finally{networks.unregisterNetworkCallback(callback)}
+    }
+
     /** Fixed Python-only evidence; independent archive, no promotion authority. */
     internal suspend fun runPythonOnly(context:Context,stage:R540MigrationStage,
         onStage:(String)->Unit,onResult:(OfflineModuleId,String)->Unit,checkpoint:()->Unit,
