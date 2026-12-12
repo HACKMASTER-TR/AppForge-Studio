@@ -95,7 +95,7 @@ internal object R550Diagnostics {
                 .also{require(it.time>=0 && it.pid>0 && it.cpuMs>=0 && it.heapBytes>=0 && encode(it)==line)}
         }
     }
-    internal fun append(old:List<Event>,event:Event):List<Event>=(old+event).takeLast(LIMIT)
+    internal fun append(old:List<Event>,event:Event):List<Event> = (old+event).takeLast(LIMIT)
     fun event(source:Source,outcome:Outcome,category:Category=Category.NONE,module:OfflineModuleId?=null){
         val app=context?:return
         // Best effort; diagnostic failure cannot block the original operation.

@@ -272,3 +272,5 @@ jobs:
 # R549 crash journal source contract: locate terminal cancellation relative to preflight catch.
 
 # R550 unified local diagnostics center, bounded events and share-safe report export.
+
+# R550 Kotlin generic return type expression body spacing fix.
