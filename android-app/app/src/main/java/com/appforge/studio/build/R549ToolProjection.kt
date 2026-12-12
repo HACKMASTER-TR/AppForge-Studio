@@ -15,7 +15,7 @@ import org.json.JSONObject
  * The original complete tree digest is committed in the compact root's
  * manifest, which is itself covered by the path-stable physical seal.
  * Candidate payloads use a separate namespace inside the existing R87
- * content store: no legacy catalog changes, compression or GC authority.
+ * content store: no legacy catalog changes or GC authority.
  * Never execute a compact root or bind shared blobs into a writable guest.
  */
 internal object R549ToolProjection {
@@ -23,6 +23,9 @@ internal object R549ToolProjection {
     private const val MARKER=".r549-tool-projection-v1.json"
     private const val MAX=2L*1024*1024*1024
     private const val MAX_RECORD=8L*1024*1024
+    private const val MIN=128L*1024
+    private const val COMPRESSION_BUDGET=512L*1024*1024
+    private const val MAX_ENTRIES=8192
     private val nf=LinkOption.NOFOLLOW_LINKS
     private val sha=Regex("[0-9a-f]{64}")
     internal data class Plan(val original:String,val entries:Map<String,RuntimeGenerationStore.Entry>)
@@ -34,11 +37,16 @@ internal object R549ToolProjection {
         require(Files.isDirectory(dir.toPath(),nf))
     }
     internal fun eligible(relative:String,e:RuntimeGenerationStore.Entry):Boolean {
-        if(e.kind!="file" || e.size !in (1024L*1024)..MAX || !sha.matches(e.digest) ||
+        if(e.kind!="file" || e.size !in MIN..MAX || !sha.matches(e.digest) ||
             R259ReviewedTools.category(relative,e.digest,e.size)==null)return false
         val base="opt/appforge-device/"
         // No Ubuntu /usr, dpkg state, .l2s, project caches, transforms,
         // npm writable state, metadata receipts or arbitrary foreign paths.
+        val apt=relative.matches(Regex(base+"apt-snapshot-v1/arm64-"+AptModuleLocks.SNAPSHOT+
+            "/(archives/[a-f0-9]{64}[.]deb|lists/snapshot[.]ubuntu[.]com_ubuntu_[A-Za-z0-9_.-]+)"))
+        // The signed snapshot and deb payloads are recoverable byte objects,
+        // not dpkg state. A digest-named deb must match its own filename.
+        if(apt)return !relative.endsWith(".deb") || relative.substringAfterLast('/').removeSuffix(".deb")==e.digest
         return relative.startsWith(base+"jdk-17/") ||
             relative.startsWith(base+"gradle-") ||
             relative.startsWith("root/.gradle-appforge/caches/modules-2/files-2.1/") ||
@@ -62,7 +70,11 @@ internal object R549ToolProjection {
         File(cas,e.digest).also{require(sha.matches(e.digest));RecoveryPathAnchor.check(it)}
     private fun source(cas:File,e:RuntimeGenerationStore.Entry,canceled:()->Unit,hasher:R525Digest.FileHasher):File{
         val f=objectFile(cas,e)
-        require(Files.isRegularFile(f.toPath(),nf) && f.length()==e.size && hasher.sha(f,canceled)==e.digest){"R549_TOOL_OBJECT_INVALID"}
+        require(Files.isRegularFile(f.toPath(),nf)){"R549_TOOL_OBJECT_INVALID"}
+        if(f.length()==e.size)require(hasher.sha(f,canceled)==e.digest){"R549_TOOL_OBJECT_INVALID"}
+        else require(f.length() in 1 until e.size &&
+            f.inputStream().use{it.read()==0x1f && it.read()==0x8b} &&
+            R91PackedObject.valid(f,e.size,e.digest,canceled=canceled)){"R549_TOOL_OBJECT_INVALID"}
         return f
     }
     private fun file(root:File,relative:String)=File(root,relative).also{
@@ -146,18 +158,22 @@ internal object R549ToolProjection {
             val resolved=runCatching{File(root,rel).canonicalFile}.getOrNull()?:return@mapNotNull null
             if(resolved.toPath().startsWith(root.toPath()) && Files.isRegularFile(resolved.toPath(),nf))key(resolved) else null
         }.toSet()
-        val entries=before.filter{(rel,e)->
+        val eligibleEntries=before.filter{(rel,e)->
             canceled()
             if(rel in protected || !eligible(rel,e))false else {
                 val inode=key(file(root,rel))
                 inode!=null && inode !in protectedKeys && inode !in linked
             }
         }
+        // Keep the largest candidates when the bounded manifest is full.
+        // Unselected files remain private and intact.
+        val entries=eligibleEntries.entries.sortedWith(compareByDescending<Map.Entry<String,RuntimeGenerationStore.Entry>>{it.value.size}
+            .thenBy{it.key}).take(MAX_ENTRIES).associate{it.key to it.value}
         if(entries.isEmpty())return Report(0,0,0)
-        require(entries.size<=8192)
         val plan=Plan(store.treeDigest(before),entries)
         val manifest=encode(plan);require(manifest.size.toLong()<=MAX_RECORD)
         var newBytes=0L
+        var compressionInput=0L
         val hasher=R525Digest.FileHasher()
         for((rel,e) in entries.entries.distinctBy{it.value.digest}){
             canceled()
@@ -172,7 +188,16 @@ internal object R549ToolProjection {
                     require(!Files.exists(dest.toPath(),nf))
                     Files.move(tmp.toPath(),dest.toPath(),StandardCopyOption.ATOMIC_MOVE)
                     RuntimeFileClone.sync(cas,true)
-                    newBytes=Math.addExact(newBytes,e.size)
+                    // Reuse the existing verified gzip codec. Restrict CPU
+                    // cost to a bounded number of likely compressible bytes.
+                    // Already-compressed archives are left raw.
+                    if(e.size>=1024L*1024 && compressionInput+e.size<=COMPRESSION_BUDGET &&
+                        (rel.endsWith(".so") || rel.endsWith(".a") || rel.endsWith("/lib/modules") ||
+                            rel.endsWith(".dll") || rel.endsWith(".exe") || rel.endsWith(".h"))){
+                        compressionInput=Math.addExact(compressionInput,e.size)
+                        R91PackedObject.compress(dest,e.size,e.digest,canceled)
+                    }
+                    newBytes=Math.addExact(newBytes,dest.length())
                 }finally{Files.deleteIfExists(tmp.toPath())}
             }
             require(!Files.isSameFile(source(cas,e,canceled,hasher).toPath(),original.toPath()))

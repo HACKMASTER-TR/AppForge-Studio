@@ -12,7 +12,7 @@ class R549ToolProjectionTest {
             val cas=File(outer,"cas").apply{mkdir()}
             fun root(name:String)=File(outer,name).apply{mkdir()}
             val first=root("first");val second=root("second")
-            val rel="opt/appforge-device/jdk-17/lib/modules"
+            val rel="opt/appforge-device/jdk-17/lib/shared.jar"
             val data=ByteArray(1024*1024){(it%251).toByte()}
             for(r in listOf(first,second))File(r,rel).apply{parentFile!!.mkdirs();writeBytes(data)}
             val original=RuntimeGenerationStore(first).treeDigest(RuntimeGenerationStore(first).snapshot())
@@ -55,6 +55,33 @@ class R549ToolProjectionTest {
             assertTrue(payload.isFile && Files.isSymbolicLink(link.toPath()))
             assertTrue(cas.listFiles()!!.isEmpty())
         }finally{outer.deleteRecursively()}
+    }
+    @Test fun boundedCompressionAndSmallObjectsRestoreExactBytes(){
+        val outer=Files.createTempDirectory("r549-compress").toFile()
+        try{
+            val cas=File(outer,"cas").apply{mkdir()}
+            val root=File(outer,"root").apply{mkdir()}
+            val large="opt/appforge-device/jdk-17/lib/modules"
+            val small="opt/appforge-device/jdk-17/lib/small.jar"
+            val data=ByteArray(1024*1024){(it%7).toByte()}
+            val little=ByteArray(128*1024){(it%31).toByte()}
+            File(root,large).apply{parentFile!!.mkdirs();writeBytes(data)}
+            File(root,small).writeBytes(little)
+            val r=R549ToolProjection.compact(root,cas,emptySet())
+            assertEquals(2,r.files)
+            assertTrue(r.newBytes<r.logicalBytes)
+            assertEquals(2,R549ToolProjection.restore(root,cas).files)
+            assertArrayEquals(data,File(root,large).readBytes())
+            assertArrayEquals(little,File(root,small).readBytes())
+        }finally{outer.deleteRecursively()}
+    }
+    @Test fun aptDigestNamedPayloadAllowedButDpkgStateForbidden(){
+        val sha="a".repeat(64)
+        val e=RuntimeGenerationStore.Entry("file",1024L*1024,sha,false,"OWNER_READ")
+        val prefix="opt/appforge-device/apt-snapshot-v1/arm64-"+AptModuleLocks.SNAPSHOT+"/archives/"
+        assertTrue(R549ToolProjection.eligible(prefix+sha+".deb",e))
+        assertFalse(R549ToolProjection.eligible(prefix+"b".repeat(64)+".deb",e))
+        assertFalse(R549ToolProjection.eligible("var/lib/dpkg/status",e))
     }
     @Test fun changedSharedObjectFailsClosed(){
         val outer=Files.createTempDirectory("r549-tools-tamper").toFile()

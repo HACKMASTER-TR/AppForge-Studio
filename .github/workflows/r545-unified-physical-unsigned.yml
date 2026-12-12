@@ -224,3 +224,5 @@ jobs:
 # R549 protect canonical witness aliases during candidate compaction.
 
 # R549 source contract now verifies complete inventory and both projection gates.
+
+# R549 bounded smaller objects, APT payload projection and verified gzip encoding.
