@@ -446,8 +446,12 @@ internal object IsolatedModuleInstallerV3 {
                 DownloadInstrumentation.install(app, staged)
                 // Use the exact filenames consumed by the unchanged installer.
                 // Each file is SHA-256 checked again before the private stage copy.
+                // Optional independent durable CoW for fresh unpublished
+                // guest archive seeds. Never hardlink a writable root.
+                val seedCache=File(staged,"opt/appforge-device/cache").apply { mkdirs() }
+                val seedReflink=migrationStage!=null && RuntimeFileClone.supported(seedCache)
                 if(androidArchives.isNotEmpty()) {
-                    val cache=File(staged,"opt/appforge-device/cache").apply { mkdirs() }
+                    val cache=seedCache
                     for (archive in androidArchives) {
                         job.ensureActive();control.checkpoint()
                         val source=R70SharedArchives.objectFile(sharedArchiveRoot,archive.sha256)
@@ -456,7 +460,7 @@ internal object IsolatedModuleInstallerV3 {
                             require(VerifiedArtifactCache.matches(destination,archive.sha256,archive.bytes)) {
                                 "R68_STAGE_ARCHIVE_MISMATCH:${archive.name}"
                             }
-                        } else copyToStage(source,destination,archive.sha256)
+                        } else copyToStage(source,destination,archive.sha256,seedReflink)
                     }
                 }
                 var completedUnits=0
@@ -481,7 +485,7 @@ internal object IsolatedModuleInstallerV3 {
                             }
                         }
                     }
-                    seedToolArchive(sharedArchiveRoot, staged, workspace, id, archives.getValue(id))
+                    seedToolArchive(sharedArchiveRoot, staged, workspace, id, archives.getValue(id),seedReflink)
                     val expo58AndroidDependency=migrationStage!=null && target==OfflineModuleId.EXPO_REACT_NATIVE && id==OfflineModuleId.ANDROID_CORE
                     val setupCommands=commands(id,File(staged,
                             "opt/appforge-device/rust-1.100.1/bin/rustc").isFile)
@@ -741,10 +745,10 @@ internal object IsolatedModuleInstallerV3 {
     // This stage is strictly local: if a required archive is missing or changed,
     // copyToStage rejects it. It never silently starts a new network download.
     private fun seedToolArchive(sharedArchiveRoot: File,
-        staged: File, workspace: File, id: OfflineModuleId, archives:List<ToolArchive>) {
+        staged: File, workspace: File, id: OfflineModuleId, archives:List<ToolArchive>,reflink:Boolean=false) {
         val destination = File(staged, "opt/appforge-device/cache").apply { mkdirs() }
         for (archive in archives)
-            copyToStage(R70SharedArchives.objectFile(sharedArchiveRoot,archive.sha256),File(destination,archive.name),archive.sha256)
+            copyToStage(R70SharedArchives.objectFile(sharedArchiveRoot,archive.sha256),File(destination,archive.name),archive.sha256,reflink)
         if (id == OfflineModuleId.RUST) {
             val original = File(workspace, "runtime/apt-snapshot-lock.sh").readText()
             require(original.split("as_configure() {").size == 2)
@@ -753,17 +757,22 @@ internal object IsolatedModuleInstallerV3 {
         }
     }
 
-    private fun copyToStage(source: File, target: File, expectedSha: String) {
+    private fun copyToStage(source: File, target: File, expectedSha: String,reflink:Boolean=false) {
         require(source.isFile && !Files.isSymbolicLink(source.toPath()) &&
             VerifiedModuleDownload.sha(source) == expectedSha)
         require(!target.exists() && !Files.isSymbolicLink(target.toPath()))
         val temp = File(target.parentFile, ".copy-${UUID.randomUUID()}")
         try {
-            FileOutputStream(temp).use { out ->
+            if(reflink && source.length()>=1024L*1024){
+                RuntimeFileClone.copy(source.toPath(),temp.toPath(),true)
+                require(!Files.isSameFile(source.toPath(),temp.toPath()))
+            }else FileOutputStream(temp).use { out ->
                 source.inputStream().use { it.copyTo(out, 65536) }; out.fd.sync()
             }
             require(VerifiedModuleDownload.sha(temp) == expectedSha)
+            require(!Files.exists(target.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS))
             Files.move(temp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            RuntimeFileClone.sync(requireNotNull(target.parentFile),true)
         } finally { if (temp.isFile && !Files.isSymbolicLink(temp.toPath())) temp.delete() }
     }
 

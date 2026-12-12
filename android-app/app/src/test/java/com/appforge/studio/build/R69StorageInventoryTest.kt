@@ -50,6 +50,25 @@ class R69StorageInventoryTest {
             assertTrue(a.isFile && b.isFile && c.isFile)
         } finally {root.deleteRecursively()}
     }
+    @Test fun candidateStagesAreCountedSeparatelyWithoutLegacyCleanupEvidence(){
+        val root=Files.createTempDirectory("r549-inventory").toFile()
+        try{
+            val s1="stage-00000000-0000-0000-0000-000000000001"
+            val s2="stage-00000000-0000-0000-0000-000000000002"
+            fun file(stage:String)=root.resolve("no_backup/r540-migration-v1/$stage/isolated-modules-v1/android_core/rootfs/opt/appforge-device/cache/test.zip")
+            for(f in listOf(file(s1),file(s2))){f.parentFile.mkdirs();f.writeText("same")}
+            val report=R69StorageInventory.scan(root,allocated={0},minDuplicateBytes=1)
+            assertEquals(8L,report.logicalBytes)
+            assertEquals(2,report.byOwner.size)
+            assertEquals(4L,report.byOwner.single{it.name.contains(s1)}.bytes)
+            assertEquals(4L,report.byOwner.single{it.name.contains(s2)}.bytes)
+            assertEquals(8L,report.byCategory.single().bytes)
+            assertEquals(0,report.duplicateGroups)
+            val parts=file(s1).relativeTo(root).invariantSeparatorsPath.split("/")
+            assertEquals("[korumali yol]",R69StorageInventory.evidencePath(parts))
+            assertEquals("CANDIDATE_PROTECTED",R69StorageInventory.evidenceNamespace(parts))
+        }finally{root.deleteRecursively()}
+    }
     @Test fun boundedHashBudgetIsExplicitlyPartial() {
         val root=Files.createTempDirectory("r69-budget").toFile()
         try {

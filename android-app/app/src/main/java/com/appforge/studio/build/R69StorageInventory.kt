@@ -32,12 +32,23 @@ internal object R69StorageInventory {
     private data class Count(var bytes:Long=0,var files:Long=0) {
         fun add(size:Long){bytes=Math.addExact(bytes,size);files++}
     }
+    private val stageId=Regex("stage-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+    private fun candidateOwner(parts:List<String>):String? {
+        if(parts.firstOrNull()!="no_backup" || parts.getOrNull(1)!="r540-migration-v1" ||
+            parts.getOrNull(2)?.let{stageId.matches(it)}!=true || parts.getOrNull(3)!="isolated-modules-v1")return null
+        val owner=parts.getOrNull(4)?.uppercase(java.util.Locale.ROOT)?:return null
+        return owner.takeIf{it in OfflineModuleId.entries.map{id->id.name}}
+    }
     private fun location(parts:List<String>):Location {
         val root=parts.firstOrNull().orEmpty()
         val privateArea=parts.getOrNull(1).orEmpty()
         val isolated=root=="no_backup" && privateArea=="isolated-modules-v1"
         val id=parts.getOrNull(2)?.uppercase(java.util.Locale.ROOT).orEmpty()
+        val candidate=candidateOwner(parts)
         val owner=when {
+            candidate!=null -> "Aday "+parts[2]+" / "+candidate
+            root=="no_backup" && privateArea=="r540-migration-v1" -> "Aday diğer korumalı veriler"
+            root=="no_backup" && privateArea=="r548-matrix-checkpoint-v1" -> "Aday derleme checkpoint"
             isolated -> if(id in OfflineModuleId.entries.map { it.name }) id else "İzole diğer"
             root=="no_backup" && privateArea=="device-build" && parts.getOrNull(2)=="runtime-v3" -> "Ortak Linux"
             root=="no_backup" && privateArea=="offline-build-pack" && parts.getOrNull(2)=="windows-host-v1" -> "Windows Portable Host"
@@ -45,9 +56,12 @@ internal object R69StorageInventory {
             root=="cache" || root=="code_cache" -> "Android önbelleği"
             else -> "Diğer özel uygulama verileri"
         }
+        // Candidate totals are visible, but legacy R69 duplicate evidence
+        // must never turn them into cleanup/packing candidates. Use R544 for
+        // verified, stage-specific duplicate and protected witness analysis.
         val managed=isolated || owner in setOf("Ortak Linux","Windows Portable Host","Ortak arşiv deposu")
         val category=when {
-            !managed -> owner
+            !managed && candidate==null -> owner
             parts.any { it.startsWith(".v3-previous-") || it=="restore-points" } -> "Geri dönüş kopyaları"
             parts.any { it.startsWith(".v3-discard-") } -> "Karantina"
             parts.any { it.startsWith(".v3-stage-") || it=="staging" || it=="stages" } -> "Geçici kurulum alanları"
@@ -65,7 +79,7 @@ internal object R69StorageInventory {
     // app-private absolute paths, or unrecognised names from a guest.
     internal fun evidencePath(parts:List<String>):String {
         val safe=parts.all { it.matches(Regex("[A-Za-z0-9_.+@=-]{1,180}")) && it!="." && it!=".." }
-        if(!safe || parts.firstOrNull()!="no_backup")return "[korumali yol]"
+        if(!safe || parts.firstOrNull()!="no_backup" || parts.getOrNull(1)=="r540-migration-v1")return "[korumali yol]"
         val lastRoot=parts.indexOfLast { it=="rootfs" }
         if(lastRoot>=0) {
             val tail=parts.drop(lastRoot+1).joinToString("/")
@@ -91,6 +105,8 @@ internal object R69StorageInventory {
     internal fun evidenceNamespace(parts:List<String>):String {
         if(parts.firstOrNull()!="no_backup")return "OTHER_PRIVATE"
         val top=parts.getOrNull(1).orEmpty()
+        if(top=="r540-migration-v1")return "CANDIDATE_PROTECTED"
+        if(top=="r548-matrix-checkpoint-v1")return "CHECKPOINT_PROTECTED"
         if(top==R87PersistentContent.DIRECTORY)return when(parts.getOrNull(2)){
             "objects"->"CAS_OBJECT";"blocks-v1"->"CAS_BLOCK";"zip-sources-v1"->"CAS_RETAINED_ARCHIVE";else->"CAS_OTHER"
         }

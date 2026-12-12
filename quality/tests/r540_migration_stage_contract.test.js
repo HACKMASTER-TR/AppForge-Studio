@@ -21,3 +21,21 @@ test('old module callers default to active paths and candidate receipts cannot b
   assert.match(s,/migrationStage.stableDigest\(app,target\)/);
   assert.match(read('IsolatedModuleRuntimeV2.kt'),/layout\(migrationStage\?\.checkedHome\(app\) \?: app.noBackupFilesDir/);
 });
+
+test('R549 explicit unified consent acquires pinned portable host before creating candidate roots',()=>{
+ const s=read('R540MigrationStage.kt');
+ assert.match(s,/BuildModuleUsage.mutationLease\(\)[\s\S]*?onStep\("PREPARE_WINDOWS_PORTABLE"\)[\s\S]*?WindowsPortableHostStore.install\(app,[\s\S]*?R549_WINDOWS_PORTABLE_NOT_READY[\s\S]*?onStep\("STAGE_CREATE"\)/);
+ assert.match(s,/if\(!OfflineBuildPackManager.moduleReady\(app,OfflineModuleId.WINDOWS_PORTABLE\)\)/);
+ assert.match(s,/control.checkpoint\(\)[\s\S]*?acquisitionPending=true/);
+ assert.doesNotMatch(s,/OfflineBuildPackManager.installModules\(/);
+});
+test('R549 candidate archive seeds use optional independent durable COW and retain hash gates',()=>{
+ const s=read('IsolatedModuleInstallerV3.kt');
+ assert.match(s,/migrationStage!=null && RuntimeFileClone.supported\(seedCache\)/);
+ const copy=s.slice(s.indexOf('private fun copyToStage('));
+ assert.match(copy,/VerifiedModuleDownload.sha\(source\) == expectedSha/);
+ assert.match(copy,/RuntimeFileClone.copy\(source.toPath\(\),temp.toPath\(\),true\)/);
+ assert.match(copy,/!Files.isSameFile\(source.toPath\(\),temp.toPath\(\)\)/);
+ assert.match(copy,/VerifiedModuleDownload.sha\(temp\) == expectedSha/);
+ assert.doesNotMatch(copy,/Files.createLink\(/);
+});

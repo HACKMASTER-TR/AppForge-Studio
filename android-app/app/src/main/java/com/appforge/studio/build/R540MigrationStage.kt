@@ -232,6 +232,29 @@ internal class R540MigrationStage private constructor(private val home:File) {
                     }
                     null
                 }
+                // The host is an independently pinned shared prerequisite, not
+                // a candidate guest root. Acquire it under explicit unified
+                // consent before expensive guest installation. Never replace
+                // an unverified existing final host (store enforces this).
+                onStep("PREPARE_WINDOWS_PORTABLE")
+                job.ensureActive();control.checkpoint()
+                if(!OfflineBuildPackManager.moduleReady(app,OfflineModuleId.WINDOWS_PORTABLE)){
+                    val operation=UUID.randomUUID().toString()
+                    DownloadNetwork.configure(app)
+                    DownloadNetwork.prepareJournal()
+                    WindowsPortableHostStore.install(app,onBytes={event->
+                        job.ensureActive();control.checkpoint()
+                        onProgress(event.copy(operationId=operation,acquisitionPending=true))
+                    },onProgress={message->
+                        job.ensureActive();control.checkpoint()
+                        onProgress(ModuleProgress(OfflineModuleId.WINDOWS_PORTABLE,operation,ModulePhase.INSTALLING,
+                            detail=message,acquisitionPending=true))
+                    })
+                }
+                job.ensureActive();control.checkpoint()
+                require(OfflineBuildPackManager.moduleReady(app,OfflineModuleId.WINDOWS_PORTABLE)){
+                    "R549_WINDOWS_PORTABLE_NOT_READY"
+                }
                 onStep("R545_NDK30_SIGNED_PREFLIGHT")
                 R545Ndk30Install.authorize(app)
                 onStep("R545_EXPO_DEBUG_ASSET_PREFLIGHT")
@@ -256,7 +279,7 @@ internal class R540MigrationStage private constructor(private val home:File) {
                     onStep("INSTALL_"+id.name)
                     job.ensureActive();control.checkpoint()
                     if(id==OfflineModuleId.FAST_HTML || id==OfflineModuleId.WINDOWS_PORTABLE) {
-                        // Existing bundled/host versions only; no claim of latest-version acceptance.
+                        // Bundled HTML and the now preflighted pinned host; no latest-version claim.
                         require(OfflineBuildPackManager.moduleReady(app,id)){"R540_EXISTING_BUNDLED_OR_HOST_NOT_READY_"+id.name}
                     } else {
                         // Existing complete owners are already fully seal-verified by ready().
