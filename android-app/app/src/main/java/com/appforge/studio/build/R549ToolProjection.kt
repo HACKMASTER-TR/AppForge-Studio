@@ -132,8 +132,14 @@ internal object R549ToolProjection {
         val before=store.acceptanceInventory(canceled)
         fun key(f:File):String?=Files.readAttributes(f.toPath(),BasicFileAttributes::class.java,nf).fileKey()?.toString()
         val protectedKeys=protected.mapNotNull{rel->
-            val f=file(root,rel)
-            if(Files.isRegularFile(f.toPath(),nf))requireNotNull(key(f)) else null
+            // Witnesses may themselves be authentic guest symlinks. The
+            // canonical contained target was also added by the caller;
+            // never pass a symbolic witness to the strict mutation path.
+            val f=File(root,rel).canonicalFile
+            require(f.toPath().startsWith(root.toPath()))
+            if(Files.isRegularFile(f.toPath(),nf)){
+                RecoveryPathAnchor.check(f);requireNotNull(key(f))
+            }else null
         }.toSet()
         // Protect all direct aliases, including canonical targets of symlinks.
         val linked=before.filterValues{it.kind=="link"}.mapNotNull{(rel,_)->
