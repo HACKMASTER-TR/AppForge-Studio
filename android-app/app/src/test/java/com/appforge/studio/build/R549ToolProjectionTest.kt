@@ -83,6 +83,44 @@ class R549ToolProjectionTest {
         assertFalse(R549ToolProjection.eligible(prefix+"b".repeat(64)+".deb",e))
         assertFalse(R549ToolProjection.eligible("var/lib/dpkg/status",e))
     }
+    @Test fun ubuntuStaticPayloadsShareBytesButKeepPackageStateAndAliases(){
+        val outer=Files.createTempDirectory("r549-ubuntu").toFile()
+        try{
+            val cas=File(outer,"cas").apply{mkdir()}
+            val first=File(outer,"first").apply{mkdir()}
+            val second=File(outer,"second").apply{mkdir()}
+            val rel="usr/lib/aarch64-linux-gnu/libexample.a"
+            val data=ByteArray(256*1024){(it%31).toByte()}
+            for(root in listOf(first,second)){
+                fun put(path:String)=File(root,path).apply{parentFile!!.mkdirs();writeBytes(data)}
+                put(rel)
+                val alias=put("usr/lib/aarch64-linux-gnu/libalias.a")
+                Files.createLink(File(root,"usr/lib/aarch64-linux-gnu/libhard.a").toPath(),alias.toPath())
+                val linked=put("usr/lib/aarch64-linux-gnu/libsymbol.a")
+                Files.createSymbolicLink(File(root,"usr/lib/aarch64-linux-gnu/liblink.a").toPath(),
+                    java.nio.file.Paths.get("/usr/lib/aarch64-linux-gnu/libsymbol.a"))
+                put("var/lib/dpkg/status");put("usr/lib/aarch64-linux-gnu/libexample.so")
+                assertTrue(linked.isFile)
+            }
+            val a=R549ToolProjection.compact(first,cas,emptySet())
+            val b=R549ToolProjection.compact(second,cas,emptySet())
+            assertEquals(1,a.ubuntuFiles);assertEquals(data.size.toLong(),a.ubuntuLogicalBytes)
+            assertEquals(1,b.ubuntuFiles);assertEquals(0L,b.newBytes)
+            assertEquals(1,cas.listFiles()!!.size)
+            for(root in listOf(first,second)){
+                assertFalse(File(root,rel).exists())
+                assertTrue(File(root,"var/lib/dpkg/status").isFile)
+                assertTrue(File(root,"usr/lib/aarch64-linux-gnu/libexample.so").isFile)
+                assertTrue(File(root,"usr/lib/aarch64-linux-gnu/libsymbol.a").isFile)
+                assertTrue(Files.isSameFile(File(root,"usr/lib/aarch64-linux-gnu/libhard.a").toPath(),
+                    File(root,"usr/lib/aarch64-linux-gnu/libalias.a").toPath()))
+                assertEquals(1,R549ToolProjection.restore(root,cas).ubuntuFiles)
+                assertArrayEquals(data,File(root,rel).readBytes())
+            }
+            File(first,rel).writeText("private mutation")
+            assertArrayEquals(data,File(second,rel).readBytes())
+        }finally{outer.deleteRecursively()}
+    }
     @Test fun changedSharedObjectFailsClosed(){
         val outer=Files.createTempDirectory("r549-tools-tamper").toFile()
         try{

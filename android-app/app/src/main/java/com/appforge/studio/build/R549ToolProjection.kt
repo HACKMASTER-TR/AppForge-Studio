@@ -29,7 +29,8 @@ internal object R549ToolProjection {
     private val nf=LinkOption.NOFOLLOW_LINKS
     private val sha=Regex("[0-9a-f]{64}")
     internal data class Plan(val original:String,val entries:Map<String,RuntimeGenerationStore.Entry>)
-    internal data class Report(val files:Int,val logicalBytes:Long,val newBytes:Long)
+    internal data class Report(val files:Int,val logicalBytes:Long,val newBytes:Long,
+        val ubuntuFiles:Int=0,val ubuntuLogicalBytes:Long=0)
     fun directory(app:Context)=File(File(RecoveryPathAnchor.checkedAndroidPath(app.noBackupFilesDir),R87PersistentContent.DIRECTORY),DIRECTORY)
     private fun ensureDirectory(dir:File){
         RecoveryPathAnchor.check(dir)
@@ -37,11 +38,12 @@ internal object R549ToolProjection {
         require(Files.isDirectory(dir.toPath(),nf))
     }
     internal fun eligible(relative:String,e:RuntimeGenerationStore.Entry):Boolean {
-        if(e.kind!="file" || e.size !in MIN..MAX || !sha.matches(e.digest) ||
-            R259ReviewedTools.category(relative,e.digest,e.size)==null)return false
+        if(e.kind!="file" || e.size !in MIN..MAX || !sha.matches(e.digest))return false
+        if(R549UbuntuContent.eligible(relative,e))return true
+        if(R259ReviewedTools.category(relative,e.digest,e.size)==null)return false
         val base="opt/appforge-device/"
-        // No Ubuntu /usr, dpkg state, .l2s, project caches, transforms,
-        // npm writable state, metadata receipts or arbitrary foreign paths.
+        // Ubuntu is separately allowlisted. No dpkg state, .l2s, project
+        // caches, transforms, npm writable state or metadata receipts.
         val apt=relative.matches(Regex(base+"apt-snapshot-v1/arm64-"+AptModuleLocks.SNAPSHOT+
             "/(archives/[a-f0-9]{64}[.]deb|lists/snapshot[.]ubuntu[.]com_ubuntu_[A-Za-z0-9_.-]+)"))
         // The signed snapshot and deb payloads are recoverable byte objects,
@@ -158,11 +160,19 @@ internal object R549ToolProjection {
             val resolved=runCatching{File(root,rel).canonicalFile}.getOrNull()?:return@mapNotNull null
             if(resolved.toPath().startsWith(root.toPath()) && Files.isRegularFile(resolved.toPath(),nf))key(resolved) else null
         }.toSet()
+        // Absolute guest links are resolved relative to the guest root,
+        // not the Android host. Protect direct targets and conservatively
+        // exclude Ubuntu payloads below directory aliases.
+        val ubuntuAliases=R549UbuntuContent.aliasTargets(root,before,canceled)
         val eligibleEntries=before.filter{(rel,e)->
             canceled()
             if(rel in protected || !eligible(rel,e))false else {
-                val inode=key(file(root,rel))
-                inode!=null && inode !in protectedKeys && inode !in linked
+                val original=file(root,rel)
+                val inode=key(original)
+                inode!=null && inode !in protectedKeys && inode !in linked &&
+                    (!R549UbuntuContent.eligible(rel,e) ||
+                        (R549UbuntuContent.independent(original) &&
+                            !R549UbuntuContent.coveredByAlias(rel,ubuntuAliases)))
             }
         }
         // Keep the largest candidates when the bounded manifest is full.
@@ -215,11 +225,13 @@ internal object R549ToolProjection {
             val original=file(root,rel)
             val obj=source(cas,e,canceled,hasher)
             require(store.inspectRelative(rel)==e && !Files.isSameFile(obj.toPath(),original.toPath()))
+            if(R549UbuntuContent.eligible(rel,e))require(R549UbuntuContent.independent(original)){"R549_UBUNTU_ALIAS_CHANGED"}
             Files.delete(original.toPath())
             RuntimeFileClone.sync(original.parentFile!!,true)
         }
         verify(root,cas,store.acceptanceInventory(canceled),canceled)
-        return Report(entries.size,entries.values.sumOf{it.size},newBytes)
+        val ubuntu=entries.filter{(rel,e)->R549UbuntuContent.eligible(rel,e)}
+        return Report(entries.size,entries.values.sumOf{it.size},newBytes,ubuntu.size,ubuntu.values.sumOf{it.size})
     }
     internal fun restore(root:File,cas:File,canceled:()->Unit={}):Report{
         val plan=read(root)?:return Report(0,0,0)
@@ -242,7 +254,8 @@ internal object R549ToolProjection {
             }
         }
         require(store.acceptanceInventory(canceled)==before+plan.entries){"R549_TOOL_RESTORE_TREE_MISMATCH"}
-        return Report(plan.entries.size,bytes,0)
+        val ubuntu=plan.entries.filter{(rel,e)->R549UbuntuContent.eligible(rel,e)}
+        return Report(plan.entries.size,bytes,0,ubuntu.size,ubuntu.values.sumOf{it.size})
     }
     fun restoreDisposable(app:Context,root:File,canceled:()->Unit={}):Report{
         val cache=RecoveryPathAnchor.checkedAndroidPath(app.cacheDir)

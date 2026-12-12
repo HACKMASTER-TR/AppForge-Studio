@@ -264,3 +264,5 @@ jobs:
 # R549 bounded candidate object reachability review and exact raw object GC plan.
 
 # R549 explicit candidate CAS cleanup, full plan revalidation and partial result accounting.
+
+# R549 Ubuntu static payload commonization with protected package state and alias checks.
