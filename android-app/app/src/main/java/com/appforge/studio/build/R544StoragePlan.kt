@@ -46,6 +46,7 @@ internal object R544StoragePlan {
                 val stages=R540MigrationStage.existingStageIds(context)
                 val all=ArrayList<Item>()
                 val ownerIds=ArrayList<OfflineModuleId>()
+                val projected=linkedMapOf<OfflineModuleId,R549ToolProjection.Plan>()
                 for(id in R540MigrationStage.order.filter{it !in setOf(OfflineModuleId.FAST_HTML,OfflineModuleId.WINDOWS_PORTABLE)}){
                     canceled()
                     val root=stage.rootForEvidence(context,id)
@@ -54,6 +55,7 @@ internal object R544StoragePlan {
                     val snapshot=stage.stableInventory(context,id,canceled)
                     val expected=snapshot.digest
                     val inventory=snapshot.entries
+                    R549ToolProjection.read(root)?.let{projected[id]=it}
                     val protected=IsolatedModuleInstallerV3.protectedEvidencePaths(id).flatMap{rel->
                         val f=File(root,rel).canonicalFile
                         require(f.toPath().startsWith(root.toPath()))
@@ -88,6 +90,12 @@ internal object R544StoragePlan {
                     appendLine("DUPLICATE_LOGICAL_UPPER_BOUND="+result.duplicateLogicalUpperBound)
                     appendLine("DUPLICATE_GROUPS="+result.candidateGroups)
                     appendLine("REFLINK_SHARED_EXTENTS=NOT_MEASURED")
+                    val projectedEntries=projected.values.flatMap{it.entries.values}
+                    appendLine("R549_PROJECTED_PATHS="+projectedEntries.size+" LOGICAL_BYTES="+projectedEntries.sumOf{it.size}+
+                        " REFERENCED_UNIQUE_LOGICAL_BYTES="+projectedEntries.distinctBy{it.digest}.sumOf{it.size})
+                    for((owner,plan) in projected)appendLine("R549_PROJECTED_OWNER="+owner.name+" FILES="+plan.entries.size+
+                        " LOGICAL_BYTES="+plan.entries.values.sumOf{it.size})
+                    appendLine("R549_PROJECTED_STORE_SCOPE=REFERENCED_OBJECTS_ONLY GC=DISABLED")
                     references.lines().forEach{appendLine(it)}
                     archives.forEach{appendLine(it)}
                     appendLine("USER_DATA_MUTATION=NO")

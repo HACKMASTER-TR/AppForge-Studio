@@ -506,6 +506,8 @@ internal object R87PersistentContent {
             val candidateInventory:(()->R540PathStableGeneration.VerifiedInventory)?=migrationStage?.let{stage->{stage.stableInventory(app,id,canceled).also{verifiedSeal=it.digest}}}
             return RuntimeGenerationStore(active).withDiagnosticClone(scratch,canceled,candidateInventory=candidateInventory,timing=timing){clone->
                 if(migrationStage!=null){
+                    val tools=R549ToolProjection.restoreDisposable(app,clone,canceled)
+                    timing("R549_TOOL_RESTORE_FILES="+tools.files+" LOGICAL_BYTES="+tools.logicalBytes)
                     val restored=R549ArchiveProjection.restoreDisposable(app,clone,canceled)
                     timing("R549_ARCHIVE_RESTORE_FILES="+restored.files+" LOGICAL_BYTES="+restored.logicalBytes)
                 }

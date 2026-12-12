@@ -1,0 +1,222 @@
+package com.appforge.studio.build
+
+import android.content.Context
+import java.io.File
+import java.io.FileOutputStream
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.BasicFileAttributes
+import java.nio.file.attribute.PosixFilePermission
+import org.json.JSONObject
+
+/**
+ * R87-style reversible content representation for fresh R540 candidates.
+ * The original complete tree digest is committed in the compact root's
+ * manifest, which is itself covered by the path-stable physical seal.
+ * Candidate payloads use a separate namespace inside the existing R87
+ * content store: no legacy catalog changes, compression or GC authority.
+ * Never execute a compact root or bind shared blobs into a writable guest.
+ */
+internal object R549ToolProjection {
+    const val DIRECTORY="candidate-objects-v1"
+    private const val MARKER=".r549-tool-projection-v1.json"
+    private const val MAX=2L*1024*1024*1024
+    private const val MAX_RECORD=8L*1024*1024
+    private val nf=LinkOption.NOFOLLOW_LINKS
+    private val sha=Regex("[0-9a-f]{64}")
+    internal data class Plan(val original:String,val entries:Map<String,RuntimeGenerationStore.Entry>)
+    internal data class Report(val files:Int,val logicalBytes:Long,val newBytes:Long)
+    fun directory(app:Context)=File(File(RecoveryPathAnchor.checkedAndroidPath(app.noBackupFilesDir),R87PersistentContent.DIRECTORY),DIRECTORY)
+    private fun ensureDirectory(dir:File){
+        RecoveryPathAnchor.check(dir)
+        if(!Files.exists(dir.toPath(),nf))require(dir.mkdir())
+        require(Files.isDirectory(dir.toPath(),nf))
+    }
+    internal fun eligible(relative:String,e:RuntimeGenerationStore.Entry):Boolean {
+        if(e.kind!="file" || e.size !in (1024L*1024)..MAX || !sha.matches(e.digest) ||
+            R259ReviewedTools.category(relative,e.digest,e.size)==null)return false
+        val base="opt/appforge-device/"
+        // No Ubuntu /usr, dpkg state, .l2s, project caches, transforms,
+        // npm writable state, metadata receipts or arbitrary foreign paths.
+        return relative.startsWith(base+"jdk-17/") ||
+            relative.startsWith(base+"gradle-") ||
+            relative.startsWith("root/.gradle-appforge/caches/modules-2/files-2.1/") ||
+            relative.startsWith(base+"android-sdk/platforms/") ||
+            relative.startsWith(base+"android-sdk/build-tools/") ||
+            relative.startsWith(base+"android-sdk/ndk/") ||
+            relative.startsWith(base+"android-sdk/cmake/") ||
+            relative.startsWith(base+"ndk-host-v7/") ||
+            relative.startsWith(base+"expo-sdk-36/platforms/") ||
+            relative.startsWith(base+"expo-sdk-36/build-tools/") ||
+            relative.startsWith(base+"rust-") ||
+            relative.startsWith(base+"node-")
+    }
+    private fun mode(e:RuntimeGenerationStore.Entry):Set<PosixFilePermission>{
+        val parsed=e.permissions.split(',').filter{it.isNotEmpty()}.map{PosixFilePermission.valueOf(it)}.toSet()
+        require(parsed.map{it.name}.sorted().joinToString(",")==e.permissions)
+        return parsed
+    }
+    private fun marker(root:File)=File(root,MARKER).also{RecoveryPathAnchor.check(it)}
+    private fun objectFile(cas:File,e:RuntimeGenerationStore.Entry)=
+        File(cas,e.digest).also{require(sha.matches(e.digest));RecoveryPathAnchor.check(it)}
+    private fun source(cas:File,e:RuntimeGenerationStore.Entry,canceled:()->Unit,hasher:R525Digest.FileHasher):File{
+        val f=objectFile(cas,e)
+        require(Files.isRegularFile(f.toPath(),nf) && f.length()==e.size && hasher.sha(f,canceled)==e.digest){"R549_TOOL_OBJECT_INVALID"}
+        return f
+    }
+    private fun file(root:File,relative:String)=File(root,relative).also{
+        require(!File(relative).isAbsolute && relative.split('/').none{p->p.isEmpty() || p=="." || p==".."})
+        RecoveryPathAnchor.check(it)
+        require(it.toPath().startsWith(root.toPath()))
+    }
+    private fun encode(plan:Plan):ByteArray{
+        val entries=JSONObject()
+        for((rel,e) in plan.entries.toSortedMap())entries.put(rel,JSONObject()
+            .put("bytes",e.size).put("sha",e.digest).put("execute",e.executable).put("mode",e.permissions))
+        return JSONObject().put("schema",1).put("original",plan.original).put("entries",entries)
+            .toString().toByteArray(Charsets.UTF_8)
+    }
+    internal fun read(root:File):Plan?{
+        val m=marker(root)
+        if(!Files.exists(m.toPath(),nf))return null
+        require(Files.isRegularFile(m.toPath(),nf) && m.length() in 1..MAX_RECORD)
+        val raw=m.readBytes()
+        val j=JSONObject(raw.toString(Charsets.UTF_8))
+        require(j.length()==3 && j.getInt("schema")==1)
+        val original=j.getString("original");require(sha.matches(original))
+        val rows=j.getJSONObject("entries")
+        require(rows.length() in 1..8192)
+        val entries=rows.keys().asSequence().associateWith{relative->
+            val row=rows.getJSONObject(relative);require(row.length()==4)
+            val e=RuntimeGenerationStore.Entry("file",row.getLong("bytes"),row.getString("sha"),
+                row.getBoolean("execute"),row.getString("mode"))
+            require(eligible(relative,e));mode(e);file(root,relative);e
+        }
+        val plan=Plan(original,entries)
+        require(raw.contentEquals(encode(plan))){"R549_TOOL_MANIFEST_ENCODING"}
+        return plan
+    }
+    private fun projection(raw:Map<String,RuntimeGenerationStore.Entry>,plan:Plan):Map<String,RuntimeGenerationStore.Entry>{
+        require(raw[MARKER]?.kind=="file" && plan.entries.keys.none{it in raw}){"R549_TOOL_PROJECTION_COLLISION"}
+        return (raw-MARKER)+plan.entries
+    }
+    internal fun verify(root:File,cas:File,raw:Map<String,RuntimeGenerationStore.Entry>,canceled:()->Unit={}):Plan?{
+        val plan=read(root)?:return null
+        require(RuntimeGenerationStore(root).treeDigest(projection(raw,plan))==plan.original){"R549_TOOL_ORIGINAL_SEAL"}
+        val hasher=R525Digest.FileHasher()
+        for(e in plan.entries.values.distinctBy{it.digest}){canceled();source(cas,e,canceled,hasher)}
+        return plan
+    }
+    fun verify(app:Context,root:File,raw:Map<String,RuntimeGenerationStore.Entry>,canceled:()->Unit={}){
+        verify(root,directory(app),raw,canceled)
+    }
+    fun compactPreparing(app:Context,root:File,owner:OfflineModuleId,stage:R540MigrationStage,canceled:()->Unit):Report{
+        val arch=requireNotNull(com.appforge.studio.terminal.LinuxArchitecture.fromAndroidAbis(android.os.Build.SUPPORTED_ABIS.toList()))
+        val generation=R540PathStableGeneration.open(stage.checkedHome(app),owner,arch)
+        require(root==generation.root);generation.requirePreparing()
+        val protected=(IsolatedModuleInstallerV3.protectedEvidencePaths(owner)+
+            listOf("opt/appforge-device/node-26.14.0/lib/node_modules/npm/bin/npm-cli.js")).flatMap{rel->
+            val f=File(root,rel).canonicalFile
+            require(f.toPath().startsWith(root.toPath()))
+            listOf(rel,f.relativeTo(root).invariantSeparatorsPath)
+        }.toSet()
+        val cas=directory(app)
+        ensureDirectory(requireNotNull(cas.parentFile));ensureDirectory(cas)
+        return compact(root,cas,protected,canceled)
+    }
+    internal fun compact(root:File,cas:File,protected:Set<String>,canceled:()->Unit={}):Report{
+        RecoveryPathAnchor.check(root);RecoveryPathAnchor.check(cas)
+        require(Files.isDirectory(cas.toPath(),nf) && !Files.exists(marker(root).toPath(),nf))
+        val store=RuntimeGenerationStore(root)
+        val before=store.acceptanceInventory(canceled)
+        fun key(f:File):String?=Files.readAttributes(f.toPath(),BasicFileAttributes::class.java,nf).fileKey()?.toString()
+        val protectedKeys=protected.mapNotNull{rel->
+            val f=file(root,rel)
+            if(Files.isRegularFile(f.toPath(),nf))requireNotNull(key(f)) else null
+        }.toSet()
+        // Protect all direct aliases, including canonical targets of symlinks.
+        val linked=before.filterValues{it.kind=="link"}.mapNotNull{(rel,_)->
+            val resolved=runCatching{File(root,rel).canonicalFile}.getOrNull()?:return@mapNotNull null
+            if(resolved.toPath().startsWith(root.toPath()) && Files.isRegularFile(resolved.toPath(),nf))key(resolved) else null
+        }.toSet()
+        val entries=before.filter{(rel,e)->
+            canceled()
+            if(rel in protected || !eligible(rel,e))false else {
+                val inode=key(file(root,rel))
+                inode!=null && inode !in protectedKeys && inode !in linked
+            }
+        }
+        if(entries.isEmpty())return Report(0,0,0)
+        require(entries.size<=8192)
+        val plan=Plan(store.treeDigest(before),entries)
+        val manifest=encode(plan);require(manifest.size.toLong()<=MAX_RECORD)
+        var newBytes=0L
+        val hasher=R525Digest.FileHasher()
+        for((rel,e) in entries.entries.distinctBy{it.value.digest}){
+            canceled()
+            val original=file(root,rel)
+            val dest=objectFile(cas,e)
+            if(!Files.exists(dest.toPath(),nf)){
+                require(cas.usableSpace>e.size+64L*1024*1024){"R549_TOOL_CAS_SPACE"}
+                val tmp=File(cas,".r549-"+java.util.UUID.randomUUID()+".part")
+                try{
+                    RuntimeFileClone.copy(original.toPath(),tmp.toPath(),false)
+                    require(tmp.length()==e.size && hasher.sha(tmp,canceled)==e.digest)
+                    require(!Files.exists(dest.toPath(),nf))
+                    Files.move(tmp.toPath(),dest.toPath(),StandardCopyOption.ATOMIC_MOVE)
+                    RuntimeFileClone.sync(cas,true)
+                    newBytes=Math.addExact(newBytes,e.size)
+                }finally{Files.deleteIfExists(tmp.toPath())}
+            }
+            require(!Files.isSameFile(source(cas,e,canceled,hasher).toPath(),original.toPath()))
+        }
+        // PREPARING remains unselected on interruption. Original full seal is
+        // recorded before removing only exact, recoverable private copies.
+        val temp=Files.createTempFile(root.toPath(),".r549-tools-",".part").toFile()
+        try{
+            FileOutputStream(temp).use{it.write(manifest);it.fd.sync()}
+            Files.move(temp.toPath(),marker(root).toPath(),StandardCopyOption.ATOMIC_MOVE)
+            RuntimeFileClone.sync(root,true)
+        }finally{Files.deleteIfExists(temp.toPath())}
+        for((rel,e) in entries){
+            canceled()
+            val original=file(root,rel)
+            val obj=source(cas,e,canceled,hasher)
+            require(store.inspectRelative(rel)==e && !Files.isSameFile(obj.toPath(),original.toPath()))
+            Files.delete(original.toPath())
+            RuntimeFileClone.sync(original.parentFile!!,true)
+        }
+        verify(root,cas,store.acceptanceInventory(canceled),canceled)
+        return Report(entries.size,entries.values.sumOf{it.size},newBytes)
+    }
+    internal fun restore(root:File,cas:File,canceled:()->Unit={}):Report{
+        val plan=read(root)?:return Report(0,0,0)
+        val store=RuntimeGenerationStore(root)
+        // The caller independently verifies the compact clone and rebases .l2s
+        // before this step. Its current seal is therefore the rebased variant.
+        val before=store.acceptanceInventory(canceled)
+        require(plan.entries.keys.none{it in before})
+        val bytes=plan.entries.values.sumOf{it.size}
+        require(root.usableSpace>bytes+64L*1024*1024){"R549_TOOL_RESTORE_SPACE"}
+        val hasher=R525Digest.FileHasher()
+        R129ZipSource.Session().use{session->
+            for((rel,e) in plan.entries){
+                canceled()
+                val dest=file(root,rel)
+                val obj=source(cas,e,canceled,hasher)
+                R91PackedObject.materializeDisposable(obj,dest,e.size,e.digest,session,canceled)
+                Files.setPosixFilePermissions(dest.toPath(),mode(e))
+                require(!Files.isSameFile(obj.toPath(),dest.toPath()) && store.inspectRelative(rel)==e)
+            }
+        }
+        require(store.acceptanceInventory(canceled)==before+plan.entries){"R549_TOOL_RESTORE_TREE_MISMATCH"}
+        return Report(plan.entries.size,bytes,0)
+    }
+    fun restoreDisposable(app:Context,root:File,canceled:()->Unit={}):Report{
+        val cache=RecoveryPathAnchor.checkedAndroidPath(app.cacheDir)
+        RecoveryPathAnchor.check(root)
+        require(root.parentFile?.parentFile==cache && root.parentFile!!.name.startsWith("r78b-native-") && root.name=="rootfs")
+        return restore(root,directory(app),canceled)
+    }
+}

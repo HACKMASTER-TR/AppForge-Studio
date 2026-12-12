@@ -1,0 +1,58 @@
+package com.appforge.studio.build
+
+import java.io.File
+import java.nio.file.Files
+import org.junit.Assert.*
+import org.junit.Test
+
+class R549ToolProjectionTest {
+    @Test fun twoRootsShareOneObjectButRestorePrivateCopies(){
+        val outer=Files.createTempDirectory("r549-tools").toFile()
+        try{
+            val cas=File(outer,"cas").apply{mkdir()}
+            fun root(name:String)=File(outer,name).apply{mkdir()}
+            val first=root("first");val second=root("second")
+            val rel="opt/appforge-device/jdk-17/lib/modules"
+            val data=ByteArray(1024*1024){(it%251).toByte()}
+            for(r in listOf(first,second))File(r,rel).apply{parentFile!!.mkdirs();writeBytes(data)}
+            val original=RuntimeGenerationStore(first).treeDigest(RuntimeGenerationStore(first).snapshot())
+            assertEquals(data.size.toLong(),R549ToolProjection.compact(first,cas,emptySet()).newBytes)
+            assertEquals(0L,R549ToolProjection.compact(second,cas,emptySet()).newBytes)
+            assertEquals(1,cas.listFiles()!!.size)
+            assertFalse(File(first,rel).exists())
+            assertEquals(original,R549ToolProjection.verify(first,cas,RuntimeGenerationStore(first).snapshot())!!.original)
+            assertEquals(1,R549ToolProjection.restore(first,cas).files)
+            assertArrayEquals(data,File(first,rel).readBytes())
+            assertFalse(Files.isSameFile(File(first,rel).toPath(),cas.listFiles()!!.single().toPath()))
+            File(first,rel).writeText("changed")
+            assertEquals(1,R549ToolProjection.restore(second,cas).files)
+            assertArrayEquals(data,File(second,rel).readBytes())
+        }finally{outer.deleteRecursively()}
+    }
+    @Test fun protectedAndWritablePathsRemainOnDisk(){
+        val outer=Files.createTempDirectory("r549-tools-protected").toFile()
+        try{
+            val cas=File(outer,"cas").apply{mkdir()}
+            val root=File(outer,"root").apply{mkdir()}
+            val protected="opt/appforge-device/jdk-17/bin/java"
+            val state="root/.gradle-appforge/caches/9.4.1/transforms/x"
+            for(rel in listOf(protected,state))File(root,rel).apply{parentFile!!.mkdirs();writeBytes(ByteArray(1024*1024))}
+            assertEquals(0,R549ToolProjection.compact(root,cas,setOf(protected)).files)
+            assertTrue(File(root,protected).isFile && File(root,state).isFile)
+        }finally{outer.deleteRecursively()}
+    }
+    @Test fun changedSharedObjectFailsClosed(){
+        val outer=Files.createTempDirectory("r549-tools-tamper").toFile()
+        try{
+            val cas=File(outer,"cas").apply{mkdir()}
+            val root=File(outer,"root").apply{mkdir()}
+            val rel="opt/appforge-device/jdk-17/lib/modules"
+            File(root,rel).apply{parentFile!!.mkdirs();writeBytes(ByteArray(1024*1024))}
+            assertEquals(1,R549ToolProjection.compact(root,cas,emptySet()).files)
+            cas.listFiles()!!.single().writeText("tampered")
+            assertTrue(runCatching{R549ToolProjection.verify(root,cas,RuntimeGenerationStore(root).snapshot())}.isFailure)
+            assertTrue(runCatching{R549ToolProjection.restore(root,cas)}.isFailure)
+            assertFalse(File(root,rel).exists())
+        }finally{outer.deleteRecursively()}
+    }
+}

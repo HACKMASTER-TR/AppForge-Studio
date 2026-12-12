@@ -121,8 +121,9 @@ internal object IsolatedModuleInstallerV3 {
             // be READY and need not hash their entire multi-GB tree to find out.
             if(target==OfflineModuleId.EXPO_REACT_NATIVE)R545ExpoCandidateInputs.requireNativeBuild(root)
             if(target==OfflineModuleId.RUST_ANDROID_NDK)R545Ndk30Install.requireInstalled(context,root)
-            R540PathStableGeneration.open(home,target,architecture).verifiedDigest()
+            val verified=R540PathStableGeneration.open(home,target,architecture).verifiedInventory()
             R549ArchiveProjection.verify(context,root)
+            R549ToolProjection.verify(context,root,verified.entries)
         }
         true
     }.getOrDefault(false)
@@ -665,6 +666,9 @@ internal object IsolatedModuleInstallerV3 {
                     val compact=R549ArchiveProjection.compactPreparing(app,staged,target,migrationStage,canceled)
                     onProgress(ModuleProgress(target,operation,ModulePhase.VERIFYING,
                         detail="R549 shared archive projection files="+compact.files+" logicalBytes="+compact.logicalBytes))
+                    val tools=R549ToolProjection.compactPreparing(app,staged,target,migrationStage,canceled)
+                    onProgress(ModuleProgress(target,operation,ModulePhase.VERIFYING,
+                        detail="R549 tool projection files="+tools.files+" logicalBytes="+tools.logicalBytes+" newObjectBytes="+tools.newBytes))
                 }
                 generation.commit(verify = { candidate ->
                     require(File(candidate, RECEIPT).isFile && AndroidRuntimeTrust.ready(candidate))

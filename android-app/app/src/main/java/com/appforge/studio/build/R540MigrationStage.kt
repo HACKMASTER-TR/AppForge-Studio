@@ -68,6 +68,7 @@ internal class R540MigrationStage private constructor(private val home:File) {
         val generation=R540PathStableGeneration.open(checkedHome(context),id,arch)
         val verified=generation.verifiedInventory(canceled)
         R549ArchiveProjection.verify(context,generation.root,canceled)
+        R549ToolProjection.verify(context,generation.root,verified.entries,canceled)
         return verified
     }
 
