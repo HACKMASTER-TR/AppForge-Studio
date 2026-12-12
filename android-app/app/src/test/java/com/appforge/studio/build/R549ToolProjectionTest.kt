@@ -41,6 +41,21 @@ class R549ToolProjectionTest {
             assertTrue(File(root,protected).isFile && File(root,state).isFile)
         }finally{outer.deleteRecursively()}
     }
+    @Test fun symbolicWitnessAndCanonicalTargetRemainPrivate(){
+        val outer=Files.createTempDirectory("r549-tools-alias").toFile()
+        try{
+            val cas=File(outer,"cas").apply{mkdir()}
+            val root=File(outer,"root").apply{mkdir()}
+            val rel="opt/appforge-device/jdk-17/lib/modules"
+            val payload=File(root,rel).apply{parentFile!!.mkdirs();writeBytes(ByteArray(1024*1024))}
+            val witness="opt/appforge-device/jdk-17/bin/java"
+            val link=File(root,witness).apply{parentFile!!.mkdirs()}
+            Files.createSymbolicLink(link.toPath(),java.nio.file.Paths.get("../lib/modules"))
+            assertEquals(0,R549ToolProjection.compact(root,cas,setOf(witness)).files)
+            assertTrue(payload.isFile && Files.isSymbolicLink(link.toPath()))
+            assertTrue(cas.listFiles()!!.isEmpty())
+        }finally{outer.deleteRecursively()}
+    }
     @Test fun changedSharedObjectFailsClosed(){
         val outer=Files.createTempDirectory("r549-tools-tamper").toFile()
         try{

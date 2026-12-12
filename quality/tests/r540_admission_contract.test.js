@@ -415,7 +415,11 @@ test('R547 Expo recovery never converts preservation into execution authority',(
  assert.match(r,/if\(IsolatedModuleInstallerV3.ready\(app,owner,migrationStage=stage\)\)return false/);
  assert.match(r,/require\(!currentProof\)/);
  assert.doesNotMatch(r,/verifiedDigest\(|recordNativeBuild\(|requirePreparing\(\)|deleteRecursively/);
- assert.ok(i.indexOf('if(target==OfflineModuleId.EXPO_REACT_NATIVE)R545ExpoCandidateInputs.requireNativeBuild(root)')<i.indexOf('R540PathStableGeneration.open(home,target,architecture).verifiedDigest()'));
+ const nativeProof=i.indexOf('if(target==OfflineModuleId.EXPO_REACT_NATIVE)R545ExpoCandidateInputs.requireNativeBuild(root)');
+ const fullInventory=i.indexOf('val verified=R540PathStableGeneration.open(home,target,architecture).verifiedInventory()');
+ const archiveProof=i.indexOf('R549ArchiveProjection.verify(context,root)',fullInventory);
+ const toolProof=i.indexOf('R549ToolProjection.verify(context,root,verified.entries)',fullInventory);
+ assert.ok(nativeProof>=0 && fullInventory>nativeProof && archiveProof>fullInventory && toolProof>archiveProof);
  assert.match(m,/internal fun expoStageLabel/);
 });
 
@@ -503,4 +507,17 @@ test('R548 engine contract unifies candidate order and artifact paths without ch
  assert.match(a,/R548ArchiveDemand.coalesce\(demands\)/);
  assert.match(a,/requirePinned\(source,pin.sha,pin.bytes,pin.maxBytes\)/);
  assert.match(a,/pin.sha !in delta/);
+});
+
+test('R549 tool projection keeps physical seal and original content proof before independent execution',()=>{
+ const p=read('R549ToolProjection.kt'),m=read('R540MigrationStage.kt'),r=read('R87PersistentContent.kt');
+ assert.match(p,/generation.requirePreparing\(\)/);
+ assert.match(p,/treeDigest\(projection\(raw,plan\)\)==plan.original/);
+ assert.match(p,/source\(cas,e,canceled,hasher\)/);
+ assert.match(p,/R91PackedObject.materializeDisposable\(obj,dest,e.size,e.digest,session,canceled\)/);
+ assert.match(p,/!Files.isSameFile\(obj.toPath\(\),dest.toPath\(\)\)/);
+ assert.match(p,/store.acceptanceInventory\(canceled\)==before\+plan.entries/);
+ assert.doesNotMatch(p,/Files.createLink\(|Files.createSymbolicLink\(/);
+ assert.match(m,/generation.verifiedInventory\(canceled\)[\s\S]*?R549ArchiveProjection.verify\(context,generation.root,canceled\)[\s\S]*?R549ToolProjection.verify\(context,generation.root,verified.entries,canceled\)/);
+ assert.match(r,/withDiagnosticClone\(scratch,canceled,candidateInventory=candidateInventory,timing=timing\)\{clone->[\s\S]*?R549ToolProjection.restoreDisposable\(app,clone,canceled\)[\s\S]*?R549ArchiveProjection.restoreDisposable\(app,clone,canceled\)[\s\S]*?action\(clone,workspace\)/);
 });
