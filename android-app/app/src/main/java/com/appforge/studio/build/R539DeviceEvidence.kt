@@ -46,6 +46,10 @@ internal object R539DeviceEvidence {
             checkOffline()
             return BuildModuleUsage.mutationLease().use {
                 migrationStage?.requireUnselected(app)
+                if(migrationStage!=null){
+                    onStage("R549_SCRATCH_RECOVERY")
+                    R549ScratchLifecycle.beforeCandidateOperation(app,::checkOffline)
+                }
                 onStage("INPUT_VERIFY")
                 val inputs=migrationStage?.evidenceInputs(app,::checkOffline)
                 val results = StringBuilder(if(migrationStage==null) "APPFORGE_R539_OFFLINE_EVIDENCE_V1\n" else "APPFORGE_R540_CANDIDATE_EVIDENCE_V1\n")
@@ -250,6 +254,8 @@ internal object R539DeviceEvidence {
             offline()
             return BuildModuleUsage.mutationLease().use {
                 stage.requireUnselected(app)
+                onStage("R549_SCRATCH_RECOVERY")
+                R549ScratchLifecycle.beforeCandidateOperation(app,::offline)
                 val target=OfflineModuleId.PYTHON_ANDROID
                 fun inputs():Map<String,String>{
                     val root=stage.stableDigest(app,target,::offline)
@@ -315,6 +321,8 @@ internal object R539DeviceEvidence {
             offline()
             return BuildModuleUsage.mutationLease().use{
                 stage.requireUnselected(app)
+                onStage("R549_SCRATCH_RECOVERY")
+                R549ScratchLifecycle.beforeCandidateOperation(app,::offline)
                 val target=OfflineModuleId.EXPO_REACT_NATIVE
                 fun inputs():Map<String,String>{
                     val root=stage.stableDigest(app,target,::offline)
@@ -366,6 +374,8 @@ internal object R539DeviceEvidence {
             offline()
             return BuildModuleUsage.mutationLease().use {
                 stage.requireUnselected(app)
+                onStage("R549_SCRATCH_RECOVERY")
+                R549ScratchLifecycle.beforeCandidateOperation(app,::offline)
                 val targets=setOf(OfflineModuleId.NODE_WEB,OfflineModuleId.RUST_ANDROID_NDK)
                 val owners=targets+OfflineModuleId.ANDROID_CORE
                 fun inputs():Map<String,String> {

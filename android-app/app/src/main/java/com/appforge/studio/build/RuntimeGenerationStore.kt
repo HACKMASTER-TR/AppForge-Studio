@@ -220,7 +220,7 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
         }
     /** Use a disposable independent copy for native probes; never activate it.
      * Both original digest and full clone inventory must match before execution. */
-    internal suspend fun <T> withDiagnosticClone(scratchParent:File,canceled:()->Unit={},sourceFor:(String)->File?={null},candidateSeal:(()->String)?=null,candidateInventory:(()->R540PathStableGeneration.VerifiedInventory)?=null,timing:(String)->Unit={},action:suspend(File)->T):T {
+    internal suspend fun <T> withDiagnosticClone(scratchParent:File,canceled:()->Unit={},sourceFor:(String)->File?={null},candidateSeal:(()->String)?=null,candidateInventory:(()->R540PathStableGeneration.VerifiedInventory)?=null,timing:(String)->Unit={},scratchOwner:((File)->Unit)?=null,action:suspend(File)->T):T {
         require(candidateSeal==null || candidateInventory==null)
         fun recheckCandidate():String= candidateInventory?.invoke()?.digest ?: requireNotNull(candidateSeal).invoke()
         fun measured(name:String,started:Long){
@@ -249,7 +249,9 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
             require(scratchParent.usableSpace>before.values.sumOf{it.size}+256L*1024*1024){"R78B_CLONE_SPACE"}
             val outer=Files.createTempDirectory(scratchParent.toPath(),"r78b-native-").toFile()
             val clone=File(outer,"rootfs")
+            var registered=false
             try {
+                if(scratchOwner!=null){scratchOwner(outer);registered=true}
                 val copyStart=System.nanoTime()
                 copyTree(active,clone,canceled,availableBytes={scratchParent.usableSpace},probeParent=outer,sourceFor=sourceFor,durable=stableSeal==null,scratchReport={line->runCatching{timing(line)}})
                 measured("COPY",copyStart)
@@ -275,7 +277,8 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
                 val cleanupStart=System.nanoTime()
                 try {
                     // Walk without following any guest symlink.
-                    Files.walkFileTree(outer.toPath(),object:SimpleFileVisitor<Path>() {
+                    if(registered)R549ScratchLifecycle.removeOwned(scratchParent,outer)
+                    else Files.walkFileTree(outer.toPath(),object:SimpleFileVisitor<Path>() {
                         override fun preVisitDirectory(dir:Path,attrs:BasicFileAttributes):FileVisitResult {
                             val mode=Files.getPosixFilePermissions(dir).toMutableSet()
                             mode.add(java.nio.file.attribute.PosixFilePermission.OWNER_WRITE)

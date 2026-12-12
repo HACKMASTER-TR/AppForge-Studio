@@ -234,6 +234,10 @@ internal class R540MigrationStage private constructor(private val home:File) {
             onStep("MUTATION_LEASE")
             return BuildModuleUsage.mutationLease().use {
                 job.ensureActive();control.checkpoint()
+                onStep("R549_SCRATCH_RECOVERY")
+                R549ScratchLifecycle.beforeCandidateOperation(app,{job.ensureActive();control.checkpoint()}){line->
+                    onProgress(ModuleProgress(OfflineModuleId.LINUX_RUNTIME,UUID.randomUUID().toString(),ModulePhase.PREPARING,detail=line))
+                }
                 // Verify the original signed APT release before creating a candidate.
                 // This is not evidence of a new R540 distribution being published.
                 onStep("TERMUX_NATIVE_PREFLIGHT")

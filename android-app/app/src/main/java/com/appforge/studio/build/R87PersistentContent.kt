@@ -501,10 +501,13 @@ internal object R87PersistentContent {
         if(migrationStage==null && id==OfflineModuleId.LINUX_RUNTIME)require(DeviceBuildRuntimeV3.isReady(app)){"R539_SHARED_LINUX_NOT_READY"}
         requireEvidenceTools(active,id,null,timing)
         val workspace=Files.createTempDirectory(scratch.toPath(),"r539-project-").toFile()
+        var registered=false
         try {
+            if(migrationStage!=null){R549ScratchLifecycle.register(app,workspace);registered=true}
             var verifiedSeal:String?=null
             val candidateInventory:(()->R540PathStableGeneration.VerifiedInventory)?=migrationStage?.let{stage->{stage.stableInventory(app,id,canceled).also{verifiedSeal=it.digest}}}
-            return RuntimeGenerationStore(active).withDiagnosticClone(scratch,canceled,candidateInventory=candidateInventory,timing=timing){clone->
+            val scratchOwner:((File)->Unit)?=if(migrationStage==null)null else {outer->R549ScratchLifecycle.register(app,outer)}
+            return RuntimeGenerationStore(active).withDiagnosticClone(scratch,canceled,candidateInventory=candidateInventory,timing=timing,scratchOwner=scratchOwner){clone->
                 if(migrationStage!=null){
                     val tools=R549ToolProjection.restoreDisposable(app,clone,canceled)
                     timing("R549_TOOL_RESTORE_FILES="+tools.files+" LOGICAL_BYTES="+tools.logicalBytes)
@@ -515,7 +518,8 @@ internal object R87PersistentContent {
                 action(clone,workspace)
             }
         } finally {
-            check(workspace.deleteRecursively()){"R539_WORKSPACE_CLEANUP_FAILED"}
+            if(registered)R549ScratchLifecycle.removeOwned(scratch,workspace)
+            else check(workspace.deleteRecursively()){"R539_WORKSPACE_CLEANUP_FAILED"}
         }
     }
     /** Route only a packed, single-target Expo project to an independent
