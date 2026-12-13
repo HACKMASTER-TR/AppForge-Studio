@@ -108,12 +108,18 @@ internal class R540MigrationStage private constructor(private val home:File) {
         return verified
     }
 
-    private fun localInventory(context:Context,id:OfflineModuleId,canceled:()->Unit={}):R540PathStableGeneration.VerifiedInventory {
+    private fun localInventory(context:Context,id:OfflineModuleId,canceled:()->Unit={},
+        objects:R553SharedVerificationSession?=null):R540PathStableGeneration.VerifiedInventory {
         val arch=requireNotNull(LinuxArchitecture.fromAndroidAbis(Build.SUPPORTED_ABIS.toList()))
         val generation=R540PathStableGeneration.open(checkedHome(context),id,arch)
         val verified=generation.verifiedInventory(canceled)
-        R549ArchiveProjection.verify(context,generation.root,canceled)
-        R549ToolProjection.verify(context,generation.root,verified.entries,canceled)
+        if(objects==null){
+            R549ArchiveProjection.verify(context,generation.root,canceled)
+            R549ToolProjection.verify(context,generation.root,verified.entries,canceled)
+        }else{
+            R549ArchiveProjection.verifyInSession(context,generation.root,canceled,objects)
+            R549ToolProjection.verifyInSession(context,generation.root,verified.entries,canceled,objects)
+        }
         return verified
     }
 
@@ -122,6 +128,7 @@ internal class R540MigrationStage private constructor(private val home:File) {
     internal fun evidenceInputs(context:Context,canceled:()->Unit={}):Map<String,String> {
         val app=context.applicationContext
         val inputs=linkedMapOf<String,String>()
+        val objects=R553SharedVerificationSession()
         val transaction=R549UpdateTransaction.read(checkedHome(app))
         val verifiedPlan=transaction?.let{
             R549UpdateTransaction.requireCompleteIdentity(it,R549UpdateTransaction.identity(app,canceled))
@@ -149,7 +156,10 @@ internal class R540MigrationStage private constructor(private val home:File) {
                 else -> {
                     // Do not emit an unverified donor seal. The final gate
                     // adds reference rows only after full donor verification.
-                    if(id !in references)inputs["ROOT_"+id.name]=stableDigest(app,id,canceled)
+                    if(id !in references){
+                        require(R549MixedGeneration.read(checkedHome(app))==mixed)
+                        inputs["ROOT_"+id.name]=localInventory(app,id,canceled,objects).digest
+                    }
                 }
             }
         }
@@ -168,7 +178,7 @@ internal class R540MigrationStage private constructor(private val home:File) {
             R549UpdateTransaction.requireCompleteIdentity(transaction,R549UpdateTransaction.identity(app,canceled))
             require(R549MixedGeneration.read(checkedHome(app))==mixed){"R549_MIXED_ROUTE_CHANGED"}
             if(mixed!=null){
-                val checkedReferences=verifyMixed(app,requireNotNull(verifiedPlan),canceled)
+                val checkedReferences=verifyMixedWithObjects(app,requireNotNull(verifiedPlan),canceled,objects)
                 require(checkedReferences==references.keys){"R553_REFERENCE_PROOF_SET_CHANGED"}
                 for((owner,reference) in references){
                     canceled()
@@ -195,7 +205,11 @@ internal class R540MigrationStage private constructor(private val home:File) {
 
     /** Re-derive the complete route from the donor's exact current receipt.
      * A missing/changed route never silently falls back to a different root. */
-    private fun verifyMixed(app:Context,plan:R549EngineInputPlan.Plan,check:()->Unit={}):Set<OfflineModuleId>{
+    private fun verifyMixed(app:Context,plan:R549EngineInputPlan.Plan,check:()->Unit={}):Set<OfflineModuleId> =
+        verifyMixedWithObjects(app,plan,check,R553SharedVerificationSession())
+
+    private fun verifyMixedWithObjects(app:Context,plan:R549EngineInputPlan.Plan,check:()->Unit,
+        objects:R553SharedVerificationSession):Set<OfflineModuleId>{
         val home=checkedHome(app)
         val route=R549MixedGeneration.read(home)?:return emptySet()
         val donor=reopen(app,route.donor)
@@ -210,7 +224,7 @@ internal class R540MigrationStage private constructor(private val home:File) {
             guestReady={owner->IsolatedModuleInstallerV3.ready(app,owner,migrationStage=donor)},
             sharedReady={owner->OfflineBuildPackManager.moduleReady(app,owner)})
         val resolved=R549ReferenceResolver.resolve(old,baseline,ledger,prior,plan,audit,check,
-            partialHtmlOnly=donorEvidence.partialHtmlOnly,currentSeal={owner->donor.localInventory(app,owner,check).digest})
+            partialHtmlOnly=donorEvidence.partialHtmlOnly,currentSeal={owner->donor.localInventory(app,owner,check,objects).digest})
         val binding=R549DonorProbeReceipt.binding(old,ledger,prior,plan,resolved)
         val probed=R549DonorProbeReceipt.review(donorHome,binding)
         require(R549MixedGeneration.expected(home.name,plan,ledger,probed)==route){"R549_MIXED_ROUTE_INVALID"}

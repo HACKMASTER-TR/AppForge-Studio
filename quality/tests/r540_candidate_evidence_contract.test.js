@@ -30,7 +30,7 @@ test('R540 fixed project evidence is bound to exact immutable inputs before and 
  assert.match(s,/R540BuildEvidenceBinding.lines\(after\)/);
  assert.match(s,/R540_STABLE_CLOSURE=NOT_VERIFIED/);
  const stage=read('R540MigrationStage.kt');
- assert.match(stage,/if\(id !in references\)inputs\["ROOT_"\+id.name\]=stableDigest\(app,id,canceled\)/);
+ assert.match(stage,/if\(id !in references\)\{[\s\S]*?inputs\["ROOT_"\+id.name\]=localInventory\(app,id,canceled,objects\).digest/);
  assert.match(stage,/inputs.put\("ROOT_"\+owner.name,reference.seal\)/);
  assert.match(stage,/TemplateIntegrity.requireBundled/);
  assert.match(stage,/WindowsPortableHostStore.requireVerifiedHost/);
@@ -484,10 +484,25 @@ test('R553 reuses only the freshly verified donor inventory in a single stableIn
 test('R553 mixed evidence verifies each routed root at one gate per evidence collection',()=>{
  const s=read('R540MigrationStage.kt');
  const e=s.slice(s.indexOf('internal fun evidenceInputs('),s.indexOf('internal fun recordGenerationReferences('));
- assert.equal((e.match(/verifyMixed\(app,requireNotNull\(verifiedPlan\),canceled\)/g)||[]).length,1);
- assert.match(e,/if\(id !in references\)inputs\["ROOT_"\+id.name\]=stableDigest\(app,id,canceled\)/);
+ assert.equal((e.match(/verifyMixedWithObjects\(app,requireNotNull\(verifiedPlan\),canceled,objects\)/g)||[]).length,1);
+ assert.match(e,/if\(id !in references\)\{[\s\S]*?inputs\["ROOT_"\+id.name\]=localInventory\(app,id,canceled,objects\).digest/);
  assert.match(e,/require\(checkedReferences==references.keys\)/);
- assert.ok(e.indexOf('val checkedReferences=verifyMixed(')<e.indexOf('inputs.put("ROOT_"+owner.name,reference.seal)'));
+ assert.ok(e.indexOf('val checkedReferences=verifyMixedWithObjects(')<e.indexOf('inputs.put("ROOT_"+owner.name,reference.seal)'));
  assert.ok(e.indexOf('inputs.put("ROOT_"+owner.name,reference.seal)')<e.indexOf('require(inputs.keys==R540BuildEvidenceBinding.keys)'));
  assert.match(e,/require\(mixed==null\)/);
+});
+
+
+test('R553 evidence uses one bounded shared object session for local and routed owners',()=>{
+ const s=read('R540MigrationStage.kt');
+ const e=s.slice(s.indexOf('internal fun evidenceInputs('),s.indexOf('internal fun recordGenerationReferences('));
+ assert.equal((e.match(/R553SharedVerificationSession\(\)/g)||[]).length,1);
+ assert.match(e,/localInventory\(app,id,canceled,objects\)/);
+ assert.match(e,/verifyMixedWithObjects\(app,requireNotNull\(verifiedPlan\),canceled,objects\)/);
+ assert.match(s,/donor.localInventory\(app,owner,check,objects\).digest/);
+ const o=read('R553SharedVerificationSession.kt');
+ assert.match(o,/proof\(\)/);
+ assert.match(o,/require\(before==previous\)/);
+ assert.match(o,/require\(before==after\)/);
+ assert.match(o,/if\(after!=null && proofs.size<100000\)/);
 });

@@ -121,15 +121,29 @@ internal object R549ToolProjection {
         require(raw[MARKER]?.kind=="file" && plan.entries.keys.none{it in raw}){"R549_TOOL_PROJECTION_COLLISION"}
         return (raw-MARKER)+plan.entries
     }
-    internal fun verify(root:File,cas:File,raw:Map<String,RuntimeGenerationStore.Entry>,canceled:()->Unit={}):Plan?{
+    internal fun verify(root:File,cas:File,raw:Map<String,RuntimeGenerationStore.Entry>,canceled:()->Unit={},
+        objects:R553SharedVerificationSession?=null):Plan?{
         val plan=read(root)?:return null
         require(RuntimeGenerationStore(root).treeDigest(projection(raw,plan))==plan.original){"R549_TOOL_ORIGINAL_SEAL"}
         val hasher=R525Digest.FileHasher()
-        for(e in plan.entries.values.distinctBy{it.digest}){canceled();source(cas,e,canceled,hasher)}
+        val groups=plan.entries.values.groupBy{it.digest}
+        require(groups.values.all{rows->rows.all{it.size==rows.first().size}}){"R553_SHARED_OBJECT_SIZE_CONFLICT"}
+        for(rows in groups.values){
+            canceled()
+            val e=rows.first()
+            if(objects==null)source(cas,e,canceled,hasher)
+            else objects.verify(encodedSource(cas,e),e.digest,e.size,"TOOL_RAW_OR_GZIP",canceled){
+                source(cas,e,canceled,hasher)
+            }
+        }
         return plan
     }
     fun verify(app:Context,root:File,raw:Map<String,RuntimeGenerationStore.Entry>,canceled:()->Unit={}){
         verify(root,directory(app),raw,canceled)
+    }
+    internal fun verifyInSession(app:Context,root:File,raw:Map<String,RuntimeGenerationStore.Entry>,
+        canceled:()->Unit,objects:R553SharedVerificationSession){
+        verify(root,directory(app),raw,canceled,objects)
     }
     fun compactPreparing(app:Context,root:File,owner:OfflineModuleId,stage:R540MigrationStage,canceled:()->Unit):Report{
         val arch=requireNotNull(com.appforge.studio.terminal.LinuxArchitecture.fromAndroidAbis(android.os.Build.SUPPORTED_ABIS.toList()))
