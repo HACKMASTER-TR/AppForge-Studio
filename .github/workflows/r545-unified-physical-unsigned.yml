@@ -278,3 +278,5 @@ jobs:
 # R551 fixed HTML matrix workspace path and failure diagnostics.
 
 # R552 exact partial HTML-only donor baseline regression.
+
+# R553 Python attached-content insets controller regression.

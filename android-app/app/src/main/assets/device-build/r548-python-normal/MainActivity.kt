@@ -68,7 +68,6 @@ class MainActivity : Activity() {
         if(Build.VERSION.SDK_INT>=30){
             window.setDecorFitsSystemWindows(false)
             window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-            window.insetsController?.show(WindowInsets.Type.systemBars())
             root.setOnApplyWindowInsetsListener{v,i->
                 val bars=i.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.mandatorySystemGestures())
                 val ime=i.getInsets(WindowInsets.Type.ime())
@@ -77,7 +76,13 @@ class MainActivity : Activity() {
             }
         }
         setContentView(root)
-        root.post{root.requestApplyInsets()}
+        // PhoneWindow has no DecorView before content installation on some devices.
+        root.post{
+            if(Build.VERSION.SDK_INT>=30 && root.isAttachedToWindow){
+                root.windowInsetsController?.show(WindowInsets.Type.systemBars())
+            }
+            root.requestApplyInsets()
+        }
         refresh()
         // The first launch runs automatically like the normal template. A
         // subsequent launch preserves evidence instead of looping on a crash.

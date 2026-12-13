@@ -77,7 +77,6 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
         window.setDecorFitsSystemWindows(false)
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        window.insetsController?.show(WindowInsets.Type.systemBars())
         root.setOnApplyWindowInsetsListener {
             view,
             insets ->
@@ -142,7 +141,12 @@ class MainActivity : Activity() {
             root
         )
 
+        // Resolve the controller from the attached content view, never
+        // from a PhoneWindow whose DecorView has not yet been installed.
         root.post {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && root.isAttachedToWindow) {
+                root.windowInsetsController?.show(WindowInsets.Type.systemBars())
+            }
             root.requestApplyInsets()
         }
 

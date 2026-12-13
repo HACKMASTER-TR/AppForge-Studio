@@ -60,3 +60,22 @@ test(
     );
   }
 );
+
+
+const normalProbe = fs.readFileSync(
+  new URL("../../android-app/app/src/main/assets/device-build/r548-python-normal/MainActivity.kt", import.meta.url),
+  "utf8"
+);
+
+for (const [name, text] of [["production Python template", source], ["normal Python acceptance fixture", normalProbe]]) {
+  test(name + " waits for attached content before accessing the insets controller", () => {
+    assert.doesNotMatch(text, /\bwindow\s*\.\s*(?:insetsController|getInsetsController\s*\()/);
+    const content = text.search(/setContentView\(\s*root\s*\)/);
+    const post = text.search(/root\.post\s*\{/);
+    const guard = text.indexOf("root.isAttachedToWindow");
+    const controller = text.indexOf("root.windowInsetsController?.show(WindowInsets.Type.systemBars())");
+    assert.ok(content >= 0 && content < post && post < guard && guard < controller);
+    assert.match(text.slice(post), /root\.requestApplyInsets\(\)/);
+    assert.match(text, /setOnApplyWindowInsetsListener/);
+  });
+}
