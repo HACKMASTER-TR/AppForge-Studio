@@ -551,3 +551,15 @@ test('R549 offline crash diagnostics preserve prior attempt breadcrumbs and fore
  assert.match(ui,/queueCrashDiagnostic\(report,true\)/);
  assert.match(ui,/Son kapanış \/ çökme teşhisini kopyala/);
 });
+
+test('R551 fixed HTML matrix uses checked Android cache path, separate source and bounded failure frames',()=>{
+ const evidence=read('R539DeviceEvidence.kt');
+ assert.match(evidence,/File\(RecoveryPathAnchor.checkedAndroidPath\(app.cacheDir\), "r539-evidence-/);
+ assert.match(evidence,/val source=File\(work,"source"\).apply\{check\(mkdir\(\)\)\}/);
+ assert.match(evidence,/importedFolder = source.path/);
+ assert.match(evidence,/phase="ARTIFACT_AUDIT"[\s\S]*?R548ArtifactAudit.inspect\(artifact,::checkOffline\)/);
+ assert.match(evidence,/R551_FIXTURE_FAILURE OWNER=/);
+ assert.match(evidence,/R551_FIXTURE_FRAME=/);
+ assert.match(evidence,/R550Diagnostics.failure\(e,id\)/);
+ assert.match(evidence,/R551_HTML_ASSET_BYTES/);
+});

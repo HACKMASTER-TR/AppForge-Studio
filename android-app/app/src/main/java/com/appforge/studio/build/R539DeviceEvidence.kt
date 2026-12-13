@@ -89,17 +89,26 @@ internal object R539DeviceEvidence {
                         progress(++completed,10)
                         return
                     }
-                    val workspace = File(app.cacheDir, "r539-evidence-${UUID.randomUUID()}")
+                    val workspace = File(RecoveryPathAnchor.checkedAndroidPath(app.cacheDir), "r539-evidence-${UUID.randomUUID()}")
+                    var phase="WORKSPACE"
                     try {
                         check(workspace.mkdir())
+                        RecoveryPathAnchor.check(workspace)
+                        phase="BUILD"
                         val artifact = build(workspace)
                         checkOffline()
-                        require(artifact.isFile && artifact.length() > 0)
+                        phase="OUTPUT_VERIFY"
+                        require(artifact.isFile && artifact.length() > 0){"R551_FIXTURE_OUTPUT_INVALID"}
+                        phase="ARTIFACT_AUDIT"
                         if(migrationStage!=null)R548ArtifactAudit.inspect(artifact,::checkOffline).forEach{results.appendLine(it)}
+                        phase="HASH"
                         val hash = VerifiedModuleDownload.sha(artifact)
+                        phase="CHECKPOINT_CAPTURE"
                         saved?.capture(id,artifact,artifact.length(),hash)
+                        phase="DELIVER"
                         deliver(id,artifact,artifact.length(),hash)
                         val row="${id.name} PROJECT=PASS ARTIFACT=${artifact.name} BYTES=${artifact.length()} SHA256=$hash"
+                        phase="CHECKPOINT_COMPLETE"
                         saved?.complete(id,row)
                         results.appendLine(row)
                     } catch (e: CancellationException) {
@@ -109,6 +118,14 @@ internal object R539DeviceEvidence {
                         val reason = e.message?.substringBefore(": ")?.takeIf { it.matches(Regex("R[0-9]+_[A-Z0-9_]+(?::[.a-z0-9-]+)?|R78D_PENDING|R74_PENDING|PENDING_GENERATION")) }
                             ?: "UNSPECIFIED"
                         results.appendLine("${id.name} PROJECT=FAIL TYPE=${e.javaClass.simpleName} REASON=$reason")
+                        results.appendLine("R551_FIXTURE_FAILURE OWNER="+id.name+" PHASE="+phase)
+                        generateSequence<Throwable>(e){it.cause}.take(4).forEachIndexed{index,cause->
+                            results.appendLine("R551_FIXTURE_CAUSE="+index+" "+cause.javaClass.simpleName)
+                            cause.stackTrace.filter{it.className.startsWith("com.appforge.studio.")}.take(6).forEach{frame->
+                                results.appendLine("R551_FIXTURE_FRAME="+frame.className+"."+frame.methodName+":"+frame.lineNumber)
+                            }
+                        }
+                        R550Diagnostics.failure(e,id)
                     } finally {
                         saved?.discardPending(id)
                         workspace.deleteRecursively()
@@ -119,21 +136,22 @@ internal object R539DeviceEvidence {
                 }
 
                 fixture(OfflineModuleId.FAST_HTML) { work ->
-                    val page = File(work, "index.html").apply {
+                    val source=File(work,"source").apply{check(mkdir())}
+                    val page = File(source, "index.html").apply {
                         writeText("<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'><title>R541 Safe Area</title><style>html,body{margin:0;background:#07101F;color:#FFFFFF;font:16px sans-serif}main{box-sizing:border-box;min-height:100vh;display:flex;flex-direction:column;justify-content:space-between;text-align:center}header,footer{padding:12px;background:#174A63;color:#FFFFFF}p{margin:16px 8px;font-weight:bold}input{margin:8px;padding:8px;max-width:80%}</style></head><body><main><header>SAFE AREA TOP</header><section><p>APPFORGE_R539_HTML_42</p><input aria-label='Keyboard test' placeholder='Klavye testi'></section><footer>SAFE AREA BOTTOM</footer></main></body></html>")
                     }
                     val output = FastHtmlApkPackager.build(app, ProjectDraft(
                         appName = "AppForge R539 HTML",
                         packageName = "com.appforge.r539.htmlfixture",
-                        importedFolder = work.path,
+                        importedFolder = source.path,
                         startPage = page.path
                     ), File(work, "build"))
                     ZipFile(output).use { apk ->
-                        require(apk.getEntry("AndroidManifest.xml").size > 0)
-                        require(apk.getEntry("classes.dex").size > 0)
-                        val embedded = apk.getEntry("assets/site/index.html")
-                        require(embedded.size == page.length())
-                        require(apk.getInputStream(embedded).use { it.readBytes() }.contentEquals(page.readBytes()))
+                        require((apk.getEntry("AndroidManifest.xml")?.size?:0)>0){"R551_HTML_MANIFEST_MISSING"}
+                        require((apk.getEntry("classes.dex")?.size?:0)>0){"R551_HTML_DEX_MISSING"}
+                        val embedded = requireNotNull(apk.getEntry("assets/site/index.html")){"R551_HTML_ASSET_MISSING"}
+                        require(embedded.size == page.length()){"R551_HTML_ASSET_SIZE"}
+                        require(apk.getInputStream(embedded).use { it.readBytes() }.contentEquals(page.readBytes())){"R551_HTML_ASSET_BYTES"}
                     }
                     output
                 }
