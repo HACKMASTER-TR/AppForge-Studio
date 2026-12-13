@@ -183,6 +183,14 @@ class R540PathStableGenerationTest {
         File(open(s).root,backing).writeText("changed")
         assertThrows(IllegalArgumentException::class.java){open(s).verifiedInventory()}
     }
+    @Test fun stableInventoryRejectsChangedTermuxLinkTopology()=fixture{family,_->
+        val s=stage(family,1);complete(s)
+        val root=open(s).root
+        Files.delete(File(root,"usr/bin/alias").toPath())
+        assertTrue(runCatching{open(s).verifiedInventory()}.isFailure)
+        assertTrue(Files.isSymbolicLink(File(root,member).toPath()))
+        assertEquals("payload",File(root,member).readText())
+    }
     @Test fun baselineWithoutLinkGroupsIsSupported()=fixture{family,_->
         val s=stage(family,1)
         val d=begin(s).use{it.complete(verify={root->assertTrue(File(root,"vendor").isFile)})}

@@ -91,10 +91,27 @@ internal class R540PathStableGeneration private constructor(
         }
         if(before.containsKey(".l2s"))require(before.getValue(".l2s").kind=="directory")
         if(hasGroup){
-            // Empty prior-root list admits only current local targets; the
-            // parser validates counts and cannot schedule a replacement.
-            require(TermuxLinkRebase.rebase(root.toPath(),emptyList())==0){"R540_STABLE_LINK_REWRITE"}
-            require(store.acceptanceInventory(canceled)==before){"R540_STABLE_INVENTORY_CHANGED"}
+            // The first inventory already hashed the complete contents.
+            // Use the existing read-only local topology validator, not the
+            // rebase API. Compare member-to-backing identities against the
+            // same hashed inventory under the caller's mutation lease.
+            val members=TermuxLinkRebase.validatedLocalMembers(root.toPath())
+            require(members.isNotEmpty()){"R540_STABLE_EMPTY_LINK_GROUP"}
+            val expected=linkedMapOf<java.nio.file.Path,java.nio.file.Path>()
+            for((relative,entry) in before){
+                canceled()
+                if(entry.kind!="link" || relative.startsWith(".l2s/"))continue
+                val target=Paths.get(entry.digest)
+                if(target.parent!=central)continue
+                val intermediate=before[ root.toPath().relativize(target).toString() ]
+                require(intermediate?.kind=="link"){"R540_STABLE_LINK_CHAIN"}
+                val backing=Paths.get(requireNotNull(intermediate).digest)
+                require(backing.parent==central &&
+                    before[root.toPath().relativize(backing).toString()]?.kind=="file"){"R540_STABLE_LINK_CHAIN"}
+                expected[root.toPath().resolve(relative)]=backing
+            }
+            require(members==expected){"R540_STABLE_LINK_TOPOLOGY_CHANGED"}
+            canceled()
         }
         return before
     }
