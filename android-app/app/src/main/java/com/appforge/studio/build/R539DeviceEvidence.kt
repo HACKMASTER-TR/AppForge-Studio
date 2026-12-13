@@ -356,7 +356,7 @@ internal object R539DeviceEvidence {
     /** Fixed Python-only evidence; independent archive, no promotion authority. */
     internal suspend fun runPythonOnly(context:Context,stage:R540MigrationStage,
         onStage:(String)->Unit,onResult:(OfflineModuleId,String)->Unit,checkpoint:()->Unit,
-        progress:(Int,Int)->Unit):String {
+        normalPython:Boolean=false,progress:(Int,Int)->Unit):String {
         check(BuildConfig.DEBUG)
         val app=context.applicationContext
         val networks=requireNotNull(app.getSystemService(ConnectivityManager::class.java))
@@ -387,8 +387,9 @@ internal object R539DeviceEvidence {
                 val id=stage.checkedHome(app).name
                 R541ArtifactExport(R541ArtifactExport.directory(app.noBackupFilesDir),id,::offline,pythonOnly=true).use {export->
                     val report=StringBuilder("APPFORGE_R541_TARGETED_PYTHON_V1\nR540_STAGE="+id+"\n")
+                    report.appendLine("R553_PYTHON_FIXTURE="+(if(normalPython)"NORMAL" else "ISOLATED_DIAGNOSTIC"))
                     report.append(R88ProjectMatrix.run(app,canceled=::offline,selected=setOf(target),strictOffline=true,
-                        migrationStage=stage,onStage={onStage("BUILD_"+it.name)},onResult=onResult,
+                        migrationStage=stage,normalPythonOnly=normalPython,onStage={onStage("BUILD_"+it.name)},onResult=onResult,
                         onArtifact={owner,file,size,sha->
                             require(owner==target)
                             if(file.extension=="apk")require(com.android.apksig.ApkVerifier.Builder(file).build().verify().isVerified){"R541_PYTHON_APK_SIGNATURE"}

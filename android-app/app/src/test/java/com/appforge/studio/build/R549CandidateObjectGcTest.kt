@@ -6,6 +6,24 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class R549CandidateObjectGcTest{
+    @Test fun quarantineBlocksBeforeContentInspectionWithoutDeletion(){
+        val dir=Files.createTempDirectory("r553-quarantine").toFile()
+        try{
+            val stage=File(dir,"stage-test").apply{mkdir()}
+            val quarantine=File(stage,"r545-expo-quarantine-test").apply{mkdir()}
+            val retained=File(quarantine,"opaque").apply{writeText("keep")}
+            Files.createSymbolicLink(File(stage,"r545-expo-quarantine-link").toPath(),quarantine.toPath())
+            val blocked=runCatching{R549CandidateObjectGc.requireNoQuarantine(listOf(stage))}.exceptionOrNull()
+            assertTrue(blocked is R549CandidateObjectGc.QuarantineBlocked)
+            assertEquals(2,(blocked as R549CandidateObjectGc.QuarantineBlocked).count)
+            assertTrue(blocked.report().contains("R549_GC_REVIEW=BLOCKED"))
+            assertTrue(blocked.report().contains("DELETE=NO"))
+            assertEquals("keep",retained.readText())
+            assertTrue(Files.isSymbolicLink(File(stage,"r545-expo-quarantine-link").toPath()))
+            val clean=File(dir,"clean").apply{mkdir()}
+            R549CandidateObjectGc.requireNoQuarantine(listOf(clean))
+        }finally{dir.deleteRecursively()}
+    }
     @Test fun exactApprovedBatchOnlyAndStaleOrDeniedLeavesBytesIntact(){
         val dir=Files.createTempDirectory("r549-gc-apply").toFile()
         try{

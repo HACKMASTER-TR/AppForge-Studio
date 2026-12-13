@@ -317,11 +317,12 @@ internal object ModuleInstallOperations {
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    @Synchronized fun startR540Offline(context:android.content.Context,stageId:String,retainArtifacts:Boolean=false,integrationOnly:Boolean=false,pythonOnly:Boolean=false,expoOnly:Boolean=false,donorProbe:Boolean=false) {
+    @Synchronized fun startR540Offline(context:android.content.Context,stageId:String,retainArtifacts:Boolean=false,integrationOnly:Boolean=false,pythonOnly:Boolean=false,expoOnly:Boolean=false,donorProbe:Boolean=false,normalPython:Boolean=false) {
         if(busy.value || !BuildConfig.DEBUG || !android.os.Build.SUPPORTED_ABIS.contains("arm64-v8a"))return
         val app=context.applicationContext
         require(listOf(integrationOnly,pythonOnly,expoOnly,donorProbe).count{it}<=1)
         require(!donorProbe || !retainArtifacts)
+        require(!normalPython || pythonOnly)
         val timing=R540OperationTiming(if(integrationOnly)"TARGETED_INTEGRATION" else if(pythonOnly)"TARGETED_PYTHON" else if(expoOnly)"TARGETED_EXPO" else if(donorProbe)"DONOR_PROBE" else "OFFLINE_MATRIX",android.os.SystemClock::elapsedRealtime)
             .trackResources(android.os.SystemClock::uptimeMillis,android.os.Process::getElapsedCpuTime)
         r540Timing=timing
@@ -351,7 +352,7 @@ internal object ModuleInstallOperations {
                     current=name;timing.step(name);R549CrashJournal.step(app,token,name)
                     r540Result.value="Hedefli entegrasyon • "+name
                 },onResult={id,row->partial[id.name]=row},checkpoint={downloadControl.checkpoint()}){done,_->r540OfflineProgress.value=done}
-                else if(pythonOnly)R539DeviceEvidence.runPythonOnly(app,stage,onStage={name->
+                else if(pythonOnly)R539DeviceEvidence.runPythonOnly(app,stage,normalPython=normalPython,onStage={name->
                     current=name;timing.step(name);R549CrashJournal.step(app,token,name)
                     r540Result.value="Hedefli Python • "+name
                 },onResult={id,row->partial[id.name]=row},checkpoint={downloadControl.checkpoint()}){done,_->r540OfflineProgress.value=done}
@@ -467,6 +468,9 @@ internal object ModuleInstallOperations {
                 r549GcPreview.value=preview
                 publishR540Report(preview.report())
                 r540Result.value="Referans denetimi: PASS • Silme yapılmadı"
+            }catch(e:R549CandidateObjectGc.QuarantineBlocked){
+                publishR540Report(e.report())
+                r540Result.value="Referans denetimi: BLOCKED • Expo karantinası korunuyor; silme yok"
             }catch(e:CancellationException){
                 publishR540Report("R549_GC_REVIEW=CANCELED\nDELETE=NO")
                 r540Result.value="Referans denetimi durduruldu"
@@ -1218,6 +1222,11 @@ internal object ModuleInstallOperations {
                 r540Confirm=false
                 ModuleInstallOperations.startR540Offline(context,id,retainArtifacts=true,pythonOnly=true)
             }){Text("Ağlar kapalı — yalnız Python testi")}
+            if(r540Selected!=null)TextButton(enabled=!busy && !preparing,onClick={
+                val id=requireNotNull(r540Selected)
+                r540Confirm=false
+                ModuleInstallOperations.startR540Offline(context,id,retainArtifacts=true,pythonOnly=true,normalPython=true)
+            }){Text("Ağlar kapalı — normal Python uygulaması (R553)")}
             if(r540Selected!=null)TextButton(enabled=!busy && !preparing,onClick={
                 val id=requireNotNull(r540Selected)
                 r540Confirm=false

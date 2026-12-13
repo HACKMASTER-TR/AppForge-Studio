@@ -111,13 +111,14 @@ internal object R88ProjectMatrix {
         }
         return stage+"_"+kind
     }
-    suspend fun run(app:Context,canceled:()->Unit={},selected:Set<OfflineModuleId> = R76AptStorageReview.owners.toSet(),nativeOnly:Boolean=false,strictOffline:Boolean=false,migrationStage:R540MigrationStage?=null,onStage:(OfflineModuleId)->Unit={},onResult:(OfflineModuleId,String)->Unit={_,_->},onArtifact:(OfflineModuleId,File,Long,String)->Unit={_,_,_,_->},resume:(OfflineModuleId)->String?={null},progress:(Int,Int)->Unit={_,_->}):String {
+    suspend fun run(app:Context,canceled:()->Unit={},selected:Set<OfflineModuleId> = R76AptStorageReview.owners.toSet(),nativeOnly:Boolean=false,strictOffline:Boolean=false,migrationStage:R540MigrationStage?=null,onStage:(OfflineModuleId)->Unit={},onResult:(OfflineModuleId,String)->Unit={_,_->},onArtifact:(OfflineModuleId,File,Long,String)->Unit={_,_,_,_->},resume:(OfflineModuleId)->String?={null},normalPythonOnly:Boolean=false,progress:(Int,Int)->Unit={_,_->}):String {
         require(migrationStage==null || (strictOffline && !nativeOnly))
         val log=StringBuilder("AppForge R88 — offline project matrix\n")
         val before=app.noBackupFilesDir.usableSpace
         var passed=0
         require(selected.isNotEmpty() && R76AptStorageReview.owners.containsAll(selected))
         require(!nativeOnly || selected==setOf(OfflineModuleId.EXPO_REACT_NATIVE))
+        require(!normalPythonOnly || (strictOffline && migrationStage!=null && selected==setOf(OfflineModuleId.PYTHON_ANDROID)))
         val targets=R76AptStorageReview.owners.filter{it in selected}
         for((i,id) in targets.withIndex()) {
             onStage(id)
@@ -180,8 +181,8 @@ internal object R88ProjectMatrix {
                         " "+(if(migrationStage!=null)R546DeviceResources.prefix(app) else "")+
                         " APPFORGE_R545_EXPO58_MATRIX="+(if(migrationStage!=null && id==OfflineModuleId.EXPO_REACT_NATIVE)"1" else "0")+
                         " APPFORGE_R545_NDK30_CANDIDATE="+(if(migrationStage!=null && id==OfflineModuleId.RUST_ANDROID_NDK)"1" else "0")+
-                        " APPFORGE_R541_PYTHON_PROBE="+(if(strictOffline && migrationStage!=null && targets==listOf(OfflineModuleId.PYTHON_ANDROID))"1" else "0")+
-                         " APPFORGE_R548_PYTHON_NORMAL_PROBE="+(if(strictOffline && migrationStage!=null && id==OfflineModuleId.PYTHON_ANDROID && targets.size>1)"1" else "0")+
+                        " APPFORGE_R541_PYTHON_PROBE="+(if(strictOffline && migrationStage!=null && targets==listOf(OfflineModuleId.PYTHON_ANDROID) && !normalPythonOnly)"1" else "0")+
+                         " APPFORGE_R548_PYTHON_NORMAL_PROBE="+(if(strictOffline && migrationStage!=null && id==OfflineModuleId.PYTHON_ANDROID && (targets.size>1 || normalPythonOnly))"1" else "0")+
                         " APPFORGE_R91_NETWORK="+(if(online)"1" else "0")+" /bin/sh /workspace/runtime/r88-project-matrix.sh "+id.name,
                         confirmed=true,timeoutMs=if(nativeOnly)180_000L else 3_600_000L)
                     log.appendLine("R159_SHELL_ELAPSED_MS="+((System.nanoTime()-shellStart)/1_000_000L))

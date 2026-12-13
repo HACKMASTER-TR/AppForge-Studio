@@ -563,3 +563,26 @@ test('R551 fixed HTML matrix uses checked Android cache path, separate source an
  assert.match(evidence,/R550Diagnostics.failure\(e,id\)/);
  assert.match(evidence,/R551_HTML_ASSET_BYTES/);
 });
+
+
+test('R553 normal Python targeted fixture keeps diagnostic and full modes distinct',()=>{
+ const m=read('R88ProjectMatrix.kt'),e=read('R539DeviceEvidence.kt');
+ assert.match(m,/require\(!normalPythonOnly \|\| \(strictOffline && migrationStage!=null && selected==setOf\(OfflineModuleId.PYTHON_ANDROID\)\)\)/);
+ assert.match(m,/targets==listOf\(OfflineModuleId.PYTHON_ANDROID\) && !normalPythonOnly/);
+ assert.match(m,/\(targets.size>1 \|\| normalPythonOnly\)/);
+ const p=e.slice(e.indexOf('internal suspend fun runPythonOnly'),e.indexOf('internal suspend fun runExpoOnly'));
+ assert.match(p,/normalPythonOnly=normalPython/);
+ assert.match(p,/R553_PYTHON_FIXTURE=/);
+ assert.match(p,/R541_TARGET_INPUT_CHANGED/);
+ assert.doesNotMatch(p,/recordEvidence\(|recordGenerationReferences\(|\.select\(/);
+});
+
+test('R553 Expo quarantine blocks GC before root scan and never authorizes deletion',()=>{
+ const g=read('R549CandidateObjectGc.kt');
+ const checked=g.slice(g.indexOf('private fun <T> checked'));
+ assert.ok(checked.indexOf('requireNoQuarantine(')<checked.indexOf('val refs=references('));
+ const guard=g.slice(g.indexOf('internal fun requireNoQuarantine'),g.indexOf('internal fun plan('));
+ assert.match(guard,/r545-expo-quarantine-/);
+ assert.doesNotMatch(guard,/walkFileTree|Files.delete|readText|\\.sha\\(/);
+ assert.match(g,/R549_GC_DELETION=BLOCKED/);
+});

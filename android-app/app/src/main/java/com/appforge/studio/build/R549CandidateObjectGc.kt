@@ -41,6 +41,25 @@ internal object R549CandidateObjectGc {
         }
     }
     internal data class Removal(val objects:Int,val logicalBytes:Long)
+    // Namespace-only inspection: never traverse, execute or trust interrupted roots.
+    internal class QuarantineBlocked(val count:Int):IllegalArgumentException("R549_GC_QUARANTINE_PROTECTED"){
+        fun report()="R549_GC_REVIEW=BLOCKED\nR549_GC_QUARANTINE_PROTECTED=YES\nR553_QUARANTINE_COUNT="+count+
+            "\nR553_QUARANTINE_CONTENT=NOT_INSPECTED\nR549_GC_ELIGIBILITY=NOT_COMPUTED\nR549_GC_DELETION=BLOCKED\nDELETE=NO\nPRODUCTION_ACTIVATION=NO\n"
+    }
+    internal fun requireNoQuarantine(stages:List<File>,check:()->Unit={}){
+        var count=0
+        for(stage in stages){
+            check();RecoveryPathAnchor.check(stage)
+            require(Files.isDirectory(stage.toPath(),nf))
+            Files.newDirectoryStream(stage.toPath()).use{entries->
+                for(entry in entries){
+                    check()
+                    if(entry.fileName.toString().startsWith("r545-expo-quarantine-"))count=Math.addExact(count,1)
+                }
+            }
+        }
+        if(count>0)throw QuarantineBlocked(count)
+    }
     internal fun plan(dir:File,refs:Set<String>,check:()->Unit={}):Plan{
         RecoveryPathAnchor.check(dir)
         require(refs.all{digest.matches(it)})
@@ -151,6 +170,8 @@ internal object R549CandidateObjectGc {
                 val active=R540SelectionStore(family).read()
                 val rehearsal=R540SelectionStore(family,rehearsal=true).read()
                 require(listOfNotNull(active.current,active.previous,rehearsal.current,rehearsal.previous).all{it.stage in stages})
+                // Fail closed before expensive seal traversal; apply is equally blocked.
+                requireNoQuarantine(stages.map{R540MigrationStage.reopen(app,it).checkedHome(app)},check)
                 val refs=references(app,family,stages,check)
                 val dir=R549ToolProjection.directory(app)
                 val result=plan(dir,refs,check)
