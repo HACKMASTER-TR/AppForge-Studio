@@ -303,7 +303,15 @@ test('R540 every terminal clipboard report includes monotonic attempt duration a
  assert.match(s,/R540OperationTiming\(if\(integrationOnly\)"TARGETED_INTEGRATION" else if\(pythonOnly\)"TARGETED_PYTHON" else if\(expoOnly\)"TARGETED_EXPO" else if\(donorProbe\)"DONOR_PROBE" else "OFFLINE_MATRIX",android.os.SystemClock::elapsedRealtime\)/);
  assert.match(s,/fun advance\(next:String\)\{timing\.step\(next\);stage=next;r540Result\.value="Aday hazırlığı • "\+next\}/);
  assert.match(s,/onStep=\{advance\(it\)\}/);
- assert.equal((s.match(/\.trackResources\(android\.os\.SystemClock::uptimeMillis,android\.os\.Process::getElapsedCpuTime\)/g)||[]).length,2);
+ for(const [start,end] of [
+  ['fun startR540Prefetch(', 'fun startR540Offline('],
+  ['fun startR540Offline(', 'fun startR549SelectionRehearsal('],
+  ['fun startR553StorageOptimization(', 'fun startR549ObjectReview(']
+ ]){
+  const begin=s.indexOf(start),finish=s.indexOf(end,begin+1);
+  assert.ok(begin>=0 && finish>begin,start);
+  assert.match(s.slice(begin,finish),/\.trackResources\(android\.os\.SystemClock::uptimeMillis,android\.os\.Process::getElapsedCpuTime\)/);
+ }
  const timing=read('R540OperationTiming.kt');
  assert.match(timing,/R540_ELAPSED_MS=/);
  assert.match(timing,/R540_ELAPSED_HMS=/);
