@@ -619,13 +619,17 @@ test('R553 high ratio compression is explicit and legacy policy stays unchanged'
 });
 
 
-test('R553 rehearsal retains a continuous family lease and two independent full proof scans',()=>{
+test('R553 metadata-only rehearsal retains one full proof under a continuous family lease',()=>{
  const r=read('R549SelectionRehearsal.kt'),s=read('R540SelectionStore.kt');
- assert.equal((r.match(/stage\.reviewBuildEvidence\(app,check\)/g)||[]).length,2);
+ assert.equal((r.match(/stage\.reviewBuildEvidence\(app,check\)/g)||[]).length,1);
  assert.ok(r.indexOf('RuntimeMutationLock.acquire(family)')<r.indexOf('stage.reviewBuildEvidence(app,check)'));
- assert.ok(r.indexOf('trial.selectRehearsal(')<r.lastIndexOf('stage.reviewBuildEvidence(app,check)'));
- assert.ok(r.lastIndexOf('stage.reviewBuildEvidence(app,check)')<r.lastIndexOf('trial.rollbackRehearsal('));
- assert.match(r,/R553_FULL_PROOF_SCANS=2/);
+ assert.ok(r.indexOf('stage.reviewBuildEvidence(app,check)')<r.indexOf('trial.selectRehearsal('));
+ assert.ok(r.indexOf('trial.selectRehearsal(')<r.indexOf('onStep("VERIFY_TRIAL_METADATA")'));
+ assert.ok(r.indexOf('onStep("VERIFY_TRIAL_METADATA")')<r.lastIndexOf('trial.rollbackRehearsal('));
+ assert.match(r,/R525Digest.FileHasher\(\).sha\(report,check\)==proof/);
+ assert.match(r,/R553_FULL_PROOF_SCANS=1/);
+ assert.match(r,/R553_POST_SWITCH_CHECK=METADATA_ONLY/);
+ assert.match(r,/R553_ROOT_RESCAN=NOT_RUN/);
  assert.match(r,/PRODUCTION_ACTIVATION=NO/);
  assert.match(s,/internal fun selectRehearsal[\s\S]*?check\(rehearsal\)/);
  assert.match(s,/internal fun rollbackRehearsal[\s\S]*?check\(rehearsal\)/);

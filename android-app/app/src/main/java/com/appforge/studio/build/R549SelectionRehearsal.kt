@@ -2,10 +2,15 @@ package com.appforge.studio.build
 
 import android.content.Context
 import com.appforge.studio.BuildConfig
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.LinkOption
 
 /** A real fsynced pointer switch and rollback, in a diagnostic namespace.
- * One continuous family lease protects the initial full proof, trial switch,
- * final full proof and rollback. No persistent proof cache or production use. */
+ * One continuous family lease protects the initial full proof, trial switch
+ * and rollback. Only diagnostic pointer metadata is written; no guest runs.
+ * Subsequent checks bind the report and journal, not a second root scan.
+ * No persistent proof cache or production use.  */
 internal object R549SelectionRehearsal {
     internal fun run(context:Context,stageId:String,userApproved:Boolean,
         check:()->Unit={},onStep:(String)->Unit={}):String{
@@ -29,6 +34,11 @@ internal object R549SelectionRehearsal {
                 val candidate=R540SelectionStore.Ref(stageId,proof)
                 fun verifyLocked(ref:R540SelectionStore.Ref){
                     require(ref==candidate)
+                    val report=File(home,"offline-build-evidence.txt")
+                    RecoveryPathAnchor.check(report)
+                    require(Files.isRegularFile(report.toPath(),LinkOption.NOFOLLOW_LINKS) &&
+                        report.length() in 1..(2L*1024*1024))
+                    require(R525Digest.FileHasher().sha(report,check)==proof){"R549_SELECTION_REPORT_CHANGED"}
                     require(R549UpdateTransaction.read(home)==journal &&
                         R549MixedGeneration.read(home)==route){"R549_SELECTION_PROOF_CHANGED"}
                     require(production.read()==original){"R549_PRODUCTION_SELECTION_CHANGED"}
@@ -51,11 +61,12 @@ internal object R549SelectionRehearsal {
                 onStep("ATOMIC_TRIAL_SELECT")
                 val selected=trial.selectRehearsal(candidate,state.revision,true,lease,::verifyLocked)
                 require(selected.current==candidate && selected.previous==null)
-                // Full re-verification after the metadata switch. If it fails
-                // or is canceled, the diagnostic pointer is recoverable only
-                // through a fresh full proof on the next explicit attempt.
-                onStep("VERIFY_FINAL_DIAGNOSTIC")
-                require(stage.reviewBuildEvidence(app,check)==proof){"R549_SELECTION_PROOF_CHANGED"}
+                // No execution, restoration or root mutation occurs between
+                // these pointer operations. Recheck only the bounded report,
+                // route, journal and production pointer under the same lease.
+                // This is not a second full root-integrity measurement.
+                onStep("VERIFY_TRIAL_METADATA")
+                check()
                 verifyLocked(candidate)
                 R549ScratchLifecycle.requireNoDiagnosticScratch(app)
                 onStep("ATOMIC_TRIAL_ROLLBACK")
@@ -64,7 +75,7 @@ internal object R549SelectionRehearsal {
                 require(production.read()==original){"R549_PRODUCTION_SELECTION_CHANGED"}
                 "R549_SELECTION_REHEARSAL=PASS\nR549_STAGE="+stageId+"\nR549_PROOF_SHA256="+proof+
                     "\nR549_TRIAL_SELECT=PASS\nR549_TRIAL_ROLLBACK=PASS\nR549_REHEARSAL_REVISION="+rolled.revision+
-                    "\nR553_FULL_PROOF_SCANS=2\nR553_FAMILY_LEASE_CONTINUOUS=YES\nPRODUCTION_ACTIVATION=NO\n"
+                    "\nR553_FULL_PROOF_SCANS=1\nR553_POST_SWITCH_CHECK=METADATA_ONLY\nR553_ROOT_RESCAN=NOT_RUN\nR553_FAMILY_LEASE_CONTINUOUS=YES\nPRODUCTION_ACTIVATION=NO\n"
             }
         }
     }

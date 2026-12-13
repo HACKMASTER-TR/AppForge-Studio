@@ -290,3 +290,5 @@ jobs:
 # R553 batch: scratch decode verification, candidate compression and telemetry.
 
 # R553 diagnostic selection/rollback continuous family lease.
+
+# R553 metadata-only diagnostic switch, one full initial proof.
