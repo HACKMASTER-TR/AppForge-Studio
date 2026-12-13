@@ -36,7 +36,13 @@ internal object R553FrozenEngineReview {
                 val identity=R549UpdateTransaction.identity(app,check)
                 val current=R549EngineInputPlan.capture(app,identity,check)
                 val rows=compare(journal,old,current)
+                val originalReport=R549ReferenceResolver.readReport(home)
+                // Partial historical evidence cannot yield a full engine set.
+                val historical=if(journal!=null && originalReport!=null)
+                    runCatching{R553EngineContentIdentity.historical(originalReport,journal)}.getOrNull()
+                    else null
                 check()
+                require(R549ReferenceResolver.readReport(home)==originalReport)
                 require(R549UpdateTransaction.read(home)==journal)
                 if(journal!=null)require(R549EngineInputPlan.read(home,journal.identity)==old)
                 buildString{
@@ -46,6 +52,8 @@ internal object R553FrozenEngineReview {
                     for(row in rows)appendLine("R553_ENGINE_"+row.owner.name+"="+row.decision.name)
                     appendLine("R553_RETAIN_CANDIDATES="+rows.count{it.decision==Decision.RETAIN_CANDIDATE})
                     appendLine("R553_REVIEW_CHANGED_INPUTS="+rows.count{it.decision==Decision.REVIEW_CHANGED_INPUT})
+                    appendLine("R553_HISTORICAL_CONTENT_IDENTITY="+(if(historical==null)"NOT_ESTABLISHED" else "DIAGNOSTIC_REPORT_ONLY"))
+                    if(historical!=null)R553EngineContentIdentity.lines(historical).forEach{appendLine(it)}
                     appendLine("R553_SCOPE=OBSERVED_INSTALLER_INPUTS_ONLY")
                     appendLine("R553_ROOT_HASH_SCAN=NOT_RUN")
                     appendLine("R553_PHYSICAL_ACCEPTANCE=NOT_ESTABLISHED")

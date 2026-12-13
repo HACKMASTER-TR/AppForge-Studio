@@ -234,6 +234,8 @@ internal object R539DeviceEvidence {
                     val after=migrationStage.evidenceInputs(app,::checkOffline)
                     require(inputs==after){"R540_EVIDENCE_INPUTS_CHANGED"}
                     R540BuildEvidenceBinding.lines(after).forEach{results.appendLine(it)}
+                    if(matrixPassed && integrationPassed)
+                        R553EngineContentIdentity.lines(after).forEach{results.appendLine(it)}
                     results.appendLine("R540_STABLE_CLOSURE=NOT_VERIFIED")
                     results.appendLine("R540_ACTIVATION=NOT_AUTHORIZED")
                     results.appendLine("APPFORGE_R540_CANDIDATE_EVIDENCE_END")

@@ -19,6 +19,21 @@ class R540BuildEvidenceBindingTest {
     @Test fun exactDiagnosticAccepted() {
         R540BuildEvidenceBinding.requireMatchingDiagnostic(report(),stage,inputs)
     }
+    @Test fun engineContentIdentityIndependentOfStudioButNotEngineBytes(){
+        val old=R553EngineContentIdentity.identities(inputs)
+        val next=R553EngineContentIdentity.identities(inputs+("STUDIO_APK" to "c".repeat(64)))
+        org.junit.Assert.assertEquals(10,old.size)
+        org.junit.Assert.assertEquals(old,next)
+        val changed=R553EngineContentIdentity.identities(inputs+("ROOT_RUST" to "d".repeat(64)))
+        org.junit.Assert.assertEquals(setOf(OfflineModuleId.RUST),old.keys.filter{old[it]!=changed[it]}.toSet())
+        val html=R553EngineContentIdentity.identities(inputs+("HTML_AAB" to "e".repeat(64)))
+        org.junit.Assert.assertEquals(setOf(OfflineModuleId.FAST_HTML),old.keys.filter{old[it]!=html[it]}.toSet())
+        val rows=R553EngineContentIdentity.lines(inputs).joinToString("\n",postfix="\n")
+        val recorded=report().replace("R540_STABLE_CLOSURE=NOT_VERIFIED",rows+"R540_STABLE_CLOSURE=NOT_VERIFIED")
+        R540BuildEvidenceBinding.requireMatchingDiagnostic(recorded,stage,inputs)
+        rejects(recorded.replace("R553_ENGINE_CONTENT_RUST=","R553_ENGINE_CONTENT_UNKNOWN="))
+        rejects(recorded.replace(rows,rows+rows))
+    }
     @Test fun changedInputsRejected() {
         rejects(report(),inputs+("STUDIO_APK" to "c".repeat(64)))
         rejects(report(),inputs+("ROOT_RUST" to "c".repeat(64)))

@@ -30,6 +30,7 @@ internal object R540BuildEvidenceBinding {
         exact("R540_ACTIVATION=","NOT_AUTHORIZED")
         val actual=rows.filter{it.startsWith(PREFIX)}
         require(actual==lines(inputs)){"R540_EVIDENCE_INPUTS_CHANGED"}
+        R553EngineContentIdentity.requireIfPresent(report,inputs)
         val outcomes=rows.filter{it.matches(Regex("[A-Z_]+ PROJECT=(PASS|FAIL)( .*)?"))}
         val passed=outcomes.filter{it.matches(Regex("[A-Z_]+ PROJECT=PASS .+"))}
             .map{it.substringBefore(' ')}
