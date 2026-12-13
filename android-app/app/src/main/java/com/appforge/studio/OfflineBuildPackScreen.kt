@@ -451,6 +451,34 @@ internal object ModuleInstallOperations {
         }
     }
 
+    /** Cheap compatibility planning only, no installation or execution. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Synchronized fun startR553FrozenEngineReview(context:android.content.Context,stageId:String){
+        if(busy.value || !BuildConfig.DEBUG)return
+        val app=context.applicationContext
+        r540Timing=R540OperationTiming("FROZEN_ENGINE_REVIEW",android.os.SystemClock::elapsedRealtime)
+        startedAt.value=android.os.SystemClock.elapsedRealtime()
+        installTarget.value=null;completedInstall.value=null;diagnosticOperation.value=null
+        activeProgress.value=null;busy.value=true;r540Prefetch.value=true;r540OfflineProgress.value=null
+        r540Result.value="Motor giriş kimlikleri karşılaştırılıyor";r540Evidence.value="";r540PendingClipboard.value=null
+        pauseRequested=false;downloadControl=DownloadControl();stopPending.value=false
+        job=scope.launch(start=CoroutineStart.ATOMIC){
+            try{
+                val coroutine=currentCoroutineContext()
+                val report=R553FrozenEngineReview.run(app,stageId){coroutine.ensureActive();downloadControl.checkpoint()}
+                publishR540Report(report)
+                r540Result.value="Motor giriş karşılaştırması tamamlandı • Kurulum yapılmadı"
+            }catch(e:CancellationException){
+                publishR540Report("R553_FROZEN_ENGINE_REVIEW=CANCELED\nR553_REINSTALL=NOT_RUN\nPRODUCTION_ACTIVATION=NO")
+                r540Result.value="Motor giriş karşılaştırması durduruldu"
+            }catch(e:Exception){
+                r540Failure(app,"FROZEN_ENGINE_REVIEW",null,e,stageId)
+            }finally{
+                busy.value=false;r540Prefetch.value=false;r540OfflineProgress.value=null;stopPending.value=false
+            }
+        }
+    }
+
     val r549GcPreview=kotlinx.coroutines.flow.MutableStateFlow<R549CandidateObjectGc.Preview?>(null)
     @OptIn(ExperimentalCoroutinesApi::class)
     @Synchronized fun startR553StorageOptimization(context:android.content.Context){
@@ -1280,6 +1308,11 @@ internal object ModuleInstallOperations {
                 r540Confirm=false
                 ModuleInstallOperations.startR549SelectionRehearsal(context,id)
             }){Text("Atomik geçiş ve geri alma provası — üretim değişmez")}
+            if(r540Selected!=null)TextButton(enabled=!busy && !preparing,onClick={
+                val id=requireNotNull(r540Selected)
+                r540Confirm=false
+                ModuleInstallOperations.startR553FrozenEngineReview(context,id)
+            }){Text("Sabit motor uyumluluk ön incelemesi — kurulum yok")}
             TextButton(enabled=!busy && !preparing && r540Stages.isNotEmpty(),onClick={
                 r540Confirm=false
                 ModuleInstallOperations.startR549ObjectReview(context)
