@@ -451,6 +451,36 @@ internal object ModuleInstallOperations {
 
     val r549GcPreview=kotlinx.coroutines.flow.MutableStateFlow<R549CandidateObjectGc.Preview?>(null)
     @OptIn(ExperimentalCoroutinesApi::class)
+    @Synchronized fun startR553StorageOptimization(context:android.content.Context){
+        if(busy.value || !BuildConfig.DEBUG)return
+        val app=context.applicationContext
+        r549GcPreview.value=null
+        r540Timing=R540OperationTiming("STORAGE_OPTIMIZATION",android.os.SystemClock::elapsedRealtime)
+        startedAt.value=android.os.SystemClock.elapsedRealtime()
+        installTarget.value=null;completedInstall.value=null;diagnosticOperation.value=null
+        activeProgress.value=null;busy.value=true;r540Prefetch.value=true;r540OfflineProgress.value=null
+        r540Result.value="Doğrulanmış ortak nesneler sıkıştırılıyor";r540Evidence.value="";r540PendingClipboard.value=null
+        pauseRequested=false;downloadControl=DownloadControl();stopPending.value=false
+        job=scope.launch(start=CoroutineStart.ATOMIC){
+            try{
+                val coroutine=currentCoroutineContext()
+                val report=R553StorageOptimization.run(app,true,
+                    check={coroutine.ensureActive();downloadControl.checkpoint()},
+                    progress={step->r540Result.value="6 GB hedefi • "+step})
+                publishR540Report(report)
+                r540Result.value="Kayıpsız sıkıştırma tamamlandı • Gerçek hedef sonucu raporda"
+            }catch(e:CancellationException){
+                publishR540Report("R553_STORAGE_OPTIMIZATION=CANCELED\nR553_PARTIAL_REENCODE=POSSIBLE\nROOT_MUTATION=NO\nPRODUCTION_ACTIVATION=NO\n")
+                r540Result.value="Sıkıştırma durduruldu • Tamamlanmış nesneler korunur"
+            }catch(e:Exception){
+                r540Failure(app,"STORAGE_OPTIMIZATION",null,e)
+            }finally{
+                busy.value=false;r540Prefetch.value=false;r540OfflineProgress.value=null;stopPending.value=false
+            }
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Synchronized fun startR549ObjectReview(context:android.content.Context){
         if(busy.value || !BuildConfig.DEBUG)return
         val app=context.applicationContext
@@ -631,6 +661,7 @@ internal object ModuleInstallOperations {
     var r540Inspecting by remember{mutableStateOf(false)}
     val r549GcPreview by ModuleInstallOperations.r549GcPreview.collectAsState()
     var r549GcConfirm by remember{mutableStateOf<R549CandidateObjectGc.Preview?>(null)}
+    var r553CompressConfirm by remember{mutableStateOf(false)}
     var r541Retain by rememberSaveable{mutableStateOf(false)}
     var r541Latest by remember{mutableStateOf<String?>(null)}
     var r541Pending by rememberSaveable{mutableStateOf<String?>(null)}
@@ -1246,6 +1277,9 @@ internal object ModuleInstallOperations {
                 r540Confirm=false
                 ModuleInstallOperations.startR549ObjectReview(context)
             }){Text("Referans kontrollü depolama denetimi — silme yok")}
+            TextButton(enabled=!busy && !preparing && r540Stages.isNotEmpty(),onClick={
+                r540Confirm=false;r553CompressConfirm=true
+            }){Text("6 GB hedefi — doğrulanmış ortak nesneleri sıkıştır")}
             val gc=r549GcPreview
             if(gc!=null && gc.plan.candidates.isNotEmpty())TextButton(enabled=!busy && !preparing,onClick={
                 r540Confirm=false;r549GcConfirm=gc
@@ -1257,6 +1291,13 @@ internal object ModuleInstallOperations {
             ModuleInstallOperations.startR540Prefetch(context,r540Selected,r540SdkConsent,if(r540Fresh)r540Stages.toList() else null,retryInterruptedExpo=r540Selected!=null && r545RetryExpo)
         }){Text(if(r540Fresh)"Yeni aday oluştur" else if(r540Stages.isEmpty())"Hazırla" else "Seçilen adayı sürdür")}},
         dismissButton={TextButton(onClick={r540Confirm=false}){Text("Vazgeç")}})
+    if(r553CompressConfirm)AlertDialog(onDismissRequest={r553CompressConfirm=false},
+        title={Text("Kayıpsız ortak nesne sıkıştırması")},
+        text={Text("Mevcut mühürlü kökler, karantina, arşivler ve seçim korunur. Yalnız doğrulanmış içerik adresli nesnelerin kodlaması atomik olarak değiştirilir. 6 GB bir hedeftir; ölçüm sonucu raporlanır.")},
+        confirmButton={TextButton(enabled=!busy && !preparing,onClick={
+            r553CompressConfirm=false;ModuleInstallOperations.startR553StorageOptimization(context)
+        }){Text("Doğrula ve sıkıştır")}},
+        dismissButton={TextButton(onClick={r553CompressConfirm=false}){Text("Vazgeç")}})
     r549GcConfirm?.let{approved->
         AlertDialog(onDismissRequest={r549GcConfirm=null},
             title={Text("Sahipsiz aday nesneleri sil")},

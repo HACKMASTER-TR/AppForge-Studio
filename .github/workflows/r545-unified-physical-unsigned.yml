@@ -282,3 +282,5 @@ jobs:
 # R553 Python attached-content insets controller regression.
 
 # R553 targeted normal Python and early quarantine protection.
+
+# R553 verified lossless CAS re-encoding toward 6 GB.
