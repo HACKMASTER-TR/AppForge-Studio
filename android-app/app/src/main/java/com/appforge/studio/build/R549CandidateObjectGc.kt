@@ -31,6 +31,9 @@ internal object R549CandidateObjectGc {
             appendLine("R549_GC_REVIEW=PASS")
             appendLine("R549_GC_SCOPE=CANDIDATE_RAW_TOOL_OBJECTS_ONLY")
             appendLine("R549_GC_STAGES_PROTECTED="+stages.size)
+            appendLine("R553_GC_ROOT_CENSUS=ONE_LOCAL_INVENTORY_PER_STAGE_OWNER")
+            appendLine("R553_GC_DONOR_COMPARISON=FRESH_CENSUS_SEAL")
+            appendLine("R553_GC_SHARED_CONTENT_SESSION=SCOPED")
             appendLine("R549_GC_REFERENCED_PROTECTED="+plan.protected)
             appendLine("R549_GC_UNKNOWN_PROTECTED="+plan.unknown)
             appendLine("R549_GC_ELIGIBLE_OBJECTS="+plan.candidates.size)
@@ -91,12 +94,26 @@ internal object R549CandidateObjectGc {
         return Plan(candidates.sortedBy{it.sha},seen.size,unknown)
     }
 
+    internal data class RootIdentity(val stage:String,val owner:OfflineModuleId)
+    internal data class DonorClaim(val origin:RootIdentity,val seal:String)
+
+    /** Only fresh, fully verified local inventories from this exact census
+     * may satisfy a reference. No proof persists across preview/apply. */
+    internal fun requireDonorClaims(local:Map<RootIdentity,String>,claims:List<DonorClaim>){
+        for(claim in claims){
+            require(digest.matches(claim.seal) && local[claim.origin]==claim.seal){"R549_GC_DONOR_SEAL_CHANGED"}
+        }
+    }
+
     private fun references(app:Context,family:File,stages:List<String>,check:()->Unit):Set<String>{
         val arch=requireNotNull(LinuxArchitecture.fromAndroidAbis(android.os.Build.SUPPORTED_ABIS.toList()))
         val owners=R548EngineSpec.all.filter{it.boundary==R548EngineSpec.Boundary.SEALED_GUEST}.map{it.id}
         val cas=R549ToolProjection.directory(app)
         val refs=linkedSetOf<String>()
         val markers=hashSetOf<Path>()
+        val localSeals=linkedMapOf<RootIdentity,String>()
+        val donorClaims=ArrayList<DonorClaim>()
+        val objects=R553SharedVerificationSession()
         val routes=stages.associateWith{id->R549MixedGeneration.read(R540MigrationStage.reopen(app,id).checkedHome(app))}
         for(id in stages){
             check()
@@ -116,12 +133,16 @@ internal object R549CandidateObjectGc {
                 val ref=route?.refs?.singleOrNull{it.owner==owner}
                 if(ref!=null){
                     require(!Files.exists(g.root.toPath(),nf)){"R549_GC_REFERENCE_LOCAL_COLLISION"}
-                    val donor=R540PathStableGeneration.open(File(family,route.donor),owner,arch)
-                    require(donor.verifiedDigest(check)==ref.seal){"R549_GC_DONOR_SEAL_CHANGED"}
+                    require(ref.stage==route.donor)
+                    // Donor stage is part of the same protected stage census.
+                    // Defer its seal comparison until all local roots have
+                    // been verified once, independently of stage ordering.
+                    donorClaims.add(DonorClaim(RootIdentity(route.donor,owner),ref.seal))
                     continue
                 }
                 val inventory=g.verifiedInventory(check)
-                val projected=R549ToolProjection.verify(g.root,cas,inventory.entries,check)
+                require(localSeals.put(RootIdentity(id,owner),inventory.digest)==null)
+                val projected=R549ToolProjection.verify(g.root,cas,inventory.entries,check,objects)
                 if(projected!=null){
                     markers.add(File(g.root,MARKER).toPath())
                     refs.addAll(projected.entries.values.map{it.digest})
@@ -130,6 +151,9 @@ internal object R549CandidateObjectGc {
             }
             require(stage.listFiles()?.none{it.name.startsWith("r545-expo-quarantine-")}==true){"R549_GC_QUARANTINE_PROTECTED"}
         }
+        check()
+        requireDonorClaims(localSeals,donorClaims)
+        require(stages.all{id->R549MixedGeneration.read(R540MigrationStage.reopen(app,id).checkedHome(app))==routes.getValue(id)}){"R549_GC_ROUTE_CHANGED"}
         // Detect projection manifests anywhere else in the stage family;
         // do not follow guest symlinks or trust an unknown namespace.
         Files.newDirectoryStream(family.toPath()).use{children->

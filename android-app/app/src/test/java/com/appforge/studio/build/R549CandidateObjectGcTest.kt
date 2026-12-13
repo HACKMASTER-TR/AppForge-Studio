@@ -6,6 +6,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class R549CandidateObjectGcTest{
+    @Test fun freshLocalSealRequiredForEveryDonorClaim(){
+        val origin=R549CandidateObjectGc.RootIdentity("stage-a",OfflineModuleId.ANDROID_CORE)
+        val other=R549CandidateObjectGc.RootIdentity("stage-a",OfflineModuleId.PYTHON_ANDROID)
+        val seal="a".repeat(64)
+        val claim=R549CandidateObjectGc.DonorClaim(origin,seal)
+        R549CandidateObjectGc.requireDonorClaims(mapOf(origin to seal),listOf(claim,claim))
+        assertTrue(runCatching{R549CandidateObjectGc.requireDonorClaims(emptyMap(),listOf(claim))}.isFailure)
+        assertTrue(runCatching{R549CandidateObjectGc.requireDonorClaims(mapOf(other to seal),listOf(claim))}.isFailure)
+        assertTrue(runCatching{R549CandidateObjectGc.requireDonorClaims(mapOf(origin to "b".repeat(64)),listOf(claim))}.isFailure)
+        assertTrue(runCatching{R549CandidateObjectGc.requireDonorClaims(mapOf(origin to "bad"),listOf(claim.copy(seal="bad")))}.isFailure)
+    }
     @Test fun quarantineBlocksBeforeContentInspectionWithoutDeletion(){
         val dir=Files.createTempDirectory("r553-quarantine").toFile()
         try{
