@@ -27,7 +27,7 @@ internal object R549ReferenceResolver {
     }
     internal fun resolve(journal:R549UpdateTransaction.Record?,baseline:R549EngineInputPlan.Plan?,
         ledger:R549GenerationReferences.Ledger?,report:String?,current:R549EngineInputPlan.Plan,
-        audit:List<R549DonorAudit.Row>,check:()->Unit={},currentSeal:(OfflineModuleId)->String):List<Row>{
+        audit:List<R549DonorAudit.Row>,check:()->Unit={},partialHtmlOnly:Boolean=false,currentSeal:(OfflineModuleId)->String):List<Row>{
         require(audit.map{it.owner}==R548EngineSpec.installOrder)
         val differences=R549EngineInputPlan.compare(baseline,current)
         val refs=if(ledger==null || report==null)emptyMap() else {
@@ -40,8 +40,12 @@ internal object R549ReferenceResolver {
             }.toList()
             val inputs=rows.toMap()
             require(rows.size==inputs.size)
-            R540BuildEvidenceBinding.requireMatchingDiagnostic(report,j.stage,inputs)
-            require(report.lineSequence().filter{it.startsWith("R541_INTEGRATION_BUILD=")}.toList()==listOf("R541_INTEGRATION_BUILD=PASS"))
+            if(partialHtmlOnly){
+                require(R552DonorBaseline.partialInputs(j,p,report)==inputs){"R552_PARTIAL_BASELINE_INVALID"}
+            }else{
+                R540BuildEvidenceBinding.requireMatchingDiagnostic(report,j.stage,inputs)
+                require(report.lineSequence().filter{it.startsWith("R541_INTEGRATION_BUILD=")}.toList()==listOf("R541_INTEGRATION_BUILD=PASS"))
+            }
             require(ledger==R549GenerationReferences.expected(j,p,inputs)){"R549_DONOR_REFERENCE_BINDING"}
             ledger.refs.associateBy{it.owner}
         }
@@ -54,7 +58,7 @@ internal object R549ReferenceResolver {
                 R549DonorAudit.Status.DONOR_READY_PATH_BOUND->{
                     require(differences.getValue(owner)==R549EngineInputPlan.Difference.OBSERVED_INPUT_MATCH_REVALIDATE)
                     val ref=refs[owner]
-                    if(ref==null)Status.NO_REFERENCE_LEDGER
+                    if(ref==null || (partialHtmlOnly && !R548EngineSpec.get(owner).matrixShell))Status.NO_REFERENCE_LEDGER
                     else if(currentSeal(owner)!=ref.seal)Status.DONOR_SEAL_CHANGED
                     else Status.REFERENCE_MATCH_NEEDS_CURRENT_ACCEPTANCE
                 }

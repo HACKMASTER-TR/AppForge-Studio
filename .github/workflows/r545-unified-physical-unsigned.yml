@@ -276,3 +276,5 @@ jobs:
 # R550 Kotlin generic return type expression body spacing fix.
 
 # R551 fixed HTML matrix workspace path and failure diagnostics.
+
+# R552 exact partial HTML-only donor baseline regression.

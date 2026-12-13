@@ -290,8 +290,9 @@ internal object R539DeviceEvidence {
                 require(R549MixedGeneration.read(home)==null){"R549_NESTED_DONOR_UNSUPPORTED"}
                 val old=requireNotNull(R549UpdateTransaction.read(home)){"R549_DONOR_JOURNAL_MISSING"}
                 val baseline=requireNotNull(R549EngineInputPlan.read(home,old.identity)){"R549_DONOR_PLAN_MISSING"}
-                val ledger=requireNotNull(R549GenerationReferences.read(home)){"R549_DONOR_LEDGER_MISSING"}
                 val prior=requireNotNull(R549ReferenceResolver.readReport(home)){"R549_DONOR_REPORT_MISSING"}
+                val donorEvidence=requireNotNull(R552DonorBaseline.read(home,old,baseline,prior)){"R549_DONOR_LEDGER_MISSING"}
+                val ledger=donorEvidence.ledger
                 val current=R549UpdateTransaction.identity(app,::offline)
                 require(current.apk!=old.identity.apk){"R549_DONOR_PROBE_REQUIRES_NEW_APK"}
                 val plan=R549EngineInputPlan.capture(app,current,::offline)
@@ -299,7 +300,7 @@ internal object R539DeviceEvidence {
                     guestReady={owner->IsolatedModuleInstallerV3.ready(app,owner,migrationStage=stage)},
                     sharedReady={owner->OfflineBuildPackManager.moduleReady(app,owner)})
                 val resolved=R549ReferenceResolver.resolve(old,baseline,ledger,prior,plan,audit,::offline,
-                    currentSeal={owner->stage.stableDigest(app,owner,::offline)})
+                    partialHtmlOnly=donorEvidence.partialHtmlOnly,currentSeal={owner->stage.stableDigest(app,owner,::offline)})
                 val targets=R549DonorProbe.targets(resolved)
                 require(targets.isNotEmpty()){"R549_DONOR_PROBE_NO_MATCH"}
                 val seals=ledger.refs.filter{it.owner in targets}.associate{it.owner to it.seal}
@@ -308,7 +309,8 @@ internal object R539DeviceEvidence {
                     require(R549UpdateTransaction.identity(app,::offline)==current){"R549_DONOR_PROBE_APK_CHANGED"}
                     require(R549EngineInputPlan.capture(app,current,::offline)==plan){"R549_DONOR_PROBE_INPUTS_CHANGED"}
                     require(R549UpdateTransaction.read(home)==old && R549EngineInputPlan.read(home,old.identity)==baseline &&
-                        R549GenerationReferences.read(home)==ledger && R549ReferenceResolver.readReport(home)==prior){"R549_DONOR_PROBE_METADATA_CHANGED"}
+                        R549ReferenceResolver.readReport(home)==prior &&
+                        R552DonorBaseline.read(home,old,baseline,prior)==donorEvidence){"R549_DONOR_PROBE_METADATA_CHANGED"}
                     for((owner,seal) in seals){
                         offline()
                         require(stage.stableDigest(app,owner,::offline)==seal){"R549_DONOR_PROBE_SEAL_CHANGED"}
@@ -330,6 +332,7 @@ internal object R539DeviceEvidence {
                 report.append(R88ProjectMatrix.run(app,canceled=::offline,selected=targets,strictOffline=true,
                     migrationStage=stage,onStage={onStage("BUILD_"+it.name)},onResult=onResult,
                     onArtifact={_,file,_,_->R548ArtifactAudit.inspect(file,::offline).forEach{report.appendLine(it)}}){done,total->progress(done*9/total,10)})
+                report.appendLine("R552_DONOR_BASELINE="+(if(donorEvidence.partialHtmlOnly)"PARTIAL_HTML_ONLY" else "FULL"))
                 onStage("R549_DONOR_PROBE_FINAL_VERIFY")
                 verify()
                 val passed=R549DonorProbe.passed(targets,report.toString())

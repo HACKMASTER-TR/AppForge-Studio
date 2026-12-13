@@ -172,18 +172,20 @@ internal class R540MigrationStage private constructor(private val home:File) {
         require(R549MixedGeneration.read(donorHome)==null){"R549_NESTED_DONOR_UNSUPPORTED"}
         val old=requireNotNull(R549UpdateTransaction.read(donorHome))
         val baseline=requireNotNull(R549EngineInputPlan.read(donorHome,old.identity))
-        val ledger=requireNotNull(R549GenerationReferences.read(donorHome))
         val prior=requireNotNull(R549ReferenceResolver.readReport(donorHome))
+        val donorEvidence=requireNotNull(R552DonorBaseline.read(donorHome,old,baseline,prior))
+        val ledger=donorEvidence.ledger
         val audit=R549DonorAudit.inspect(old,baseline,plan,check,
             guestReady={owner->IsolatedModuleInstallerV3.ready(app,owner,migrationStage=donor)},
             sharedReady={owner->OfflineBuildPackManager.moduleReady(app,owner)})
         val resolved=R549ReferenceResolver.resolve(old,baseline,ledger,prior,plan,audit,check,
-            currentSeal={owner->donor.localInventory(app,owner,check).digest})
+            partialHtmlOnly=donorEvidence.partialHtmlOnly,currentSeal={owner->donor.localInventory(app,owner,check).digest})
         val binding=R549DonorProbeReceipt.binding(old,ledger,prior,plan,resolved)
         val probed=R549DonorProbeReceipt.review(donorHome,binding)
         require(R549MixedGeneration.expected(home.name,plan,ledger,probed)==route){"R549_MIXED_ROUTE_INVALID"}
         require(R549UpdateTransaction.read(donorHome)==old && R549EngineInputPlan.read(donorHome,old.identity)==baseline &&
-            R549GenerationReferences.read(donorHome)==ledger && R549ReferenceResolver.readReport(donorHome)==prior &&
+            R549ReferenceResolver.readReport(donorHome)==prior &&
+            R552DonorBaseline.read(donorHome,old,baseline,prior)==donorEvidence &&
             R549MixedGeneration.read(home)==route){"R549_MIXED_DONOR_CHANGED"}
         return probed
     }
@@ -462,16 +464,18 @@ internal class R540MigrationStage private constructor(private val home:File) {
                         require(R549EngineInputPlan.read(donorHome,previous.identity)==baseline){"R549_DONOR_PLAN_CHANGED"}
                     }
                     val donorHome=donor?.checkedHome(app)
-                    val donorLedger=donorHome?.let{R549GenerationReferences.read(it)}
-                    val donorReport=if(donorLedger!=null)R549ReferenceResolver.readReport(requireNotNull(donorHome)) else null
+                    val donorReport=donorHome?.let{R549ReferenceResolver.readReport(it)}
+                    val donorEvidence=donorHome?.let{R552DonorBaseline.read(it,previous,baseline,donorReport)}
+                    val donorLedger=donorEvidence?.ledger
                     val resolved=R549ReferenceResolver.resolve(previous,baseline,donorLedger,donorReport,plan,audit,
                         check={job.ensureActive();control.checkpoint()},
+                        partialHtmlOnly=donorEvidence?.partialHtmlOnly==true,
                         currentSeal={owner->requireNotNull(donor).stableDigest(app,owner){job.ensureActive();control.checkpoint()}})
                     if(donorHome!=null){
                         require(R549UpdateTransaction.read(donorHome)==previous){"R549_DONOR_JOURNAL_CHANGED"}
                         require(R549EngineInputPlan.read(donorHome,requireNotNull(previous).identity)==baseline){"R549_DONOR_PLAN_CHANGED"}
-                        require(R549GenerationReferences.read(donorHome)==donorLedger){"R549_DONOR_REFERENCES_CHANGED"}
-                        if(donorLedger!=null)require(R549ReferenceResolver.readReport(donorHome)==donorReport){"R549_DONOR_REPORT_CHANGED"}
+                        require(R549ReferenceResolver.readReport(donorHome)==donorReport){"R549_DONOR_REPORT_CHANGED"}
+                        require(R552DonorBaseline.read(donorHome,previous,baseline,donorReport)==donorEvidence){"R549_DONOR_REFERENCES_CHANGED"}
                     }
                     val probed=if(previous!=null && donorHome!=null && donorLedger!=null && donorReport!=null &&
                         previous.identity.apk!=plan.apk && R549DonorProbe.targets(resolved).isNotEmpty()){
