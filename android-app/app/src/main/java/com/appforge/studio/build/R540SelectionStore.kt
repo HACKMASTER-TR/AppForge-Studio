@@ -67,10 +67,20 @@ internal class R540SelectionStore(private val parent:File,private val rehearsal:
     /** Compare-and-swap prevents stale UI or a second process from changing selection.
      * No implicit acceptance: verify is required and must throw on any failed gate. */
     fun select(candidate:Ref,expectedRevision:Long,userApproved:Boolean,
-        verify:(Ref)->Unit,beforeRename:()->Unit={}):State {
+        verify:(Ref)->Unit,beforeRename:()->Unit={}):State =
+        selectLocked(candidate,expectedRevision,userApproved,null,verify,beforeRename)
+
+    /** Diagnostic-only borrowed family lease; production callers cannot use it. */
+    internal fun selectRehearsal(candidate:Ref,expectedRevision:Long,userApproved:Boolean,
+        lease:RuntimeMutationLock.Lease,verify:(Ref)->Unit,beforeRename:()->Unit={}):State {
+        check(rehearsal)
+        return selectLocked(candidate,expectedRevision,userApproved,lease,verify,beforeRename)
+    }
+    private fun selectLocked(candidate:Ref,expectedRevision:Long,userApproved:Boolean,
+        lease:RuntimeMutationLock.Lease?,verify:(Ref)->Unit,beforeRename:()->Unit):State {
         check(userApproved)
         checkParent()
-        return RuntimeMutationLock.acquire(parent).use {
+        return (lease?.borrow(parent)?:RuntimeMutationLock.acquire(parent)).use {
             val old=read()
             require(old.revision==expectedRevision && old.current?.stage!=candidate.stage &&
                 old.previous?.stage!=candidate.stage)
@@ -85,10 +95,19 @@ internal class R540SelectionStore(private val parent:File,private val rehearsal:
 
     /** Restore the prior selection, not a newly asserted integrity seal. */
     fun rollback(expectedRevision:Long,userApproved:Boolean,
-        verify:(Ref?)->Unit,beforeRename:()->Unit={}):State {
+        verify:(Ref?)->Unit,beforeRename:()->Unit={}):State =
+        rollbackLocked(expectedRevision,userApproved,null,verify,beforeRename)
+
+    internal fun rollbackRehearsal(expectedRevision:Long,userApproved:Boolean,
+        lease:RuntimeMutationLock.Lease,verify:(Ref?)->Unit,beforeRename:()->Unit={}):State {
+        check(rehearsal)
+        return rollbackLocked(expectedRevision,userApproved,lease,verify,beforeRename)
+    }
+    private fun rollbackLocked(expectedRevision:Long,userApproved:Boolean,
+        lease:RuntimeMutationLock.Lease?,verify:(Ref?)->Unit,beforeRename:()->Unit):State {
         check(userApproved)
         checkParent()
-        return RuntimeMutationLock.acquire(parent).use {
+        return (lease?.borrow(parent)?:RuntimeMutationLock.acquire(parent)).use {
             val old=read()
             require(old.revision>0 && old.revision==expectedRevision)
             verify(old.previous)

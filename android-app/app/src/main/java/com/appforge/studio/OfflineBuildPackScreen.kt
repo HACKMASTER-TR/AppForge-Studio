@@ -434,7 +434,9 @@ internal object ModuleInstallOperations {
         pauseRequested=false;downloadControl=DownloadControl();stopPending.value=false
         job=scope.launch(start=CoroutineStart.ATOMIC){
             try{
+                val coroutine=currentCoroutineContext()
                 val report=R549SelectionRehearsal.run(app,stageId,true,
+                    check={coroutine.ensureActive();downloadControl.checkpoint()},
                     onStep={timing.step(it);r540Result.value="Atomik geçiş provası • "+it})
                 publishR540Report(report)
                 r540Result.value="Atomik geçiş ve geri alma provası: PASS • Üretim değişmedi"

@@ -609,3 +609,17 @@ test('R553 high ratio compression is explicit and legacy policy stays unchanged'
  assert.match(r,/R91_ORIGINAL_CHANGED/);
  assert.match(o,/R91PackedObject.compressCandidate\(file,ref.size,ref.digest,check\)/);
 });
+
+
+test('R553 rehearsal retains a continuous family lease and two independent full proof scans',()=>{
+ const r=read('R549SelectionRehearsal.kt'),s=read('R540SelectionStore.kt');
+ assert.equal((r.match(/stage\.reviewBuildEvidence\(app,check\)/g)||[]).length,2);
+ assert.ok(r.indexOf('RuntimeMutationLock.acquire(family)')<r.indexOf('stage.reviewBuildEvidence(app,check)'));
+ assert.ok(r.indexOf('trial.selectRehearsal(')<r.lastIndexOf('stage.reviewBuildEvidence(app,check)'));
+ assert.ok(r.lastIndexOf('stage.reviewBuildEvidence(app,check)')<r.lastIndexOf('trial.rollbackRehearsal('));
+ assert.match(r,/R553_FULL_PROOF_SCANS=2/);
+ assert.match(r,/PRODUCTION_ACTIVATION=NO/);
+ assert.match(s,/internal fun selectRehearsal[\s\S]*?check\(rehearsal\)/);
+ assert.match(s,/internal fun rollbackRehearsal[\s\S]*?check\(rehearsal\)/);
+ assert.match(s,/lease\?\.borrow\(parent\)\?:RuntimeMutationLock.acquire\(parent\)/);
+});

@@ -288,3 +288,5 @@ jobs:
 # R553 single-call verified donor inventory reuse.
 
 # R553 batch: scratch decode verification, candidate compression and telemetry.
+
+# R553 diagnostic selection/rollback continuous family lease.

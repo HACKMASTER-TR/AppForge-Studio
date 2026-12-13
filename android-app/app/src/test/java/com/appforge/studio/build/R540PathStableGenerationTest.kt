@@ -91,6 +91,37 @@ class R540PathStableGenerationTest {
         assertEquals(ar.proofSha256,open(a).verifiedDigest())
         assertEquals(br.proofSha256,open(b).verifiedDigest())
     }
+    @Test fun diagnosticSelectionBorrowsContinuousLeaseWithoutProductionAuthority()=fixture{family,_->
+        val s=stage(family,1);val proof=complete(s)
+        val candidate=R540SelectionStore.Ref(s.name,proof)
+        val production=R540SelectionStore(family)
+        val trial=R540SelectionStore(family,rehearsal=true)
+        val original=production.read()
+        val root=open(s).root
+        val inventory=RuntimeGenerationStore(root).snapshot()
+        RuntimeMutationLock.acquire(family).use{lease->
+            assertThrows(IllegalStateException::class.java){
+                production.selectRehearsal(candidate,0,true,lease,{})
+            }
+            assertThrows(IllegalArgumentException::class.java){
+                trial.select(candidate,0,true,{})
+            }
+            val selected=trial.selectRehearsal(candidate,0,true,lease,{assertEquals(candidate,it)})
+            assertEquals(candidate,selected.current)
+            assertThrows(IllegalStateException::class.java){
+                trial.rollbackRehearsal(selected.revision,true,lease,{error("final proof failed")})
+            }
+            assertEquals(selected,trial.read())
+            val rolled=trial.rollbackRehearsal(selected.revision,true,lease,{assertNull(it)})
+            assertNull(rolled.current);assertEquals(candidate,rolled.previous)
+            assertEquals(original,production.read())
+            assertEquals(inventory,RuntimeGenerationStore(root).snapshot())
+        }
+        val closed=RuntimeMutationLock.acquire(family).also{it.close()}
+        assertThrows(IllegalStateException::class.java){
+            trial.rollbackRehearsal(trial.read().revision,true,closed,{})
+        }
+    }
     @Test fun interruptedCandidateIsNotVerifiedOrAutomaticallyResumed()=fixture{family,_->
         val s=stage(family,1)
         begin(s).use{seed(it.root)}
