@@ -284,3 +284,5 @@ jobs:
 # R553 targeted normal Python and early quarantine protection.
 
 # R553 verified lossless CAS re-encoding toward 6 GB.
+
+# R553 single-call verified donor inventory reuse.

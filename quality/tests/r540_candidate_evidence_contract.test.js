@@ -461,3 +461,20 @@ test('R548 closed archive readback precedes publication and durable checkpoint c
  assert.match(e,/val archive=export.publish\(results.toString\(\)\)[\s\S]*?migrationStage.recordEvidence\(app,results.toString\(\)\)[\s\S]*?saved\?\.clearAfterPublication/);
  assert.match(e,/R548_EXPORT_READBACK=PASS/);
 });
+
+
+test('R553 reuses only the freshly verified donor inventory in a single stableInventory call',()=>{
+ const source=read('R540MigrationStage.kt');
+ const origin=source.slice(source.indexOf('private fun evidenceOrigin('),source.indexOf('internal fun stableDigest('));
+ const stable=source.slice(source.indexOf('internal fun stableInventory('),source.indexOf('private fun localInventory('));
+ assert.equal((origin.match(/donor\.localInventory\(/g)||[]).length,1);
+ assert.ok(origin.indexOf('require(verified.digest==ref.seal)')<origin.indexOf('onVerified(verified)'));
+ assert.ok(origin.indexOf('require(R549MixedGeneration.read(home)==mixed)')<origin.indexOf('onVerified(verified)'));
+ assert.match(stable,/val origin=evidenceOrigin\(context,id,canceled\)\{donorInventory=it\}/);
+ assert.match(stable,/requireNotNull\(donorInventory\)/);
+ assert.match(stable,/require\(it.digest==ref.seal\)/);
+ assert.match(stable,/require\(origin===this && donorInventory==null\)/);
+ assert.doesNotMatch(stable,/origin\.localInventory\(/);
+ assert.match(stable,/require\(R549MixedGeneration.read\(home\)==route\)/);
+ assert.equal((stable.match(/\blocalInventory\(/g)||[]).length,1);
+});

@@ -64,7 +64,8 @@ internal class R540MigrationStage private constructor(private val home:File) {
 
     /** A mixed diagnostic candidate routes only to an independently verified
      * original owner. No nested donor routing and no mutation of donor roots. */
-    private fun evidenceOrigin(context:Context,id:OfflineModuleId,canceled:()->Unit={}):R540MigrationStage{
+    private fun evidenceOrigin(context:Context,id:OfflineModuleId,canceled:()->Unit={},
+        onVerified:(R540PathStableGeneration.VerifiedInventory)->Unit={}):R540MigrationStage{
         val home=checkedHome(context)
         val mixed=R549MixedGeneration.read(home)?:return this
         val ref=mixed.refs.singleOrNull{it.owner==id}?:return this
@@ -74,8 +75,11 @@ internal class R540MigrationStage private constructor(private val home:File) {
         val donor=reopen(context,mixed.donor)
         require(R549MixedGeneration.read(donor.checkedHome(context))==null){"R549_NESTED_DONOR_UNSUPPORTED"}
         require(IsolatedModuleInstallerV3.ready(context,id,migrationStage=donor)){"R549_REFERENCED_OWNER_NOT_READY"}
-        require(donor.localInventory(context,id,canceled).digest==ref.seal){"R549_REFERENCED_OWNER_SEAL_CHANGED"}
+        val verified=donor.localInventory(context,id,canceled)
+        require(verified.digest==ref.seal){"R549_REFERENCED_OWNER_SEAL_CHANGED"}
         require(R549MixedGeneration.read(home)==mixed)
+        canceled()
+        onVerified(verified)
         return donor
     }
 
@@ -83,10 +87,24 @@ internal class R540MigrationStage private constructor(private val home:File) {
         stableInventory(context,id,canceled).digest
 
     internal fun stableInventory(context:Context,id:OfflineModuleId,canceled:()->Unit={}):R540PathStableGeneration.VerifiedInventory {
-        val origin=evidenceOrigin(context,id,canceled)
-        val verified=origin.localInventory(context,id,canceled)
-        val ref=R549MixedGeneration.read(checkedHome(context))?.refs?.singleOrNull{it.owner==id}
-        if(ref!=null)require(verified.digest==ref.seal){"R549_REFERENCED_OWNER_SEAL_CHANGED"}
+        // Reuse only the full inventory computed by this exact call.
+        // No persistent cache, timestamp-based shortcut or cross-phase reuse.
+        val home=checkedHome(context)
+        val route=R549MixedGeneration.read(home)
+        var donorInventory:R540PathStableGeneration.VerifiedInventory?=null
+        val origin=evidenceOrigin(context,id,canceled){donorInventory=it}
+        val ref=route?.refs?.singleOrNull{it.owner==id}
+        val verified=if(ref!=null){
+            require(origin!==this)
+            requireNotNull(donorInventory){"R553_DONOR_INVENTORY_REQUIRED"}.also{
+                require(it.digest==ref.seal){"R549_REFERENCED_OWNER_SEAL_CHANGED"}
+            }
+        }else{
+            require(origin===this && donorInventory==null){"R553_INVENTORY_ROUTE_CHANGED"}
+            localInventory(context,id,canceled)
+        }
+        canceled()
+        require(R549MixedGeneration.read(home)==route){"R549_MIXED_ROUTE_CHANGED"}
         return verified
     }
 
