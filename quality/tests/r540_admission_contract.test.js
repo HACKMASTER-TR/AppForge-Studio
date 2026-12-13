@@ -635,3 +635,15 @@ test('R553 metadata-only rehearsal retains one full proof under a continuous fam
  assert.match(s,/internal fun rollbackRehearsal[\s\S]*?check\(rehearsal\)/);
  assert.match(s,/lease\?\.borrow\(parent\)\?:RuntimeMutationLock.acquire\(parent\)/);
 });
+
+
+test('R553 scratch materialization keeps independent final byte proof without a third intermediate hash',()=>{
+ const p=read('R549ToolProjection.kt');
+ const r=p.slice(p.indexOf('internal fun restore('),p.indexOf('fun restoreDisposable('));
+ assert.match(r,/R91PackedObject.materializeDisposable\(obj,dest,e.size,e.digest,session,canceled\)/);
+ assert.match(r,/!Files.isSameFile\(obj.toPath\(\),dest.toPath\(\)\)/);
+ assert.match(r,/Files.isRegularFile\(dest.toPath\(\),nf\) && dest.length\(\)==e.size/);
+ assert.match(r,/Files.getPosixFilePermissions\(dest.toPath\(\),nf\)==mode\(e\)/);
+ assert.doesNotMatch(r,/store.inspectRelative\(rel\)/);
+ assert.match(r,/store.acceptanceInventory\(canceled\)==before\+plan.entries/);
+});

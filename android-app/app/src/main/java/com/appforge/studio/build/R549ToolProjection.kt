@@ -258,7 +258,13 @@ internal object R549ToolProjection {
                 // inventory below remains mandatory before execution.
                 R91PackedObject.materializeDisposable(obj,dest,e.size,e.digest,session,canceled)
                 Files.setPosixFilePermissions(dest.toPath(),mode(e))
-                require(!Files.isSameFile(obj.toPath(),dest.toPath()) && store.inspectRelative(rel)==e)
+                require(!Files.isSameFile(obj.toPath(),dest.toPath()) &&
+                    Files.isRegularFile(dest.toPath(),nf) && dest.length()==e.size &&
+                    Files.getPosixFilePermissions(dest.toPath(),nf)==mode(e) &&
+                    Files.isExecutable(dest.toPath())==e.executable)
+                // The streaming materializer already verified exact bytes.
+                // The independent final acceptanceInventory below hashes
+                // every restored file again; no extra per-file hash here.
             }
         }
         require(store.acceptanceInventory(canceled)==before+plan.entries){"R549_TOOL_RESTORE_TREE_MISMATCH"}

@@ -130,7 +130,8 @@ internal class R540MigrationStage private constructor(private val home:File) {
             }
         }
         val mixed=R549MixedGeneration.read(checkedHome(app))
-        if(mixed!=null)verifyMixed(app,requireNotNull(verifiedPlan),canceled)
+        val checkedReferences=if(mixed!=null)verifyMixed(app,requireNotNull(verifiedPlan),canceled) else emptySet()
+        require(checkedReferences==mixed?.refs.orEmpty().map{it.owner}.toSet()){"R553_REFERENCE_PROOF_SET_CHANGED"}
         for(id in order) {
             canceled()
             when(id) {
@@ -143,7 +144,17 @@ internal class R540MigrationStage private constructor(private val home:File) {
                     val host=WindowsPortableHostStore.requireVerifiedHost(app)
                     inputs["WINDOWS_HOST"]=VerifiedModuleDownload.sha(host)
                 }
-                else -> inputs["ROOT_"+id.name]=stableDigest(app,id,canceled)
+                else -> {
+                    // verifyMixed has independently verified each admitted
+                    // donor seal in this exact evidenceInputs invocation.
+                    // Do not scan the same owner again between the initial
+                    // and final independent mixed-route verification gates.
+                    val reference=mixed?.refs?.singleOrNull{it.owner==id}
+                    inputs["ROOT_"+id.name]=if(reference!=null){
+                        require(id in checkedReferences)
+                        reference.seal
+                    }else stableDigest(app,id,canceled)
+                }
             }
         }
         canceled()
