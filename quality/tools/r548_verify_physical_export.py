@@ -3,6 +3,7 @@
 Not an execution result, trusted signature, or activation credential."""
 import argparse
 import hashlib
+import json
 import os
 import re
 import stat
@@ -151,14 +152,105 @@ def verify(path, studio=None, stage=None):
     return stage_id, inputs, proof, archive_sha, initial[2]
 
 
+# This record describes observations of exact exported fixture bytes.
+# It deliberately cannot authorize engine execution or production selection.
+RUNTIME_ARTIFACTS = {
+    "FAST_HTML/html-output.apk",
+    "ANDROID_CORE/r88-output.apk",
+    "PYTHON_ANDROID/r88-output.apk",
+    "EXPO_REACT_NATIVE/r88-output.apk",
+    "NODE_WEB/r541-node-android.apk",
+    "RUST_ANDROID_NDK/r541-rust-jni.apk",
+    "WINDOWS_PORTABLE/windows-portable.exe",
+    "WINDOWS_NATIVE/r88-output.exe",
+}
+
+
+def runtime_receipt(verified, studio_matched, observations=None):
+    stage, inputs, proof, archive_sha, size = verified
+    require(studio_matched, "RECEIPT_EXACT_STUDIO_REQUIRED")
+    require(set(proof) == ARTIFACTS, "RECEIPT_PROOF_SET")
+    rows = {path: {"sha256": proof[path][1], "status": "NOT_RUN",
+                   "environment": "", "evidence": ""}
+            for path in sorted(RUNTIME_ARTIFACTS)}
+    if observations is not None:
+        require(isinstance(observations, dict) and
+                set(observations) == {"archive_sha256", "observations"}, "OBSERVATION_SCHEMA")
+        require(observations["archive_sha256"] == archive_sha, "OBSERVATION_ARCHIVE_MISMATCH")
+        supplied = observations["observations"]
+        require(isinstance(supplied, dict) and set(supplied) <= RUNTIME_ARTIFACTS, "OBSERVATION_PATHS")
+        for path, row in supplied.items():
+            require(isinstance(row, dict) and
+                    set(row) == {"sha256", "status", "environment", "evidence"}, "OBSERVATION_FIELDS")
+            require(row["sha256"] == proof[path][1], "OBSERVATION_ARTIFACT_MISMATCH:" + path)
+            require(row["status"] in ("PASS", "FAIL", "NOT_RUN"), "OBSERVATION_STATUS")
+            for key in ("environment", "evidence"):
+                value = row[key]
+                require(isinstance(value, str) and len(value) <= 4096 and
+                        "\\x00" not in value, "OBSERVATION_TEXT")
+                if row["status"] != "NOT_RUN":
+                    require(value.strip(), "OBSERVATION_CONTEXT_REQUIRED")
+            rows[path] = dict(row)
+    android = [r for p, r in rows.items() if p.endswith(".apk")]
+    windows = [r for p, r in rows.items() if p.endswith(".exe")]
+    def summary(group):
+        return {status: sum(r["status"] == status for r in group)
+                for status in ("PASS", "FAIL", "NOT_RUN")}
+    return {
+        "schema": "APPFORGE_R553_PHYSICAL_OBSERVATIONS_V1",
+        "stage": stage,
+        "archive_sha256": archive_sha,
+        "archive_bytes": size,
+        "studio_apk_sha256": inputs["STUDIO_APK"],
+        "studio_apk_match": "PASS",
+        "build_artifact_integrity": "15/15",
+        "engine_input_seals": {k: value for k, value in sorted(inputs.items()) if k != "STUDIO_APK"},
+        "observation_source": "OPERATOR_REPORTED_NOT_INDEPENDENTLY_EXECUTED",
+        "observations": rows,
+        "android_runtime": summary(android),
+        "windows_runtime": summary(windows),
+        "signer_policy": "NOT_CHECKED",
+        "engine_immutability": "NOT_ESTABLISHED",
+        "full_physical_engine_closure": "NOT_ESTABLISHED",
+        "runtime_reuse_authorization": "NO",
+        "production_activation": "NO",
+    }
+
+
+def read_observations(path):
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            require(key not in result, "OBSERVATION_DUPLICATE_KEY")
+            result[key] = value
+        return result
+    with open_regular(path) as raw:
+        before = fingerprint(raw)
+        require(0 < before[2] <= MAX_TEXT, "OBSERVATION_SIZE")
+        payload = raw.read(MAX_TEXT + 1)
+        require(len(payload) == before[2] and fingerprint(raw) == before, "OBSERVATION_CHANGED")
+        return json.loads(payload.decode("utf-8"), object_pairs_hook=unique)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("archive")
     p.add_argument("--studio-apk", help="Exact signed Studio APK used on the device")
     p.add_argument("--stage")
+    p.add_argument("--receipt-json", action="store_true",
+                   help="Emit artifact-bound physical observation receipt; requires exact Studio APK")
+    p.add_argument("--observations-json", help="Explicit operator observations, not automated execution")
     a = p.parse_args()
     try:
-        stage, inputs, proof, sha, size = verify(a.archive, a.studio_apk, a.stage)
+        require(not a.observations_json or a.receipt_json, "OBSERVATIONS_REQUIRE_RECEIPT")
+        require(not a.receipt_json or a.studio_apk, "RECEIPT_EXACT_STUDIO_REQUIRED")
+        verified = verify(a.archive, a.studio_apk, a.stage)
+        if a.receipt_json:
+            observations = read_observations(a.observations_json) if a.observations_json else None
+            print(json.dumps(runtime_receipt(verified, bool(a.studio_apk), observations),
+                             indent=2, sort_keys=True, ensure_ascii=False))
+            return 0
+        stage, inputs, proof, sha, size = verified
         print("=== R548 INDEPENDENT PHYSICAL EXPORT REVIEW ===")
         print("STAGE=" + stage)
         print("ARCHIVE_SHA256=" + sha)
@@ -173,7 +265,7 @@ def main():
         print("ACTIVATION=NOT_AUTHORIZED")
         print("R548_EXPORT_REVIEW=PASS")
     except (OSError, ValueError, zipfile.BadZipFile, RuntimeError, OverflowError) as e:
-        print("R548_EXPORT_REVIEW=FAIL")
+        print("R548_EXPORT_REVIEW=FAIL", file=sys.stderr if a.receipt_json else sys.stdout)
         print("ERROR=" + str(e), file=sys.stderr)
         return 1
     return 0

@@ -47,6 +47,42 @@ def fixture(studio):
 
 
 class VerifyTest(unittest.TestCase):
+    def test_physical_receipt_never_promotes_build_proof_to_runtime_pass(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = pathlib.Path(temp)
+            archive, studio = root/"export.zip", root/"studio.apk"
+            studio.write_bytes(b"signed studio fixture")
+            with zipfile.ZipFile(archive, "w") as z:
+                for name, data in fixture(studio.read_bytes()).items():
+                    z.writestr(name, data)
+            verified = v.verify(archive, studio, STAGE)
+            receipt = v.runtime_receipt(verified, True)
+            self.assertEqual(receipt["android_runtime"], {"PASS": 0, "FAIL": 0, "NOT_RUN": 6})
+            self.assertEqual(receipt["windows_runtime"]["NOT_RUN"], 2)
+            self.assertEqual(receipt["production_activation"], "NO")
+            name = "PYTHON_ANDROID/r88-output.apk"
+            row = {"sha256": verified[2][name][1], "status": "PASS",
+                   "environment": "Android fixture", "evidence": "Observed result 42"}
+            observations = {"archive_sha256": verified[3], "observations": {name: row}}
+            observed = v.runtime_receipt(verified, True, observations)
+            self.assertEqual(observed["android_runtime"]["PASS"], 1)
+            self.assertEqual(observed["full_physical_engine_closure"], "NOT_ESTABLISHED")
+            self.assertEqual(observed["runtime_reuse_authorization"], "NO")
+            for bad in (
+                dict(observations, archive_sha256="0"*64),
+                dict(observations, observations={name: dict(row, sha256="0"*64)}),
+                dict(observations, observations={name: dict(row, evidence="")}),
+                dict(observations, observations={"unknown": row}),
+            ):
+                with self.assertRaises(ValueError):
+                    v.runtime_receipt(verified, True, bad)
+            with self.assertRaises(ValueError):
+                v.runtime_receipt(verified, False)
+            duplicate = root/"observations.json"
+            duplicate.write_text('{"archive_sha256":"a","archive_sha256":"b"}')
+            with self.assertRaises(ValueError):
+                v.read_observations(duplicate)
+
     def test_valid_and_negative_cases(self):
         with tempfile.TemporaryDirectory() as temp:
             root = pathlib.Path(temp)
