@@ -75,6 +75,42 @@ class R549ToolProjectionTest {
             assertArrayEquals(little,File(root,small).readBytes())
         }finally{outer.deleteRecursively()}
     }
+    @Test fun smallerReviewedPayloadsShareWithoutAdmittingWritableStateOrAliases(){
+        val outer=Files.createTempDirectory("r553-small-objects").toFile()
+        try{
+            val cas=File(outer,"cas").apply{mkdir()}
+            val first=File(outer,"first").apply{mkdir()}
+            val second=File(outer,"second").apply{mkdir()}
+            val rel="opt/appforge-device/jdk-17/lib/small.jar"
+            val locale="usr/share/locale/en/LC_MESSAGES/example.mo"
+            val data=ByteArray(48*1024){(it%251).toByte()}
+            for(root in listOf(first,second)){
+                fun put(path:String)=File(root,path).apply{parentFile!!.mkdirs();writeBytes(data)}
+                put(rel);put(locale)
+                val alias=put("opt/appforge-device/jdk-17/lib/alias.jar")
+                Files.createLink(File(root,"opt/appforge-device/jdk-17/lib/hard.jar").toPath(),alias.toPath())
+                val target=put("opt/appforge-device/jdk-17/other/protected.jar")
+                Files.createSymbolicLink(File(root,"tool-directory-alias").toPath(),
+                    java.nio.file.Paths.get("/opt/appforge-device/jdk-17/other"))
+                val executable=put("opt/appforge-device/jdk-17/bin/small")
+                assertTrue(executable.setExecutable(true))
+                val state=put("root/.gradle-appforge/caches/9.4.1/transforms/x")
+                val tooSmall=File(root,"opt/appforge-device/jdk-17/lib/tiny.jar").apply{writeBytes(ByteArray(16*1024))}
+                val report=R549ToolProjection.compact(root,cas,emptySet())
+                assertEquals(2,report.files)
+                assertFalse(File(root,rel).exists());assertFalse(File(root,locale).exists())
+                assertTrue(alias.isFile && target.isFile && executable.isFile && state.isFile && tooSmall.isFile)
+                assertTrue(Files.isSameFile(alias.toPath(),File(root,"opt/appforge-device/jdk-17/lib/hard.jar").toPath()))
+            }
+            assertEquals(1,cas.listFiles()!!.size)
+            for(root in listOf(first,second)){
+                assertEquals(2,R549ToolProjection.restore(root,cas).files)
+                assertArrayEquals(data,File(root,rel).readBytes())
+                assertArrayEquals(data,File(root,locale).readBytes())
+                assertFalse(Files.isSameFile(File(root,rel).toPath(),cas.listFiles()!!.single().toPath()))
+            }
+        }finally{outer.deleteRecursively()}
+    }
     @Test fun aptDigestNamedPayloadAllowedButDpkgStateForbidden(){
         val sha="a".repeat(64)
         val e=RuntimeGenerationStore.Entry("file",1024L*1024,sha,false,"OWNER_READ")

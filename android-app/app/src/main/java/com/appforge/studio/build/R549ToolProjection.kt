@@ -23,7 +23,8 @@ internal object R549ToolProjection {
     private const val MARKER=".r549-tool-projection-v1.json"
     private const val MAX=2L*1024*1024*1024
     private const val MAX_RECORD=8L*1024*1024
-    private const val MIN=128L*1024
+    private const val MIN=32L*1024
+    private const val MIN_EXECUTABLE=128L*1024
     private const val COMPRESSION_BUDGET=512L*1024*1024
     private const val MAX_ENTRIES=8192
     private val nf=LinkOption.NOFOLLOW_LINKS
@@ -38,7 +39,8 @@ internal object R549ToolProjection {
         require(Files.isDirectory(dir.toPath(),nf))
     }
     internal fun eligible(relative:String,e:RuntimeGenerationStore.Entry):Boolean {
-        if(e.kind!="file" || e.size !in MIN..MAX || !sha.matches(e.digest))return false
+        val minimum=if(e.executable)MIN_EXECUTABLE else MIN
+        if(e.kind!="file" || e.size !in minimum..MAX || !sha.matches(e.digest))return false
         if(R549UbuntuContent.eligible(relative,e))return true
         if(R259ReviewedTools.category(relative,e.digest,e.size)==null)return false
         val base="opt/appforge-device/"
@@ -196,10 +198,11 @@ internal object R549ToolProjection {
             if(rel in protected || !eligible(rel,e))false else {
                 val original=file(root,rel)
                 val inode=key(original)
+                // Every projected file, not only Ubuntu payloads, must be
+                // independent and outside direct or ancestor guest aliases.
                 inode!=null && inode !in protectedKeys && inode !in linked &&
-                    (!R549UbuntuContent.eligible(rel,e) ||
-                        (R549UbuntuContent.independent(original) &&
-                            !R549UbuntuContent.coveredByAlias(rel,ubuntuAliases)))
+                    R549UbuntuContent.independent(original) &&
+                    !R549UbuntuContent.coveredByAlias(rel,ubuntuAliases)
             }
         }
         // Keep the largest candidates when the bounded manifest is full.
@@ -252,7 +255,7 @@ internal object R549ToolProjection {
             val original=file(root,rel)
             val obj=source(cas,e,canceled,hasher)
             require(store.inspectRelative(rel)==e && !Files.isSameFile(obj.toPath(),original.toPath()))
-            if(R549UbuntuContent.eligible(rel,e))require(R549UbuntuContent.independent(original)){"R549_UBUNTU_ALIAS_CHANGED"}
+            require(R549UbuntuContent.independent(original)){"R553_TOOL_ALIAS_CHANGED"}
             Files.delete(original.toPath())
             RuntimeFileClone.sync(original.parentFile!!,true)
         }

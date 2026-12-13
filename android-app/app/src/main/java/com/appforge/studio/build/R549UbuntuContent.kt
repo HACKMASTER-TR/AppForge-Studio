@@ -11,7 +11,7 @@ import java.nio.file.Paths
 internal object R549UbuntuContent {
     private val part=Regex("[A-Za-z0-9_.+@=-]{1,180}")
     internal fun eligible(path:String,e:RuntimeGenerationStore.Entry):Boolean{
-        if(e.kind!="file" || e.executable || e.size<128L*1024 ||
+        if(e.kind!="file" || e.executable || e.size<32L*1024 ||
             path.split('/').any{!part.matches(it) || it=="." || it==".." || it.startsWith(".")})return false
         return path.matches(Regex("usr/lib/aarch64-linux-gnu/([A-Za-z0-9_+.-]+/)*lib[A-Za-z0-9_+.-]+[.]a")) ||
             path.matches(Regex("usr/share/locale/[A-Za-z0-9_+@.-]+/LC_MESSAGES/[A-Za-z0-9_+.-]+[.]mo")) ||
