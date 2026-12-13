@@ -43,7 +43,7 @@ internal object R553StorageOptimization {
             check()
             val file=File(dir,ref.digest)
             RecoveryPathAnchor.check(file)
-            require(Files.isRegularFile(file.toPath(),nf) && R91PackedObject.valid(file,ref.size,ref.digest,canceled=check)){"R553_OBJECT_INVALID"}
+            require(Files.isRegularFile(file.toPath(),nf)){"R553_OBJECT_INVALID"}
             check()
             val previous=file.length()
             before=Math.addExact(before,previous)
@@ -51,11 +51,18 @@ internal object R553StorageOptimization {
             if(ab<0)measured=false else allocatedBefore=Math.addExact(allocatedBefore,ab)
             // Do not modify hardlinked or unknown-link-count objects.
             if(previous==ref.size && ref.size>=128L*1024 && R549UbuntuContent.independent(file)){
+                // The codec verifies the original before compression and
+                // verifies both original and new encoding before publishing.
                 val gain=R91PackedObject.compressCandidate(file,ref.size,ref.digest,check)
-                if(gain>0)compressed++
+                if(gain>0){
+                    compressed++
+                    require(R91PackedObject.valid(file,ref.size,ref.digest,canceled=check)){"R553_OBJECT_POSTCHECK"}
+                }
+            }else{
+                // Unchanged objects have one content verification.
+                require(R91PackedObject.valid(file,ref.size,ref.digest,canceled=check)){"R553_OBJECT_INVALID"}
             }
             check()
-            require(R91PackedObject.valid(file,ref.size,ref.digest,canceled=check)){"R553_OBJECT_POSTCHECK"}
             check()
             require(file.length()<=previous)
             after=Math.addExact(after,file.length())
@@ -98,7 +105,10 @@ internal object R553StorageOptimization {
                         }
                         progress("VERIFY_"+spec.id.name)
                         val inventory=generation.verifiedInventory(check)
-                        val plan=R549ToolProjection.verify(generation.root,cas,inventory.entries,check)?:continue
+                        // First bind manifest to the verified physical root.
+                        // Content bytes are checked once per unique reference
+                        // in reencode, not separately for every root.
+                        val plan=R549ToolProjection.verifyManifest(generation.root,inventory.entries)?:continue
                         plans[generation.root]=plan
                         refs.addAll(plan.entries.values.map{ObjectRef(it.digest,it.size)})
                         require(refs.size<=1_000_000)
@@ -120,6 +130,10 @@ internal object R553StorageOptimization {
                     appendLine("R553_STORAGE_SCOPE=VERIFIED_REFERENCED_CAS_OBJECTS_ONLY")
                     appendLine("R553_COMPRESSION_POLICY=GZIP_BEST_COMPRESSION_MIN_INPUT_131072_MIN_GAIN_4096")
                     appendLine("R553_OBJECTS_EXAMINED="+result.examined)
+                    appendLine("R553_REFERENCE_COLLECTION=MANIFEST_AND_ROOT_SEAL")
+                    appendLine("R553_OBJECT_VERIFICATION=UNIQUE_REENCODE_PASS")
+                    appendLine("R553_UNCHANGED_OBJECT_CONTENT_CHECK=ONCE_OR_CODEC_PREFLIGHT")
+                    appendLine("R553_CHANGED_ENCODING_POSTCHECK=REQUIRED")
                     appendLine("R553_OBJECTS_COMPRESSED="+result.compressed)
                     appendLine("R553_CAS_STORED_BYTES_BEFORE="+result.storedBefore)
                     appendLine("R553_CAS_STORED_BYTES_AFTER="+result.storedAfter)

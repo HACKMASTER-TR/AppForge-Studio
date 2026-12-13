@@ -121,10 +121,17 @@ internal object R549ToolProjection {
         require(raw[MARKER]?.kind=="file" && plan.entries.keys.none{it in raw}){"R549_TOOL_PROJECTION_COLLISION"}
         return (raw-MARKER)+plan.entries
     }
-    internal fun verify(root:File,cas:File,raw:Map<String,RuntimeGenerationStore.Entry>,canceled:()->Unit={},
-        objects:R553SharedVerificationSession?=null):Plan?{
+    /** Validates the projection relationship only, not its referenced bytes.
+     * Storage maintenance collects these references and verifies every object
+     * in its dedicated reencode pass. Never sufficient for execution. */
+    internal fun verifyManifest(root:File,raw:Map<String,RuntimeGenerationStore.Entry>):Plan?{
         val plan=read(root)?:return null
         require(RuntimeGenerationStore(root).treeDigest(projection(raw,plan))==plan.original){"R549_TOOL_ORIGINAL_SEAL"}
+        return plan
+    }
+    internal fun verify(root:File,cas:File,raw:Map<String,RuntimeGenerationStore.Entry>,canceled:()->Unit={},
+        objects:R553SharedVerificationSession?=null):Plan?{
+        val plan=verifyManifest(root,raw)?:return null
         val hasher=R525Digest.FileHasher()
         val groups=plan.entries.values.groupBy{it.digest}
         require(groups.values.all{rows->rows.all{it.size==rows.first().size}}){"R553_SHARED_OBJECT_SIZE_CONFLICT"}

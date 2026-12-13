@@ -26,6 +26,24 @@ class R553StorageOptimizationTest {
             assertEquals("keep",unknown.readText())
         }finally{dir.deleteRecursively()}
     }
+    @Test fun alreadyCompressedObjectsRemainUnchangedAndTamperedEncodingFails(){
+        val dir=Files.createTempDirectory("r553-existing-gzip").toFile()
+        try{
+            val payload=ByteArray(256*1024){(it%11).toByte()}
+            val f=File(dir,"input").apply{writeBytes(payload)}
+            val digest=R525Digest.FileHasher().sha(f)
+            val obj=File(dir,digest)
+            Files.move(f.toPath(),obj.toPath())
+            assertTrue(R91PackedObject.compressCandidate(obj,payload.size.toLong(),digest)>0)
+            val original=obj.readBytes()
+            val ref=R553StorageOptimization.ObjectRef(digest,payload.size.toLong())
+            val report=R553StorageOptimization.reencode(dir,listOf(ref,ref))
+            assertEquals(1,report.examined);assertEquals(0,report.compressed)
+            assertArrayEquals(original,obj.readBytes())
+            obj.writeBytes(original.copyOf(original.size-1))
+            assertTrue(runCatching{R553StorageOptimization.reencode(dir,listOf(ref))}.isFailure)
+        }finally{dir.deleteRecursively()}
+    }
     @Test fun rejectsConflictingSizesAndBadContent(){
         val dir=Files.createTempDirectory("r553-conflict").toFile()
         try{

@@ -302,3 +302,5 @@ jobs:
 # R553 single mixed root verification gate per evidence collection.
 
 # R553 shared object single evidence session.
+
+# R553 storage maintenance unique object validation pass.
