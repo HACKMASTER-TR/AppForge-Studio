@@ -11,6 +11,11 @@ internal object RuntimeFileClone {
     private external fun cloneScratchFile(source:String,target:String):Boolean
     private external fun allocated(path:String):Long
     private external fun syncPath(path:String,directory:Boolean):Boolean
+    private external fun probeVerityFile(path:String):Int
+
+    /** Caller supplies an owned disposable probe file, never an engine object. */
+    internal fun probeVerity(file:File):Int =
+        if(nativeAvailable)try{probeVerityFile(file.path)}catch(_:LinkageError){-1} else -1
     private fun tryClone(source:String,target:String,durable:Boolean=true):Boolean = nativeAvailable &&
         try {if(durable)cloneFile(source,target) else cloneScratchFile(source,target)} catch(_:LinkageError){false}
     fun sync(file:File,directory:Boolean=false) {
