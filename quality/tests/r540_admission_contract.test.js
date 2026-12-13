@@ -583,6 +583,6 @@ test('R553 Expo quarantine blocks GC before root scan and never authorizes delet
  assert.ok(checked.indexOf('requireNoQuarantine(')<checked.indexOf('val refs=references('));
  const guard=g.slice(g.indexOf('internal fun requireNoQuarantine'),g.indexOf('internal fun plan('));
  assert.match(guard,/r545-expo-quarantine-/);
- assert.doesNotMatch(guard,/walkFileTree|Files.delete|readText|\\.sha\\(/);
+ assert.doesNotMatch(guard,/walkFileTree|Files.delete|readText|\.sha\(/);
  assert.match(g,/R549_GC_DELETION=BLOCKED/);
 });

@@ -377,7 +377,7 @@ test('R548 fixed Windows GUI and Python runtime traces remain distinct from ordi
  assert.match(python,/r548-python-normal\/MainActivity.kt/);
  assert.match(python,/APPFORGE_R541_PYTHON_PROBE:-0/);
  const matrix=read('R88ProjectMatrix.kt');
- assert.match(matrix,/id==OfflineModuleId.PYTHON_ANDROID && targets.size>1/);
+ assert.match(matrix,/id==OfflineModuleId.PYTHON_ANDROID && \(targets.size>1 \|\| normalPythonOnly\)/);
  const probe=readFileSync(new URL(assets+'r548-python-normal/MainActivity.kt',import.meta.url),'utf8');
  for(const stage of ['PYTHON_CLASS_BEGIN','PYTHON_START_BEGIN','PYTHON_MODULE_BEGIN','PYTHON_CALL_BEGIN','PYTHON_RESULT_42_PASS'])
    assert.ok(probe.includes(stage));
