@@ -1,0 +1,3 @@
+# R553 metadata-only storage footprint
+
+Adds explicit read-only debug operation using existing R69 inventory walker with duplicate hashing disabled. Counts application private files, logical bytes, categorized owners and protected quarantine separately; reports Android UID storage accounting and allocated block sum with overlap warning. No duplicate content evidence, no authorization to delete, no root content verification. Existing legacy hash inventory default unchanged. Entry limit and inaccessible files mark report partial. Actual device numbers require physical test. Intended to prioritize next storage improvements without another multi-GB hash scan. No R2 or production changes. CI pending.

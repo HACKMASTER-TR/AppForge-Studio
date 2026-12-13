@@ -481,6 +481,35 @@ internal object ModuleInstallOperations {
 
     val r549GcPreview=kotlinx.coroutines.flow.MutableStateFlow<R549CandidateObjectGc.Preview?>(null)
     @OptIn(ExperimentalCoroutinesApi::class)
+    @Synchronized fun startR553StorageFootprint(context:android.content.Context){
+        if(busy.value || !BuildConfig.DEBUG)return
+        val app=context.applicationContext
+        r540Timing=R540OperationTiming("STORAGE_FOOTPRINT",android.os.SystemClock::elapsedRealtime)
+        startedAt.value=android.os.SystemClock.elapsedRealtime()
+        installTarget.value=null;completedInstall.value=null;diagnosticOperation.value=null
+        activeProgress.value=null;busy.value=true;r540Prefetch.value=true;r540OfflineProgress.value=null
+        r540Result.value="Depolama boyutları ölçülüyor";r540Evidence.value="";r540PendingClipboard.value=null
+        pauseRequested=false;downloadControl=DownloadControl();stopPending.value=false
+        job=scope.launch(start=CoroutineStart.ATOMIC){
+            try{
+                val coroutine=currentCoroutineContext()
+                val report=R553StorageFootprint.run(app,
+                    check={coroutine.ensureActive();downloadControl.checkpoint()},
+                    progress={r540Result.value="Depolama ölçümü • "+it+" kayıt"})
+                publishR540Report(report)
+                r540Result.value="Depolama ölçümü tamamlandı • İçerik hash işlemi yok"
+            }catch(e:CancellationException){
+                publishR540Report("R553_STORAGE_FOOTPRINT=CANCELED\nDELETE=NO\nPRODUCTION_ACTIVATION=NO")
+                r540Result.value="Depolama ölçümü durduruldu"
+            }catch(e:Exception){
+                r540Failure(app,"STORAGE_FOOTPRINT",null,e)
+            }finally{
+                busy.value=false;r540Prefetch.value=false;r540OfflineProgress.value=null;stopPending.value=false
+            }
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Synchronized fun startR553StorageOptimization(context:android.content.Context){
         if(busy.value || !BuildConfig.DEBUG)return
         val app=context.applicationContext
@@ -1317,6 +1346,10 @@ internal object ModuleInstallOperations {
                 r540Confirm=false
                 ModuleInstallOperations.startR549ObjectReview(context)
             }){Text("Referans kontrollü depolama denetimi — silme yok")}
+            TextButton(enabled=!busy && !preparing,onClick={
+                r540Confirm=false
+                ModuleInstallOperations.startR553StorageFootprint(context)
+            }){Text("Hızlı depolama ölçümü — hash ve silme yok")}
             TextButton(enabled=!busy && !preparing && r540Stages.isNotEmpty(),onClick={
                 r540Confirm=false;r553CompressConfirm=true
             }){Text("6 GB hedefi — doğrulanmış ortak nesneleri sıkıştır")}

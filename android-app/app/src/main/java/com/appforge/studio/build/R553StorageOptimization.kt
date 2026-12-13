@@ -22,7 +22,7 @@ internal object R553StorageOptimization {
     internal data class AppSize(val app:Long,val data:Long,val cache:Long){
         val total:Long get()=Math.addExact(app,data)
     }
-    private fun appSize(app:Context):AppSize?=runCatching{
+    internal fun appSize(app:Context):AppSize?=runCatching{
         val manager=requireNotNull(app.getSystemService(StorageManager::class.java))
         val stats=requireNotNull(app.getSystemService(StorageStatsManager::class.java))
             .queryStatsForUid(manager.getUuidForPath(File(app.applicationInfo.dataDir)),app.applicationInfo.uid)

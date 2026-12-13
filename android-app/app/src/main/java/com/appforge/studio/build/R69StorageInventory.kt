@@ -139,7 +139,7 @@ internal object R69StorageInventory {
     fun scan(dataDir:File,canceled:()->Unit={},progress:(Progress)->Unit={},
         allocated:(String)->Long={RuntimeFileClone.allocatedBytes(it)},
         minDuplicateBytes:Long=1024L*1024,maxHashBytes:Long=64L*1024*1024*1024,
-        maxEntries:Long=1_000_000L,maxCandidates:Int=40_000):Report {
+        maxEntries:Long=1_000_000L,maxCandidates:Int=40_000,hashDuplicates:Boolean=true):Report {
         require(minDuplicateBytes>0 && maxHashBytes>=0 && maxEntries>0 && maxCandidates>0)
         val root=RecoveryPathAnchor.androidPlatformPath(dataDir.absoluteFile)
         RecoveryPathAnchor.check(root)
@@ -165,7 +165,7 @@ internal object R69StorageInventory {
             files++;bytes=Math.addExact(bytes,size)
             owners.getOrPut(loc.owner){Count()}.add(size)
             categories.getOrPut(loc.category){Count()}.add(size)
-            if(loc.managed && size>=minDuplicateBytes) {
+            if(hashDuplicates && loc.managed && size>=minDuplicateBytes) {
                 if(candidateCount>=maxCandidates){incomplete=true;skipped++}
                 else {
                     val key=attrs.fileKey()?.toString()
@@ -187,7 +187,7 @@ internal object R69StorageInventory {
             }
         })
         val result=mutableListOf<Duplicate>()
-        progress(Progress(entries,hashed,true))
+        if(hashDuplicates)progress(Progress(entries,hashed,true))
         val buffer=ByteArray(128*1024)
         fun stable(c:Candidate):Boolean {
             val a=Files.readAttributes(c.path,BasicFileAttributes::class.java,LinkOption.NOFOLLOW_LINKS)

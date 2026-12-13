@@ -306,3 +306,5 @@ jobs:
 # R553 storage maintenance unique object validation pass.
 
 # R553 smaller reviewed payload projection, independent inode and alias guard.
+
+# R553 metadata-only storage footprint measurement.

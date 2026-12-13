@@ -69,6 +69,24 @@ class R69StorageInventoryTest {
             assertEquals("CANDIDATE_PROTECTED",R69StorageInventory.evidenceNamespace(parts))
         }finally{root.deleteRecursively()}
     }
+    @Test fun metadataOnlyScanCountsProtectedAndLegacyWithoutHashing(){
+        val root=Files.createTempDirectory("r553-footprint").toFile()
+        try{
+            val stage="stage-00000000-0000-0000-0000-000000000001"
+            val a=root.resolve("no_backup/module-downloads/a")
+            val b=root.resolve("no_backup/module-downloads/b")
+            val quarantine=root.resolve("no_backup/r540-migration-v1/$stage/r545-expo-quarantine-00000000-0000-0000-0000-000000000002/data")
+            for(f in listOf(a,b,quarantine)){f.parentFile.mkdirs();f.writeText("same")}
+            val r=R69StorageInventory.scan(root,allocated={0},minDuplicateBytes=1,maxHashBytes=0,
+                maxCandidates=1,hashDuplicates=false)
+            assertEquals(12L,r.logicalBytes)
+            assertEquals(0L,r.hashedBytes)
+            assertEquals(0,r.duplicateGroups)
+            assertFalse(r.incomplete)
+            assertEquals(4L,r.byOwner.single{it.name=="Aday Expo karantinası (korumalı)"}.bytes)
+            assertTrue(listOf(a,b,quarantine).all{it.readText()=="same"})
+        }finally{root.deleteRecursively()}
+    }
     @Test fun boundedHashBudgetIsExplicitlyPartial() {
         val root=Files.createTempDirectory("r69-budget").toFile()
         try {
