@@ -506,3 +506,18 @@ test('R553 evidence uses one bounded shared object session for local and routed 
  assert.match(o,/require\(before==after\)/);
  assert.match(o,/if\(after!=null && proofs.size<100000\)/);
 });
+
+
+test('R553 completed resume and mixed install skip avoid an extra donor content scan',()=>{
+ const s=read('R540MigrationStage.kt');
+ const resume=s.slice(s.indexOf('val resumedRoute='),s.indexOf('// The host is an independently pinned'));
+ assert.match(resume,/resume.verifyMixed\(app,requireNotNull\(resumePlan\)\)/);
+ assert.match(resume,/require\(resumedRefs==resumedRoute\?\.refs.orEmpty\(\).map\{it.owner\}.toSet\(\)\)/);
+ assert.match(resume,/else if\(id in resumedRefs\)true/);
+ assert.doesNotMatch(resume,/stableDigest\(/);
+ assert.match(resume,/R549MixedGeneration.read\(resume.checkedHome\(app\)\)==resumedRoute/);
+ const skip=s.slice(s.indexOf('if(id in referencedOwners)'),s.indexOf('// Existing complete owners'));
+ assert.match(skip,/require\(route.refs.map\{it.owner\}.toSet\(\)==referencedOwners\)/);
+ assert.doesNotMatch(skip,/stableDigest\(/);
+ assert.match(s,/if\(referencedOwners.isNotEmpty\(\)\)require\(candidate.verifyMixed/);
+});

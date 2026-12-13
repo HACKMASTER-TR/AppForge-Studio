@@ -414,15 +414,19 @@ internal class R540MigrationStage private constructor(private val home:File) {
                 // A complete identical journal is not enough: independently
                 // check all owners again. No tool acquisition or new root
                 // creation is needed when every existing owner is still ready.
-                val resumedRefs=if(resume!=null && R549MixedGeneration.read(resume.checkedHome(app))!=null)
+                val resumedRoute=resume?.let{R549MixedGeneration.read(it.checkedHome(app))}
+                val resumedRefs=if(resume!=null && resumedRoute!=null)
                     resume.verifyMixed(app,requireNotNull(resumePlan)){job.ensureActive();control.checkpoint()} else emptySet()
+                require(resumedRefs==resumedRoute?.refs.orEmpty().map{it.owner}.toSet()){"R553_RESUME_ROUTE_SET_CHANGED"}
                 if(resume!=null && updateRecord?.completed==order){
                     onStep("R549_VERIFY_EXISTING_COMPLETE")
                     for(id in order){
                         job.ensureActive();control.checkpoint()
                         val ready=if(id==OfflineModuleId.FAST_HTML || id==OfflineModuleId.WINDOWS_PORTABLE)
                             OfflineBuildPackManager.moduleReady(app,id)
-                        else if(id in resumedRefs){resume.stableDigest(app,id){job.ensureActive();control.checkpoint()};true}
+                        // Exact referenced owners have already passed the
+                        // current mixed-route gate under this mutation lease.
+                        else if(id in resumedRefs)true
                         else IsolatedModuleInstallerV3.ready(app,id,migrationStage=resume)
                         require(ready){"R549_PREVIOUSLY_COMPLETED_OWNER_INVALID:"+id.name}
                         onStep("REUSE_VERIFIED_"+id.name)
@@ -431,6 +435,7 @@ internal class R540MigrationStage private constructor(private val home:File) {
                         R549UpdateTransaction.identity(app){job.ensureActive();control.checkpoint()})
                     require(R549UpdateTransaction.read(resume.checkedHome(app))==updateRecord)
                     require(R549EngineInputPlan.read(resume.checkedHome(app),updateIdentity)==resumePlan){"R549_ENGINE_INPUT_PLAN_CHANGED"}
+                    require(R549MixedGeneration.read(resume.checkedHome(app))==resumedRoute){"R549_MIXED_ROUTE_CHANGED"}
                     onStep("R549_EXISTING_COMPLETE_NO_INSTALL")
                     return@use resume
                 }
@@ -555,7 +560,12 @@ internal class R540MigrationStage private constructor(private val home:File) {
                         require(OfflineBuildPackManager.moduleReady(app,id)){"R540_EXISTING_BUNDLED_OR_HOST_NOT_READY_"+id.name}
                     } else {
                         if(id in referencedOwners){
-                            candidate.stableDigest(app,id){job.ensureActive();control.checkpoint()}
+                            // The mixed route was freshly verified when it
+                            // was admitted. Final mixed verification below
+                            // still runs after the remaining installations.
+                            val route=requireNotNull(R549MixedGeneration.read(candidateHome))
+                            require(route.refs.map{it.owner}.toSet()==referencedOwners){"R553_PREPARATION_ROUTE_SET_CHANGED"}
+                            require(route.refs.single{it.owner==id}.stage==route.donor)
                             recordReady(id)
                             onStep("R549_REFERENCE_SKIP_"+id.name)
                             onProgress(ModuleProgress(id,UUID.randomUUID().toString(),ModulePhase.PREPARING,
