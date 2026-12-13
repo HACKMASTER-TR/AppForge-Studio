@@ -30,8 +30,8 @@ test('R540 fixed project evidence is bound to exact immutable inputs before and 
  assert.match(s,/R540BuildEvidenceBinding.lines\(after\)/);
  assert.match(s,/R540_STABLE_CLOSURE=NOT_VERIFIED/);
  const stage=read('R540MigrationStage.kt');
- assert.match(stage,/inputs\["ROOT_"\+id.name\]=if\(reference!=null\)/);
- assert.match(stage,/else stableDigest\(app,id,canceled\)/);
+ assert.match(stage,/if\(id !in references\)inputs\["ROOT_"\+id.name\]=stableDigest\(app,id,canceled\)/);
+ assert.match(stage,/inputs.put\("ROOT_"\+owner.name,reference.seal\)/);
  assert.match(stage,/TemplateIntegrity.requireBundled/);
  assert.match(stage,/WindowsPortableHostStore.requireVerifiedHost/);
  assert.match(stage,/app.applicationInfo.sourceDir/);
@@ -481,12 +481,13 @@ test('R553 reuses only the freshly verified donor inventory in a single stableIn
 });
 
 
-test('R553 mixed evidence avoids the middle donor scan but retains both full route gates',()=>{
+test('R553 mixed evidence verifies each routed root at one gate per evidence collection',()=>{
  const s=read('R540MigrationStage.kt');
  const e=s.slice(s.indexOf('internal fun evidenceInputs('),s.indexOf('internal fun recordGenerationReferences('));
- assert.equal((e.match(/verifyMixed\(app,requireNotNull\(verifiedPlan\),canceled\)/g)||[]).length,2);
- assert.match(e,/require\(checkedReferences==mixed\?\.refs\.orEmpty\(\)\.map\{it.owner\}\.toSet\(\)\)/);
- assert.match(e,/require\(id in checkedReferences\)[\s\S]*?reference.seal[\s\S]*?else stableDigest\(app,id,canceled\)/);
- assert.ok(e.indexOf('val checkedReferences=')<e.indexOf('for(id in order)'));
- assert.ok(e.lastIndexOf('verifyMixed(app,requireNotNull(verifiedPlan),canceled)')>e.indexOf('require(inputs.keys==R540BuildEvidenceBinding.keys)'));
+ assert.equal((e.match(/verifyMixed\(app,requireNotNull\(verifiedPlan\),canceled\)/g)||[]).length,1);
+ assert.match(e,/if\(id !in references\)inputs\["ROOT_"\+id.name\]=stableDigest\(app,id,canceled\)/);
+ assert.match(e,/require\(checkedReferences==references.keys\)/);
+ assert.ok(e.indexOf('val checkedReferences=verifyMixed(')<e.indexOf('inputs.put("ROOT_"+owner.name,reference.seal)'));
+ assert.ok(e.indexOf('inputs.put("ROOT_"+owner.name,reference.seal)')<e.indexOf('require(inputs.keys==R540BuildEvidenceBinding.keys)'));
+ assert.match(e,/require\(mixed==null\)/);
 });

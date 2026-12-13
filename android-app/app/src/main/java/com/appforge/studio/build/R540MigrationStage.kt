@@ -130,8 +130,10 @@ internal class R540MigrationStage private constructor(private val home:File) {
             }
         }
         val mixed=R549MixedGeneration.read(checkedHome(app))
-        val checkedReferences=if(mixed!=null)verifyMixed(app,requireNotNull(verifiedPlan),canceled) else emptySet()
-        require(checkedReferences==mixed?.refs.orEmpty().map{it.owner}.toSet()){"R553_REFERENCE_PROOF_SET_CHANGED"}
+        // Local roots are verified first. Routed roots are verified once
+        // together at the final mixed-route gate, not once per call site.
+        val references=mixed?.refs.orEmpty().associateBy{it.owner}
+        require(references.size==mixed?.refs.orEmpty().size)
         for(id in order) {
             canceled()
             when(id) {
@@ -145,15 +147,9 @@ internal class R540MigrationStage private constructor(private val home:File) {
                     inputs["WINDOWS_HOST"]=VerifiedModuleDownload.sha(host)
                 }
                 else -> {
-                    // verifyMixed has independently verified each admitted
-                    // donor seal in this exact evidenceInputs invocation.
-                    // Do not scan the same owner again between the initial
-                    // and final independent mixed-route verification gates.
-                    val reference=mixed?.refs?.singleOrNull{it.owner==id}
-                    inputs["ROOT_"+id.name]=if(reference!=null){
-                        require(id in checkedReferences)
-                        reference.seal
-                    }else stableDigest(app,id,canceled)
+                    // Do not emit an unverified donor seal. The final gate
+                    // adds reference rows only after full donor verification.
+                    if(id !in references)inputs["ROOT_"+id.name]=stableDigest(app,id,canceled)
                 }
             }
         }
@@ -165,16 +161,22 @@ internal class R540MigrationStage private constructor(private val home:File) {
         require(app.applicationInfo.splitSourceDirs.isNullOrEmpty()){"R540_SPLIT_APK_EVIDENCE_UNSUPPORTED"}
         inputs["STUDIO_APK"]=VerifiedModuleDownload.sha(apk)
         canceled()
-        require(inputs.keys==R540BuildEvidenceBinding.keys)
         if(transaction!=null){
             require(inputs.getValue("STUDIO_APK")==transaction.identity.apk){"R549_UPDATE_APK_CHANGED"}
             require(R549UpdateTransaction.read(checkedHome(app))==transaction){"R549_UPDATE_RECORD_CHANGED"}
             require(R549EngineInputPlan.read(checkedHome(app),transaction.identity)==verifiedPlan){"R549_ENGINE_INPUT_PLAN_CHANGED"}
             R549UpdateTransaction.requireCompleteIdentity(transaction,R549UpdateTransaction.identity(app,canceled))
             require(R549MixedGeneration.read(checkedHome(app))==mixed){"R549_MIXED_ROUTE_CHANGED"}
-            if(mixed!=null)verifyMixed(app,requireNotNull(verifiedPlan),canceled)
-            else R549GenerationReferences.verifyIfPresent(checkedHome(app),transaction,requireNotNull(verifiedPlan),inputs)
-        }
+            if(mixed!=null){
+                val checkedReferences=verifyMixed(app,requireNotNull(verifiedPlan),canceled)
+                require(checkedReferences==references.keys){"R553_REFERENCE_PROOF_SET_CHANGED"}
+                for((owner,reference) in references){
+                    canceled()
+                    require(inputs.put("ROOT_"+owner.name,reference.seal)==null)
+                }
+            }else R549GenerationReferences.verifyIfPresent(checkedHome(app),transaction,requireNotNull(verifiedPlan),inputs)
+        }else require(mixed==null){"R553_MIXED_JOURNAL_REQUIRED"}
+        require(inputs.keys==R540BuildEvidenceBinding.keys)
         return inputs
     }
 
