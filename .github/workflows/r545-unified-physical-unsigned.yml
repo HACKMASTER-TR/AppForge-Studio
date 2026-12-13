@@ -286,3 +286,5 @@ jobs:
 # R553 verified lossless CAS re-encoding toward 6 GB.
 
 # R553 single-call verified donor inventory reuse.
+
+# R553 batch: scratch decode verification, candidate compression and telemetry.

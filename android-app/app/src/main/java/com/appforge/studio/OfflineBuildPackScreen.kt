@@ -455,7 +455,9 @@ internal object ModuleInstallOperations {
         if(busy.value || !BuildConfig.DEBUG)return
         val app=context.applicationContext
         r549GcPreview.value=null
-        r540Timing=R540OperationTiming("STORAGE_OPTIMIZATION",android.os.SystemClock::elapsedRealtime)
+        val timing=R540OperationTiming("STORAGE_OPTIMIZATION",android.os.SystemClock::elapsedRealtime)
+            .trackResources(android.os.SystemClock::uptimeMillis,android.os.Process::getElapsedCpuTime)
+        r540Timing=timing
         startedAt.value=android.os.SystemClock.elapsedRealtime()
         installTarget.value=null;completedInstall.value=null;diagnosticOperation.value=null
         activeProgress.value=null;busy.value=true;r540Prefetch.value=true;r540OfflineProgress.value=null
@@ -466,7 +468,10 @@ internal object ModuleInstallOperations {
                 val coroutine=currentCoroutineContext()
                 val report=R553StorageOptimization.run(app,true,
                     check={coroutine.ensureActive();downloadControl.checkpoint()},
-                    progress={step->r540Result.value="6 GB hedefi • "+step})
+                    progress={step->
+                        timing.step(if(step.startsWith("COMPRESS"))"COMPRESS" else step)
+                        r540Result.value="6 GB hedefi • "+step
+                    })
                 publishR540Report(report)
                 r540Result.value="Kayıpsız sıkıştırma tamamlandı • Gerçek hedef sonucu raporda"
             }catch(e:CancellationException){

@@ -121,6 +121,21 @@ class R549ToolProjectionTest {
             assertArrayEquals(data,File(second,rel).readBytes())
         }finally{outer.deleteRecursively()}
     }
+    @Test fun sameLengthRawTamperingFailsDuringRestoreAndRemovesPartial(){
+        val outer=Files.createTempDirectory("r553-restore-tamper").toFile()
+        try{
+            val cas=File(outer,"cas").apply{mkdir()}
+            val root=File(outer,"root").apply{mkdir()}
+            val rel="opt/appforge-device/jdk-17/lib/shared.jar"
+            File(root,rel).apply{parentFile!!.mkdirs();writeBytes(ByteArray(256*1024){1})}
+            assertEquals(1,R549ToolProjection.compact(root,cas,emptySet()).files)
+            val obj=cas.listFiles()!!.single()
+            obj.writeBytes(ByteArray(256*1024){2})
+            assertTrue(runCatching{R549ToolProjection.restore(root,cas)}.isFailure)
+            assertFalse(File(root,rel).exists())
+            assertEquals(256L*1024,obj.length())
+        }finally{outer.deleteRecursively()}
+    }
     @Test fun changedSharedObjectFailsClosed(){
         val outer=Files.createTempDirectory("r549-tools-tamper").toFile()
         try{

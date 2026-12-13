@@ -67,10 +67,18 @@ internal object R91PackedObject {
             }
         }catch(e:Throwable){Files.deleteIfExists(dest.toPath());throw e}
     }
-    fun compress(f:File,size:Long,sha:String,canceled:()->Unit={}):Long {
+    fun compress(f:File,size:Long,sha:String,canceled:()->Unit={}):Long =
+        compressWithPolicy(f,size,sha,1024L*1024,false,canceled)
+
+    /** Explicit candidate-only high-ratio policy, using the identical gzip
+     * decoder and atomic publish contract. Legacy callers keep their budget. */
+    internal fun compressCandidate(f:File,size:Long,sha:String,canceled:()->Unit={}):Long =
+        compressWithPolicy(f,size,sha,128L*1024,true,canceled)
+
+    private fun compressWithPolicy(f:File,size:Long,sha:String,minimum:Long,maximize:Boolean,canceled:()->Unit):Long {
         RecoveryPathAnchor.check(f)
         require(regular(f))
-        if(size<1024*1024 || f.length()<size)return 0
+        if(size<minimum || f.length()<size)return 0
         require(f.length()==size && valid(f,size,sha))
         val parent=requireNotNull(f.parentFile)
         val tmp=File(parent,".r91-"+sha+".part")
@@ -79,7 +87,10 @@ internal object R91PackedObject {
         try {
             require(parent.usableSpace>size+64L*1024*1024){"R91_COMPRESSION_SPACE"}
             FileOutputStream(tmp).use{raw->
-                GZIPOutputStream(raw,128*1024).use{zip->
+                val stream=if(maximize)object:GZIPOutputStream(raw,128*1024){
+                    init{def.setLevel(java.util.zip.Deflater.BEST_COMPRESSION)}
+                }else GZIPOutputStream(raw,128*1024)
+                stream.use{zip->
                     f.inputStream().use{input->
                         val buf=ByteArray(128*1024)
                         while(true){canceled();val n=input.read(buf);if(n<0)break;zip.write(buf,0,n)}
@@ -88,7 +99,9 @@ internal object R91PackedObject {
                 }
             }
             val gain=size-tmp.length()
-            if(gain<maxOf(65536L,size/10))return 0
+            // Candidate pass retains even modest gains, with a minimum
+            // 4 KiB logical reduction. This is not a physical block claim.
+            if(gain<(if(maximize)4096L else maxOf(65536L,size/10)))return 0
             require(valid(tmp,size,sha)){"R91_COMPRESSED_VERIFY"}
             canceled()
             require(valid(f,size,sha)){"R91_ORIGINAL_CHANGED"}

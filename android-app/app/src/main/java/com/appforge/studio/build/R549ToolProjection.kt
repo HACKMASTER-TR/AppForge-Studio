@@ -70,13 +70,19 @@ internal object R549ToolProjection {
     private fun marker(root:File)=File(root,MARKER).also{RecoveryPathAnchor.check(it)}
     private fun objectFile(cas:File,e:RuntimeGenerationStore.Entry)=
         File(cas,e.digest).also{require(sha.matches(e.digest));RecoveryPathAnchor.check(it)}
-    private fun source(cas:File,e:RuntimeGenerationStore.Entry,canceled:()->Unit,hasher:R525Digest.FileHasher):File{
+    private fun encodedSource(cas:File,e:RuntimeGenerationStore.Entry):File{
         val f=objectFile(cas,e)
         require(Files.isRegularFile(f.toPath(),nf)){"R549_TOOL_OBJECT_INVALID"}
+        // This namespace admits only raw or gzip. Format validation is not
+        // content admission: the caller must hash or decode-and-hash.
+        if(f.length()!=e.size)require(f.length() in 1 until e.size &&
+            f.inputStream().use{it.read()==0x1f && it.read()==0x8b}){"R549_TOOL_OBJECT_INVALID"}
+        return f
+    }
+    private fun source(cas:File,e:RuntimeGenerationStore.Entry,canceled:()->Unit,hasher:R525Digest.FileHasher):File{
+        val f=encodedSource(cas,e)
         if(f.length()==e.size)require(hasher.sha(f,canceled)==e.digest){"R549_TOOL_OBJECT_INVALID"}
-        else require(f.length() in 1 until e.size &&
-            f.inputStream().use{it.read()==0x1f && it.read()==0x8b} &&
-            R91PackedObject.valid(f,e.size,e.digest,canceled=canceled)){"R549_TOOL_OBJECT_INVALID"}
+        else require(R91PackedObject.valid(f,e.size,e.digest,canceled=canceled)){"R549_TOOL_OBJECT_INVALID"}
         return f
     }
     private fun file(root:File,relative:String)=File(root,relative).also{
@@ -242,12 +248,14 @@ internal object R549ToolProjection {
         require(plan.entries.keys.none{it in before})
         val bytes=plan.entries.values.sumOf{it.size}
         require(root.usableSpace>bytes+64L*1024*1024){"R549_TOOL_RESTORE_SPACE"}
-        val hasher=R525Digest.FileHasher()
         R129ZipSource.Session().use{session->
             for((rel,e) in plan.entries){
                 canceled()
                 val dest=file(root,rel)
-                val obj=source(cas,e,canceled,hasher)
+                val obj=encodedSource(cas,e)
+                // Decode and SHA-256 verify in the same write pass. A failed
+                // decode removes the partial file; independent full output
+                // inventory below remains mandatory before execution.
                 R91PackedObject.materializeDisposable(obj,dest,e.size,e.digest,session,canceled)
                 Files.setPosixFilePermissions(dest.toPath(),mode(e))
                 require(!Files.isSameFile(obj.toPath(),dest.toPath()) && store.inspectRelative(rel)==e)

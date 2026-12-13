@@ -20,6 +20,20 @@ class R91PackedObjectTest {
             assertArrayEquals(data,restored.readBytes())
         } finally {dir.deleteRecursively()}
     }
+    @Test fun explicitCandidateCompressionIncludesSmallerObjectsWithoutChangingLegacyPolicy(){
+        val dir=Files.createTempDirectory("r553-small-pack").toFile()
+        try{
+            val data=ByteArray(256*1024){(it%17).toByte()}
+            val f=File(dir,"object").apply{writeBytes(data)}
+            val size=f.length();val sha=VerifiedModuleDownload.sha(f)
+            assertEquals(0L,R91PackedObject.compress(f,size,sha))
+            assertTrue(R91PackedObject.compressCandidate(f,size,sha)>=4096)
+            assertTrue(R91PackedObject.valid(f,size,sha))
+            val out=File(dir,"restored")
+            R91PackedObject.materialize(f,out,size,sha)
+            assertArrayEquals(data,out.readBytes())
+        }finally{dir.deleteRecursively()}
+    }
     @Test fun wrongDigestOrExpansionCannotPass() {
         val dir=Files.createTempDirectory("r91-bad").toFile()
         try {

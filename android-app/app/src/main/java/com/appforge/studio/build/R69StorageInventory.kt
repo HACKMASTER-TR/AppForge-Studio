@@ -45,7 +45,11 @@ internal object R69StorageInventory {
         val isolated=root=="no_backup" && privateArea=="isolated-modules-v1"
         val id=parts.getOrNull(2)?.uppercase(java.util.Locale.ROOT).orEmpty()
         val candidate=candidateOwner(parts)
+        val quarantine=root=="no_backup" && privateArea=="r540-migration-v1" &&
+            parts.getOrNull(2)?.let{stageId.matches(it)}==true &&
+            parts.getOrNull(3)?.startsWith("r545-expo-quarantine-")==true
         val owner=when {
+            quarantine -> "Aday Expo karantinası (korumalı)"
             candidate!=null -> "Aday "+parts[2]+" / "+candidate
             root=="no_backup" && privateArea=="r540-migration-v1" -> "Aday diğer korumalı veriler"
             root=="no_backup" && privateArea=="r548-matrix-checkpoint-v1" -> "Aday derleme checkpoint"

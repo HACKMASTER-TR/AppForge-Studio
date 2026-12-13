@@ -586,3 +586,26 @@ test('R553 Expo quarantine blocks GC before root scan and never authorizes delet
  assert.doesNotMatch(guard,/walkFileTree|Files.delete|readText|\.sha\(/);
  assert.match(g,/R549_GC_DELETION=BLOCKED/);
 });
+
+
+test('R553 scratch restoration hashes during materialization and keeps independent final inventory',()=>{
+ const p=read('R549ToolProjection.kt'),r=read('R91PackedObject.kt');
+ const restore=p.slice(p.indexOf('internal fun restore('),p.indexOf('fun restoreDisposable('));
+ assert.match(restore,/val obj=encodedSource\(cas,e\)/);
+ assert.doesNotMatch(restore,/source\(cas,e,canceled,hasher\)/);
+ assert.match(restore,/R91PackedObject.materializeDisposable\(obj,dest,e.size,e.digest,session,canceled\)/);
+ assert.match(restore,/store.acceptanceInventory\(canceled\)==before\+plan.entries/);
+ const copy=r.slice(r.indexOf('internal fun materializeDisposable('),r.indexOf('fun compress('));
+ assert.match(copy,/decode\(f,size,sha,out,canceled,session\)/);
+ assert.match(copy,/Files.deleteIfExists\(dest.toPath\(\)\)/);
+});
+
+test('R553 high ratio compression is explicit and legacy policy stays unchanged',()=>{
+ const r=read('R91PackedObject.kt'),o=read('R553StorageOptimization.kt');
+ assert.match(r,/compressWithPolicy\(f,size,sha,1024L\*1024,false,canceled\)/);
+ assert.match(r,/compressWithPolicy\(f,size,sha,128L\*1024,true,canceled\)/);
+ assert.match(r,/Deflater.BEST_COMPRESSION/);
+ assert.match(r,/R91_COMPRESSED_VERIFY/);
+ assert.match(r,/R91_ORIGINAL_CHANGED/);
+ assert.match(o,/R91PackedObject.compressCandidate\(file,ref.size,ref.digest,check\)/);
+});

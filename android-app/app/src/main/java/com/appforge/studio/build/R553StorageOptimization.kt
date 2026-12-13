@@ -50,8 +50,8 @@ internal object R553StorageOptimization {
             val ab=RuntimeFileClone.allocatedBytes(file.path)
             if(ab<0)measured=false else allocatedBefore=Math.addExact(allocatedBefore,ab)
             // Do not modify hardlinked or unknown-link-count objects.
-            if(previous==ref.size && ref.size>=1024L*1024 && R549UbuntuContent.independent(file)){
-                val gain=R91PackedObject.compress(file,ref.size,ref.digest,check)
+            if(previous==ref.size && ref.size>=128L*1024 && R549UbuntuContent.independent(file)){
+                val gain=R91PackedObject.compressCandidate(file,ref.size,ref.digest,check)
                 if(gain>0)compressed++
             }
             check()
@@ -118,6 +118,7 @@ internal object R553StorageOptimization {
                     appendLine("R553_STORAGE_OPTIMIZATION=PASS")
                     appendLine("R553_STORAGE_TARGET_BYTES="+TARGET)
                     appendLine("R553_STORAGE_SCOPE=VERIFIED_REFERENCED_CAS_OBJECTS_ONLY")
+                    appendLine("R553_COMPRESSION_POLICY=GZIP_BEST_COMPRESSION_MIN_INPUT_131072_MIN_GAIN_4096")
                     appendLine("R553_OBJECTS_EXAMINED="+result.examined)
                     appendLine("R553_OBJECTS_COMPRESSED="+result.compressed)
                     appendLine("R553_CAS_STORED_BYTES_BEFORE="+result.storedBefore)
