@@ -26,6 +26,7 @@ internal object R545ExpoRetry {
             R549MixedGeneration.requireNotReferenced(home,owner)
             require(R549MixedGeneration.read(home)?.refs?.none{it.owner==owner}!=false){"R549_REFERENCED_OWNER_READ_ONLY"}
             if(IsolatedModuleInstallerV3.ready(app,owner,migrationStage=stage))return false
+            R549UpdateTransaction.requireOwnerMutable(home,owner)
             val base=RecoveryPathAnchor.checkedAndroidPath(File(home,"isolated-modules-v1/expo_react_native"))
             if(!Files.exists(base.toPath(),nf))return false
             val generation=R540PathStableGeneration.open(home,owner,LinuxArchitecture.ARM64)
@@ -44,6 +45,7 @@ internal object R545ExpoRetry {
             val dst=RecoveryPathAnchor.checkedAndroidPath(File(home,"r545-expo-quarantine-"+UUID.randomUUID()))
             require(Files.isDirectory(base.toPath(),nf) && !Files.exists(dst.toPath(),nf))
             stage.requireUnselected(app)
+            R549UpdateTransaction.requireOwnerMutable(home,owner)
             Files.move(base.toPath(),dst.toPath(),StandardCopyOption.ATOMIC_MOVE)
             RuntimeFileClone.sync(requireNotNull(base.parentFile),true)
             RuntimeFileClone.sync(home,true)

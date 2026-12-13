@@ -118,6 +118,7 @@ internal class R540PathStableGeneration private constructor(
 
     internal fun requirePreparing(){
         checkPaths();unselected()
+        R549UpdateTransaction.requireOwnerMutable(stage,owner)
         require(read().contentEquals(bytes("PREPARING",""))){"R540_STABLE_PREPARATION_CHANGED"}
     }
 
@@ -167,9 +168,9 @@ internal class R540PathStableGeneration private constructor(
         /** Caller supplies real module acceptance, not merely directory existence. */
         fun complete(verify:(File)->Unit,canceled:()->Unit={},beforeRename:()->Unit={}):String{
             check(!closed&&!finished)
-            checkPaths();unselected()
-            require(read().contentEquals(bytes("PREPARING",""))){"R540_STABLE_PREPARATION_CHANGED"}
+            requirePreparing()
             canceled();verify(root);canceled()
+            requirePreparing()
             val digest=store.treeDigest(checkedInventory(canceled))
             canceled()
             write(bytes("VERIFIED",digest),beforeRename)
@@ -194,6 +195,7 @@ internal class R540PathStableGeneration private constructor(
             val lease=RuntimeMutationLock.acquire(generation.family)
             try{
                 generation.checkPaths();generation.unselected()
+                R549UpdateTransaction.requireOwnerMutable(stage,owner)
                 require(!Files.exists(generation.record.toPath(),generation.nf)){"R540_STABLE_EXISTING_ATTEMPT"}
                 require(baselineVerified(generation.root)){"R540_STABLE_BASELINE_INVALID"}
                 generation.write(generation.bytes("PREPARING",""))

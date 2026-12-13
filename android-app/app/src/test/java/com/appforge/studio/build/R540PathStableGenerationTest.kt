@@ -145,6 +145,24 @@ class R540PathStableGenerationTest {
         pointer.writeText("R540_SELECTION_V1\n1\n"+other.name+" "+"a".repeat(64)+"\nLEGACY\n")
         assertThrows(IllegalArgumentException::class.java){open(other).preservationRecordState()}
     }
+    @Test fun completedJournalOwnerCannotPrepareEvenWithInterruptedReceipt()=fixture{family,_->
+        val s=stage(family,1)
+        val identity=R549UpdateTransaction.Identity("a".repeat(64),"b".repeat(64),"c".repeat(64),1,
+            listOf(R70SharedArchives.Pin("test.zip","d".repeat(64),100L)))
+        var journal=R549UpdateTransaction.begin(s,identity)
+        begin(s).use{preparing->
+            for(id in R548EngineSpec.installOrder.takeWhile{it!=owner}+owner)
+                journal=R549UpdateTransaction.completeOwner(s,journal,id)
+            val original=File(preparing.root,"vendor").readText()
+            assertThrows(IllegalArgumentException::class.java){open(s).requirePreparing()}
+            assertThrows(IllegalArgumentException::class.java){preparing.complete(verify={error("must not execute")})}
+            assertEquals(original,File(preparing.root,"vendor").readText())
+        }
+        assertThrows(IllegalArgumentException::class.java){begin(s)}
+        assertThrows(IllegalArgumentException::class.java){R549UpdateTransaction.requireOwnerMutable(s,owner)}
+        R549UpdateTransaction.requireOwnerMutable(s,OfflineModuleId.PYTHON_ANDROID)
+        assertThrows(IllegalArgumentException::class.java){open(s).verifiedDigest()}
+    }
     @Test fun failedAtomicReceiptPublicationIsNotVerified()=fixture{family,_->
         val s=stage(family,1)
         begin(s).use{

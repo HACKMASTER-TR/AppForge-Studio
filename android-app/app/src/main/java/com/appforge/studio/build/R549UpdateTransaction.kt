@@ -114,6 +114,14 @@ internal object R549UpdateTransaction {
         write(home,null,r)
         return r
     }
+    /** Completed journal owners are permanently protected from preparation
+     * and recovery writes in this generation, regardless of Studio APK.
+     * A missing legacy journal grants no new authority: callers still need
+     * their existing PREPARING, selection and ownership gates. */
+    internal fun requireOwnerMutable(home:File,owner:OfflineModuleId){
+        val record=read(home)
+        require(record==null || owner !in record.completed){"R553_COMPLETED_ENGINE_READ_ONLY:"+owner.name}
+    }
     internal fun requireResume(home:File,i:Identity):Record?{
         val r=read(home)?:return null // pre-journal candidate; no new authority
         require(r.identity==i){"R549_UPDATE_INPUTS_CHANGED_PRESERVE_STAGE"}
