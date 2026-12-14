@@ -240,6 +240,55 @@ class R549ToolProjectionTest {
             assertArrayEquals(payload,File(roots[1],library).readBytes())
         }finally{outer.deleteRecursively()}
     }
+    @Test fun wheelCachePayloadsShareAndRestoreWithoutChangingPrivateOriginMetadata(){
+        val outer=Files.createTempDirectory("r555-python-wheels").toFile()
+        try{
+            val cas=File(outer,"cas").apply{mkdir()}
+            val prefix="root/.cache/pip/wheels/aa/bb/cc/"+"d".repeat(56)+"/"
+            val relative=prefix+"example-1.0-py3-none-any.whl"
+            val bytes=java.io.ByteArrayOutputStream().also{out->
+                java.util.zip.ZipOutputStream(out).use{zip->
+                    for((name,data) in linkedMapOf(
+                        "example.py" to kotlin.random.Random(42).nextBytes(16384),
+                        "example-1.0.dist-info/WHEEL" to "Wheel-Version: 1.0\n".toByteArray(),
+                        "example-1.0.dist-info/METADATA" to "Name: example\nVersion: 1.0\n".toByteArray(),
+                        "example-1.0.dist-info/RECORD" to "example.py,,\n".toByteArray())){
+                        zip.putNextEntry(java.util.zip.ZipEntry(name));zip.write(data);zip.closeEntry()
+                    }
+                }
+            }.toByteArray()
+            val roots=(1..2).map{n->
+                val root=File(outer,"root-"+n).apply{mkdir()}
+                val wheel=File(root,relative).apply{parentFile!!.mkdirs();writeBytes(bytes)}
+                val origin=File(root,prefix+"origin.json").apply{writeText("private metadata")}
+                val report=R549ToolProjection.compact(root,cas,emptySet())
+                assertEquals(1,report.wheelFiles)
+                assertEquals(bytes.size.toLong(),report.wheelLogicalBytes)
+                if(n==2)assertEquals(0L,report.newBytes)
+                assertFalse(wheel.exists());assertTrue(origin.isFile)
+                root
+            }
+            assertEquals(1,cas.listFiles()!!.size)
+            for(root in roots){
+                assertEquals(1,R549ToolProjection.restore(root,cas).wheelFiles)
+                assertArrayEquals(bytes,File(root,relative).readBytes())
+                assertFalse(Files.isSameFile(File(root,relative).toPath(),cas.listFiles()!!.single().toPath()))
+            }
+            File(roots[0],relative).writeText("private mutation")
+            assertArrayEquals(bytes,File(roots[1],relative).readBytes())
+        }finally{outer.deleteRecursively()}
+    }
+    @Test fun malformedWheelIsRejectedBeforeProjection(){
+        val outer=Files.createTempDirectory("r555-wheel-bad").toFile()
+        try{
+            val cas=File(outer,"cas").apply{mkdir()}
+            val root=File(outer,"root").apply{mkdir()}
+            val relative="root/.cache/pip/wheels/aa/bb/cc/"+"d".repeat(56)+"/bad-1.0-py3-none-any.whl"
+            val wheel=File(root,relative).apply{parentFile!!.mkdirs();writeBytes(ByteArray(8192))}
+            assertTrue(runCatching{R549ToolProjection.compact(root,cas,emptySet())}.isFailure)
+            assertTrue(wheel.isFile);assertNull(R549ToolProjection.read(root));assertTrue(cas.listFiles()!!.isEmpty())
+        }finally{outer.deleteRecursively()}
+    }
     @Test fun sameLengthRawTamperingFailsDuringRestoreAndRemovesPartial(){
         val outer=Files.createTempDirectory("r553-restore-tamper").toFile()
         try{

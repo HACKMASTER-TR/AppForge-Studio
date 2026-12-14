@@ -91,6 +91,8 @@ internal object R555SharedEnginePlan {
                 val seals=linkedMapOf<RootId,String>()
                 val claims=ArrayList<Pair<RootId,String>>()
                 val rootRows=ArrayList<String>()
+                var privateWheels=0L;var privateWheelBytes=0L;var projectedWheels=0L;var projectedWheelBytes=0L
+                var wheelCacheCandidates=0L;var wheelCacheCandidateBytes=0L
                 for((id,home) in homes){
                     check()
                     val journal=journals.getValue(id)
@@ -121,10 +123,17 @@ internal object R555SharedEnginePlan {
                             if(e.kind!="file" || path in setOf(".r549-tool-projection-v1.json",".r549-archive-projection-v1.tsv"))continue
                             census.add(owner,e.digest,e.size,Storage.PRIVATE,R549ToolProjection.eligible(path,e))
                             raw=Math.addExact(raw,e.size)
+                            if(path.endsWith(".whl")){
+                                privateWheels++;privateWheelBytes=Math.addExact(privateWheelBytes,e.size)
+                                if(R555PythonWheelContent.eligible(path,e)){
+                                    wheelCacheCandidates++;wheelCacheCandidateBytes=Math.addExact(wheelCacheCandidateBytes,e.size)
+                                }
+                            }
                         }
-                        for(e in tools?.entries.orEmpty().values){
+                        for((path,e) in tools?.entries.orEmpty()){
                             check();census.add(owner,e.digest,e.size,Storage.TOOL_OBJECT)
                             projected=Math.addExact(projected,e.size)
+                            if(path.endsWith(".whl")){projectedWheels++;projectedWheelBytes=Math.addExact(projectedWheelBytes,e.size)}
                         }
                         for(row in pinned){
                             check();census.add(owner,row.sha,row.bytes,Storage.PINNED_ARCHIVE)
@@ -157,6 +166,13 @@ internal object R555SharedEnginePlan {
                     appendLine("R555_SMALL_RAW_BYTES_NOT_GROUPED="+result.smallRawBytes)
                     appendLine("R555_RAW_LOGICAL_REDUCTION_CEILING="+result.logicalRawReductionCeiling)
                     appendLine("R555_ALLOWLIST_RAW_LOGICAL_REDUCTION_CEILING="+result.allowlistedRawCeiling)
+                    appendLine("R555_WHEEL_PRIVATE_FILES="+privateWheels)
+                    appendLine("R555_WHEEL_PRIVATE_LOGICAL_BYTES="+privateWheelBytes)
+                    appendLine("R555_WHEEL_PROJECTED_FILES="+projectedWheels)
+                    appendLine("R555_WHEEL_PROJECTED_LOGICAL_BYTES="+projectedWheelBytes)
+                    appendLine("R555_WHEEL_CACHE_PATH_CANDIDATES="+wheelCacheCandidates)
+                    appendLine("R555_WHEEL_CACHE_PATH_CANDIDATE_BYTES="+wheelCacheCandidateBytes)
+                    appendLine("R555_WHEEL_FORMAT_PROOF=NOT_RUN_IN_CENSUS")
                     rootRows.forEach{appendLine(it)}
                     appendLine("R555_APP_TOTAL_BYTES="+(total?.total?.toString()?:"UNKNOWN"))
                     appendLine("R555_TARGET_BYTES="+R553StorageOptimization.TARGET)

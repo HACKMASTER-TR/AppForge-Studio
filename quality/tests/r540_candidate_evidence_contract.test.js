@@ -600,3 +600,14 @@ test("R555 Ubuntu payload expansion stays reversible and excludes aliases",()=>{
  assert.match(a,/R91PackedObject.materializeDisposable/);
  assert.match(s,/progress=\{r540Result.value="Ortak motor • "\+it\}\)/);
 });
+
+
+test("R555 Python wheel projection is restricted to package cache payloads and shape checks",()=>{
+ const a=read("R549ToolProjection.kt"), p=read("R555PythonWheelContent.kt"), c=read("R555SharedEnginePlan.kt");
+ assert.match(p,/root\/\[\.\]cache\/pip\/wheels/);
+ assert.match(p,/R525Digest.FileHasher\(\).sha\(file,check\)/);
+ assert.match(p,/listOf\("WHEEL","METADATA","RECORD"\)/);
+ assert.match(a,/R555PythonWheelContent.requireContent\(rel,file\(root,rel\),e,canceled\)[\s\S]*?val plan=Plan/);
+ assert.match(a,/R555PythonWheelContent.requireContent\(rel,dest,e,canceled\)/);
+ assert.match(c,/R555_WHEEL_FORMAT_PROOF=NOT_RUN_IN_CENSUS/);
+});
