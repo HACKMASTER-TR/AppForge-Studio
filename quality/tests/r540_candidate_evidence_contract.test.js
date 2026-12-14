@@ -579,3 +579,13 @@ test("R555 cross-engine census binds verified roots and donor seals without muta
  assert.doesNotMatch(a,/Files.delete|Files.move|\.select\(|\.rollback\(/);
  assert.match(s,/startR555SharedEnginePlan\(context\)/);
 });
+
+
+test("R555 npm content uses verified byte-addressed projection only",()=>{
+ const a=read("R549ToolProjection.kt"), n=read("R555NpmContent.kt");
+ assert.match(n,/content-v2\/sha512/);
+ assert.match(n,/MessageDigest.getInstance\("SHA-512"\)/);
+ assert.match(n,/MessageDigest.getInstance\("SHA-256"\)/);
+ assert.match(a,/R555NpmContent.requireContent\(rel,file\(root,rel\),e,canceled\)[\s\S]*?val plan=Plan/);
+ assert.match(a,/R91PackedObject.materializeDisposable[\s\S]*?R555NpmContent.requireContent\(rel,dest,e,canceled\)/);
+});

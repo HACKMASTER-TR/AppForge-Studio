@@ -31,7 +31,8 @@ internal object R549ToolProjection {
     private val sha=Regex("[0-9a-f]{64}")
     internal data class Plan(val original:String,val entries:Map<String,RuntimeGenerationStore.Entry>)
     internal data class Report(val files:Int,val logicalBytes:Long,val newBytes:Long,
-        val ubuntuFiles:Int=0,val ubuntuLogicalBytes:Long=0)
+        val ubuntuFiles:Int=0,val ubuntuLogicalBytes:Long=0,
+        val npmFiles:Int=0,val npmLogicalBytes:Long=0)
     fun directory(app:Context)=File(File(RecoveryPathAnchor.checkedAndroidPath(app.noBackupFilesDir),R87PersistentContent.DIRECTORY),DIRECTORY)
     private fun ensureDirectory(dir:File){
         RecoveryPathAnchor.check(dir)
@@ -42,6 +43,7 @@ internal object R549ToolProjection {
         val minimum=if(e.executable)MIN_EXECUTABLE else MIN
         if(e.kind!="file" || e.size !in minimum..MAX || !sha.matches(e.digest))return false
         if(R549UbuntuContent.eligible(relative,e))return true
+        if(R555NpmContent.eligible(relative,e))return true
         if(R259ReviewedTools.category(relative,e.digest,e.size)==null)return false
         val base="opt/appforge-device/"
         // Ubuntu is separately allowlisted. No dpkg state, .l2s, project
@@ -210,6 +212,12 @@ internal object R549ToolProjection {
         val entries=eligibleEntries.entries.sortedWith(compareByDescending<Map.Entry<String,RuntimeGenerationStore.Entry>>{it.value.size}
             .thenBy{it.key}).take(MAX_ENTRIES).associate{it.key to it.value}
         if(entries.isEmpty())return Report(0,0,0)
+        // Verify each digest-addressed npm payload before creating any new
+        // projection marker or removing private files. No cache-index mutation.
+        for((rel,e) in entries){
+            canceled()
+            if(R555NpmContent.eligible(rel,e))R555NpmContent.requireContent(rel,file(root,rel),e,canceled)
+        }
         val plan=Plan(store.treeDigest(before),entries)
         val manifest=encode(plan);require(manifest.size.toLong()<=MAX_RECORD)
         var newBytes=0L
@@ -261,7 +269,8 @@ internal object R549ToolProjection {
         }
         verify(root,cas,store.acceptanceInventory(canceled),canceled)
         val ubuntu=entries.filter{(rel,e)->R549UbuntuContent.eligible(rel,e)}
-        return Report(entries.size,entries.values.sumOf{it.size},newBytes,ubuntu.size,ubuntu.values.sumOf{it.size})
+        val npm=entries.filter{(rel,e)->R555NpmContent.eligible(rel,e)}
+        return Report(entries.size,entries.values.sumOf{it.size},newBytes,ubuntu.size,ubuntu.values.sumOf{it.size},npm.size,npm.values.sumOf{it.size})
     }
     internal fun restore(root:File,cas:File,canceled:()->Unit={}):Report{
         val plan=read(root)?:return Report(0,0,0)
@@ -281,6 +290,9 @@ internal object R549ToolProjection {
                 // decode removes the partial file; independent full output
                 // inventory below remains mandatory before execution.
                 R91PackedObject.materializeDisposable(obj,dest,e.size,e.digest,session,canceled)
+                if(R555NpmContent.eligible(rel,e))try{
+                    R555NpmContent.requireContent(rel,dest,e,canceled)
+                }catch(error:Exception){Files.deleteIfExists(dest.toPath());throw error}
                 Files.setPosixFilePermissions(dest.toPath(),mode(e))
                 require(!Files.isSameFile(obj.toPath(),dest.toPath()) &&
                     Files.isRegularFile(dest.toPath(),nf) && dest.length()==e.size &&
@@ -293,7 +305,8 @@ internal object R549ToolProjection {
         }
         require(store.acceptanceInventory(canceled)==before+plan.entries){"R549_TOOL_RESTORE_TREE_MISMATCH"}
         val ubuntu=plan.entries.filter{(rel,e)->R549UbuntuContent.eligible(rel,e)}
-        return Report(plan.entries.size,bytes,0,ubuntu.size,ubuntu.values.sumOf{it.size})
+        val npm=plan.entries.filter{(rel,e)->R555NpmContent.eligible(rel,e)}
+        return Report(plan.entries.size,bytes,0,ubuntu.size,ubuntu.values.sumOf{it.size},npm.size,npm.values.sumOf{it.size})
     }
     fun restoreDisposable(app:Context,root:File,canceled:()->Unit={}):Report{
         val cache=RecoveryPathAnchor.checkedAndroidPath(app.cacheDir)

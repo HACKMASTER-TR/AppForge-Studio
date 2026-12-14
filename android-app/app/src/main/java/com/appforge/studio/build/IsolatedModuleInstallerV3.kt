@@ -708,7 +708,8 @@ internal object IsolatedModuleInstallerV3 {
                     val tools=R549ToolProjection.compactPreparing(app,staged,target,migrationStage,canceled)
                     onProgress(ModuleProgress(target,operation,ModulePhase.VERIFYING,
                         detail="R549 tool projection files="+tools.files+" logicalBytes="+tools.logicalBytes+" newObjectBytes="+tools.newBytes+
-                            " UBUNTU_FILES="+tools.ubuntuFiles+" UBUNTU_LOGICAL_BYTES="+tools.ubuntuLogicalBytes))
+                            " UBUNTU_FILES="+tools.ubuntuFiles+" UBUNTU_LOGICAL_BYTES="+tools.ubuntuLogicalBytes+
+                            " NPM_FILES="+tools.npmFiles+" NPM_LOGICAL_BYTES="+tools.npmLogicalBytes))
                 }
                 generation.commit(verify = { candidate ->
                     require(File(candidate, RECEIPT).isFile && AndroidRuntimeTrust.ready(candidate))

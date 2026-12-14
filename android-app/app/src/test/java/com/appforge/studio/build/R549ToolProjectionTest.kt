@@ -157,6 +157,50 @@ class R549ToolProjectionTest {
             assertArrayEquals(data,File(second,rel).readBytes())
         }finally{outer.deleteRecursively()}
     }
+    @Test fun npmContentSharesAcrossThreeCacheNamespacesWithoutSharingWritableIndex(){
+        val outer=Files.createTempDirectory("r555-npm").toFile()
+        try{
+            val cas=File(outer,"cas").apply{mkdir()}
+            val payload=ByteArray(128*1024){(it%251).toByte()}
+            val sha512=R525Digest.hex(java.security.MessageDigest.getInstance("SHA-512").digest(payload))
+            val suffix="/_cacache/content-v2/sha512/"+sha512.take(2)+"/"+sha512.substring(2,4)+"/"+sha512.substring(4)
+            val prefixes=listOf("npm-cache-v1","npm-cache-expo54-v1","r545-expo-candidate/npm-cache")
+            val roots=prefixes.mapIndexed{n,prefix->
+                val root=File(outer,"root-"+n).apply{mkdir()}
+                val base="opt/appforge-device/"+prefix
+                val relative=base+suffix
+                val data=File(root,relative).apply{parentFile!!.mkdirs();writeBytes(payload)}
+                val index=File(root,base+"/_cacache/index-v5/entry").apply{parentFile!!.mkdirs();writeBytes(payload)}
+                val report=R549ToolProjection.compact(root,cas,emptySet())
+                assertEquals(1,report.npmFiles)
+                assertEquals(payload.size.toLong(),report.npmLogicalBytes)
+                if(n>0)assertEquals(0L,report.newBytes)
+                assertFalse(data.exists());assertTrue(index.isFile)
+                root to relative
+            }
+            assertEquals(1,cas.listFiles()!!.size)
+            for((root,relative) in roots){
+                assertEquals(1,R549ToolProjection.restore(root,cas).npmFiles)
+                assertArrayEquals(payload,File(root,relative).readBytes())
+                assertFalse(Files.isSameFile(File(root,relative).toPath(),cas.listFiles()!!.single().toPath()))
+            }
+            File(roots.first().first,roots.first().second).writeText("private mutation")
+            assertArrayEquals(payload,File(roots.last().first,roots.last().second).readBytes())
+        }finally{outer.deleteRecursively()}
+    }
+    @Test fun badNpmContentAddressFailsBeforeProjection(){
+        val outer=Files.createTempDirectory("r555-npm-bad").toFile()
+        try{
+            val cas=File(outer,"cas").apply{mkdir()}
+            val root=File(outer,"root").apply{mkdir()}
+            val relative="opt/appforge-device/npm-cache-v1/_cacache/content-v2/sha512/aa/aa/"+"a".repeat(124)
+            val file=File(root,relative).apply{parentFile!!.mkdirs();writeBytes(ByteArray(128*1024))}
+            assertThrows(IllegalArgumentException::class.java){R549ToolProjection.compact(root,cas,emptySet())}
+            assertTrue(file.isFile)
+            assertTrue(cas.listFiles()!!.isEmpty())
+            assertNull(R549ToolProjection.read(root))
+        }finally{outer.deleteRecursively()}
+    }
     @Test fun sameLengthRawTamperingFailsDuringRestoreAndRemovesPartial(){
         val outer=Files.createTempDirectory("r553-restore-tamper").toFile()
         try{

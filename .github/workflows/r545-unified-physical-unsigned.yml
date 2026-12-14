@@ -330,3 +330,5 @@ jobs:
 # R554 per-engine APK names and individually verified document export.
 
 # R555 verified cross-engine shared content census and planner regressions.
+
+# R555 shared npm content-addressed payloads in fresh candidate projection.
