@@ -359,3 +359,5 @@ jobs:
 # R560 explicitly authorized interrupted-owner recovery and one-time R559 identity bridge.
 
 # R564 historical evidence audit and deterministic admission policy; no retirement authorization.
+
+# R564 combined batch: R565 gated CAS re-encoding, historical quarantine review and bounded adapter execution.

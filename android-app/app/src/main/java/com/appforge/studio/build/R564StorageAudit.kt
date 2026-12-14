@@ -28,7 +28,7 @@ internal object R564StorageAudit {
     }
 
     @Suppress("DEPRECATION")
-    private fun historical(context:Context,id:String,check:()->Unit,progress:(String)->Unit):String{
+    internal fun historical(context:Context,id:String,check:()->Unit,progress:(String)->Unit):String{
         require(id==STAGE){"R564_EXACT_ACCEPTED_STAGE_REQUIRED"}
         val app=context.applicationContext
         return BuildModuleUsage.mutationLease().use{
@@ -115,6 +115,8 @@ internal object R564StorageAudit {
         val footprint=R553StorageFootprint.run(context,check){progress("FOOTPRINT_"+it)}
         check();progress("RETIREMENT")
         val retirement=R558RetirementReview.run(context,id,check,progress)
+        check();progress("QUARANTINE_OWNERSHIP")
+        val quarantine=R565QuarantineReview.run(context,check)
         check();progress("SHARED_CONTENT")
         val shared=R555SharedEnginePlan.run(context,check,progress)
         return buildString{
@@ -122,7 +124,7 @@ internal object R564StorageAudit {
             appendLine("R564_SNAPSHOT_SCOPE=SEQUENTIAL_READ_ONLY")
             appendLine("R564_NORMAL_BASELINE_BYTES=33000000000 SOURCE=OPERATOR_ESTIMATE")
             appendLine("R564_STORAGE_TARGET_BYTES="+R553StorageOptimization.TARGET)
-            append(baseline);appendLine();append(footprint);appendLine();append(retirement);appendLine();append(shared);appendLine()
+            append(baseline);appendLine();append(footprint);appendLine();append(retirement);appendLine();append(quarantine);appendLine();append(shared);appendLine()
             appendLine("R564_RETIREMENT_AUTHORIZED=NO")
             appendLine("R564_ROOT_REUSE_AUTHORIZED=NO")
             appendLine("R564_STORAGE_SAVINGS=NOT_MEASURED")

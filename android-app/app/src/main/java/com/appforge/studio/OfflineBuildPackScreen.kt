@@ -700,6 +700,41 @@ internal object ModuleInstallOperations {
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
+    @Synchronized fun startR565StorageMaintenance(context:android.content.Context){
+        if(busy.value || !BuildConfig.DEBUG)return
+        val app=context.applicationContext
+        r549GcPreview.value=null
+        val timing=R540OperationTiming("R565_STORAGE_MAINTENANCE",android.os.SystemClock::elapsedRealtime)
+            .trackResources(android.os.SystemClock::uptimeMillis,android.os.Process::getElapsedCpuTime)
+        r540Timing=timing
+        startedAt.value=android.os.SystemClock.elapsedRealtime()
+        installTarget.value=null;completedInstall.value=null;diagnosticOperation.value=null
+        activeProgress.value=null;busy.value=true;r540Prefetch.value=true;r540OfflineProgress.value=null
+        r540Result.value="R563 kanıtı ve ortak nesne sıkıştırması";r540Evidence.value="";r540PendingClipboard.value=null
+        pauseRequested=false;downloadControl=DownloadControl();stopPending.value=false
+        job=scope.launch(start=CoroutineStart.ATOMIC){
+            try{
+                val coroutine=currentCoroutineContext()
+                val report=R565StorageMaintenance.run(app,true,
+                    check={coroutine.ensureActive();downloadControl.checkpoint()},
+                    progress={step->
+                        timing.step(if(step.startsWith("COMPRESS"))"COMPRESS" else step)
+                        r540Result.value="R565 • "+step
+                    })
+                publishR540Report(report)
+                r540Result.value="Kayıpsız sıkıştırma tamamlandı • Gerçek hedef sonucu raporda"
+            }catch(e:CancellationException){
+                publishR540Report("R565_STORAGE_MAINTENANCE=CANCELED\nR553_PARTIAL_REENCODE=POSSIBLE\nROOT_MUTATION=NO\nPRODUCTION_ACTIVATION=NO\n")
+                r540Result.value="Sıkıştırma durduruldu • Tamamlanmış nesneler korunur"
+            }catch(e:Exception){
+                r540Failure(app,"R565_STORAGE_MAINTENANCE",null,e)
+            }finally{
+                busy.value=false;r540Prefetch.value=false;r540OfflineProgress.value=null;stopPending.value=false
+            }
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Synchronized fun startR549ObjectReview(context:android.content.Context){
         if(busy.value || !BuildConfig.DEBUG)return
         val app=context.applicationContext
@@ -882,6 +917,7 @@ internal object ModuleInstallOperations {
     val r549GcPreview by ModuleInstallOperations.r549GcPreview.collectAsState()
     var r549GcConfirm by remember{mutableStateOf<R549CandidateObjectGc.Preview?>(null)}
     var r553CompressConfirm by remember{mutableStateOf(false)}
+    var r565CompressConfirm by remember{mutableStateOf(false)}
     var r541Retain by rememberSaveable{mutableStateOf(false)}
     var r541History by remember{mutableStateOf<List<String>>(emptyList())}
     var r541HistoryOpen by remember{mutableStateOf(false)}
@@ -1560,6 +1596,9 @@ internal object ModuleInstallOperations {
                 r540Confirm=false
                 ModuleInstallOperations.startR564StorageAudit(context,requireNotNull(r540Selected))
             }){Text("R564 birleşik depolama geçiş denetimi — silme yok")}
+            if(r540Selected==R564StorageAudit.STAGE)TextButton(enabled=!busy && !preparing,onClick={
+                r540Confirm=false;r565CompressConfirm=true
+            }){Text("R565 R563 kanıtı korumalı sıkıştırma")}
             TextButton(enabled=!busy && !preparing,onClick={
                 r540Confirm=false
                 ModuleInstallOperations.startR553VerityProbe(context)
@@ -1632,6 +1671,13 @@ internal object ModuleInstallOperations {
                 }
             }
         }},confirmButton={TextButton(onClick={r541HistoryOpen=false}){Text("Kapat")}})
+    if(r565CompressConfirm)AlertDialog(onDismissRequest={r565CompressConfirm=false},
+        title={Text("R565 doğrulanmış ortak nesne sıkıştırması")},
+        text={Text("R563 tarihsel kanıtı önce ve sonra doğrulanır. Yalnız mevcut ortak nesneler kayıpsız yeniden kodlanır. Karantina, motor kökleri, arşivler ve seçim korunur.")},
+        confirmButton={TextButton(enabled=!busy && !preparing,onClick={
+            r565CompressConfirm=false;ModuleInstallOperations.startR565StorageMaintenance(context)
+        }){Text("Doğrula ve sıkıştır")}},
+        dismissButton={TextButton(onClick={r565CompressConfirm=false}){Text("Vazgeç")}})
     if(r553CompressConfirm)AlertDialog(onDismissRequest={r553CompressConfirm=false},
         title={Text("Kayıpsız ortak nesne sıkıştırması")},
         text={Text("Mevcut mühürlü kökler, karantina, arşivler ve seçim korunur. Yalnız doğrulanmış içerik adresli nesnelerin kodlaması atomik olarak değiştirilir. 6 GB bir hedeftir; ölçüm sonucu raporlanır.")},
