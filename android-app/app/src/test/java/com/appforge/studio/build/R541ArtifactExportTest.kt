@@ -197,6 +197,15 @@ class R541ArtifactExportTest {
         assertEquals(path,target.readText())
         assertThrows(IllegalArgumentException::class.java){R541ArtifactExport.extractApk(root,archive.name,path,target)}
     }
+    @Test fun allDiagnosticApksHaveDistinctStableDisplayNames(){
+        val paths=R548EngineSpec.exportPaths.filter{it.endsWith(".apk")}
+        val names=paths.map{R541ArtifactExport.apkDisplayName(it)}
+        assertEquals(6,names.size)
+        assertEquals(names.size,names.toSet().size)
+        assertEquals("Expo-React-Native.apk",R541ArtifactExport.apkDisplayName("EXPO_REACT_NATIVE/r88-output.apk"))
+        assertEquals("Python-Android.apk",R541ArtifactExport.apkDisplayName("PYTHON_ANDROID/r88-output.apk"))
+        assertThrows(IllegalArgumentException::class.java){R541ArtifactExport.apkDisplayName("../r88-output.apk")}
+    }
     @Test fun historyKeepsBothArchivesAndIgnoresUnrecognizedFiles()=fixture{root,dir->
         val first=R541ArtifactExport(dir,stage).use{it.publish(fill(root,it))}
         val second=R541ArtifactExport(dir,stage).use{it.publish(fill(root,it))}

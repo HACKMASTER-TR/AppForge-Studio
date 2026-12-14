@@ -326,3 +326,5 @@ jobs:
 # R554 correct legacy disposable-Expo contract; retain selectable verified archive history.
 
 # R554 verified fixture APK extraction and explicit Android package installer handoff.
+
+# R554 per-engine APK names and individually verified document export.

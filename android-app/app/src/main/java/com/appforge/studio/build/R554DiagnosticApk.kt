@@ -26,13 +26,17 @@ internal object R554DiagnosticApk {
                 require(ApkVerifier.Builder(temp).build().verify().isVerified){"R554_INSTALL_SIGNATURE"}
                 val info=requireNotNull(app.packageManager.getPackageArchiveInfo(temp.path,0)){"R554_INSTALL_MANIFEST"}
                 require(info.packageName.isNotBlank() && info.packageName!=app.packageName){"R554_INSTALL_SELF_UPDATE_DENIED"}
-                val target=File(root,"r554-"+hash+".apk")
+                val version=File(root,"r554-"+hash)
+                RecoveryPathAnchor.check(version)
+                require(version.isDirectory || version.mkdir())
+                val target=File(version,R541ArtifactExport.apkDisplayName(path))
                 RecoveryPathAnchor.check(target)
                 if(Files.exists(target.toPath(),LinkOption.NOFOLLOW_LINKS)){
                     require(Files.isRegularFile(target.toPath(),LinkOption.NOFOLLOW_LINKS) &&
                         target.length()==temp.length() && target.inputStream().use{R541ArtifactExport.digest(it,target.length(),checkpoint)}==hash)
                 }else{
                     Files.move(temp.toPath(),target.toPath(),StandardCopyOption.ATOMIC_MOVE)
+                    RuntimeFileClone.sync(version,true)
                     RuntimeFileClone.sync(root,true)
                 }
                 target

@@ -755,6 +755,8 @@ internal object ModuleInstallOperations {
     var r541History by remember{mutableStateOf<List<String>>(emptyList())}
     var r541HistoryOpen by remember{mutableStateOf(false)}
     var r554Installing by remember{mutableStateOf(false)}
+    var r554ApkPendingArchive by rememberSaveable{mutableStateOf<String?>(null)}
+    var r554ApkPendingPath by rememberSaveable{mutableStateOf<String?>(null)}
     val r541Latest=r541History.firstOrNull()
     var r541Pending by rememberSaveable{mutableStateOf<String?>(null)}
     var r541Exporting by remember{mutableStateOf(false)}
@@ -788,6 +790,33 @@ internal object ModuleInstallOperations {
                 }catch(e:CancellationException){throw e}
                  catch(e:Exception){r541Status="ZIP aktarımı doğrulanamadı. Hedefteki eksik dosyayı kullanmayın; özel arşiv korundu."}
                 finally{r541Exporting=false}
+            }
+        }
+    }
+    val r554ApkSave=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.android.package-archive")){uri->
+        val name=r554ApkPendingArchive;val path=r554ApkPendingPath
+        r554ApkPendingArchive=null;r554ApkPendingPath=null
+        if(uri!=null && name!=null && path!=null){
+            r554Installing=true
+            scope.launch{
+                try{
+                    val hash=withContext(Dispatchers.IO){
+                        val job=currentCoroutineContext()
+                        val apk=R554DiagnosticApk.prepare(context,name,path){job.ensureActive()}
+                        val resolver=context.contentResolver
+                        val result=requireNotNull(resolver.openOutputStream(uri,"w")).use{output->
+                            R541ArtifactExport.copy(apk,output){job.ensureActive()}
+                        }
+                        val readback=requireNotNull(resolver.openInputStream(uri)).use{input->
+                            R541ArtifactExport.digest(input,apk.length()){job.ensureActive()}
+                        }
+                        require(result==readback){"R554_APK_EXPORT_READBACK"}
+                        result
+                    }
+                    r541Status=R541ArtifactExport.apkDisplayName(path)+" doğrulandı • SHA256="+hash
+                }catch(e:CancellationException){throw e}
+                 catch(e:Exception){r541Status="APK aktarımı doğrulanamadı. Hedefteki eksik dosyayı kullanmayın; arşiv korundu."}
+                finally{r554Installing=false}
             }
         }
     }
@@ -1412,8 +1441,10 @@ internal object ModuleInstallOperations {
                     TextButton(enabled=!busy && !r541Exporting && r541Pending==null,onClick={
                         r541HistoryOpen=false;r541Pending=name;r541Save.launch(name)
                     }){Text("ZIP dışarı aktar")}
-                    for(apkPath in R541ArtifactExport.apkPaths(name))TextButton(
-                        enabled=!busy && !r554Installing && !r541Exporting && r541Pending==null,onClick={
+                    for(apkPath in R541ArtifactExport.apkPaths(name)){
+                    Text(R541ArtifactExport.apkDisplayName(apkPath),style=MaterialTheme.typography.bodyMedium)
+                    TextButton(
+                        enabled=!busy && !r554Installing && !r541Exporting && r541Pending==null && r554ApkPendingArchive==null,onClick={
                         r541HistoryOpen=false;r554Installing=true
                         scope.launch{
                             try{
@@ -1438,7 +1469,13 @@ internal object ModuleInstallOperations {
                              catch(e:Exception){r541Status="Test APK kurulumu başlatılamadı: "+e.javaClass.simpleName}
                             finally{r554Installing=false}
                         }
-                    }){Text(apkPath.substringBefore('/')+" — APK kur")}
+                    }){Text("APK kur")}
+                    TextButton(enabled=!busy && !r554Installing && !r541Exporting && r541Pending==null &&
+                        r554ApkPendingArchive==null,onClick={
+                        r541HistoryOpen=false;r554ApkPendingArchive=name;r554ApkPendingPath=apkPath
+                        r554ApkSave.launch(R541ArtifactExport.apkDisplayName(apkPath))
+                    }){Text("APK dışarı aktar")}
+                    }
                 }
             }
         }},confirmButton={TextButton(onClick={r541HistoryOpen=false}){Text("Kapat")}})

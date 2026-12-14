@@ -137,6 +137,16 @@ internal class R541ArtifactExport(private val root:File,private val stage:String
             }.toSet()
         }
         fun apkPaths(name:String):List<String> = archivePaths(name).filter{it.endsWith(".apk")}.sorted()
+        /** Stable user-facing names; canonical evidence paths remain unchanged. */
+        internal fun apkDisplayName(path:String):String=when(path){
+            "FAST_HTML/html-output.apk"->"Fast-HTML.apk"
+            "ANDROID_CORE/r88-output.apk"->"Android-Core.apk"
+            "EXPO_REACT_NATIVE/r88-output.apk"->"Expo-React-Native.apk"
+            "PYTHON_ANDROID/r88-output.apk"->"Python-Android.apk"
+            "NODE_WEB/r541-node-android.apk"->"Node-Web-Android.apk"
+            "RUST_ANDROID_NDK/r541-rust-jni.apk"->"Rust-Android-JNI.apk"
+            else->throw IllegalArgumentException("R554_APK_NAME_UNKNOWN")
+        }
         /** Only locally retained fixed fixtures. Never extract arbitrary ZIP paths.
          * Recheck all archive bytes and the selected report proof before handing
          * an APK to the caller; Android signature and installer checks are separate. */

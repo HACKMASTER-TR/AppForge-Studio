@@ -557,3 +557,12 @@ test("R554 diagnostic installation verifies local archive before explicit Androi
  assert.match(s,/canRequestPackageInstalls\(\)/);
  assert.doesNotMatch(h,/\.select\(|\.rollback\(|recordEvidence\(/);
 });
+
+
+test("R554 named APK handoff and individual SAF export preserve canonical evidence paths",()=>{
+ const a=read("R541ArtifactExport.kt"), h=read("R554DiagnosticApk.kt"), s=read("../OfflineBuildPackScreen.kt");
+ assert.match(a,/EXPO_REACT_NATIVE\/r88-output.apk"->"Expo-React-Native.apk"/);
+ assert.match(h,/File\(version,R541ArtifactExport.apkDisplayName\(path\)\)/);
+ assert.match(s,/r554ApkSave.launch\(R541ArtifactExport.apkDisplayName\(apkPath\)\)/);
+ assert.match(s,/R554_APK_EXPORT_READBACK/);
+});
