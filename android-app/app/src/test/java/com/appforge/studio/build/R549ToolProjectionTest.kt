@@ -95,7 +95,7 @@ class R549ToolProjectionTest {
                 val executable=put("opt/appforge-device/jdk-17/bin/small")
                 assertTrue(executable.setExecutable(true))
                 val state=put("root/.gradle-appforge/caches/9.4.1/transforms/x")
-                val tooSmall=File(root,"opt/appforge-device/jdk-17/lib/tiny.jar").apply{writeBytes(ByteArray(16*1024))}
+                val tooSmall=File(root,"opt/appforge-device/jdk-17/lib/tiny.jar").apply{writeBytes(ByteArray(2*1024))}
                 val report=R549ToolProjection.compact(root,cas,emptySet())
                 assertEquals(2,report.files)
                 assertFalse(File(root,rel).exists());assertFalse(File(root,locale).exists())
@@ -430,6 +430,27 @@ class R549ToolProjectionTest {
             }
             File(roots[0],relative).writeText("private mutation")
             assertArrayEquals(bytes,File(roots[1],relative).readBytes())
+        }finally{outer.deleteRecursively()}
+    }
+    @Test fun rawRestoreIsIndependentAndReportsOnlyActualReflinks(){
+        val outer=Files.createTempDirectory("r556-raw-restore").toFile()
+        try{
+            val cas=File(outer,"cas").apply{mkdir()}
+            val root=File(outer,"root").apply{mkdir()}
+            val relative="opt/appforge-device/jdk-17/lib/raw.jar"
+            val bytes=kotlin.random.Random(556).nextBytes(64*1024)
+            File(root,relative).apply{parentFile!!.mkdirs();writeBytes(bytes)}
+            assertEquals(1,R549ToolProjection.compact(root,cas,emptySet()).files)
+            val objectFile=cas.listFiles()!!.single()
+            val restored=R549ToolProjection.restore(root,cas)
+            assertEquals(1,restored.files)
+            assertTrue(restored.reflinkFiles in 0..1)
+            assertEquals(restored.reflinkFiles*bytes.size.toLong(),restored.reflinkLogicalBytes)
+            val privateFile=File(root,relative)
+            assertFalse(Files.isSameFile(privateFile.toPath(),objectFile.toPath()))
+            assertArrayEquals(bytes,privateFile.readBytes())
+            privateFile.writeText("private change")
+            assertArrayEquals(bytes,objectFile.readBytes())
         }finally{outer.deleteRecursively()}
     }
     @Test fun sameLengthRawTamperingFailsDuringRestoreAndRemovesPartial(){

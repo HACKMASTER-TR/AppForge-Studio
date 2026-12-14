@@ -37,7 +37,8 @@ internal object R549ToolProjection {
         val rustFiles:Int=0,val rustLogicalBytes:Long=0,
         val windowsFiles:Int=0,val windowsLogicalBytes:Long=0,
         val androidToolFiles:Int=0,val androidToolLogicalBytes:Long=0,
-        val baseFiles:Int=0,val baseLogicalBytes:Long=0)
+        val baseFiles:Int=0,val baseLogicalBytes:Long=0,
+        val reflinkFiles:Int=0,val reflinkLogicalBytes:Long=0)
     fun directory(app:Context)=File(File(RecoveryPathAnchor.checkedAndroidPath(app.noBackupFilesDir),R87PersistentContent.DIRECTORY),DIRECTORY)
     private fun ensureDirectory(dir:File){
         RecoveryPathAnchor.check(dir)
@@ -187,8 +188,11 @@ internal object R549ToolProjection {
         ensureDirectory(requireNotNull(cas.parentFile));ensureDirectory(cas)
         return compact(root,cas,protected,canceled,baseline?.entries.orEmpty())
     }
+    internal fun compact(root:File,cas:File,protected:Set<String>,canceled:()->Unit={}):Report=
+        compact(root,cas,protected,canceled,emptyMap())
+
     internal fun compact(root:File,cas:File,protected:Set<String>,canceled:()->Unit={},
-        baseline:Map<String,RuntimeGenerationStore.Entry> = emptyMap()):Report{
+        baseline:Map<String,RuntimeGenerationStore.Entry>):Report{
         RecoveryPathAnchor.check(root);RecoveryPathAnchor.check(cas)
         require(Files.isDirectory(cas.toPath(),nf) && !Files.exists(marker(root).toPath(),nf))
         val store=RuntimeGenerationStore(root)
@@ -306,6 +310,12 @@ internal object R549ToolProjection {
         require(plan.entries.keys.none{it in before})
         val bytes=plan.entries.values.sumOf{it.size}
         require(root.usableSpace>bytes+64L*1024*1024){"R549_TOOL_RESTORE_SPACE"}
+        // A successful local isolation probe is required before using FICLONE.
+        // Raw CAS bytes only; compressed objects still need verified decoding.
+        val canClone=plan.entries.values.any{encodedSource(cas,it).length()==it.size} &&
+            RuntimeFileClone.supported(root,false)
+        var reflinkFiles=0;var reflinkBytes=0L
+        val hasher=R525Digest.FileHasher()
         R129ZipSource.Session().use{session->
             for((rel,e) in plan.entries){
                 canceled()
@@ -314,7 +324,14 @@ internal object R549ToolProjection {
                 // Decode and SHA-256 verify in the same write pass. A failed
                 // decode removes the partial file; independent full output
                 // inventory below remains mandatory before execution.
-                R91PackedObject.materializeDisposable(obj,dest,e.size,e.digest,session,canceled)
+                if(canClone && obj.length()==e.size){
+                    try{
+                        val cloned=RuntimeFileClone.copyScratch(obj.toPath(),dest.toPath(),true)
+                        require(!Files.isSameFile(obj.toPath(),dest.toPath()) &&
+                            dest.length()==e.size && hasher.sha(dest,canceled)==e.digest){"R556_CLONE_CONTENT_MISMATCH"}
+                        if(cloned){reflinkFiles++;reflinkBytes=Math.addExact(reflinkBytes,e.size)}
+                    }catch(error:Throwable){Files.deleteIfExists(dest.toPath());throw error}
+                }else R91PackedObject.materializeDisposable(obj,dest,e.size,e.digest,session,canceled)
                 try{
                     if(R555NpmContent.eligible(rel,e))R555NpmContent.requireContent(rel,dest,e,canceled)
                     if(R555PythonWheelContent.eligible(rel,e))R555PythonWheelContent.requireContent(rel,dest,e,canceled)
@@ -337,7 +354,7 @@ internal object R549ToolProjection {
         val windows=plan.entries.filter{(rel,e)->R555WindowsContent.eligible(rel,e)}
         val androidTools=plan.entries.filter{(rel,e)->R555AndroidToolContent.eligible(rel,e)}
         val baseOnly=plan.entries.filter{(rel,e)->!eligible(rel,e) && R556UbuntuBaseContent.eligible(rel,e)}
-        return Report(plan.entries.size,bytes,0,ubuntu.size,ubuntu.values.sumOf{it.size},npm.size,npm.values.sumOf{it.size},wheels.size,wheels.values.sumOf{it.size},rust.size,rust.values.sumOf{it.size},windows.size,windows.values.sumOf{it.size},androidTools.size,androidTools.values.sumOf{it.size},baseOnly.size,baseOnly.values.sumOf{it.size})
+        return Report(plan.entries.size,bytes,0,ubuntu.size,ubuntu.values.sumOf{it.size},npm.size,npm.values.sumOf{it.size},wheels.size,wheels.values.sumOf{it.size},rust.size,rust.values.sumOf{it.size},windows.size,windows.values.sumOf{it.size},androidTools.size,androidTools.values.sumOf{it.size},baseOnly.size,baseOnly.values.sumOf{it.size},reflinkFiles,reflinkBytes)
     }
     fun restoreDisposable(app:Context,root:File,canceled:()->Unit={}):Report{
         val cache=RecoveryPathAnchor.checkedAndroidPath(app.cacheDir)

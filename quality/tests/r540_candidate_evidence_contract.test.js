@@ -651,3 +651,14 @@ test("R556 base payload projection requires fresh vendor snapshot and exact unch
  assert.match(a,/R549UbuntuContent.independent\(original\)/);
  assert.match(a,/R91PackedObject.materializeDisposable/);
 });
+
+
+test("R556 raw projection restore uses isolated optional FICLONE with verified fallback",()=>{
+ const a=read("R549ToolProjection.kt");
+ assert.match(a,/RuntimeFileClone.supported\(root,false\)/);
+ assert.match(a,/RuntimeFileClone.copyScratch\(obj.toPath\(\),dest.toPath\(\),true\)/);
+ assert.match(a,/hasher.sha\(dest,canceled\)==e.digest/);
+ assert.match(a,/else R91PackedObject.materializeDisposable/);
+ assert.match(a,/store.acceptanceInventory\(canceled\)==before\+plan.entries/);
+ assert.doesNotMatch(a,/Files.createLink\(/);
+});
