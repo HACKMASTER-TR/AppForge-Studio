@@ -367,3 +367,5 @@ jobs:
 # R567 separate current APK fixed-matrix requalification; historical evidence remains immutable.
 
 # R568 regression contracts and namespace-safe new APK archive UI integration.
+
+# R568 archive namespace display name contract fix.

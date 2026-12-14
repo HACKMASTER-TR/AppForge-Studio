@@ -543,7 +543,7 @@ test("R554 retained archive history uses the same constrained resolver and readb
  assert.match(a,/fun history\(noBackup:File\):List<File> =/);
  assert.match(a,/resolve\(noBackup,it.name\)/);
  assert.match(s,/R568ArtifactHistory.history\(context.noBackupFilesDir\)/);
- assert.match(s,/r541Pending=name;r541Save.launch\(name\)/);
+ assert.match(s,/r541Pending=name;r541Save.launch\(R568ArtifactHistory.displayName\(name\)\)/);
 });
 
 
