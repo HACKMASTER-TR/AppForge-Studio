@@ -95,6 +95,7 @@ internal object R555SharedEnginePlan {
                 var wheelCacheCandidates=0L;var wheelCacheCandidateBytes=0L
                 var rustPrivate=0L;var rustPrivateBytes=0L;var rustProjected=0L;var rustProjectedBytes=0L
                 var cratePrivate=0L;var cratePrivateBytes=0L;var crateProjected=0L;var crateProjectedBytes=0L
+                var windowsPrivate=0L;var windowsPrivateBytes=0L;var windowsProjected=0L;var windowsProjectedBytes=0L
                 for((id,home) in homes){
                     check()
                     val journal=journals.getValue(id)
@@ -126,6 +127,7 @@ internal object R555SharedEnginePlan {
                             census.add(owner,e.digest,e.size,Storage.PRIVATE,R549ToolProjection.eligible(path,e))
                             raw=Math.addExact(raw,e.size)
                             if(R555RustContent.eligible(path,e)){rustPrivate++;rustPrivateBytes=Math.addExact(rustPrivateBytes,e.size)}
+                            if(R555WindowsContent.eligible(path,e)){windowsPrivate++;windowsPrivateBytes=Math.addExact(windowsPrivateBytes,e.size)}
                             if(path.endsWith(".crate")){cratePrivate++;cratePrivateBytes=Math.addExact(cratePrivateBytes,e.size)}
                             if(path.endsWith(".whl")){
                                 privateWheels++;privateWheelBytes=Math.addExact(privateWheelBytes,e.size)
@@ -138,6 +140,7 @@ internal object R555SharedEnginePlan {
                             check();census.add(owner,e.digest,e.size,Storage.TOOL_OBJECT)
                             projected=Math.addExact(projected,e.size)
                             if(R555RustContent.eligible(path,e)){rustProjected++;rustProjectedBytes=Math.addExact(rustProjectedBytes,e.size)}
+                            if(R555WindowsContent.eligible(path,e)){windowsProjected++;windowsProjectedBytes=Math.addExact(windowsProjectedBytes,e.size)}
                             if(path.endsWith(".crate")){crateProjected++;crateProjectedBytes=Math.addExact(crateProjectedBytes,e.size)}
                             if(path.endsWith(".whl")){projectedWheels++;projectedWheelBytes=Math.addExact(projectedWheelBytes,e.size)}
                         }
@@ -188,6 +191,12 @@ internal object R555SharedEnginePlan {
                     appendLine("R555_CRATE_PROJECTED_FILES="+crateProjected)
                     appendLine("R555_CRATE_PROJECTED_LOGICAL_BYTES="+crateProjectedBytes)
                     appendLine("R555_PINNED_CRATE_STORE=EXISTING_SEPARATE_NAMESPACE_NOT_COUNTED")
+                    appendLine("R555_WINDOWS_PRIVATE_FILES="+windowsPrivate)
+                    appendLine("R555_WINDOWS_PRIVATE_LOGICAL_BYTES="+windowsPrivateBytes)
+                    appendLine("R555_WINDOWS_PROJECTED_FILES="+windowsProjected)
+                    appendLine("R555_WINDOWS_PROJECTED_LOGICAL_BYTES="+windowsProjectedBytes)
+                    appendLine("R555_WINDOWS_PORTABLE_HOST=EXISTING_SEPARATE_NAMESPACE_NOT_COUNTED")
+                    appendLine("R555_WINDOWS_PORTABLE_PINNED_HOST_BYTES="+WindowsPortableHostStore.HOST_BYTES)
                     rootRows.forEach{appendLine(it)}
                     appendLine("R555_APP_TOTAL_BYTES="+(total?.total?.toString()?:"UNKNOWN"))
                     appendLine("R555_TARGET_BYTES="+R553StorageOptimization.TARGET)

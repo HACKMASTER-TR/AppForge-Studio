@@ -324,6 +324,38 @@ class R549ToolProjectionTest {
             assertArrayEquals(bytes,File(roots[1],rel).readBytes())
         }finally{outer.deleteRecursively()}
     }
+    @Test fun windowsAndAndroidCmakeShareExactModuleBytesButNeverHostExecutables(){
+        val outer=Files.createTempDirectory("r555-windows-content").toFile()
+        try{
+            val cas=File(outer,"cas").apply{mkdir()}
+            val windows="opt/appforge-device/windows-native-v1/cmake-4.5.1-ninja-1.13.2/share/cmake-4.5/Modules/Example.cmake"
+            val android="opt/appforge-device/android-sdk/cmake/3.22.1/share/cmake-3.22/Modules/Example.cmake"
+            val mingw="usr/x86_64-w64-mingw32/lib/libexample.dll.a"
+            val bytes=ByteArray(8192){(it%251).toByte()}
+            val first=File(outer,"windows").apply{mkdir()}
+            val second=File(outer,"android").apply{mkdir()}
+            fun put(root:File,path:String)=File(root,path).apply{parentFile!!.mkdirs();writeBytes(bytes)}
+            put(first,windows);put(first,mingw);put(second,android)
+            val exe=put(first,"opt/appforge-device/windows-native-v1/AppForge-Windows-Host-v1.exe")
+            val ready=put(first,"opt/appforge-device/windows-native-v1/.ready")
+            val output=put(first,"workspace/out/libexample.a")
+            val driver=put(first,"usr/bin/x86_64-w64-mingw32-gcc-posix")
+            assertTrue(driver.setExecutable(true))
+            val one=R549ToolProjection.compact(first,cas,emptySet())
+            val two=R549ToolProjection.compact(second,cas,emptySet())
+            assertEquals(2,one.windowsFiles);assertEquals(1,two.windowsFiles)
+            assertEquals(0L,two.newBytes)
+            assertEquals(1,cas.listFiles()!!.size)
+            assertTrue(exe.isFile && ready.isFile && output.isFile && driver.isFile)
+            assertFalse(File(first,windows).exists())
+            assertFalse(File(second,android).exists())
+            assertEquals(2,R549ToolProjection.restore(first,cas).windowsFiles)
+            assertEquals(1,R549ToolProjection.restore(second,cas).windowsFiles)
+            assertArrayEquals(bytes,File(first,mingw).readBytes())
+            File(first,windows).writeText("private mutation")
+            assertArrayEquals(bytes,File(second,android).readBytes())
+        }finally{outer.deleteRecursively()}
+    }
     @Test fun sameLengthRawTamperingFailsDuringRestoreAndRemovesPartial(){
         val outer=Files.createTempDirectory("r553-restore-tamper").toFile()
         try{

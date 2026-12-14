@@ -620,3 +620,13 @@ test("R555 Rust library projection extends small sysroot payloads without crate 
  assert.match(a,/if\(R555RustContent.eligible\(relative,e\)\)return true/);
  assert.match(c,/R555_PINNED_CRATE_STORE=EXISTING_SEPARATE_NAMESPACE_NOT_COUNTED/);
 });
+
+
+test("R555 Windows content shares exact CMake and MinGW payloads, not the Portable host",()=>{
+ const a=read("R549ToolProjection.kt"), n=read("R555WindowsContent.kt"), c=read("R555SharedEnginePlan.kt");
+ assert.match(n,/windows-native-v1\/cmake-/);
+ assert.match(n,/android-sdk\/cmake\//);
+ assert.match(n,/x86_64-w64-mingw32/);
+ assert.match(a,/if\(R555WindowsContent.eligible\(relative,e\)\)return true/);
+ assert.match(c,/R555_WINDOWS_PORTABLE_HOST=EXISTING_SEPARATE_NAMESPACE_NOT_COUNTED/);
+});
