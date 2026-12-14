@@ -26,6 +26,16 @@ internal object R560InterruptedRecovery {
             "R560_EXACT_R559_INTERRUPTED_IDENTITY_REQUIRED"
         }
     }
+    /** One further bridge for the reported fully prepared, interrupted matrix stage.
+     * Does not authorize a general cross-APK upgrade or rewrite a prior journal. */
+    internal fun requireCompleteBridge(original:R549UpdateTransaction.Record,old:R549UpdateTransaction.Record,current:R549UpdateTransaction.Identity){
+        require(original.stage==SOURCE_STAGE && original.identity.apk==SOURCE_APK && old.stage==original.stage &&
+            old.identity.copy(apk=SOURCE_APK)==original.identity && old.completed==R548EngineSpec.installOrder &&
+            (original.completed==old.completed || original.completed==R548EngineSpec.installOrder.takeWhile{it!=OfflineModuleId.RUST_ANDROID_NDK}) &&
+            current.apk!=old.identity.apk && current.apk!=SOURCE_APK && current.copy(apk=old.identity.apk)==old.identity){
+            "R562_EXACT_COMPLETE_INTERRUPTED_STAGE_REQUIRED"
+        }
+    }
     private fun requireNotSelected(home:File){
         val family=requireNotNull(home.parentFile)
         for(state in listOf(R540SelectionStore(family).read(),R540SelectionStore(family,rehearsal=true).read()))
@@ -40,8 +50,14 @@ internal object R560InterruptedRecovery {
         RuntimeMutationLock.acquire(requireNotNull(home.parentFile)).use{
             check()
             val old=requireNotNull(R549UpdateTransaction.read(home))
-            require(!R549UpdateTransaction.recoveryActive(home))
-            requireBridge(old,current)
+            val complete=old.completed==R548EngineSpec.installOrder
+            if(complete){
+                require(!R549UpdateTransaction.completeRecoveryActive(home))
+                requireCompleteBridge(requireNotNull(R549UpdateTransaction.readOriginal(home)),old,current)
+            }else{
+                require(!R549UpdateTransaction.recoveryActive(home))
+                requireBridge(old,current)
+            }
             requireNotSelected(home)
             require(R549MixedGeneration.read(home)==null && R549GenerationReferences.read(home)==null &&
                 R549ReferenceResolver.readReport(home)==null){"R560_EXISTING_EVIDENCE_PROTECTED"}
@@ -67,7 +83,8 @@ internal object R560InterruptedRecovery {
             require(R549UpdateTransaction.read(home)==old && R549EngineInputPlan.read(home,old.identity)==prior)
             require(R549UpdateTransaction.identity(app,check)==current)
             requireNotSelected(home)
-            R549UpdateTransaction.rebindRecovery(home,old,current)
+            if(complete)R549UpdateTransaction.rebindCompleteRecovery(home,old,current)
+            else R549UpdateTransaction.rebindRecovery(home,old,current)
             require(R549EngineInputPlan.read(home,current)==next)
         }
     }

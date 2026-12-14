@@ -17,6 +17,31 @@ class R560InterruptedRecoveryTest {
         assertThrows(IllegalArgumentException::class.java){R560InterruptedRecovery.requireBridge(old.copy(completed=R548EngineSpec.installOrder),next)}
         assertThrows(IllegalArgumentException::class.java){R560InterruptedRecovery.requireBridge(old.copy(stage="stage-00000000-0000-0000-0000-000000000001"),next)}
     }
+    @Test fun completeBridgeRejectsChangedInputsAndPreservesBothJournals(){
+        val outer=Files.createTempDirectory("r562-recovery").toFile()
+        try{
+            val family=File(outer,"r540-migration-v1").apply{mkdir()}
+            val home=File(family,R560InterruptedRecovery.SOURCE_STAGE).apply{mkdir()}
+            var old=R549UpdateTransaction.begin(home,original)
+            for(id in prefix)old=R549UpdateTransaction.completeOwner(home,old,id)
+            val oldPlan=R549EngineInputPlan.Plan(original.apk,original.manifest,original.signature,original.sequence,
+                R548EngineSpec.installOrder.map{R549EngineInputPlan.Row(it,"f".repeat(64))})
+            R549EngineInputPlan.record(home,original,oldPlan)
+            val first=R549UpdateTransaction.rebindRecovery(home,old,next)
+            var complete=first
+            for(id in R548EngineSpec.installOrder.drop(prefix.size))complete=R549UpdateTransaction.completeOwner(home,complete,id)
+            val files=listOf("r549-update-transaction-v1.txt","r560-recovery-transaction-v1.txt","r549-engine-inputs-v1.txt").map{File(home,it)}
+            val before=files.map{it.readBytes()}
+            val target=next.copy(apk="a".repeat(64))
+            assertThrows(IllegalArgumentException::class.java){R549UpdateTransaction.rebindCompleteRecovery(home,complete,target.copy(sequence=2))}
+            val rebound=R549UpdateTransaction.rebindCompleteRecovery(home,complete,target)
+            assertEquals(R548EngineSpec.installOrder,rebound.completed)
+            assertEquals(rebound,R549UpdateTransaction.requireResume(home,target))
+            assertEquals(oldPlan.copy(apk=target.apk),R549EngineInputPlan.read(home,target))
+            files.zip(before).forEach{(file,bytes)->assertArrayEquals(bytes,file.readBytes())}
+            assertThrows(IllegalArgumentException::class.java){R549UpdateTransaction.rebindCompleteRecovery(home,rebound,target.copy(apk="9".repeat(64)))}
+        }finally{outer.deleteRecursively()}
+    }
     @Test fun bridgePublishesNewJournalWithoutChangingOriginalAndResumesMonotonically(){
         val outer=Files.createTempDirectory("r560-recovery").toFile()
         try{

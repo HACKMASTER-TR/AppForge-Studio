@@ -174,7 +174,8 @@ internal object R88ProjectMatrix {
                     val partialBaseline=if(migrationStage==null && id==OfflineModuleId.EXPO_REACT_NATIVE && !nativeOnly && !gradleSeed) R340PartialGradleSeed.baseline(clone) else emptySet()
                     if(migrationStage==null && id==OfflineModuleId.EXPO_REACT_NATIVE && !nativeOnly && !gradleSeed) log.appendLine(R340PartialGradleSeed.prepare(app,clone,canceled))
                     val shellStart=System.nanoTime()
-                    val result=LinuxShellEngine(app,candidateTermux=migrationStage!=null).execute("r88-"+UUID.randomUUID(),clone,workspace,
+                    val compiler=if(strictOffline && migrationStage!=null)R549CrashJournal.compilerTail(app,id) else null
+                    val result=try{LinuxShellEngine(app,candidateTermux=migrationStage!=null).execute("r88-"+UUID.randomUUID(),clone,workspace,
                         (if(gradleSeed)"GRADLE_RO_DEP_CACHE=/workspace/r339-gradle-seed " else "")+"APPFORGE_R159_NATIVE_ONLY="+(if(nativeOnly)"1" else "0")+" APPFORGE_R159_SEED_BYTES="+(seed?.initialBytes?:0L)+
                         " APPFORGE_R539_BUNDLE="+(if(strictOffline)"1" else "0")+
                         " APPFORGE_R540_TERMUX_CANDIDATE="+(if(migrationStage!=null)"1" else "0")+
@@ -184,7 +185,9 @@ internal object R88ProjectMatrix {
                         " APPFORGE_R541_PYTHON_PROBE="+(if(strictOffline && migrationStage!=null && targets==listOf(OfflineModuleId.PYTHON_ANDROID) && !normalPythonOnly)"1" else "0")+
                          " APPFORGE_R548_PYTHON_NORMAL_PROBE="+(if(strictOffline && migrationStage!=null && id==OfflineModuleId.PYTHON_ANDROID && (targets.size>1 || normalPythonOnly))"1" else "0")+
                         " APPFORGE_R91_NETWORK="+(if(online)"1" else "0")+" /bin/sh /workspace/runtime/r88-project-matrix.sh "+id.name,
-                        confirmed=true,timeoutMs=if(nativeOnly)180_000L else 3_600_000L)
+                        confirmed=true,timeoutMs=if(nativeOnly)180_000L else 3_600_000L,
+                        onOutput=compiler?.let{sink->{chunk:String->sink.append(chunk)}})
+                    }finally{compiler?.flush()}
                     log.appendLine("R159_SHELL_ELAPSED_MS="+((System.nanoTime()-shellStart)/1_000_000L))
                     if(seed!=null && !strictOffline)log.appendLine(R159NpmSeed.persist(seed,canceled))
                     result.output.lineSequence().filter{it.matches(Regex("R(119|129|139|149|159|179|189|199|539)_[A-Z0-9_]+=[A-Z0-9_]+"))}.distinct().take(30).forEach{log.appendLine(it)}

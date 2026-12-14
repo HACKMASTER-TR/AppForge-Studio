@@ -45,7 +45,8 @@ internal class LinuxShellEngine(
         command: String,
         confirmed: Boolean = false,
         timeoutMs: Long = 120_000L,
-        disableStaticLoader: Boolean = false
+        disableStaticLoader: Boolean = false,
+        onOutput: ((String)->Unit)? = null
     ): LinuxShellResult =
         withContext(
             Dispatchers.IO
@@ -205,6 +206,8 @@ internal class LinuxShellEngine(
                                         break
                                     }
 
+                                    // Optional fixed-fixture observer cannot affect the compiler pipe.
+                                    if(onOutput!=null)runCatching{onOutput(String(buffer,0,count))}
                                     synchronized(
                                         output
                                     ) {

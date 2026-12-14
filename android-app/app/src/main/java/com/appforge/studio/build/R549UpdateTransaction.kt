@@ -74,13 +74,27 @@ internal object R549UpdateTransaction {
     }
     internal fun recoveryActive(home:File):Boolean=Files.exists(recoveryFile(home).toPath(),nf)
     internal fun readOriginal(home:File):Record?=readFile(home,file(home))
-    internal fun read(home:File):Record?{
+    private fun readBeforeCompleteRecovery(home:File):Record?{
         val original=readOriginal(home)
         if(!recoveryActive(home))return original
         val old=requireNotNull(original)
         val next=requireNotNull(readFile(home,recoveryFile(home)))
         R560InterruptedRecovery.requireBridge(old,next.identity)
         require(next.completed.take(old.completed.size)==old.completed){"R560_RECOVERY_COMPLETION_REGRESSION"}
+        return next
+    }
+    private fun completeRecoveryFile(home:File):File{
+        file(home)
+        return File(home,"r562-complete-recovery-transaction-v1.txt").also{RecoveryPathAnchor.check(it)}
+    }
+    internal fun completeRecoveryActive(home:File):Boolean=Files.exists(completeRecoveryFile(home).toPath(),nf)
+    internal fun read(home:File):Record?{
+        val prior=readBeforeCompleteRecovery(home)
+        if(!completeRecoveryActive(home))return prior
+        val old=requireNotNull(prior)
+        val next=requireNotNull(readFile(home,completeRecoveryFile(home)))
+        R560InterruptedRecovery.requireCompleteBridge(requireNotNull(readOriginal(home)),old,next.identity)
+        require(next.completed==old.completed){"R562_COMPLETION_CHANGED"}
         return next
     }
     private fun readFile(home:File,f:File):Record?{
@@ -98,16 +112,17 @@ internal object R549UpdateTransaction {
         require(raw.contentEquals(encode(r))){"R549_UPDATE_RECORD_INVALID"}
         return r
     }
-    private fun write(home:File,expected:Record?,next:Record,beforeRename:()->Unit={},newRecovery:Boolean=false){
-        val target=if(newRecovery || recoveryActive(home))recoveryFile(home) else file(home)
-        if(newRecovery)require(!Files.exists(target.toPath(),nf))
+    private fun write(home:File,expected:Record?,next:Record,beforeRename:()->Unit={},newRecovery:Boolean=false,completeRecovery:Boolean=false){
+        require(!completeRecoveryActive(home)){"R562_COMPLETE_RECOVERY_IMMUTABLE"}
+        val target=if(completeRecovery)completeRecoveryFile(home) else if(newRecovery || recoveryActive(home))recoveryFile(home) else file(home)
+        if(newRecovery || completeRecovery)require(!Files.exists(target.toPath(),nf))
         require(read(home)==expected && next.stage==home.name){"R549_UPDATE_RECORD_CHANGED"}
         val tmp=Files.createTempFile(home.toPath(),".r549-update-",".part").toFile()
         try{
             FileOutputStream(tmp).use{it.write(encode(next));it.fd.sync()}
             beforeRename()
             require(read(home)==expected)
-            if(newRecovery){
+            if(newRecovery || completeRecovery){
                 require(!Files.exists(target.toPath(),nf))
                 Files.move(tmp.toPath(),target.toPath(),StandardCopyOption.ATOMIC_MOVE)
             }else Files.move(tmp.toPath(),target.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)
@@ -134,6 +149,13 @@ internal object R549UpdateTransaction {
         R560InterruptedRecovery.requireBridge(old,current)
         val next=old.copy(identity=current)
         write(home,old,next,newRecovery=true)
+        return next
+    }
+    internal fun rebindCompleteRecovery(home:File,old:Record,current:Identity):Record{
+        require(!completeRecoveryActive(home) && read(home)==old)
+        R560InterruptedRecovery.requireCompleteBridge(requireNotNull(readOriginal(home)),old,current)
+        val next=old.copy(identity=current)
+        write(home,old,next,completeRecovery=true)
         return next
     }
     internal fun begin(home:File,i:Identity):Record{

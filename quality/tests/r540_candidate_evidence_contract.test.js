@@ -712,3 +712,20 @@ test("R561 foreground handshake and bounded local heartbeat preserve offline own
  assert.match(journal,/R561_TASK_REMOVED_MS/);
  assert.match(journal,/getString\("token",null\)!=token \|\| p.getString\("state",null\)!="RUNNING"/);
 });
+
+
+test("R562 complete stage bridge preserves prior identities and fixed-fixture checkpoints",()=>{
+ const r=read("R560InterruptedRecovery.kt"), u=read("R549UpdateTransaction.kt"), p=read("R549EngineInputPlan.kt"), e=read("R539DeviceEvidence.kt"), c=read("R548MatrixCheckpoint.kt"), j=read("R549CrashJournal.kt"), m=read("R88ProjectMatrix.kt");
+ assert.match(r,/requireCompleteBridge/);
+ assert.match(r,/old.completed==R548EngineSpec.installOrder/);
+ assert.match(r,/prior.copy\(apk=current.apk\)==next/);
+ assert.match(r,/R560_ORIGINAL_SIGNER_REQUIRED/);
+ assert.match(u,/r562-complete-recovery-transaction-v1.txt/);
+ assert.match(u,/R562_COMPLETE_RECOVERY_IMMUTABLE/);
+ assert.match(p,/completeRecoveryActive\(home\)/);
+ assert.match(e,/val saved=if\(migrationStage!=null\)R548MatrixCheckpoint.open/);
+ assert.match(c,/r562-matrix-checkpoint-previous/);
+ assert.match(c,/R562_PREVIOUS_CHECKPOINT_PROTECTED/);
+ assert.match(j,/R562_COMPILER_TAIL/);
+ assert.match(m,/if\(strictOffline && migrationStage!=null\)R549CrashJournal.compilerTail/);
+});

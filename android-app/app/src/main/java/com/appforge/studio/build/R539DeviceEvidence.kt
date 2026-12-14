@@ -60,9 +60,9 @@ internal object R539DeviceEvidence {
                         for(ref in route.refs)results.appendLine("R549_MIXED_OWNER_"+ref.owner.name+"="+ref.seal)
                     }
                 }
-                // Resume only the full, explicit artifact-producing candidate test.
+                // Every full candidate test checkpoints independently of ZIP export.
                 // All roots and the installed Studio APK were freshly verified above.
-                val saved=if(retainArtifacts)R548MatrixCheckpoint.open(app.noBackupFilesDir,
+                val saved=if(migrationStage!=null)R548MatrixCheckpoint.open(app.noBackupFilesDir,
                     requireNotNull(migrationStage).checkedHome(app).name,requireNotNull(inputs),::checkOffline) else null
                 val integrationRoot=if(migrationStage!=null)File(RecoveryPathAnchor.checkedAndroidPath(app.cacheDir),"r541-integration-"+UUID.randomUUID()) else null
                 val export=if(retainArtifacts)R541ArtifactExport(R541ArtifactExport.directory(app.noBackupFilesDir),requireNotNull(migrationStage).checkedHome(app).name,::checkOffline) else null
@@ -253,7 +253,10 @@ internal object R539DeviceEvidence {
                         saved?.clearAfterPublication()
                         val marker="APPFORGE_R540_CANDIDATE_EVIDENCE_END"
                         results.insert(results.lastIndexOf(marker),"R541_EXPORT=READY\nR548_EXPORT_READBACK=PASS\nR541_EXPORT_FILE="+archive.name+"\nR541_EXPORT_BYTES="+archive.length()+"\n")
-                    } else migrationStage.recordEvidence(app,results.toString())
+                    } else {
+                        migrationStage.recordEvidence(app,results.toString())
+                        if(matrixPassed && integrationPassed)saved?.clearAfterPublication()
+                    }
                 } else results.appendLine("APPFORGE_R539_OFFLINE_EVIDENCE_END")
                 results.toString()
                 } finally {export?.close();integrationRoot?.deleteRecursively()}

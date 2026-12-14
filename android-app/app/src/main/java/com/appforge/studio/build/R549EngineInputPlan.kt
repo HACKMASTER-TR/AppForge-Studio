@@ -112,7 +112,7 @@ internal object R549EngineInputPlan {
         }
     }
     internal fun read(home:File,identity:R549UpdateTransaction.Identity):Plan?{
-        if(R549UpdateTransaction.recoveryActive(home)){
+        if(R549UpdateTransaction.recoveryActive(home) || R549UpdateTransaction.completeRecoveryActive(home)){
             val original=requireNotNull(R549UpdateTransaction.readOriginal(home))
             val current=requireNotNull(R549UpdateTransaction.read(home))
             require(current.identity==identity)

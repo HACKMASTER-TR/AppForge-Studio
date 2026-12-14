@@ -72,6 +72,36 @@ internal object R549CrashJournal {
                 commit(p.edit().putLong("taskRemovedAt",System.currentTimeMillis()))
         }
     }
+    /** Fixed app-authored fixture output only. Keep a redacted bounded tail; never log user projects. */
+    internal class CompilerTail(private val app:Context,private val token:String,private val owner:String){
+        private val tail=StringBuilder()
+        private var last=0L
+        @Synchronized fun append(chunk:String){
+            tail.append(chunk)
+            if(tail.length>16384)tail.delete(0,tail.length-16384)
+            val now=android.os.SystemClock.elapsedRealtime()
+            if(last==0L || now-last>=1000L){last=now;flush()}
+        }
+        @Synchronized fun flush(){
+            if(tail.isNotEmpty())compilerBestEffort(app,token,owner,tail.toString())
+        }
+    }
+    @Synchronized internal fun compilerTail(app:Context,id:OfflineModuleId):CompilerTail?{
+        val p=prefs(app)
+        val token=p.getString("token",null)?:return null
+        if(p.getString("state",null)!="RUNNING" || p.getInt("pid",-1)!=Process.myPid() ||
+            p.getString("step",null)!="BUILD_"+id.name)return null
+        return CompilerTail(app.applicationContext,token,id.name)
+    }
+    @Synchronized private fun compilerBestEffort(app:Context,token:String,owner:String,output:String){
+        runCatching{
+            val p=prefs(app)
+            if(p.getString("token",null)==token && p.getString("state",null)=="RUNNING" && p.getString("step",null)=="BUILD_"+owner){
+                val tail=R88ProjectMatrix.diagnosticTail(output).joinToString("\n").takeLast(12000)
+                commit(p.edit().putString("compilerOwner",owner).putString("compilerTail",tail).putLong("compilerAt",System.currentTimeMillis()))
+            }
+        }
+    }
     internal fun matchesAttempt(pid:Int,started:Long,exitPid:Int,timestamp:Long):Boolean=
         pid>0 && started>0 && exitPid==pid && timestamp>=started
     private fun reason(code:Int)=when(code){
@@ -109,6 +139,10 @@ internal object R549CrashJournal {
                 "NOTIFICATIONS_ENABLED" to "heartbeatNotifications")){
                 appendLine("R561_"+label+"="+if(!p.contains(key))"NOT_RECORDED" else if(p.getBoolean(key,false))"YES" else "NO")
             }
+            appendLine("R562_COMPILER_OWNER="+p.getString("compilerOwner","NOT_RECORDED"))
+            appendLine("R562_COMPILER_AT_MS="+p.getLong("compilerAt",0))
+            val compiler=p.getString("compilerTail",null)
+            if(compiler!=null)compiler.lineSequence().forEach{appendLine("R562_COMPILER_TAIL="+it)}
             appendLine("ERROR_CLASS="+p.getString("error","NOT_RECORDED"))
             appendLine("ERROR_FRAME="+p.getString("frame","NOT_RECORDED"))
             if(Build.VERSION.SDK_INT>=30){

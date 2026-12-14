@@ -179,7 +179,17 @@ internal class R548MatrixCheckpoint private constructor(
             val record=File(root,"binding")
             RecoveryPathAnchor.check(record)
             checkpoint()
-            if(root.exists() && (!record.isFile || record.length()!=64L || record.readText()!=binding))removeOwned(root)
+            if(root.exists() && (!record.isFile || record.length()!=64L || record.readText()!=binding)){
+                // Old outputs are historical evidence, not current-APK PASS rows.
+                // Bound preservation to one prior slot; never silently delete it.
+                require(Files.isDirectory(root.toPath(),LinkOption.NOFOLLOW_LINKS))
+                val previous=File(parent,"r562-matrix-checkpoint-previous")
+                RecoveryPathAnchor.check(previous)
+                require(!Files.exists(previous.toPath(),LinkOption.NOFOLLOW_LINKS)){"R562_PREVIOUS_CHECKPOINT_PROTECTED"}
+                require(root.usableSpace>=MAX_TOTAL+64L*1024*1024){"R562_CHECKPOINT_PRESERVATION_SPACE"}
+                Files.move(root.toPath(),previous.toPath(),StandardCopyOption.ATOMIC_MOVE)
+                RuntimeFileClone.sync(parent,true)
+            }
             if(!root.exists()){
                 require(root.mkdir())
                 write(record,binding)

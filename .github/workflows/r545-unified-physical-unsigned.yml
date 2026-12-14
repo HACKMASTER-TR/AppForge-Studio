@@ -5,6 +5,7 @@ name: R545 unified v203 physical test candidate (unsigned)
 # Revalidate identical source with matching Maven route in independent regression CI.
 # R548 full-matrix durable output checkpoint (candidate only).
 # R561 foreground readiness handshake and bounded background heartbeat; retain R560 stage repair.
+# R562 explicit complete-stage recovery, durable full-matrix checkpoints and bounded compiler tail.
 on:
   push:
     branches: [candidate/r539-unified-stable-engines]

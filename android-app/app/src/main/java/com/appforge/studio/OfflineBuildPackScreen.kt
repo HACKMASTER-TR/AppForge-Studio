@@ -1459,7 +1459,7 @@ internal object ModuleInstallOperations {
             }
             if(r540Selected!=null)Row(verticalAlignment=Alignment.CenterVertically) {
                 Checkbox(r545RetryExpo,{r545RetryExpo=it})
-                Text("R560: Yarım kalan motorları silmeden ayır, yalnız eksikleri yeniden hazırla (Expo / NDK / diğerleri).")
+                Text("R562: Mevcut aday kimliğini güvenli doğrula; yarım kalan motorları silmeden ayır, yalnız eksikleri hazırla.")
             }
             if(r540Selected!=null)Row(verticalAlignment=Alignment.CenterVertically) {
                 Checkbox(r541Retain,{r541Retain=it})
