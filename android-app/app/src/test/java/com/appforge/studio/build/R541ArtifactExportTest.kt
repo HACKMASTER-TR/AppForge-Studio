@@ -184,6 +184,13 @@ class R541ArtifactExportTest {
             ZipFile(zip).use{assertEquals(4,it.size())}
         }
     }
+    @Test fun historyKeepsBothArchivesAndIgnoresUnrecognizedFiles()=fixture{root,dir->
+        val first=R541ArtifactExport(dir,stage).use{it.publish(fill(root,it))}
+        val second=R541ArtifactExport(dir,stage).use{it.publish(fill(root,it))}
+        File(dir,"unrecognized.zip").writeText("not an export")
+        assertEquals(setOf(first,second),R541ArtifactExport.history(root).toSet())
+        assertEquals(R541ArtifactExport.history(root).first(),R541ArtifactExport.latest(root))
+    }
     @Test fun integrationProofRequired()=fixture{root,dir->
         R541ArtifactExport(dir,stage).use{export->
             val report=fill(root,export).replace("R541_INTEGRATION_BUILD=PASS","R541_INTEGRATION_BUILD=FAIL")

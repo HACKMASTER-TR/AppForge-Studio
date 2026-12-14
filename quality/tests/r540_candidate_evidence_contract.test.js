@@ -354,7 +354,10 @@ test('R547 v202 candidate fixture pin, Expo aliases and scoped evidence preserve
  assert.match(focused,/require\(before==after\)/);
  assert.match(focused,/R540_BUILD_MATRIX=NOT_RUN/);
  assert.match(focused,/R540_ACTIVATION=NOT_AUTHORIZED/);
- assert.doesNotMatch(focused,/recordEvidence\(|\.publish\(|\.select\(/);
+ // Diagnostic ZIP publication is now permitted, but no other publication or selection.
+ assert.doesNotMatch(focused,/recordEvidence\(|\.select\(/);
+ assert.equal((focused.match(/\.publish\(/g)||[]).length,1);
+ assert.match(focused,/export\.publish\(report.toString\(\)\)/);
  const screen=read('../OfflineBuildPackScreen.kt');
  assert.match(screen,/Ağlar kapalı — yalnız Expo testi/);
  assert.match(screen,/Aday hazırlığı • /);
@@ -532,4 +535,13 @@ test("R554 targeted Expo retains exactly its own audited outputs without promoti
  assert.match(block,/require\(before==after\)[\s\S]*?R540_ACTIVATION=NOT_AUTHORIZED[\s\S]*?export.publish\(report.toString\(\)\)/);
  assert.match(block,/R541_EXPORT=READY/);
  assert.doesNotMatch(block,/recordEvidence\(|R540_BUILD_MATRIX=PASS/);
+});
+
+
+test("R554 retained archive history uses the same constrained resolver and readback exporter",()=>{
+ const a=read("R541ArtifactExport.kt"), s=read("../OfflineBuildPackScreen.kt");
+ assert.match(a,/fun history\(noBackup:File\):List<File> =/);
+ assert.match(a,/resolve\(noBackup,it.name\)/);
+ assert.match(s,/R541ArtifactExport.history\(context.noBackupFilesDir\)/);
+ assert.match(s,/r541Pending=name;r541Save.launch\(name\)/);
 });

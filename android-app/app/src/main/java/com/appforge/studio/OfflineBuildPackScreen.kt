@@ -752,13 +752,15 @@ internal object ModuleInstallOperations {
     var r549GcConfirm by remember{mutableStateOf<R549CandidateObjectGc.Preview?>(null)}
     var r553CompressConfirm by remember{mutableStateOf(false)}
     var r541Retain by rememberSaveable{mutableStateOf(false)}
-    var r541Latest by remember{mutableStateOf<String?>(null)}
+    var r541History by remember{mutableStateOf<List<String>>(emptyList())}
+    var r541HistoryOpen by remember{mutableStateOf(false)}
+    val r541Latest=r541History.firstOrNull()
     var r541Pending by rememberSaveable{mutableStateOf<String?>(null)}
     var r541Exporting by remember{mutableStateOf(false)}
     var r541Status by remember{mutableStateOf("")}
     LaunchedEffect(busy){
-        if(!busy)r541Latest=withContext(Dispatchers.IO){
-            runCatching{R541ArtifactExport.latest(context.noBackupFilesDir)?.name}.getOrNull()
+        if(!busy)r541History=withContext(Dispatchers.IO){
+            runCatching{R541ArtifactExport.history(context.noBackupFilesDir).map{it.name}}.getOrDefault(emptyList())
         }
     }
     val r541Save=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")){uri->
@@ -1393,6 +1395,25 @@ internal object ModuleInstallOperations {
             ModuleInstallOperations.startR540Prefetch(context,r540Selected,r540SdkConsent,if(r540Fresh)r540Stages.toList() else null,retryInterruptedExpo=r540Selected!=null && r545RetryExpo)
         }){Text(if(r540Fresh)"Yeni aday oluştur" else if(r540Stages.isEmpty())"Hazırla" else "Seçilen adayı sürdür")}},
         dismissButton={TextButton(onClick={r540Confirm=false}){Text("Vazgeç")}})
+    if(r541HistoryOpen)AlertDialog(onDismissRequest={r541HistoryOpen=false},
+        title={Text("Doğrulanmış test arşivleri")},
+        text={LazyColumn(Modifier.heightIn(max=420.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            items(r541History,key={it}){name->
+                Column {
+                    val kind=when{
+                        name.startsWith("R541-expo-")->"Expo APK + AAB"
+                        name.startsWith("R541-python-")->"Python APK + AAB"
+                        name.startsWith("R541-target-")->"Node / Rust JNI"
+                        else->"Tam çıktı matrisi"
+                    }
+                    Text(kind,style=MaterialTheme.typography.titleSmall)
+                    Text(name,style=MaterialTheme.typography.bodySmall)
+                    TextButton(enabled=!busy && !r541Exporting && r541Pending==null,onClick={
+                        r541HistoryOpen=false;r541Pending=name;r541Save.launch(name)
+                    }){Text("ZIP dışarı aktar")}
+                }
+            }
+        }},confirmButton={TextButton(onClick={r541HistoryOpen=false}){Text("Kapat")}})
     if(r553CompressConfirm)AlertDialog(onDismissRequest={r553CompressConfirm=false},
         title={Text("Kayıpsız ortak nesne sıkıştırması")},
         text={Text("Mevcut mühürlü kökler, karantina, arşivler ve seçim korunur. Yalnız doğrulanmış içerik adresli nesnelerin kodlaması atomik olarak değiştirilir. 6 GB bir hedeftir; ölçüm sonucu raporlanır.")},
@@ -1496,6 +1517,9 @@ internal object ModuleInstallOperations {
                         r541Save.launch(name)
                     },modifier=Modifier.fillMaxWidth()){Text("R541 test ZIP dosyasını dışarı aktar")}
                     if(!busy && r541Latest!=null)Text(requireNotNull(r541Latest),style=MaterialTheme.typography.bodySmall)
+                    if(!busy && r541History.isNotEmpty())OutlinedButton(enabled=!r541Exporting && r541Pending==null,onClick={
+                        r541HistoryOpen=true
+                    },modifier=Modifier.fillMaxWidth()){Text("Test çıktı geçmişi ("+r541History.size+")")}
                     if(r541Status.isNotBlank() && !busy)Text(r541Status,style=MaterialTheme.typography.bodySmall)
                     if(!busy)for(route in listOf("file","https"))OutlinedButton(enabled=!r541HtmlBusy && !r541Exporting && !preparing && r541HtmlRoute==null,onClick={
                         r541HtmlRoute=route

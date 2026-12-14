@@ -120,10 +120,11 @@ internal class R541ArtifactExport(private val root:File,private val stage:String
             require(Files.isRegularFile(file.toPath(),LinkOption.NOFOLLOW_LINKS) && file.length() in 1..MAX_TOTAL+8L*1024*1024)
             return file
         }
-        fun latest(noBackup:File):File?=directory(noBackup).listFiles().orEmpty()
+        fun history(noBackup:File):List<File> =directory(noBackup).listFiles().orEmpty()
             .filter{it.name.matches(namePattern)}
             .mapNotNull{runCatching{resolve(noBackup,it.name)}.getOrNull()}
-            .maxWithOrNull(compareBy<File>{it.lastModified()}.thenBy{it.name})
+            .sortedWith(compareByDescending<File>{it.lastModified()}.thenByDescending{it.name})
+        fun latest(noBackup:File):File?=history(noBackup).firstOrNull()
         /** Independent closed-ZIP verification against in-memory build evidence.
          * It is not a signer, physical execution or activation credential. */
         internal fun verifyPrepared(file:File,proof:Map<String,Pair<Long,String>>,report:String,checkpoint:()->Unit={}){
