@@ -402,6 +402,10 @@ internal class R540MigrationStage private constructor(private val home:File) {
                 val updateIdentity=R549UpdateTransaction.identity(app){job.ensureActive();control.checkpoint()}
                 // Legacy unjournaled candidates retain their old admission path;
                 // never invent an identity for an already prepared root.
+                if(resume!=null && retryInterruptedExpo){
+                    onStep("R560_INTERRUPTED_RECOVERY_IDENTITY")
+                    R560InterruptedRecovery.rebindIfNeeded(app,resume,updateIdentity){job.ensureActive();control.checkpoint()}
+                }
                 var updateRecord=resume?.let{R549UpdateTransaction.requireResume(it.checkedHome(app),updateIdentity)}
                 if(resume==null){
                     R549UpdateTransaction.requireDistinctIdentity(existing.mapNotNull{
@@ -591,6 +595,10 @@ internal class R540MigrationStage private constructor(private val home:File) {
                             onStep("R545_EXPO_PRESERVE_INTERRUPTED")
                             onProgress(ModuleProgress(id,UUID.randomUUID().toString(),ModulePhase.PREPARING,detail="Expo aday kaydı kontrol ediliyor; etkin ortam değişmeyecek."))
                             R545ExpoRetry.preserveInterrupted(app,candidate){job.ensureActive();control.checkpoint()}
+                            onStep("INSTALL_"+id.name)
+                        }else if(retryInterruptedExpo && IsolatedModuleInstallerV3.hasProtectedCandidate(app,id,candidate)){
+                            onStep("R560_PRESERVE_INTERRUPTED_"+id.name)
+                            R560InterruptedRecovery.preserve(app,candidate,id){job.ensureActive();control.checkpoint()}
                             onStep("INSTALL_"+id.name)
                         }
                         IsolatedModuleInstallerV3.installSelected(app,id,sdkConsent,control,

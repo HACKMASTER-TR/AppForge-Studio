@@ -685,3 +685,16 @@ test("R559 acceptance checkpoint binds current full matrix and export to actual 
  assert.match(a,/R559_RETIREMENT_AUTHORIZED=NO/);
  assert.doesNotMatch(a,/Files.delete|Files.move|\.select\(|\.rollback\(/);
 });
+
+
+test("R560 interrupted recovery preserves original journal and gates partial owner repair",()=>{
+ const a=read("R560InterruptedRecovery.kt"),u=read("R549UpdateTransaction.kt"),m=read("R540MigrationStage.kt");
+ assert.match(a,/requireBridge/);
+ assert.match(a,/preservationRecordState\(\)=="PREPARING"/);
+ assert.match(a,/requireOwnerMutable/);
+ assert.match(a,/R560_RECOVERY_COMPLETED_OWNER_INVALID/);
+ assert.match(u,/r560-recovery-transaction-v1.txt/);
+ assert.match(m,/R560InterruptedRecovery.rebindIfNeeded/);
+ assert.match(m,/R560InterruptedRecovery.preserve/);
+ assert.doesNotMatch(a,/Files.delete|deleteRecursively/);
+});

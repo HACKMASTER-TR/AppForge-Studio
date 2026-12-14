@@ -112,6 +112,16 @@ internal object R549EngineInputPlan {
         }
     }
     internal fun read(home:File,identity:R549UpdateTransaction.Identity):Plan?{
+        if(R549UpdateTransaction.recoveryActive(home)){
+            val original=requireNotNull(R549UpdateTransaction.readOriginal(home))
+            val current=requireNotNull(R549UpdateTransaction.read(home))
+            require(current.identity==identity)
+            val prior=requireNotNull(readOriginal(home,original.identity))
+            return prior.copy(apk=identity.apk).also{bind(it,identity)}
+        }
+        return readOriginal(home,identity)
+    }
+    private fun readOriginal(home:File,identity:R549UpdateTransaction.Identity):Plan?{
         val f=file(home)
         if(!Files.exists(f.toPath(),nf))return null
         require(Files.isRegularFile(f.toPath(),nf) && f.length() in 1..4096)

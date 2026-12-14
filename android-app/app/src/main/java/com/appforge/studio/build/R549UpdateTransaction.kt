@@ -68,8 +68,22 @@ internal object R549UpdateTransaction {
         require(home.isDirectory && stageName.matches(home.name) && home.parentFile?.name=="r540-migration-v1")
         return File(home,RECORD).also{RecoveryPathAnchor.check(it)}
     }
+    private fun recoveryFile(home:File):File{
+        file(home)
+        return File(home,"r560-recovery-transaction-v1.txt").also{RecoveryPathAnchor.check(it)}
+    }
+    internal fun recoveryActive(home:File):Boolean=Files.exists(recoveryFile(home).toPath(),nf)
+    internal fun readOriginal(home:File):Record?=readFile(home,file(home))
     internal fun read(home:File):Record?{
-        val f=file(home)
+        val original=readOriginal(home)
+        if(!recoveryActive(home))return original
+        val old=requireNotNull(original)
+        val next=requireNotNull(readFile(home,recoveryFile(home)))
+        R560InterruptedRecovery.requireBridge(old,next.identity)
+        require(next.completed.take(old.completed.size)==old.completed){"R560_RECOVERY_COMPLETION_REGRESSION"}
+        return next
+    }
+    private fun readFile(home:File,f:File):Record?{
         if(!Files.exists(f.toPath(),nf))return null
         require(Files.isRegularFile(f.toPath(),nf) && f.length() in 1..MAX)
         val raw=f.readBytes()
@@ -84,15 +98,19 @@ internal object R549UpdateTransaction {
         require(raw.contentEquals(encode(r))){"R549_UPDATE_RECORD_INVALID"}
         return r
     }
-    private fun write(home:File,expected:Record?,next:Record,beforeRename:()->Unit={}){
-        val target=file(home)
+    private fun write(home:File,expected:Record?,next:Record,beforeRename:()->Unit={},newRecovery:Boolean=false){
+        val target=if(newRecovery || recoveryActive(home))recoveryFile(home) else file(home)
+        if(newRecovery)require(!Files.exists(target.toPath(),nf))
         require(read(home)==expected && next.stage==home.name){"R549_UPDATE_RECORD_CHANGED"}
         val tmp=Files.createTempFile(home.toPath(),".r549-update-",".part").toFile()
         try{
             FileOutputStream(tmp).use{it.write(encode(next));it.fd.sync()}
             beforeRename()
             require(read(home)==expected)
-            Files.move(tmp.toPath(),target.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)
+            if(newRecovery){
+                require(!Files.exists(target.toPath(),nf))
+                Files.move(tmp.toPath(),target.toPath(),StandardCopyOption.ATOMIC_MOVE)
+            }else Files.move(tmp.toPath(),target.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)
             RuntimeFileClone.sync(home,true)
             require(read(home)==next)
         }finally{Files.deleteIfExists(tmp.toPath())}
@@ -108,6 +126,15 @@ internal object R549UpdateTransaction {
     internal fun requireCompleteIdentity(record:Record,identity:Identity){
         require(record.identity==identity){"R549_UPDATE_INPUTS_CHANGED_PRESERVE_STAGE"}
         require(record.completed==R548EngineSpec.installOrder){"R549_UPDATE_INCOMPLETE"}
+    }
+    /** Caller has verified the exact recovery stage, signer, unchanged observed
+     * inputs and every completed owner under both leases. Original journal stays. */
+    internal fun rebindRecovery(home:File,old:Record,current:Identity):Record{
+        require(!recoveryActive(home) && read(home)==old)
+        R560InterruptedRecovery.requireBridge(old,current)
+        val next=old.copy(identity=current)
+        write(home,old,next,newRecovery=true)
+        return next
     }
     internal fun begin(home:File,i:Identity):Record{
         val r=Record(home.name,i,emptyList())
