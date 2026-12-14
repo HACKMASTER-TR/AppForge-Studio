@@ -630,3 +630,13 @@ test("R555 Windows content shares exact CMake and MinGW payloads, not the Portab
  assert.match(a,/if\(R555WindowsContent.eligible\(relative,e\)\)return true/);
  assert.match(c,/R555_WINDOWS_PORTABLE_HOST=EXISTING_SEPARATE_NAMESPACE_NOT_COUNTED/);
 });
+
+
+test("R555 Android tool payloads include assembled NDK target and keep pinned witnesses private",()=>{
+ const a=read("R549ToolProjection.kt"), n=read("R555AndroidToolContent.kt"), c=read("R555SharedEnginePlan.kt");
+ assert.match(n,/r543-ndk30\/target/);
+ assert.match(n,/protectedR30/);
+ assert.match(n,/e.executable/);
+ assert.match(a,/if\(R555AndroidToolContent.eligible\(relative,e\)\)return true/);
+ assert.match(c,/androidToolPrivate/);
+});

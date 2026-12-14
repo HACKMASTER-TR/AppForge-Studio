@@ -340,3 +340,5 @@ jobs:
 # R555 reversible Rust sysroot content and crate census; keep existing pinned crate store.
 
 # R555 reversible Windows Native and Android CMake shared content; portable host unchanged.
+
+# R555 versioned Android SDK, NDK r30 target, JDK, Gradle and Maven package payloads.

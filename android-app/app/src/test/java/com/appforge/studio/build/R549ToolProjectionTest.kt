@@ -356,6 +356,44 @@ class R549ToolProjectionTest {
             assertArrayEquals(bytes,File(second,android).readBytes())
         }finally{outer.deleteRecursively()}
     }
+    @Test fun androidToolPayloadsShareAcrossVersionedPathsWithoutSubstitutingVersions(){
+        val outer=Files.createTempDirectory("r555-android-tools").toFile()
+        try{
+            val cas=File(outer,"cas").apply{mkdir()}
+            val one=File(outer,"one").apply{mkdir()}
+            val two=File(outer,"two").apply{mkdir()}
+            val base="opt/appforge-device/"
+            val old=base+"android-sdk/ndk/27.1.12297006/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/example.h"
+            val next=base+"r543-ndk30/target/sysroot/usr/include/example.h"
+            val pinned=base+"r543-ndk30/target/lib/clang/21/lib/linux/aarch64/libunwind.a"
+            val jdk=base+"jdk-17/jmods/example.jmod"
+            val gradle=base+"gradle-9.9.3/lib/example.jar"
+            val maven="root/.gradle-appforge/caches/modules-2/files-2.1/example/module/1.0/"+"a".repeat(40)+"/example.jar"
+            val sdk=base+"android-sdk/platforms/android-37.2/android.jar"
+            val data=ByteArray(8192){(it%251).toByte()}
+            val different=ByteArray(8192){(it%239).toByte()}
+            fun put(root:File,path:String,bytes:ByteArray=data)=File(root,path).apply{parentFile!!.mkdirs();writeBytes(bytes)}
+            put(one,old);put(one,jdk);put(one,gradle);put(one,maven);put(one,sdk,different)
+            put(two,next);put(two,jdk);put(two,sdk,different)
+            val witness=put(two,pinned)
+            val receipt=put(two,base+"r543-ndk30/assembly.json")
+            val state=put(two,"root/.gradle-appforge/caches/9.9.3/transforms/example.jar")
+            val first=R549ToolProjection.compact(one,cas,emptySet())
+            val second=R549ToolProjection.compact(two,cas,emptySet())
+            assertEquals(5,first.androidToolFiles);assertEquals(3,second.androidToolFiles)
+            assertEquals(0L,second.newBytes)
+            assertEquals(2,cas.listFiles()!!.size)
+            assertTrue(witness.isFile && receipt.isFile && state.isFile)
+            assertFalse(File(one,old).exists());assertFalse(File(two,next).exists())
+            assertEquals(5,R549ToolProjection.restore(one,cas).androidToolFiles)
+            assertEquals(3,R549ToolProjection.restore(two,cas).androidToolFiles)
+            assertArrayEquals(data,File(one,old).readBytes())
+            assertArrayEquals(data,File(two,next).readBytes())
+            assertArrayEquals(different,File(two,sdk).readBytes())
+            File(one,old).writeText("private mutation")
+            assertArrayEquals(data,File(two,next).readBytes())
+        }finally{outer.deleteRecursively()}
+    }
     @Test fun sameLengthRawTamperingFailsDuringRestoreAndRemovesPartial(){
         val outer=Files.createTempDirectory("r553-restore-tamper").toFile()
         try{

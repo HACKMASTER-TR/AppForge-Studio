@@ -35,7 +35,8 @@ internal object R549ToolProjection {
         val npmFiles:Int=0,val npmLogicalBytes:Long=0,
         val wheelFiles:Int=0,val wheelLogicalBytes:Long=0,
         val rustFiles:Int=0,val rustLogicalBytes:Long=0,
-        val windowsFiles:Int=0,val windowsLogicalBytes:Long=0)
+        val windowsFiles:Int=0,val windowsLogicalBytes:Long=0,
+        val androidToolFiles:Int=0,val androidToolLogicalBytes:Long=0)
     fun directory(app:Context)=File(File(RecoveryPathAnchor.checkedAndroidPath(app.noBackupFilesDir),R87PersistentContent.DIRECTORY),DIRECTORY)
     private fun ensureDirectory(dir:File){
         RecoveryPathAnchor.check(dir)
@@ -49,6 +50,7 @@ internal object R549ToolProjection {
         if(R555PythonWheelContent.eligible(relative,e))return true
         if(R555RustContent.eligible(relative,e))return true
         if(R555WindowsContent.eligible(relative,e))return true
+        if(R555AndroidToolContent.eligible(relative,e))return true
         if(e.size<minimum)return false
         if(R555NpmContent.eligible(relative,e))return true
         if(R259ReviewedTools.category(relative,e.digest,e.size)==null)return false
@@ -281,7 +283,8 @@ internal object R549ToolProjection {
         val wheels=entries.filter{(rel,e)->R555PythonWheelContent.eligible(rel,e)}
         val rust=entries.filter{(rel,e)->R555RustContent.eligible(rel,e)}
         val windows=entries.filter{(rel,e)->R555WindowsContent.eligible(rel,e)}
-        return Report(entries.size,entries.values.sumOf{it.size},newBytes,ubuntu.size,ubuntu.values.sumOf{it.size},npm.size,npm.values.sumOf{it.size},wheels.size,wheels.values.sumOf{it.size},rust.size,rust.values.sumOf{it.size},windows.size,windows.values.sumOf{it.size})
+        val androidTools=entries.filter{(rel,e)->R555AndroidToolContent.eligible(rel,e)}
+        return Report(entries.size,entries.values.sumOf{it.size},newBytes,ubuntu.size,ubuntu.values.sumOf{it.size},npm.size,npm.values.sumOf{it.size},wheels.size,wheels.values.sumOf{it.size},rust.size,rust.values.sumOf{it.size},windows.size,windows.values.sumOf{it.size},androidTools.size,androidTools.values.sumOf{it.size})
     }
     internal fun restore(root:File,cas:File,canceled:()->Unit={}):Report{
         val plan=read(root)?:return Report(0,0,0)
@@ -321,7 +324,8 @@ internal object R549ToolProjection {
         val wheels=plan.entries.filter{(rel,e)->R555PythonWheelContent.eligible(rel,e)}
         val rust=plan.entries.filter{(rel,e)->R555RustContent.eligible(rel,e)}
         val windows=plan.entries.filter{(rel,e)->R555WindowsContent.eligible(rel,e)}
-        return Report(plan.entries.size,bytes,0,ubuntu.size,ubuntu.values.sumOf{it.size},npm.size,npm.values.sumOf{it.size},wheels.size,wheels.values.sumOf{it.size},rust.size,rust.values.sumOf{it.size},windows.size,windows.values.sumOf{it.size})
+        val androidTools=plan.entries.filter{(rel,e)->R555AndroidToolContent.eligible(rel,e)}
+        return Report(plan.entries.size,bytes,0,ubuntu.size,ubuntu.values.sumOf{it.size},npm.size,npm.values.sumOf{it.size},wheels.size,wheels.values.sumOf{it.size},rust.size,rust.values.sumOf{it.size},windows.size,windows.values.sumOf{it.size},androidTools.size,androidTools.values.sumOf{it.size})
     }
     fun restoreDisposable(app:Context,root:File,canceled:()->Unit={}):Report{
         val cache=RecoveryPathAnchor.checkedAndroidPath(app.cacheDir)

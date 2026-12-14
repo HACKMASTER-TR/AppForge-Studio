@@ -96,6 +96,8 @@ internal object R555SharedEnginePlan {
                 var rustPrivate=0L;var rustPrivateBytes=0L;var rustProjected=0L;var rustProjectedBytes=0L
                 var cratePrivate=0L;var cratePrivateBytes=0L;var crateProjected=0L;var crateProjectedBytes=0L
                 var windowsPrivate=0L;var windowsPrivateBytes=0L;var windowsProjected=0L;var windowsProjectedBytes=0L
+                val androidToolPrivate=sortedMapOf<String,Long>()
+                val androidToolProjected=sortedMapOf<String,Long>()
                 for((id,home) in homes){
                     check()
                     val journal=journals.getValue(id)
@@ -128,6 +130,9 @@ internal object R555SharedEnginePlan {
                             raw=Math.addExact(raw,e.size)
                             if(R555RustContent.eligible(path,e)){rustPrivate++;rustPrivateBytes=Math.addExact(rustPrivateBytes,e.size)}
                             if(R555WindowsContent.eligible(path,e)){windowsPrivate++;windowsPrivateBytes=Math.addExact(windowsPrivateBytes,e.size)}
+                            R555AndroidToolContent.category(path,e)?.let{category->
+                                androidToolPrivate[category]=Math.addExact(androidToolPrivate[category]?:0L,e.size)
+                            }
                             if(path.endsWith(".crate")){cratePrivate++;cratePrivateBytes=Math.addExact(cratePrivateBytes,e.size)}
                             if(path.endsWith(".whl")){
                                 privateWheels++;privateWheelBytes=Math.addExact(privateWheelBytes,e.size)
@@ -141,6 +146,9 @@ internal object R555SharedEnginePlan {
                             projected=Math.addExact(projected,e.size)
                             if(R555RustContent.eligible(path,e)){rustProjected++;rustProjectedBytes=Math.addExact(rustProjectedBytes,e.size)}
                             if(R555WindowsContent.eligible(path,e)){windowsProjected++;windowsProjectedBytes=Math.addExact(windowsProjectedBytes,e.size)}
+                            R555AndroidToolContent.category(path,e)?.let{category->
+                                androidToolProjected[category]=Math.addExact(androidToolProjected[category]?:0L,e.size)
+                            }
                             if(path.endsWith(".crate")){crateProjected++;crateProjectedBytes=Math.addExact(crateProjectedBytes,e.size)}
                             if(path.endsWith(".whl")){projectedWheels++;projectedWheelBytes=Math.addExact(projectedWheelBytes,e.size)}
                         }
@@ -197,6 +205,10 @@ internal object R555SharedEnginePlan {
                     appendLine("R555_WINDOWS_PROJECTED_LOGICAL_BYTES="+windowsProjectedBytes)
                     appendLine("R555_WINDOWS_PORTABLE_HOST=EXISTING_SEPARATE_NAMESPACE_NOT_COUNTED")
                     appendLine("R555_WINDOWS_PORTABLE_PINNED_HOST_BYTES="+WindowsPortableHostStore.HOST_BYTES)
+                    for(category in listOf("NDK_TARGET","SDK_PAYLOAD","JDK_PAYLOAD","GRADLE_PAYLOAD","MAVEN_PAYLOAD")){
+                        appendLine("R555_"+category+"_PRIVATE_LOGICAL_BYTES="+(androidToolPrivate[category]?:0L))
+                        appendLine("R555_"+category+"_PROJECTED_LOGICAL_BYTES="+(androidToolProjected[category]?:0L))
+                    }
                     rootRows.forEach{appendLine(it)}
                     appendLine("R555_APP_TOTAL_BYTES="+(total?.total?.toString()?:"UNKNOWN"))
                     appendLine("R555_TARGET_BYTES="+R553StorageOptimization.TARGET)
