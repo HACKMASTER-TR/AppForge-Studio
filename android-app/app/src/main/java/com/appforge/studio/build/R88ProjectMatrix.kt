@@ -111,7 +111,7 @@ internal object R88ProjectMatrix {
         }
         return stage+"_"+kind
     }
-    suspend fun run(app:Context,canceled:()->Unit={},selected:Set<OfflineModuleId> = R76AptStorageReview.owners.toSet(),nativeOnly:Boolean=false,strictOffline:Boolean=false,migrationStage:R540MigrationStage?=null,onStage:(OfflineModuleId)->Unit={},onResult:(OfflineModuleId,String)->Unit={_,_->},onArtifact:(OfflineModuleId,File,Long,String)->Unit={_,_,_,_->},resume:(OfflineModuleId)->String?={null},normalPythonOnly:Boolean=false,progress:(Int,Int)->Unit={_,_->}):String {
+    suspend fun run(app:Context,canceled:()->Unit={},selected:Set<OfflineModuleId> = R76AptStorageReview.owners.toSet(),nativeOnly:Boolean=false,strictOffline:Boolean=false,migrationStage:R540MigrationStage?=null,onStage:(OfflineModuleId)->Unit={},onResult:(OfflineModuleId,String)->Unit={_,_->},onArtifact:(OfflineModuleId,File,Long,String)->Unit={_,_,_,_->},resume:(OfflineModuleId)->String?={null},normalPythonOnly:Boolean=false,recordCompilerTail:Boolean=true,progress:(Int,Int)->Unit={_,_->}):String {
         require(migrationStage==null || (strictOffline && !nativeOnly))
         val log=StringBuilder("AppForge R88 — offline project matrix\n")
         val before=app.noBackupFilesDir.usableSpace
@@ -174,7 +174,7 @@ internal object R88ProjectMatrix {
                     val partialBaseline=if(migrationStage==null && id==OfflineModuleId.EXPO_REACT_NATIVE && !nativeOnly && !gradleSeed) R340PartialGradleSeed.baseline(clone) else emptySet()
                     if(migrationStage==null && id==OfflineModuleId.EXPO_REACT_NATIVE && !nativeOnly && !gradleSeed) log.appendLine(R340PartialGradleSeed.prepare(app,clone,canceled))
                     val shellStart=System.nanoTime()
-                    val compiler=if(strictOffline && migrationStage!=null)R549CrashJournal.compilerTail(app,id) else null
+                    val compiler=if(recordCompilerTail && strictOffline && migrationStage!=null)R549CrashJournal.compilerTail(app,id) else null
                     val result=try{LinuxShellEngine(app,candidateTermux=migrationStage!=null).execute("r88-"+UUID.randomUUID(),clone,workspace,
                         (if(gradleSeed)"GRADLE_RO_DEP_CACHE=/workspace/r339-gradle-seed " else "")+"APPFORGE_R159_NATIVE_ONLY="+(if(nativeOnly)"1" else "0")+" APPFORGE_R159_SEED_BYTES="+(seed?.initialBytes?:0L)+
                         " APPFORGE_R539_BUNDLE="+(if(strictOffline)"1" else "0")+

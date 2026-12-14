@@ -665,6 +665,37 @@ internal object ModuleInstallOperations {
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
+    @Synchronized fun startR566Batch(context:android.content.Context,mode:String){
+        if(busy.value || !BuildConfig.DEBUG)return
+        require(mode in setOf("PREVIEW","APPLY","PARALLEL"))
+        val app=context.applicationContext
+        r549GcPreview.value=null
+        r540Timing=R540OperationTiming("R566_"+mode,android.os.SystemClock::elapsedRealtime)
+        startedAt.value=android.os.SystemClock.elapsedRealtime()
+        installTarget.value=null;completedInstall.value=null;diagnosticOperation.value=null
+        activeProgress.value=null;busy.value=true;r540Prefetch.value=true;r540OfflineProgress.value=null
+        r540Result.value="R566 • "+mode;r540Evidence.value="";r540PendingClipboard.value=null
+        pauseRequested=false;downloadControl=DownloadControl();stopPending.value=false
+        job=scope.launch(start=CoroutineStart.ATOMIC){
+            try{
+                val coroutine=currentCoroutineContext()
+                val check={coroutine.ensureActive();downloadControl.checkpoint()}
+                val progress:(String)->Unit={r540Result.value="R566 • "+it}
+                val report=if(mode=="PARALLEL")R566ParallelProbe.run(app,check,progress)
+                    else R566QuarantineCleanup.run(app,mode=="APPLY",mode=="APPLY",check,progress)
+                publishR540Report(report)
+                r540Result.value="R566 işlem sonucu raporda"
+            }catch(e:CancellationException){
+                publishR540Report("R566_OPERATION=CANCELED\nR566_PARTIAL_RETIREMENT_POSSIBLE="+(mode=="APPLY")+"\nPRODUCTION_ACTIVATION=NO")
+            }catch(e:Exception){
+                r540Failure(app,"R566_"+mode,null,e)
+            }finally{
+                busy.value=false;r540Prefetch.value=false;r540OfflineProgress.value=null;stopPending.value=false
+            }
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Synchronized fun startR553StorageOptimization(context:android.content.Context){
         if(busy.value || !BuildConfig.DEBUG)return
         val app=context.applicationContext
@@ -918,6 +949,7 @@ internal object ModuleInstallOperations {
     var r549GcConfirm by remember{mutableStateOf<R549CandidateObjectGc.Preview?>(null)}
     var r553CompressConfirm by remember{mutableStateOf(false)}
     var r565CompressConfirm by remember{mutableStateOf(false)}
+    var r566RetireConfirm by remember{mutableStateOf(false)}
     var r541Retain by rememberSaveable{mutableStateOf(false)}
     var r541History by remember{mutableStateOf<List<String>>(emptyList())}
     var r541HistoryOpen by remember{mutableStateOf(false)}
@@ -1596,6 +1628,17 @@ internal object ModuleInstallOperations {
                 r540Confirm=false
                 ModuleInstallOperations.startR564StorageAudit(context,requireNotNull(r540Selected))
             }){Text("R564 birleşik depolama geçiş denetimi — silme yok")}
+            if(r540Selected==R564StorageAudit.STAGE){
+                TextButton(enabled=!busy && !preparing,onClick={
+                    r540Confirm=false;ModuleInstallOperations.startR566Batch(context,"PREVIEW")
+                }){Text("R566 yarım kalan karantina tasfiye önizlemesi")}
+                TextButton(enabled=!busy && !preparing,onClick={
+                    r540Confirm=false;r566RetireConfirm=true
+                }){Text("R566 önizlenen karantinayı tasfiye et")}
+                TextButton(enabled=!busy && !preparing,onClick={
+                    r540Confirm=false;ModuleInstallOperations.startR566Batch(context,"PARALLEL")
+                }){Text("R566 çevrimdışı Node + Rust paralel denemesi")}
+            }
             if(r540Selected==R564StorageAudit.STAGE)TextButton(enabled=!busy && !preparing,onClick={
                 r540Confirm=false;r565CompressConfirm=true
             }){Text("R565 R563 kanıtı korumalı sıkıştırma")}
@@ -1671,6 +1714,13 @@ internal object ModuleInstallOperations {
                 }
             }
         }},confirmButton={TextButton(onClick={r541HistoryOpen=false}){Text("Kapat")}})
+    if(r566RetireConfirm)AlertDialog(onDismissRequest={r566RetireConfirm=false},
+        title={Text("Yarım kalan karantinayı kalıcı sil")},
+        text={Text("Yalnız önceki açılışta önizlenen PREPARING kayıtlı, R563 kabul adayındaki yarım kurulum kopyaları silinir. Telefon önizlemeden sonra yeniden başlatılmış olmalıdır. Silme geri alınamaz. Doğrulanmış, bilinmeyen ve bağışçı adaylar korunur.")},
+        confirmButton={TextButton(enabled=!busy && !preparing,onClick={
+            r566RetireConfirm=false;ModuleInstallOperations.startR566Batch(context,"APPLY")
+        }){Text("Onayla ve sil")}},
+        dismissButton={TextButton(onClick={r566RetireConfirm=false}){Text("Vazgeç")}})
     if(r565CompressConfirm)AlertDialog(onDismissRequest={r565CompressConfirm=false},
         title={Text("R565 doğrulanmış ortak nesne sıkıştırması")},
         text={Text("R563 tarihsel kanıtı önce ve sonra doğrulanır. Yalnız mevcut ortak nesneler kayıpsız yeniden kodlanır. Karantina, motor kökleri, arşivler ve seçim korunur.")},

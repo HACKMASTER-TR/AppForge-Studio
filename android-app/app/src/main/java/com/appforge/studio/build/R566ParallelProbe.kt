@@ -1,0 +1,99 @@
+package com.appforge.studio.build
+
+import android.app.ActivityManager
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkRequest
+import android.os.PowerManager
+import android.os.SystemClock
+import com.appforge.studio.BuildConfig
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+
+/** Real two-owner fixed-fixture diagnostic, not production project dispatch.
+ * Each compiler uses its own sealed-root clone and workspace. Old matrix and
+ * output archive remain historical, never overwritten or promoted. */
+internal object R566ParallelProbe {
+    private const val MIB=1024L*1024
+    private fun budget(app:Context):R564Orchestration.Budget{
+        val memory=runCatching{
+            ActivityManager.MemoryInfo().also{
+                requireNotNull(app.getSystemService(ActivityManager::class.java)).getMemoryInfo(it)
+            }
+        }.getOrNull()
+        val ram=memory?.let{if(it.lowMemory)0L else ((it.availMem/MIB)-768L).coerceAtLeast(0L)}
+        val thermal=runCatching{requireNotNull(app.getSystemService(PowerManager::class.java)).currentThermalStatus}.getOrNull()
+        val scratch=((app.cacheDir.usableSpace/MIB)-2048L).coerceAtLeast(0L)
+        return R564Orchestration.Budget(ram,scratch,thermal)
+    }
+    internal fun overlap(a:Pair<Long,Long>,b:Pair<Long,Long>):Boolean=
+        a.first<a.second && b.first<b.second && maxOf(a.first,b.first)<minOf(a.second,b.second)
+    internal suspend fun run(context:Context,checkpoint:()->Unit={},progress:(String)->Unit={}):String{
+        require(BuildConfig.DEBUG)
+        val app=context.applicationContext
+        val networks=requireNotNull(app.getSystemService(ConnectivityManager::class.java))
+        val reconnected=AtomicBoolean(false)
+        val callback=object:ConnectivityManager.NetworkCallback(){
+            override fun onAvailable(network:Network){reconnected.set(true)}
+        }
+        val job=currentCoroutineContext()
+        fun offline(){
+            job.ensureActive();checkpoint()
+            require(!reconnected.get() && networks.allNetworks.isEmpty()){"R566_NETWORK_ON"}
+        }
+        networks.registerNetworkCallback(NetworkRequest.Builder().clearCapabilities().build(),callback)
+        try{
+            offline()
+            R564StorageAudit.historical(app,R564StorageAudit.STAGE,::offline,progress)
+            val rows=ConcurrentHashMap<String,String>()
+            val times=ConcurrentHashMap<String,Pair<Long,Long>>()
+            val stage=R540MigrationStage.reopen(app,R564StorageAudit.STAGE)
+            val tasks=listOf(
+                R564Orchestration.Task("node",OfflineModuleId.NODE_WEB,emptySet(),768,2048,setOf("node-root")),
+                R564Orchestration.Task("rust",OfflineModuleId.RUST,emptySet(),768,2048,setOf("rust-root")))
+            val result=BuildModuleUsage.mutationLease().use{
+                R549ScratchLifecycle.requireNoDiagnosticScratch(app)
+                stage.requireUnselected(app)
+                RuntimeMutationLock.acquire(requireNotNull(stage.checkedHome(app).parentFile)).use{
+                    R565TaskExecutor.run(tasks,R564Orchestration.Profile.BALANCED,{offline();budget(app)}){t->
+                        withContext(Dispatchers.IO){
+                            offline()
+                            progress("BUILD_"+t.owner.name)
+                            val started=SystemClock.elapsedRealtime()
+                            try{
+                                val report=R88ProjectMatrix.run(app,canceled=::offline,selected=setOf(t.owner),
+                                    strictOffline=true,migrationStage=stage,recordCompilerTail=false)
+                                rows[t.id]=report
+                                offline()
+                                report.lineSequence().any{it.startsWith(t.owner.name+" PROJECT=PASS ORIGINAL_SEAL=PASS ")}
+                            }finally{times[t.id]=started to SystemClock.elapsedRealtime()}
+                        }
+                    }
+                }
+            }
+            offline()
+            R564StorageAudit.historical(app,R564StorageAudit.STAGE,::offline,progress)
+            val simultaneous=times["node"]?.let{a->times["rust"]?.let{b->overlap(a,b)}}==true
+            return buildString{
+                appendLine("R566_PARALLEL_PROBE="+(if(result.state==R565TaskExecutor.State.COMPLETE && simultaneous)"PASS" else if(result.state==R565TaskExecutor.State.COMPLETE)"SERIAL_ONLY" else result.state.name))
+                appendLine("R566_TASKS="+result.completed.size+"/2")
+                appendLine("R566_FIXTURE_INTERVAL_OVERLAP="+simultaneous)
+                appendLine("R566_COMPILER_PHASE_OVERLAP=NOT_MEASURED")
+                for(t in tasks){
+                    appendLine("R566_TASK="+t.id+" STATE="+(if(t.id in result.completed)"PASS" else if(t.id in result.failed)"FAIL" else "BLOCKED"))
+                    times[t.id]?.let{appendLine("R566_INTERVAL="+t.id+" "+it.first+" "+it.second)}
+                    rows[t.id]?.let{append(it);appendLine()}
+                }
+                appendLine("R566_HISTORICAL_POSTCHECK=PASS")
+                appendLine("R566_CURRENT_APK_ACCEPTANCE=NOT_RUN")
+                appendLine("R566_NORMAL_PROJECT_DISPATCH=NOT_RUN")
+                appendLine("PRODUCTION_ACTIVATION=NO")
+            }
+        }finally{networks.unregisterNetworkCallback(callback)}
+    }
+}

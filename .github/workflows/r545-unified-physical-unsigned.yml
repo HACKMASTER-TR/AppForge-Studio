@@ -361,3 +361,5 @@ jobs:
 # R564 historical evidence audit and deterministic admission policy; no retirement authorization.
 
 # R564 combined batch: R565 gated CAS re-encoding, historical quarantine review and bounded adapter execution.
+
+# R564 batch: bounded real Node/Rust diagnostic and boot-bound interrupted quarantine retirement.
