@@ -1,0 +1,3 @@
+# R558 retirement review
+
+Add read-only per-stage footprint and separate quarantine subset measurement, exact one-hop donor/selection protection, partial scan reporting and explicit retained-stage choice. All candidate roots, quarantine, archives and CAS remain protected; review-only bytes are not authorized deletion or measured physical savings. Existing GC quarantine block remains unchanged. Physical acceptance and current build proof are not inferred from stored report presence. Future deletion requires a separately designed acceptance/rollback/transaction gate. No file deletion, stage movement, R2 mutation or activation. CI pending.

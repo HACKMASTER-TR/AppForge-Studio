@@ -662,3 +662,15 @@ test("R556 raw projection restore uses isolated optional FICLONE with verified f
  assert.match(a,/store.acceptanceInventory\(canceled\)==before\+plan.entries/);
  assert.doesNotMatch(a,/Files.createLink\(/);
 });
+
+
+test("R558 retirement review never deletes or weakens quarantine and protects donors and selections",()=>{
+ const a=read("R558RetirementReview.kt"),s=read("../OfflineBuildPackScreen.kt");
+ assert.match(a,/REFERENCED_DONOR/);
+ assert.match(a,/PRODUCTION_OR_ROLLBACK/);
+ assert.match(a,/R558_RETIREMENT_AUTHORIZED=NO/);
+ assert.match(a,/R558_GC_QUARANTINE_GATE=UNCHANGED/);
+ assert.match(a,/hashDuplicates=false/);
+ assert.doesNotMatch(a,/Files.delete|Files.move|\.select\(|\.rollback\(/);
+ assert.match(s,/startR558RetirementReview\(context,keep\)/);
+});

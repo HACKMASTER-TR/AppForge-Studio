@@ -567,6 +567,35 @@ internal object ModuleInstallOperations {
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
+    @Synchronized fun startR558RetirementReview(context:android.content.Context,keep:String){
+        if(busy.value || !BuildConfig.DEBUG)return
+        val app=context.applicationContext
+        r540Timing=R540OperationTiming("RETIREMENT_REVIEW",android.os.SystemClock::elapsedRealtime)
+        startedAt.value=android.os.SystemClock.elapsedRealtime()
+        installTarget.value=null;completedInstall.value=null;diagnosticOperation.value=null
+        activeProgress.value=null;busy.value=true;r540Prefetch.value=true;r540OfflineProgress.value=null
+        r540Result.value="Korumalı adaylar ölçülüyor";r540Evidence.value="";r540PendingClipboard.value=null
+        pauseRequested=false;downloadControl=DownloadControl();stopPending.value=false
+        job=scope.launch(start=CoroutineStart.ATOMIC){
+            try{
+                val coroutine=currentCoroutineContext()
+                val report=R558RetirementReview.run(app,keep,
+                    check={coroutine.ensureActive();downloadControl.checkpoint()},
+                    progress={r540Result.value="Tasfiye incelemesi • "+it})
+                publishR540Report(report)
+                r540Result.value="Tasfiye incelemesi tamamlandı • Silme yok"
+            }catch(e:CancellationException){
+                publishR540Report("R558_RETIREMENT_REVIEW=CANCELED\nDELETE=NO\nPRODUCTION_ACTIVATION=NO")
+                r540Result.value="Tasfiye incelemesi durduruldu"
+            }catch(e:Exception){
+                r540Failure(app,"RETIREMENT_REVIEW",null,e)
+            }finally{
+                busy.value=false;r540Prefetch.value=false;r540OfflineProgress.value=null;stopPending.value=false
+            }
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Synchronized fun startR553StorageOptimization(context:android.content.Context){
         if(busy.value || !BuildConfig.DEBUG)return
         val app=context.applicationContext
@@ -1448,6 +1477,11 @@ internal object ModuleInstallOperations {
                 r540Confirm=false
                 ModuleInstallOperations.startR555SharedEnginePlan(context)
             }){Text("Ortak motor dosyaları — SHA-256 paylaşım planı")}
+            if(r540Selected!=null)TextButton(enabled=!busy && !preparing,onClick={
+                val keep=requireNotNull(r540Selected)
+                r540Confirm=false
+                ModuleInstallOperations.startR558RetirementReview(context,keep)
+            }){Text("Eski aday ve karantina tasfiye incelemesi — silme yok")}
             TextButton(enabled=!busy && !preparing,onClick={
                 r540Confirm=false
                 ModuleInstallOperations.startR553VerityProbe(context)
