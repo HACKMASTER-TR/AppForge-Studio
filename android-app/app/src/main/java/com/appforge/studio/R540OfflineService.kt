@@ -1,5 +1,6 @@
 package com.appforge.studio
 
+import android.app.ActivityManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -9,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -47,6 +49,7 @@ class R540OfflineService:Service() {
             wake=getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"AppForge:R540Offline").apply{
                 setReferenceCounted(false);acquire(6*60*60*1000L)
             }
+            ModuleInstallOperations.offlineServiceReady(token)
         }catch(e:RuntimeException){
             R549CrashJournal.serviceBestEffort(applicationContext,token,"START_FAILED_"+e.javaClass.simpleName)
             ModuleInstallOperations.offlineServiceStopped(token,"OFFLINE_SERVICE_START_FAILED")
@@ -54,8 +57,24 @@ class R540OfflineService:Service() {
         }
         monitor?.cancel()
         monitor=scope.launch {
+            var nextHeartbeat=0L
             while(ModuleInstallOperations.ownsOffline(token)){
                 runCatching{manager.notify(ID,notification())}
+                val now=SystemClock.elapsedRealtime()
+                if(now>=nextHeartbeat){
+                    nextHeartbeat=now+15_000L
+                    val held=wake?.isHeld==true
+                    withContext(Dispatchers.IO){
+                        runCatching{
+                            val process=ActivityManager.RunningAppProcessInfo()
+                            ActivityManager.getMyMemoryState(process)
+                            val power=getSystemService(PowerManager::class.java)
+                            R549CrashJournal.heartbeat(applicationContext,token,process.importance,held,
+                                power.isInteractive,power.isPowerSaveMode,power.isIgnoringBatteryOptimizations(packageName),
+                                manager.areNotificationsEnabled())
+                        }
+                    }
+                }
                 delay(1000)
             }
             if(owner==token){
@@ -65,6 +84,10 @@ class R540OfflineService:Service() {
             }
         }
         return START_NOT_STICKY
+    }
+    override fun onTaskRemoved(rootIntent:Intent?){
+        owner?.let{R549CrashJournal.taskRemovedBestEffort(applicationContext,it)}
+        super.onTaskRemoved(rootIntent)
     }
     override fun onDestroy(){
         owner?.let{

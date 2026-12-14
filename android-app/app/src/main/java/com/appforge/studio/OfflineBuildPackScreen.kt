@@ -73,6 +73,8 @@ internal object ModuleInstallOperations {
     }
     @Volatile private var offlineToken:String?=null
     @Volatile private var offlineStopReason="UNREPORTED"
+    @Volatile private var offlineForegroundToken:String?=null
+    internal fun offlineServiceReady(token:String){if(ownsOffline(token))offlineForegroundToken=token}
     internal fun ownsOffline(token:String):Boolean = offlineToken==token && busy.value
     @Synchronized internal fun offlineServiceStopped(token:String,reason:String){
         if(!ownsOffline(token))return
@@ -338,6 +340,7 @@ internal object ModuleInstallOperations {
         installTarget.value=null;completedInstall.value=null;diagnosticOperation.value=null
         activeProgress.value=null;busy.value=true;r540Prefetch.value=true;r540OfflineProgress.value=0
         r540Result.value="";r540Evidence.value="";r540PendingClipboard.value=null;pauseRequested=false;downloadControl=DownloadControl();stopPending.value=false
+        offlineForegroundToken=null
         offlineToken=token
         offlineStopReason="UNREPORTED"
         val partial=linkedMapOf<String,String>()
@@ -349,7 +352,14 @@ internal object ModuleInstallOperations {
         }
         job=scope.launch(start=CoroutineStart.ATOMIC) {
             try {
-                R549CrashJournal.step(app,token,"INPUT_VERIFY")
+                current="FOREGROUND_READY"
+                R549CrashJournal.step(app,token,current)
+                check(withTimeoutOrNull(15_000L){
+                    while(offlineForegroundToken!=token){check(ownsOffline(token));delay(50L)}
+                    true
+                }==true){"R561_FOREGROUND_READY_TIMEOUT"}
+                current="INPUT_VERIFY"
+                R549CrashJournal.step(app,token,current)
                 val stage=R540MigrationStage.reopen(app,stageId)
                 val report=if(integrationOnly)R539DeviceEvidence.runIntegrationOnly(app,stage,onStage={name->
                     current=name;timing.step(name);R549CrashJournal.step(app,token,name)
@@ -417,6 +427,7 @@ internal object ModuleInstallOperations {
                 R549CrashJournal.terminalBestEffort(app,token,"FATAL",e)
                 throw e
             } finally {
+                offlineForegroundToken=null
                 busy.value=false;offlineToken=null
                 activeProgress.value=null;r540Prefetch.value=false;r540OfflineProgress.value=null;stopPending.value=false
             }

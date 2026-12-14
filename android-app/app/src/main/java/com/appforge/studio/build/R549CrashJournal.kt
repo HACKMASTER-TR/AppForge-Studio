@@ -56,6 +56,22 @@ internal object R549CrashJournal {
                 commit(p.edit().putString("service",field(status)))
         }
     }
+    @Synchronized internal fun heartbeat(app:Context,token:String,importance:Int,wakeHeld:Boolean,
+        interactive:Boolean,powerSave:Boolean,batteryExempt:Boolean,notifications:Boolean){
+        val p=prefs(app)
+        if(p.getString("token",null)!=token || p.getString("state",null)!="RUNNING")return
+        commit(p.edit().putLong("heartbeatAt",System.currentTimeMillis()).putInt("heartbeatImportance",importance)
+            .putBoolean("heartbeatWake",wakeHeld).putBoolean("heartbeatInteractive",interactive)
+            .putBoolean("heartbeatPowerSave",powerSave).putBoolean("heartbeatBatteryExempt",batteryExempt)
+            .putBoolean("heartbeatNotifications",notifications))
+    }
+    @Synchronized internal fun taskRemovedBestEffort(app:Context,token:String){
+        runCatching{
+            val p=prefs(app)
+            if(p.getString("token",null)==token && p.getString("state",null)=="RUNNING")
+                commit(p.edit().putLong("taskRemovedAt",System.currentTimeMillis()))
+        }
+    }
     internal fun matchesAttempt(pid:Int,started:Long,exitPid:Int,timestamp:Long):Boolean=
         pid>0 && started>0 && exitPid==pid && timestamp>=started
     private fun reason(code:Int)=when(code){
@@ -85,6 +101,14 @@ internal object R549CrashJournal {
             appendLine("ATTEMPT_STARTED_MS="+started)
             appendLine("LAST_STEP_MS="+p.getLong("stepAt",0))
             appendLine("ATTEMPT_ENDED_MS="+p.getLong("ended",0))
+            appendLine("R561_LAST_HEARTBEAT_MS="+p.getLong("heartbeatAt",0))
+            appendLine("R561_TASK_REMOVED_MS="+p.getLong("taskRemovedAt",0))
+            appendLine("R561_HEARTBEAT_IMPORTANCE="+p.getInt("heartbeatImportance",-1))
+            for((label,key) in listOf("WAKE_HELD" to "heartbeatWake","INTERACTIVE" to "heartbeatInteractive",
+                "POWER_SAVE" to "heartbeatPowerSave","BATTERY_EXEMPT" to "heartbeatBatteryExempt",
+                "NOTIFICATIONS_ENABLED" to "heartbeatNotifications")){
+                appendLine("R561_"+label+"="+if(!p.contains(key))"NOT_RECORDED" else if(p.getBoolean(key,false))"YES" else "NO")
+            }
             appendLine("ERROR_CLASS="+p.getString("error","NOT_RECORDED"))
             appendLine("ERROR_FRAME="+p.getString("frame","NOT_RECORDED"))
             if(Build.VERSION.SDK_INT>=30){

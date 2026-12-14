@@ -698,3 +698,17 @@ test("R560 interrupted recovery preserves original journal and gates partial own
  assert.match(m,/R560InterruptedRecovery.preserve/);
  assert.doesNotMatch(a,/Files.delete|deleteRecursively/);
 });
+
+
+test("R561 foreground handshake and bounded local heartbeat preserve offline ownership",()=>{
+ const screen=read("../OfflineBuildPackScreen.kt"), service=read("../R540OfflineService.kt"), journal=read("R549CrashJournal.kt");
+ assert.match(screen,/while\(offlineForegroundToken!=token\)/);
+ assert.ok(screen.indexOf("R561_FOREGROUND_READY_TIMEOUT")<screen.indexOf("R540MigrationStage.reopen(app,stageId)",screen.indexOf("R561_FOREGROUND_READY_TIMEOUT")));
+ assert.match(service,/acquire\(6\*60\*60\*1000L\)[\s\S]*?offlineServiceReady\(token\)/);
+ assert.match(service,/nextHeartbeat=now\+15_000L/);
+ assert.match(service,/START_NOT_STICKY/);
+ assert.match(service,/onTaskRemoved\(rootIntent:Intent\?\)/);
+ assert.match(journal,/R561_LAST_HEARTBEAT_MS/);
+ assert.match(journal,/R561_TASK_REMOVED_MS/);
+ assert.match(journal,/getString\("token",null\)!=token \|\| p.getString\("state",null\)!="RUNNING"/);
+});
