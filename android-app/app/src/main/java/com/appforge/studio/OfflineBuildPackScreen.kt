@@ -754,6 +754,7 @@ internal object ModuleInstallOperations {
     var r541Retain by rememberSaveable{mutableStateOf(false)}
     var r541History by remember{mutableStateOf<List<String>>(emptyList())}
     var r541HistoryOpen by remember{mutableStateOf(false)}
+    var r554Installing by remember{mutableStateOf(false)}
     val r541Latest=r541History.firstOrNull()
     var r541Pending by rememberSaveable{mutableStateOf<String?>(null)}
     var r541Exporting by remember{mutableStateOf(false)}
@@ -1411,6 +1412,33 @@ internal object ModuleInstallOperations {
                     TextButton(enabled=!busy && !r541Exporting && r541Pending==null,onClick={
                         r541HistoryOpen=false;r541Pending=name;r541Save.launch(name)
                     }){Text("ZIP dışarı aktar")}
+                    for(apkPath in R541ArtifactExport.apkPaths(name))TextButton(
+                        enabled=!busy && !r554Installing && !r541Exporting && r541Pending==null,onClick={
+                        r541HistoryOpen=false;r554Installing=true
+                        scope.launch{
+                            try{
+                                if(!context.packageManager.canRequestPackageInstalls()){
+                                    r541Status="Android ayarlarında AppForge için bilinmeyen uygulama yükleme iznini açın; ardından tekrar seçin."
+                                    context.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                        android.net.Uri.parse("package:"+context.packageName)))
+                                }else{
+                                    val apk=withContext(Dispatchers.IO){
+                                        val job=currentCoroutineContext()
+                                        R554DiagnosticApk.prepare(context,name,apkPath){job.ensureActive()}
+                                    }
+                                    val uri=androidx.core.content.FileProvider.getUriForFile(context,context.packageName+".fileprovider",apk)
+                                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW).apply{
+                                        setDataAndType(uri,"application/vnd.android.package-archive")
+                                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        clipData=android.content.ClipData.newRawUri("AppForge test APK",uri)
+                                    })
+                                    r541Status="APK doğrulandı; Android kurulum ekranı açıldı. Kurulum ve çalışma sonucu henüz doğrulanmadı."
+                                }
+                            }catch(e:CancellationException){throw e}
+                             catch(e:Exception){r541Status="Test APK kurulumu başlatılamadı: "+e.javaClass.simpleName}
+                            finally{r554Installing=false}
+                        }
+                    }){Text(apkPath.substringBefore('/')+" — APK kur")}
                 }
             }
         }},confirmButton={TextButton(onClick={r541HistoryOpen=false}){Text("Kapat")}})

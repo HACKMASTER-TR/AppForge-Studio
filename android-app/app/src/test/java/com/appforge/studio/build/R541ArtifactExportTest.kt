@@ -184,6 +184,19 @@ class R541ArtifactExportTest {
             ZipFile(zip).use{assertEquals(4,it.size())}
         }
     }
+    @Test fun diagnosticExtractionRejectsForeignPathAndVerifiesExactBytes()=fixture{root,dir->
+        val archive=R541ArtifactExport(dir,stage).use{it.publish(fill(root,it))}
+        val path="EXPO_REACT_NATIVE/r88-output.apk"
+        val target=File(root,"extracted.apk")
+        assertTrue(path in R541ArtifactExport.apkPaths(archive.name))
+        assertThrows(IllegalArgumentException::class.java){
+            R541ArtifactExport.extractApk(root,archive.name,"../r88-output.apk",target)
+        }
+        assertFalse(target.exists())
+        assertEquals(sha(File(root,path)),R541ArtifactExport.extractApk(root,archive.name,path,target))
+        assertEquals(path,target.readText())
+        assertThrows(IllegalArgumentException::class.java){R541ArtifactExport.extractApk(root,archive.name,path,target)}
+    }
     @Test fun historyKeepsBothArchivesAndIgnoresUnrecognizedFiles()=fixture{root,dir->
         val first=R541ArtifactExport(dir,stage).use{it.publish(fill(root,it))}
         val second=R541ArtifactExport(dir,stage).use{it.publish(fill(root,it))}

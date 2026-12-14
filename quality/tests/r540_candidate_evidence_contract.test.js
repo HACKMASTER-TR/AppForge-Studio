@@ -545,3 +545,15 @@ test("R554 retained archive history uses the same constrained resolver and readb
  assert.match(s,/R541ArtifactExport.history\(context.noBackupFilesDir\)/);
  assert.match(s,/r541Pending=name;r541Save.launch\(name\)/);
 });
+
+
+test("R554 diagnostic installation verifies local archive before explicit Android handoff",()=>{
+ const a=read("R541ArtifactExport.kt"), h=read("R554DiagnosticApk.kt"), s=read("../OfflineBuildPackScreen.kt");
+ assert.match(a,/require\(path in apkPaths\(name\)\)/);
+ assert.match(a,/verifyPrepared\(archive,proof,report,checkpoint\)/);
+ assert.match(h,/ApkVerifier.Builder\(temp\)/);
+ assert.match(h,/info.packageName!=app.packageName/);
+ assert.match(s,/FLAG_GRANT_READ_URI_PERMISSION/);
+ assert.match(s,/canRequestPackageInstalls\(\)/);
+ assert.doesNotMatch(h,/\.select\(|\.rollback\(|recordEvidence\(/);
+});

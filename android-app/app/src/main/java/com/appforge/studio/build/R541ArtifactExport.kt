@@ -125,6 +125,73 @@ internal class R541ArtifactExport(private val root:File,private val stage:String
             .mapNotNull{runCatching{resolve(noBackup,it.name)}.getOrNull()}
             .sortedWith(compareByDescending<File>{it.lastModified()}.thenByDescending{it.name})
         fun latest(noBackup:File):File?=history(noBackup).firstOrNull()
+        private fun archivePaths(name:String):Set<String>{
+            require(name.matches(namePattern))
+            return expected.keys.filter{
+                when{
+                    name.startsWith("R541-expo-")->it.startsWith("EXPO_REACT_NATIVE/")
+                    name.startsWith("R541-python-")->it.startsWith("PYTHON_ANDROID/")
+                    name.startsWith("R541-target-")->it.startsWith("NODE_WEB/") || it.startsWith("RUST_ANDROID_NDK/")
+                    else->true
+                }
+            }.toSet()
+        }
+        fun apkPaths(name:String):List<String> = archivePaths(name).filter{it.endsWith(".apk")}.sorted()
+        /** Only locally retained fixed fixtures. Never extract arbitrary ZIP paths.
+         * Recheck all archive bytes and the selected report proof before handing
+         * an APK to the caller; Android signature and installer checks are separate. */
+        internal fun extractApk(noBackup:File,name:String,path:String,destination:File,checkpoint:()->Unit={}):String{
+            require(path in apkPaths(name))
+            val archive=resolve(noBackup,name)
+            RecoveryPathAnchor.check(destination)
+            require(!Files.exists(destination.toPath(),LinkOption.NOFOLLOW_LINKS))
+            val allowed=archivePaths(name)
+            val (proof,report)=java.util.zip.ZipFile(archive).use{zip->
+                fun text(entry:String):String{
+                    val e=requireNotNull(zip.getEntry(entry))
+                    require(!e.isDirectory && e.size in 1..2L*1024*1024)
+                    return zip.getInputStream(e).use{input->
+                        val bytes=input.readNBytes(e.size.toInt())
+                        require(bytes.size.toLong()==e.size && input.read()==-1)
+                        bytes.toString(Charsets.UTF_8)
+                    }
+                }
+                val rows=linkedMapOf<String,Pair<Long,String>>()
+                for(line in text("SHA256SUMS").lineSequence().filter{it.isNotEmpty()}){
+                    require(line.length>66 && line.substring(64,66)=="  ")
+                    val hash=line.take(64);val key=line.substring(66)
+                    require(hashPattern.matches(hash) && key in allowed && key !in rows)
+                    val e=requireNotNull(zip.getEntry(key))
+                    require(!e.isDirectory && e.size in 1..MAX_FILE)
+                    rows[key]=e.size to hash
+                }
+                require(rows.keys==allowed)
+                rows.toMap() to text("build-evidence.txt")
+            }
+            verifyPrepared(archive,proof,report,checkpoint)
+            require(report.lineSequence().count{it=="R540_ACTIVATION=NOT_AUTHORIZED"}==1)
+            require(report.lineSequence().count{it=="PHYSICAL_ARTIFACT_EXECUTION=NOT_RUN"}==1)
+            val (size,hash)=proof.getValue(path)
+            val owner=path.substringBefore('/');val filename=path.substringAfter('/')
+            val evidence=if(filename in setOf("r541-node-android.apk","r541-rust-jni.apk"))
+                "R541_INTEGRATION_ARTIFACT="+path+" BYTES="+size+" SHA256="+hash
+                else "ARTIFACT="+filename+" BYTES="+size+" SHA256="+hash
+            require(if(evidence.startsWith("R541_"))report.lineSequence().count{it==evidence}==1
+                else report.lineSequence().count{it.startsWith(owner+" PROJECT=PASS ") &&
+                    (it.endsWith(evidence) || it.contains(evidence+" "))}==1){"R554_INSTALL_REPORT_MISMATCH"}
+            try{
+                java.util.zip.ZipFile(archive).use{zip->
+                    val entry=requireNotNull(zip.getEntry(path))
+                    require(entry.size==size)
+                    Files.newOutputStream(destination.toPath(),java.nio.file.StandardOpenOption.CREATE_NEW,
+                        java.nio.file.StandardOpenOption.WRITE).use{out->
+                        require(zip.getInputStream(entry).use{transfer(it,out,size,checkpoint)}==hash)
+                    }
+                }
+                require(destination.length()==size && destination.inputStream().use{digest(it,size,checkpoint)}==hash)
+                return hash
+            }catch(e:Exception){Files.deleteIfExists(destination.toPath());throw e}
+        }
         /** Independent closed-ZIP verification against in-memory build evidence.
          * It is not a signer, physical execution or activation credential. */
         internal fun verifyPrepared(file:File,proof:Map<String,Pair<Long,String>>,report:String,checkpoint:()->Unit={}){
