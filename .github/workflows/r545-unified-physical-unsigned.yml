@@ -369,3 +369,5 @@ jobs:
 # R568 regression contracts and namespace-safe new APK archive UI integration.
 
 # R568 archive namespace display name contract fix.
+
+# R569 real fixed Node/Rust web handoff and Android/Windows payload validation.

@@ -689,6 +689,34 @@ internal object WindowsPortableExePackager {
         }
     }
 
+    /** Verify the exact bounded local-site ZIP inside the portable payload.
+     * The existing footer parser also handles an Authenticode boundary. */
+    internal fun verifyWebPayload(file:File,proof:R542WebHandoff.Proof,checkpoint:()->Unit={}){
+        val length=readVerifiedPayloadLength(file)
+        RandomAccessFile(file,"r").use{raf->
+            val footer=portablePayloadFooterEnd(raf,portablePayloadLogicalEnd(raf))
+            val start=footer-8L-FOOTER_MAGIC.size-length
+            raf.seek(start+PAYLOAD_MAGIC.size)
+            val manifest=raf.readInt()
+            require(manifest in 1..MAX_MANIFEST_BYTES && length>12L+manifest)
+            raf.seek(start+12L+manifest)
+            val bytes=length-12L-manifest
+            require(bytes in 1..32L*1024*1024)
+            val parent=RecoveryPathAnchor.androidPlatformPath(requireNotNull(file.parentFile));RecoveryPathAnchor.check(parent)
+            val temporary=java.nio.file.Files.createTempFile(parent.toPath(),".r569-overlay-",".zip")
+            try{
+                java.nio.file.Files.newOutputStream(temporary).use{out->
+                    val buffer=ByteArray(65536);var left=bytes
+                    while(left>0){
+                        checkpoint();val n=raf.read(buffer,0,minOf(left,buffer.size.toLong()).toInt())
+                        require(n>0);out.write(buffer,0,n);left-=n
+                    }
+                }
+                R542WebHandoff.verifyArchive(temporary.toFile(),"",proof,checkpoint)
+            }finally{java.nio.file.Files.deleteIfExists(temporary)}
+        }
+    }
+
     private fun readVerifiedPayloadLength(
         file: File
     ): Long {

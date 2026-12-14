@@ -8,6 +8,7 @@ import android.net.NetworkRequest
 import android.os.PowerManager
 import android.os.SystemClock
 import com.appforge.studio.BuildConfig
+import java.nio.file.Files
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
@@ -56,24 +57,34 @@ internal object R566ParallelProbe {
             val tasks=listOf(
                 R564Orchestration.Task("node",OfflineModuleId.NODE_WEB,emptySet(),768,2048,setOf("node-root")),
                 R564Orchestration.Task("rust",OfflineModuleId.RUST,emptySet(),768,2048,setOf("rust-root")))
+            var integrationRows=emptyList<String>()
             val result=BuildModuleUsage.mutationLease().use{
                 R549ScratchLifecycle.requireNoDiagnosticScratch(app)
                 stage.requireUnselected(app)
                 RuntimeMutationLock.acquire(requireNotNull(stage.checkedHome(app).parentFile)).use{
-                    R565TaskExecutor.run(tasks,R564Orchestration.Profile.BALANCED,{offline();budget(app)}){t->
+                    val root=Files.createTempDirectory(RecoveryPathAnchor.checkedAndroidPath(app.cacheDir).toPath(),"r569-web-").toFile()
+                    try{
+                    val execution=R565TaskExecutor.run(tasks,R564Orchestration.Profile.BALANCED,{offline();budget(app)}){t->
                         withContext(Dispatchers.IO){
                             offline()
                             progress("BUILD_"+t.owner.name)
                             val started=SystemClock.elapsedRealtime()
                             try{
                                 val report=R88ProjectMatrix.run(app,canceled=::offline,selected=setOf(t.owner),
-                                    strictOffline=true,migrationStage=stage,recordCompilerTail=false)
+                                    strictOffline=true,migrationStage=stage,recordCompilerTail=false,
+                                    onArtifact={owner,file,size,sha->R569WebIntegration.capture(root,owner,file,size,sha,::offline)})
                                 rows[t.id]=report
                                 offline()
                                 report.lineSequence().any{it.startsWith(t.owner.name+" PROJECT=PASS ORIGINAL_SEAL=PASS ")}
                             }finally{times[t.id]=started to SystemClock.elapsedRealtime()}
                         }
                     }
+                    if(execution.state==R565TaskExecutor.State.COMPLETE){
+                        offline()
+                        integrationRows=R569WebIntegration.build(app,stage,root,::offline,progress)
+                    }
+                    execution
+                    }finally{require(root.deleteRecursively()){"R569_TEMP_CLEANUP"}}
                 }
             }
             offline()
@@ -89,6 +100,8 @@ internal object R566ParallelProbe {
                     times[t.id]?.let{appendLine("R566_INTERVAL="+t.id+" "+it.first+" "+it.second)}
                     rows[t.id]?.let{append(it);appendLine()}
                 }
+                appendLine("R569_WEB_INTEGRATION="+(if(integrationRows.isNotEmpty())"PASS" else "NOT_RUN"))
+                integrationRows.forEach{appendLine(it)}
                 appendLine("R566_HISTORICAL_POSTCHECK=PASS")
                 appendLine("R566_CURRENT_APK_ACCEPTANCE=NOT_RUN")
                 appendLine("R566_NORMAL_PROJECT_DISPATCH=NOT_RUN")

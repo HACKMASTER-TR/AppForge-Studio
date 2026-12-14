@@ -1646,7 +1646,7 @@ internal object ModuleInstallOperations {
                 }){Text("R566 önizlenen karantinayı tasfiye et")}
                 TextButton(enabled=!busy && !preparing,onClick={
                     r540Confirm=false;ModuleInstallOperations.startR566Batch(context,"PARALLEL")
-                }){Text("R566 çevrimdışı Node + Rust paralel denemesi")}
+                }){Text("R569 Node + Rust paralel ve Android/Windows entegrasyon testi")}
             }
             if(r540Selected==R564StorageAudit.STAGE)TextButton(enabled=!busy && !preparing,onClick={
                 r540Confirm=false;r565CompressConfirm=true

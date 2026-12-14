@@ -1,0 +1,3 @@
+# R569 real Node/Rust and Android/Windows web handoff
+
+The existing two-owner diagnostic captures newly generated Node HTML and Rust WASM, runs the Rust export in the pinned Node engine and requires integer 42. Then packages a common HTML/WASM site in Fast HTML Android and Windows Portable, verifies exact payload hashes, and preserves historical inputs. The browser/Windows executable itself is not run, and outputs are temporary; no runtime or user-project integration is claimed. Windows is last. The production queue, donor retirement and sealed-root CAS migration remain blocked on safe migration design and physical evidence.
