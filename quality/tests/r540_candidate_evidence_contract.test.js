@@ -674,3 +674,14 @@ test("R558 retirement review never deletes or weakens quarantine and protects do
  assert.doesNotMatch(a,/Files.delete|Files.move|\.select\(|\.rollback\(/);
  assert.match(s,/startR558RetirementReview\(context,keep\)/);
 });
+
+
+test("R559 acceptance checkpoint binds current full matrix and export to actual UID storage without authorization",()=>{
+ const a=read("R559AcceptanceCheckpoint.kt");
+ assert.match(a,/stage.reviewBuildEvidence\(app,check\)/);
+ assert.match(a,/R541ArtifactExport.verifyPrepared\(archive,proof,report,check\)/);
+ assert.match(a,/R553StorageOptimization.appSize\(app\)/);
+ assert.match(a,/R559_ANDROID_RUNTIME=NOT_VERIFIED/);
+ assert.match(a,/R559_RETIREMENT_AUTHORIZED=NO/);
+ assert.doesNotMatch(a,/Files.delete|Files.move|\.select\(|\.rollback\(/);
+});

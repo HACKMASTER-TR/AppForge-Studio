@@ -596,6 +596,35 @@ internal object ModuleInstallOperations {
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
+    @Synchronized fun startR559AcceptanceCheckpoint(context:android.content.Context,keep:String){
+        if(busy.value || !BuildConfig.DEBUG)return
+        val app=context.applicationContext
+        r540Timing=R540OperationTiming("ACCEPTANCE_CHECKPOINT",android.os.SystemClock::elapsedRealtime)
+        startedAt.value=android.os.SystemClock.elapsedRealtime()
+        installTarget.value=null;completedInstall.value=null;diagnosticOperation.value=null
+        activeProgress.value=null;busy.value=true;r540Prefetch.value=true;r540OfflineProgress.value=null
+        r540Result.value="Aday kabul kanıtı doğrulanıyor";r540Evidence.value="";r540PendingClipboard.value=null
+        pauseRequested=false;downloadControl=DownloadControl();stopPending.value=false
+        job=scope.launch(start=CoroutineStart.ATOMIC){
+            try{
+                val coroutine=currentCoroutineContext()
+                val report=R559AcceptanceCheckpoint.run(app,keep,
+                    check={coroutine.ensureActive();downloadControl.checkpoint()},
+                    progress={r540Result.value="Kabul kontrolü • "+it})
+                publishR540Report(report)
+                r540Result.value="Kabul kontrolü tamamlandı • Fiziksel çalıştırma ayrı"
+            }catch(e:CancellationException){
+                publishR540Report("R559_ACCEPTANCE_CHECKPOINT=CANCELED\nDELETE=NO\nPRODUCTION_ACTIVATION=NO")
+                r540Result.value="Kabul kontrolü durduruldu"
+            }catch(e:Exception){
+                r540Failure(app,"ACCEPTANCE_CHECKPOINT",null,e)
+            }finally{
+                busy.value=false;r540Prefetch.value=false;r540OfflineProgress.value=null;stopPending.value=false
+            }
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Synchronized fun startR553StorageOptimization(context:android.content.Context){
         if(busy.value || !BuildConfig.DEBUG)return
         val app=context.applicationContext
@@ -1482,6 +1511,11 @@ internal object ModuleInstallOperations {
                 r540Confirm=false
                 ModuleInstallOperations.startR558RetirementReview(context,keep)
             }){Text("Eski aday ve karantina tasfiye incelemesi — silme yok")}
+            if(r540Selected!=null)TextButton(enabled=!busy && !preparing,onClick={
+                val keep=requireNotNull(r540Selected)
+                r540Confirm=false
+                ModuleInstallOperations.startR559AcceptanceCheckpoint(context,keep)
+            }){Text("6 GB kabul kontrolü — tam matris ve 15 çıktı doğrulaması")}
             TextButton(enabled=!busy && !preparing,onClick={
                 r540Confirm=false
                 ModuleInstallOperations.startR553VerityProbe(context)

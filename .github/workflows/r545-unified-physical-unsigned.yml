@@ -350,3 +350,5 @@ jobs:
 # R557 explicit bounded storage-migration candidate and storage policy identity.
 
 # R558 read-only retirement and quarantine footprint review with protected references.
+
+# R559 current matrix, 15-output archive and actual application storage acceptance checkpoint.

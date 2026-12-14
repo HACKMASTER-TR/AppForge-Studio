@@ -1,0 +1,3 @@
+# R559 acceptance checkpoint
+
+Read-only current APK-bound full matrix revalidation, exact latest full stage archive against stored evidence and all 15 SHA-256/CRC checks, measured Android UID app+data before and after, target status independent of build PASS. No inferred physical savings, no automatic execution, retirement or activation. Six Android and two Windows observations still require physical hosts and the independent r548 verifier. The archive selection is latest full export for the selected stage; stale or corrupt reports fail closed. Preserve existing stage and selection metadata. Freeze this revision for CI and physical acceptance, not a release. CI pending.
