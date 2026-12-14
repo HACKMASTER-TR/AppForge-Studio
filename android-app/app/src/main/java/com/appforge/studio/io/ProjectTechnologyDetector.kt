@@ -16,17 +16,37 @@ object ProjectTechnologyDetector {
     private const val MAX_DEPTH = 20
     private const val MAX_FILES = 5_000
 
-    private fun files(root: File): List<File> =
-        root.walkTopDown()
-            .maxDepth(MAX_DEPTH)
-            .filter { it.isFile }
-            .take(MAX_FILES)
-            .toList()
+    private val ignoredTrees=setOf(".git","node_modules",".gradle","target",".venv","venv","__pycache__")
+    /** Bounded and no-follow. A partial scan cannot prove a build-ready route. */
+    internal fun scan(root:File):List<File>{
+        val result=ArrayList<File>()
+        val nf=java.nio.file.LinkOption.NOFOLLOW_LINKS
+        require(java.nio.file.Files.isDirectory(root.toPath(),nf))
+        require(!java.nio.file.Files.isSymbolicLink(root.toPath()))
+        var entries=0
+        java.nio.file.Files.walkFileTree(root.toPath(),emptySet<java.nio.file.FileVisitOption>(),MAX_DEPTH,
+            object:java.nio.file.SimpleFileVisitor<java.nio.file.Path>(){
+                override fun preVisitDirectory(dir:java.nio.file.Path,attrs:java.nio.file.attribute.BasicFileAttributes):java.nio.file.FileVisitResult{
+                    require(++entries<=MAX_FILES*4){"R570_DISCOVERY_ENTRY_LIMIT"}
+                    if(dir!=root.toPath() && dir.fileName.toString() in ignoredTrees)return java.nio.file.FileVisitResult.SKIP_SUBTREE
+                    return java.nio.file.FileVisitResult.CONTINUE
+                }
+                override fun visitFile(file:java.nio.file.Path,attrs:java.nio.file.attribute.BasicFileAttributes):java.nio.file.FileVisitResult{
+                    require(++entries<=MAX_FILES*4){"R570_DISCOVERY_ENTRY_LIMIT"}
+                    if(attrs.isRegularFile){
+                        require(result.size<MAX_FILES){"R570_DISCOVERY_FILE_LIMIT"}
+                        result.add(file.toFile())
+                    }
+                    return java.nio.file.FileVisitResult.CONTINUE
+                }
+            })
+        return result.sortedBy{it.relativeTo(root).invariantSeparatorsPath}
+    }
 
     private fun text(file: File?): String =
         if (
             file == null ||
-            !file.isFile ||
+            !java.nio.file.Files.isRegularFile(file.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS) ||
             file.length() > 2L * 1024L * 1024L
         ) {
             ""
@@ -56,7 +76,7 @@ object ProjectTechnologyDetector {
     }.getOrDefault(false)
 
     fun detect(root: File): ProjectTechnologyInfo {
-        if (!root.exists() || !root.isDirectory) {
+        if (!java.nio.file.Files.isDirectory(root.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
             return unknown("Proje klasörü bulunamadı.")
         }
 
@@ -84,15 +104,12 @@ object ProjectTechnologyDetector {
                 "appforge.universal.json"
             )
 
-        if (universalManifest.isFile) {
-            val manifest =
-                runCatching {
-                    JSONObject(
-                        universalManifest.readText(
-                            Charsets.UTF_8
-                        )
-                    )
-                }.getOrNull()
+        if (java.nio.file.Files.exists(universalManifest.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            val manifest = runCatching{
+                require(java.nio.file.Files.isRegularFile(universalManifest.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS) &&
+                    universalManifest.length() in 1..2L*1024L*1024L)
+                JSONObject(universalManifest.readText(Charsets.UTF_8))
+            }.getOrNull()
 
             if (
                 manifest?.optString(
@@ -161,11 +178,11 @@ object ProjectTechnologyDetector {
         }
 
 
-        val all = files(root)
+        val all = runCatching{scan(root)}.getOrElse{return unknown("Proje taraması güvenli biçimde tamamlanamadı.")}
         val byName = all.groupBy { it.name.lowercase() }
 
         fun first(name: String): File? =
-            byName[name.lowercase()]?.firstOrNull()
+            byName[name.lowercase()]?.let{matches->matches.firstOrNull{it.parentFile==root}?:matches.firstOrNull()}
 
         fun has(name: String): Boolean =
             first(name) != null

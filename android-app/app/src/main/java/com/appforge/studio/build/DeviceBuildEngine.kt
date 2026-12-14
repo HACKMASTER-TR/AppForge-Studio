@@ -128,11 +128,26 @@ object DeviceBuildEngine {
 
         executor.execute {
             var workerFailure:String?=null
+            var resourceLease:java.io.Closeable?=null
             val workerStarted=System.nanoTime()
             state.journal?.stage("worker-start")
             try {
                 checkCancelled(state)
                 val app=context.applicationContext
+                // Normal debug workers now share a conservative resource gate.
+                // Preparation owns a distinct exclusive permit; do not wait on itself.
+                if(com.appforge.studio.BuildConfig.DEBUG && android.os.Build.VERSION.SDK_INT>=29 && preparationPermit==null){
+                    val fast=FastHtmlApkPolicy.isCandidate(effectiveDraft)
+                    val request=R570BuildAdmission.Request(id,fast,exclusive=candidateStageId!=null)
+                    val began=System.nanoTime()
+                    resourceLease=R570BuildAdmission.acquire(app,request,{checkCancelled(state)}){
+                        state.journal?.stage("resource-queued")
+                        advanceProgress(state,1,"Kaynak ve motor sırası bekleniyor")
+                    }
+                    state.journal?.stage("resource-admitted")
+                    state.logs.add("R570_RESOURCE_ADMISSION=PASS WAIT_MS="+((System.nanoTime()-began)/1_000_000L))
+                    checkCancelled(state)
+                }
                 if(candidateStageId!=null){
                     runBlocking{runCandidateNormal(app,effectiveDraft,state,candidateStageId)}
                     return@execute
@@ -225,6 +240,8 @@ object DeviceBuildEngine {
                     state.logs.add("R516_WORKSPACE_CLEANUP="+(if(cleaned)"PASS" else "PRESERVED")+" MS="+((System.nanoTime()-started)/1_000_000L))
                     state.journal?.stageResult("workspace-cleanup",((System.nanoTime()-started)/1_000_000L),if(cleaned)0 else 1,false)
                 }
+                try { resourceLease?.close() }
+                catch(t:Throwable) { workerFailure=workerFailure ?: ("Kaynak sırası kapatılamadı: "+(t.message?:t.javaClass.simpleName)) }
                 try { moduleLease.close() }
                 catch(t:Throwable) { workerFailure=workerFailure ?: ("Derleme ortamı kapatılamadı: "+(t.message?:t.javaClass.simpleName)) }
                 finally {

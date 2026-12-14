@@ -19,6 +19,10 @@ import kotlinx.coroutines.*
     LaunchedEffect(draft,preparing){preparedNodeRust=withContext(Dispatchers.IO){RustProjectPolicy.canPrepareEngineDependencies(draft)}}
     if(RustProjectPolicy.hasRust(draft) && !preparedNodeRust){RustProjectPreparationCard(draft,onPrepared,autoContinue);return}
     var plan by remember(draft){mutableStateOf<ProjectDependencyPlan?>(null)}
+    var enginePlan by remember(draft){mutableStateOf<OfflineModulePlan?>(null)}
+    LaunchedEffect(draft,preparing){
+        enginePlan=withContext(Dispatchers.IO){runCatching{OfflineModules.forProject(draft)}.getOrNull()}
+    }
     var info by remember{mutableStateOf("")};var ready by remember{mutableStateOf(false)}
     var confirmation by remember{mutableStateOf<Boolean?>(null)};var trusted by remember{mutableStateOf(false)}
     val transfer by ProjectDependencyPreparation.transfer.collectAsState()
@@ -31,6 +35,11 @@ import kotlinx.coroutines.*
     OutlinedCard(Modifier.fillMaxWidth()){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         Text("Proje bağımlılıklarını hazırla",style=MaterialTheme.typography.titleMedium)
         Text("Araç paketi hazır olması proje cache'i hazır demek değildir.")
+        enginePlan?.let{p->
+            Text("Gerekli motorlar: "+p.modules.joinToString(" → "){it.name})
+            p.error?.let{Text(it)}
+            Text("Bu sıra araç bağımlılığıdır; paralel çalıştırma veya fiziksel kabul kanıtı değildir.",style=MaterialTheme.typography.bodySmall)
+        }
         plan?.let{p->Text("Motor: ${p.engine} • ${p.manifests.size} manifest • ${p.dependencies.size} kilitli kayıt")
             Text("İndirme: Boyut bilinmiyor; Maven/npm/SDK alt işlemlerinde doğrulanmış toplam yok.")
             p.dependencies.take(8).forEach{Text(it)};p.blockers.forEach{Text(it)}
