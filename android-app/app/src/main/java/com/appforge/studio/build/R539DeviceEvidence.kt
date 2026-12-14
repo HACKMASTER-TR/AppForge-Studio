@@ -423,7 +423,7 @@ internal object R539DeviceEvidence {
     }
 
     /** Focused SDK58 acceptance. No full matrix record or activation authority.
-     * Outputs remain disposable; the full acceptance owns the 15-output archive. */
+     * Retain only the two fixed Expo outputs; full acceptance still owns the 15-output archive. */
     internal suspend fun runExpoOnly(context:Context,stage:R540MigrationStage,
         onStage:(String)->Unit,onResult:(OfflineModuleId,String)->Unit,checkpoint:()->Unit,
         progress:(Int,Int)->Unit):String {
@@ -454,23 +454,38 @@ internal object R539DeviceEvidence {
                 }
                 onStage("TARGET_INPUT_VERIFY")
                 val before=inputs()
-                val report=StringBuilder("APPFORGE_R547_TARGETED_EXPO_V1\nR540_STAGE="+stage.checkedHome(app).name+"\n")
-                report.append(R88ProjectMatrix.run(app,canceled=::offline,selected=setOf(target),strictOffline=true,
-                    migrationStage=stage,onStage={onStage("BUILD_"+it.name)},onResult=onResult){done,_->progress(done*7,10)})
-                onStage("TARGET_FINAL_INPUT_VERIFY")
-                val after=inputs()
-                require(before==after){"R541_TARGET_INPUT_CHANGED"}
-                stage.requireUnselected(app)
-                after.toSortedMap().forEach{(key,value)->report.appendLine("R541_TARGET_INPUT_"+key+"="+value)}
-                report.appendLine("R541_TARGET_ROOTS_UNCHANGED=PASS")
-                val passed=report.lineSequence().count{it.startsWith("EXPO_REACT_NATIVE PROJECT=PASS ")}==1
-                report.appendLine("R547_EXPO_BUILD="+(if(passed)"PASS" else "FAIL"))
-                report.appendLine("R540_BUILD_MATRIX=NOT_RUN")
-                report.appendLine("PHYSICAL_ARTIFACT_EXECUTION=NOT_RUN")
-                report.appendLine("R540_STABLE_CLOSURE=NOT_VERIFIED")
-                report.appendLine("R540_ACTIVATION=NOT_AUTHORIZED")
-                progress(10,10)
-                report.toString()
+                R541ArtifactExport(R541ArtifactExport.directory(app.noBackupFilesDir),stage.checkedHome(app).name,::offline,expoOnly=true).use{export->
+                    val report=StringBuilder("APPFORGE_R547_TARGETED_EXPO_V1\nR540_STAGE="+stage.checkedHome(app).name+"\n")
+                    report.append(R88ProjectMatrix.run(app,canceled=::offline,selected=setOf(target),strictOffline=true,
+                        migrationStage=stage,onStage={onStage("BUILD_"+it.name)},onResult=onResult,
+                        onArtifact={owner,file,size,sha->
+                            require(owner==target)
+                            if(file.extension=="apk")require(com.android.apksig.ApkVerifier.Builder(file).build().verify().isVerified){"R554_EXPO_APK_SIGNATURE"}
+                            export.add(owner,file,size,sha)
+                        }){done,_->progress(done*7,10)})
+                    onStage("TARGET_FINAL_INPUT_VERIFY")
+                    val after=inputs()
+                    require(before==after){"R541_TARGET_INPUT_CHANGED"}
+                    stage.requireUnselected(app)
+                    after.toSortedMap().forEach{(key,value)->report.appendLine("R541_TARGET_INPUT_"+key+"="+value)}
+                    report.appendLine("R541_TARGET_ROOTS_UNCHANGED=PASS")
+                    val passed=report.lineSequence().count{it.startsWith("EXPO_REACT_NATIVE PROJECT=PASS ")}==1
+                    report.appendLine("R547_EXPO_BUILD="+(if(passed)"PASS" else "FAIL"))
+                    report.appendLine("R540_BUILD_MATRIX=NOT_RUN")
+                    report.appendLine("PHYSICAL_ARTIFACT_EXECUTION=NOT_RUN")
+                    report.appendLine("R540_STABLE_CLOSURE=NOT_VERIFIED")
+                    report.appendLine("R540_ACTIVATION=NOT_AUTHORIZED")
+                    if(passed){
+                        onStage("ARTIFACT_EXPORT")
+                        val archive=export.publish(report.toString())
+                        report.appendLine("R541_EXPORT=READY")
+                        report.appendLine("R548_EXPORT_READBACK=PASS")
+                        report.appendLine("R541_EXPORT_FILE="+archive.name)
+                        report.appendLine("R541_EXPORT_BYTES="+archive.length())
+                        progress(10,10)
+                    }
+                    report.toString()
+                }
             }
         }finally{networks.unregisterNetworkCallback(callback)}
     }

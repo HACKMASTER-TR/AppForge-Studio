@@ -1,0 +1,3 @@
+# R554 targeted Expo export
+
+The v203 targeted Expo run used a disposable scratch root and did not retain outputs. Add a separate R541-expo archive for the fixed Expo APK and AAB. Both are captured before scratch cleanup, APK signature validity is checked, report hashes are bound to the closed ZIP and input roots are independently rechecked before publication. The existing latest ZIP picker recognizes the Expo archive. No physical execution, signer pin, full matrix, or activation is inferred. Existing Python, integration and complete matrix exports remain independent. CI and physical acceptance pending; prior disposable outputs are not recovered. Direct install and artifact history, storage compaction and quarantine disposition remain separate work.

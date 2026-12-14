@@ -521,3 +521,15 @@ test('R553 completed resume and mixed install skip avoid an extra donor content 
  assert.doesNotMatch(skip,/stableDigest\(/);
  assert.match(s,/if\(referencedOwners.isNotEmpty\(\)\)require\(candidate.verifyMixed/);
 });
+
+
+test("R554 targeted Expo retains exactly its own audited outputs without promotion",()=>{
+ const a=read("R541ArtifactExport.kt"), e=read("R539DeviceEvidence.kt");
+ const block=e.slice(e.indexOf("internal suspend fun runExpoOnly"),e.indexOf("internal suspend fun runIntegrationOnly"));
+ assert.match(a,/if\(expoOnly\)expected.filterKeys\{it.startsWith\("EXPO_REACT_NATIVE\/"\)\}/);
+ assert.match(block,/expoOnly=true/);
+ assert.match(block,/onArtifact=\{owner,file,size,sha->[\s\S]*?require\(owner==target\)[\s\S]*?export.add\(owner,file,size,sha\)/);
+ assert.match(block,/require\(before==after\)[\s\S]*?R540_ACTIVATION=NOT_AUTHORIZED[\s\S]*?export.publish\(report.toString\(\)\)/);
+ assert.match(block,/R541_EXPORT=READY/);
+ assert.doesNotMatch(block,/recordEvidence\(|R540_BUILD_MATRIX=PASS/);
+});
