@@ -41,8 +41,9 @@ internal object R549ToolProjection {
     }
     internal fun eligible(relative:String,e:RuntimeGenerationStore.Entry):Boolean {
         val minimum=if(e.executable)MIN_EXECUTABLE else MIN
-        if(e.kind!="file" || e.size !in minimum..MAX || !sha.matches(e.digest))return false
+        if(e.kind!="file" || e.size !in 1..MAX || !sha.matches(e.digest))return false
         if(R549UbuntuContent.eligible(relative,e))return true
+        if(e.size<minimum)return false
         if(R555NpmContent.eligible(relative,e))return true
         if(R259ReviewedTools.category(relative,e.digest,e.size)==null)return false
         val base="opt/appforge-device/"

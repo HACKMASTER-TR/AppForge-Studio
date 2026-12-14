@@ -549,7 +549,7 @@ internal object ModuleInstallOperations {
                 val coroutine=currentCoroutineContext()
                 val report=R555SharedEnginePlan.run(app,
                     check={coroutine.ensureActive();downloadControl.checkpoint()},
-                    progress={r540Result.value="Ortak motor • "+it"})
+                    progress={r540Result.value="Ortak motor • "+it})
                 publishR540Report(report)
                 r540Result.value="Ortak motor planı tamamlandı • Dosyalar değiştirilmedi"
             }catch(e:CancellationException){

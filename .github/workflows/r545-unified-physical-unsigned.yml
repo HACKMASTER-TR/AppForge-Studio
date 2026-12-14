@@ -332,3 +332,5 @@ jobs:
 # R555 verified cross-engine shared content census and planner regressions.
 
 # R555 shared npm content-addressed payloads in fresh candidate projection.
+
+# R555 planner Kotlin fix and reversible Ubuntu package payload coverage.

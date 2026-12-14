@@ -5,14 +5,23 @@ import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Paths
 
-/** Narrow Ubuntu payload policy. No dynamic runtime, executables, package
+/** Ubuntu package payload policy. No executable files, loader, package
  * databases, config, links or writable shared mounts. Compact roots are never
- * executed; every admitted payload is restored into a private diagnostic copy. */
+ * executed; every admitted payload is restored into a private diagnostic copy.
+ * Versioned library bytes are admitted only if the caller excludes all aliases
+ * and protected witnesses; this is not a shared executable runtime. */
 internal object R549UbuntuContent {
     private val part=Regex("[A-Za-z0-9_.+@=-]{1,180}")
     internal fun eligible(path:String,e:RuntimeGenerationStore.Entry):Boolean{
-        if(e.kind!="file" || e.executable || e.size<32L*1024 ||
+        if(e.kind!="file" || e.executable || e.size<4096L ||
             path.split('/').any{!part.matches(it) || it=="." || it==".." || it.startsWith(".")})return false
+        // Header payloads only. Exclude directories, generated caches and metadata.
+        if(path.matches(Regex("usr/include/([A-Za-z0-9_+.-]+/)*[A-Za-z0-9_+.-]+[.](h|hh|hpp|hxx|inc)")))return true
+        if(e.size<32L*1024)return false
+        // A versioned, non-executable library is eligible only for reversible
+        // byte storage. Guest symlinks and loader/witness targets stay private.
+        if(path.matches(Regex("usr/lib/aarch64-linux-gnu/lib[A-Za-z0-9_+.-]+[.]so[.][0-9]+([.][0-9]+)*")))return true
+        if(path.matches(Regex("usr/lib/llvm-[0-9]+/lib/lib[A-Za-z0-9_+.-]+[.]a")))return true
         return path.matches(Regex("usr/lib/aarch64-linux-gnu/([A-Za-z0-9_+.-]+/)*lib[A-Za-z0-9_+.-]+[.]a")) ||
             path.matches(Regex("usr/share/locale/[A-Za-z0-9_+@.-]+/LC_MESSAGES/[A-Za-z0-9_+.-]+[.]mo")) ||
             path.matches(Regex("usr/share/(doc|man)/[A-Za-z0-9_+./@=-]+[.]gz"))

@@ -201,6 +201,45 @@ class R549ToolProjectionTest {
             assertNull(R549ToolProjection.read(root))
         }finally{outer.deleteRecursively()}
     }
+    @Test fun ubuntuHeadersAndIndependentVersionedLibrariesShareButRuntimeAliasesStayPrivate(){
+        val outer=Files.createTempDirectory("r555-ubuntu-payload").toFile()
+        try{
+            val cas=File(outer,"cas").apply{mkdir()}
+            val header="usr/include/example/shared.h"
+            val library="usr/lib/aarch64-linux-gnu/libexample.so.1.2"
+            val linked="usr/lib/aarch64-linux-gnu/liblinked.so.1"
+            val llvm="usr/lib/llvm-20/lib/libExample.a"
+            val payload=ByteArray(128*1024){(it%251).toByte()}
+            val headerBytes=ByteArray(8192){(it%31).toByte()}
+            val roots=(1..2).map{n->
+                val root=File(outer,"root-"+n).apply{mkdir()}
+                fun put(path:String,data:ByteArray=payload)=File(root,path).apply{parentFile!!.mkdirs();writeBytes(data)}
+                put(header,headerBytes);put(library);put(llvm)
+                val target=put(linked)
+                Files.createSymbolicLink(File(root,"usr/lib/aarch64-linux-gnu/liblinked.so").toPath(),
+                    java.nio.file.Paths.get("liblinked.so.1"))
+                val config=put("etc/example.conf")
+                val db=put("var/lib/dpkg/status")
+                val executable=put("usr/lib/aarch64-linux-gnu/libexecutable.so.1")
+                assertTrue(executable.setExecutable(true))
+                val witness=put("usr/lib/aarch64-linux-gnu/libwitness.so.1")
+                val report=R549ToolProjection.compact(root,cas,setOf(witness.relativeTo(root).invariantSeparatorsPath))
+                assertEquals(3,report.ubuntuFiles)
+                assertTrue(target.isFile && config.isFile && db.isFile && executable.isFile && witness.isFile)
+                if(n==2)assertEquals(0L,report.newBytes)
+                root
+            }
+            assertEquals(2,cas.listFiles()!!.size)
+            for(root in roots){
+                assertEquals(3,R549ToolProjection.restore(root,cas).ubuntuFiles)
+                assertArrayEquals(headerBytes,File(root,header).readBytes())
+                assertArrayEquals(payload,File(root,library).readBytes())
+                assertArrayEquals(payload,File(root,llvm).readBytes())
+            }
+            File(roots[0],library).writeText("private mutation")
+            assertArrayEquals(payload,File(roots[1],library).readBytes())
+        }finally{outer.deleteRecursively()}
+    }
     @Test fun sameLengthRawTamperingFailsDuringRestoreAndRemovesPartial(){
         val outer=Files.createTempDirectory("r553-restore-tamper").toFile()
         try{

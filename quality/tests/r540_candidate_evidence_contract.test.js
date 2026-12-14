@@ -589,3 +589,14 @@ test("R555 npm content uses verified byte-addressed projection only",()=>{
  assert.match(a,/R555NpmContent.requireContent\(rel,file\(root,rel\),e,canceled\)[\s\S]*?val plan=Plan/);
  assert.match(a,/R91PackedObject.materializeDisposable[\s\S]*?R555NpmContent.requireContent\(rel,dest,e,canceled\)/);
 });
+
+
+test("R555 Ubuntu payload expansion stays reversible and excludes aliases",()=>{
+ const a=read("R549ToolProjection.kt"), u=read("R549UbuntuContent.kt"), s=read("../OfflineBuildPackScreen.kt");
+ assert.match(u,/usr\/include\//);
+ assert.match(u,/e.executable/);
+ assert.match(a,/R549UbuntuContent.independent\(original\)/);
+ assert.match(a,/!R549UbuntuContent.coveredByAlias\(rel,ubuntuAliases\)/);
+ assert.match(a,/R91PackedObject.materializeDisposable/);
+ assert.match(s,/progress=\{r540Result.value="Ortak motor • "\+it\}\)/);
+});
