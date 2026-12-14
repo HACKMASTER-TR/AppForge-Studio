@@ -289,6 +289,41 @@ class R549ToolProjectionTest {
             assertTrue(wheel.isFile);assertNull(R549ToolProjection.read(root));assertTrue(cas.listFiles()!!.isEmpty())
         }finally{outer.deleteRecursively()}
     }
+    @Test fun smallRustSysrootLibrariesShareWithoutSharingCargoState(){
+        val outer=Files.createTempDirectory("r555-rust-sysroot").toFile()
+        try{
+            val cas=File(outer,"cas").apply{mkdir()}
+            val prefix="opt/appforge-device/rust-1.100.1/lib/rustlib/"
+            val rel=prefix+"aarch64-unknown-linux-gnu/lib/libexample-abcd.rlib"
+            val other=prefix+"wasm32-unknown-unknown/lib/libexample-abcd.rmeta"
+            val bytes=ByteArray(8192){(it%251).toByte()}
+            val roots=(1..2).map{n->
+                val root=File(outer,"root-"+n).apply{mkdir()}
+                fun put(path:String)=File(root,path).apply{parentFile!!.mkdirs();writeBytes(bytes)}
+                val lib=put(rel);val meta=put(other)
+                val index=put("root/.cargo/registry/index/state")
+                val crate=put("root/.cargo/registry/cache/index/example-1.0.crate")
+                val output=put("workspace/target/release/libexample.rlib")
+                val witness=put(prefix+"aarch64-unknown-linux-gnu/lib/libwitness.rlib")
+                val report=R549ToolProjection.compact(root,cas,setOf(witness.relativeTo(root).invariantSeparatorsPath))
+                assertEquals(2,report.rustFiles)
+                assertEquals(16384L,report.rustLogicalBytes)
+                if(n==2)assertEquals(0L,report.newBytes)
+                assertFalse(lib.exists());assertFalse(meta.exists())
+                assertTrue(index.isFile && crate.isFile && output.isFile && witness.isFile)
+                root
+            }
+            assertEquals(1,cas.listFiles()!!.size)
+            for(root in roots){
+                assertEquals(2,R549ToolProjection.restore(root,cas).rustFiles)
+                assertArrayEquals(bytes,File(root,rel).readBytes())
+                assertArrayEquals(bytes,File(root,other).readBytes())
+                assertFalse(Files.isSameFile(File(root,rel).toPath(),cas.listFiles()!!.single().toPath()))
+            }
+            File(roots[0],rel).writeText("private mutation")
+            assertArrayEquals(bytes,File(roots[1],rel).readBytes())
+        }finally{outer.deleteRecursively()}
+    }
     @Test fun sameLengthRawTamperingFailsDuringRestoreAndRemovesPartial(){
         val outer=Files.createTempDirectory("r553-restore-tamper").toFile()
         try{

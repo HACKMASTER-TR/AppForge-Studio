@@ -611,3 +611,12 @@ test("R555 Python wheel projection is restricted to package cache payloads and s
  assert.match(a,/R555PythonWheelContent.requireContent\(rel,dest,e,canceled\)/);
  assert.match(c,/R555_WHEEL_FORMAT_PROOF=NOT_RUN_IN_CENSUS/);
 });
+
+
+test("R555 Rust library projection extends small sysroot payloads without crate store duplication",()=>{
+ const a=read("R549ToolProjection.kt"), r=read("R555RustContent.kt"), c=read("R555SharedEnginePlan.kt");
+ assert.match(r,/lib\/rustlib\//);
+ assert.match(r,/rlib\|rmeta\|a/);
+ assert.match(a,/if\(R555RustContent.eligible\(relative,e\)\)return true/);
+ assert.match(c,/R555_PINNED_CRATE_STORE=EXISTING_SEPARATE_NAMESPACE_NOT_COUNTED/);
+});

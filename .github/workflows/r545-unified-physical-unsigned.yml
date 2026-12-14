@@ -336,3 +336,5 @@ jobs:
 # R555 planner Kotlin fix and reversible Ubuntu package payload coverage.
 
 # R555 reversible Python wheel cache payloads and device wheel census.
+
+# R555 reversible Rust sysroot content and crate census; keep existing pinned crate store.

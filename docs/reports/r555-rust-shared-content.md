@@ -1,0 +1,3 @@
+# R555 Rust shared content
+
+The fixed Rust engine uses /opt/appforge-device/rust-1.100.1, project-owned Android target preparation, and a disposable /tmp/r88-cargo in the matrix. R508Pyo3Seed already uses a separate SHA-256-pinned rust-crates-v1 store. Extend existing candidate projection to non-executable sysroot .rlib, .rmeta and .a payloads at least 4 KiB, keeping full root digest, protected witnesses, alias and private restore checks. No second crate store or new Cargo cache layout is assumed. Census reports root-local .crate bytes; central crate storage is outside this census. No existing root migration, live shared execution, physical savings, R2 change or activation. CI and device acceptance pending.

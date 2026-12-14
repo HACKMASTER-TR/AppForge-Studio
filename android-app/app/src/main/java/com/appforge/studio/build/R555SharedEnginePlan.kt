@@ -93,6 +93,8 @@ internal object R555SharedEnginePlan {
                 val rootRows=ArrayList<String>()
                 var privateWheels=0L;var privateWheelBytes=0L;var projectedWheels=0L;var projectedWheelBytes=0L
                 var wheelCacheCandidates=0L;var wheelCacheCandidateBytes=0L
+                var rustPrivate=0L;var rustPrivateBytes=0L;var rustProjected=0L;var rustProjectedBytes=0L
+                var cratePrivate=0L;var cratePrivateBytes=0L;var crateProjected=0L;var crateProjectedBytes=0L
                 for((id,home) in homes){
                     check()
                     val journal=journals.getValue(id)
@@ -123,6 +125,8 @@ internal object R555SharedEnginePlan {
                             if(e.kind!="file" || path in setOf(".r549-tool-projection-v1.json",".r549-archive-projection-v1.tsv"))continue
                             census.add(owner,e.digest,e.size,Storage.PRIVATE,R549ToolProjection.eligible(path,e))
                             raw=Math.addExact(raw,e.size)
+                            if(R555RustContent.eligible(path,e)){rustPrivate++;rustPrivateBytes=Math.addExact(rustPrivateBytes,e.size)}
+                            if(path.endsWith(".crate")){cratePrivate++;cratePrivateBytes=Math.addExact(cratePrivateBytes,e.size)}
                             if(path.endsWith(".whl")){
                                 privateWheels++;privateWheelBytes=Math.addExact(privateWheelBytes,e.size)
                                 if(R555PythonWheelContent.eligible(path,e)){
@@ -133,6 +137,8 @@ internal object R555SharedEnginePlan {
                         for((path,e) in tools?.entries.orEmpty()){
                             check();census.add(owner,e.digest,e.size,Storage.TOOL_OBJECT)
                             projected=Math.addExact(projected,e.size)
+                            if(R555RustContent.eligible(path,e)){rustProjected++;rustProjectedBytes=Math.addExact(rustProjectedBytes,e.size)}
+                            if(path.endsWith(".crate")){crateProjected++;crateProjectedBytes=Math.addExact(crateProjectedBytes,e.size)}
                             if(path.endsWith(".whl")){projectedWheels++;projectedWheelBytes=Math.addExact(projectedWheelBytes,e.size)}
                         }
                         for(row in pinned){
@@ -173,6 +179,15 @@ internal object R555SharedEnginePlan {
                     appendLine("R555_WHEEL_CACHE_PATH_CANDIDATES="+wheelCacheCandidates)
                     appendLine("R555_WHEEL_CACHE_PATH_CANDIDATE_BYTES="+wheelCacheCandidateBytes)
                     appendLine("R555_WHEEL_FORMAT_PROOF=NOT_RUN_IN_CENSUS")
+                    appendLine("R555_RUST_SYSROOT_PRIVATE_FILES="+rustPrivate)
+                    appendLine("R555_RUST_SYSROOT_PRIVATE_LOGICAL_BYTES="+rustPrivateBytes)
+                    appendLine("R555_RUST_SYSROOT_PROJECTED_FILES="+rustProjected)
+                    appendLine("R555_RUST_SYSROOT_PROJECTED_LOGICAL_BYTES="+rustProjectedBytes)
+                    appendLine("R555_CRATE_PRIVATE_FILES="+cratePrivate)
+                    appendLine("R555_CRATE_PRIVATE_LOGICAL_BYTES="+cratePrivateBytes)
+                    appendLine("R555_CRATE_PROJECTED_FILES="+crateProjected)
+                    appendLine("R555_CRATE_PROJECTED_LOGICAL_BYTES="+crateProjectedBytes)
+                    appendLine("R555_PINNED_CRATE_STORE=EXISTING_SEPARATE_NAMESPACE_NOT_COUNTED")
                     rootRows.forEach{appendLine(it)}
                     appendLine("R555_APP_TOTAL_BYTES="+(total?.total?.toString()?:"UNKNOWN"))
                     appendLine("R555_TARGET_BYTES="+R553StorageOptimization.TARGET)

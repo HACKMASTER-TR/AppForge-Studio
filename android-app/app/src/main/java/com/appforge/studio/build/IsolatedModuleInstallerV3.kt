@@ -710,7 +710,8 @@ internal object IsolatedModuleInstallerV3 {
                         detail="R549 tool projection files="+tools.files+" logicalBytes="+tools.logicalBytes+" newObjectBytes="+tools.newBytes+
                             " UBUNTU_FILES="+tools.ubuntuFiles+" UBUNTU_LOGICAL_BYTES="+tools.ubuntuLogicalBytes+
                             " NPM_FILES="+tools.npmFiles+" NPM_LOGICAL_BYTES="+tools.npmLogicalBytes+
-                            " WHEEL_FILES="+tools.wheelFiles+" WHEEL_LOGICAL_BYTES="+tools.wheelLogicalBytes))
+                            " WHEEL_FILES="+tools.wheelFiles+" WHEEL_LOGICAL_BYTES="+tools.wheelLogicalBytes+
+                            " RUST_SYSROOT_FILES="+tools.rustFiles+" RUST_SYSROOT_LOGICAL_BYTES="+tools.rustLogicalBytes))
                 }
                 generation.commit(verify = { candidate ->
                     require(File(candidate, RECEIPT).isFile && AndroidRuntimeTrust.ready(candidate))

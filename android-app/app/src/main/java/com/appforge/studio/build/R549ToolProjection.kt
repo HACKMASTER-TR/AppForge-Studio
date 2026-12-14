@@ -33,7 +33,8 @@ internal object R549ToolProjection {
     internal data class Report(val files:Int,val logicalBytes:Long,val newBytes:Long,
         val ubuntuFiles:Int=0,val ubuntuLogicalBytes:Long=0,
         val npmFiles:Int=0,val npmLogicalBytes:Long=0,
-        val wheelFiles:Int=0,val wheelLogicalBytes:Long=0)
+        val wheelFiles:Int=0,val wheelLogicalBytes:Long=0,
+        val rustFiles:Int=0,val rustLogicalBytes:Long=0)
     fun directory(app:Context)=File(File(RecoveryPathAnchor.checkedAndroidPath(app.noBackupFilesDir),R87PersistentContent.DIRECTORY),DIRECTORY)
     private fun ensureDirectory(dir:File){
         RecoveryPathAnchor.check(dir)
@@ -45,6 +46,7 @@ internal object R549ToolProjection {
         if(e.kind!="file" || e.size !in 1..MAX || !sha.matches(e.digest))return false
         if(R549UbuntuContent.eligible(relative,e))return true
         if(R555PythonWheelContent.eligible(relative,e))return true
+        if(R555RustContent.eligible(relative,e))return true
         if(e.size<minimum)return false
         if(R555NpmContent.eligible(relative,e))return true
         if(R259ReviewedTools.category(relative,e.digest,e.size)==null)return false
@@ -275,7 +277,8 @@ internal object R549ToolProjection {
         val ubuntu=entries.filter{(rel,e)->R549UbuntuContent.eligible(rel,e)}
         val npm=entries.filter{(rel,e)->R555NpmContent.eligible(rel,e)}
         val wheels=entries.filter{(rel,e)->R555PythonWheelContent.eligible(rel,e)}
-        return Report(entries.size,entries.values.sumOf{it.size},newBytes,ubuntu.size,ubuntu.values.sumOf{it.size},npm.size,npm.values.sumOf{it.size},wheels.size,wheels.values.sumOf{it.size})
+        val rust=entries.filter{(rel,e)->R555RustContent.eligible(rel,e)}
+        return Report(entries.size,entries.values.sumOf{it.size},newBytes,ubuntu.size,ubuntu.values.sumOf{it.size},npm.size,npm.values.sumOf{it.size},wheels.size,wheels.values.sumOf{it.size},rust.size,rust.values.sumOf{it.size})
     }
     internal fun restore(root:File,cas:File,canceled:()->Unit={}):Report{
         val plan=read(root)?:return Report(0,0,0)
@@ -313,7 +316,8 @@ internal object R549ToolProjection {
         val ubuntu=plan.entries.filter{(rel,e)->R549UbuntuContent.eligible(rel,e)}
         val npm=plan.entries.filter{(rel,e)->R555NpmContent.eligible(rel,e)}
         val wheels=plan.entries.filter{(rel,e)->R555PythonWheelContent.eligible(rel,e)}
-        return Report(plan.entries.size,bytes,0,ubuntu.size,ubuntu.values.sumOf{it.size},npm.size,npm.values.sumOf{it.size},wheels.size,wheels.values.sumOf{it.size})
+        val rust=plan.entries.filter{(rel,e)->R555RustContent.eligible(rel,e)}
+        return Report(plan.entries.size,bytes,0,ubuntu.size,ubuntu.values.sumOf{it.size},npm.size,npm.values.sumOf{it.size},wheels.size,wheels.values.sumOf{it.size},rust.size,rust.values.sumOf{it.size})
     }
     fun restoreDisposable(app:Context,root:File,canceled:()->Unit={}):Report{
         val cache=RecoveryPathAnchor.checkedAndroidPath(app.cacheDir)
