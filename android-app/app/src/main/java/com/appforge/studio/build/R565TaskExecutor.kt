@@ -13,10 +13,12 @@ internal object R565TaskExecutor {
     data class Result(val state:State,val completed:Set<String>,val failed:Set<String>,val pending:Set<String>)
     private data class Event(val id:String,val ok:Boolean)
     internal suspend fun run(tasks:List<R564Orchestration.Task>,profile:R564Orchestration.Profile,
-        budget:()->R564Orchestration.Budget,execute:suspend (R564Orchestration.Task)->Boolean):Result=coroutineScope{
+        budget:()->R564Orchestration.Budget,verifiedCompleted:Set<String> = emptySet(),
+        execute:suspend (R564Orchestration.Task)->Boolean):Result=coroutineScope{
         R564Orchestration.validate(tasks)
         val byId=tasks.associateBy{it.id}
-        val completed=linkedSetOf<String>()
+        require(verifiedCompleted.all{it in byId && verifiedCompleted.containsAll(byId.getValue(it).after)})
+        val completed=linkedSetOf<String>().apply{addAll(verifiedCompleted)}
         val failed=linkedSetOf<String>()
         val running=linkedSetOf<String>()
         val events=Channel<Event>(Channel.UNLIMITED)

@@ -58,14 +58,30 @@ internal object R566ParallelProbe {
                 R564Orchestration.Task("rust",OfflineModuleId.RUST,emptySet(),768,2048,setOf("rust-root")))
             var integrationRows=emptyList<String>()
             var archive:java.io.File?=null
+            val replayed=linkedSetOf<String>()
             val result=BuildModuleUsage.mutationLease().use{
-                R564StorageAudit.historicalUnderMutation(app,R564StorageAudit.STAGE,::offline,progress)
+                progress("R549_SCRATCH_RECOVERY")
+                R549ScratchLifecycle.beforeCandidateOperation(app,::offline,progress)
+                var verifiedInputs:Map<String,String>?=null
+                R564StorageAudit.historicalUnderMutation(app,R564StorageAudit.STAGE,::offline,progress,
+                    onVerified={old,apk->verifiedInputs=R567Requalification.currentInputs(old,apk)})
+                val inputs=requireNotNull(verifiedInputs)
+                val saved=R572WebCheckpoint.open(app.noBackupFilesDir,inputs,::offline)
                 R549ScratchLifecycle.requireNoDiagnosticScratch(app)
                 stage.requireUnselected(app)
                 val root=Files.createTempDirectory(RecoveryPathAnchor.checkedAndroidPath(app.cacheDir).toPath(),"r569-web-").toFile()
                 try{
                 val execution=RuntimeMutationLock.acquire(requireNotNull(stage.checkedHome(app).parentFile)).use{
-                    val execution=R565TaskExecutor.run(tasks,R564Orchestration.Profile.BALANCED,{offline();budget(app)}){t->
+                    for(task in tasks){
+                        offline()
+                        val row=saved.restore(task.owner){file,size,sha->
+                            require(R88ProjectMatrix.validOutput(file,task.owner))
+                            R548ArtifactAudit.inspect(file,::offline)
+                            R569WebIntegration.capture(root,task.owner,file,size,sha,::offline)
+                        }
+                        if(row!=null){replayed.add(task.id);rows[task.id]=row}
+                    }
+                    val execution=R565TaskExecutor.run(tasks,R564Orchestration.Profile.BALANCED,{offline();budget(app)},verifiedCompleted=replayed.toSet()){t->
                         withContext(Dispatchers.IO){
                             offline()
                             progress("BUILD_"+t.owner.name)
@@ -73,10 +89,15 @@ internal object R566ParallelProbe {
                             try{
                                 val report=R88ProjectMatrix.run(app,canceled=::offline,selected=setOf(t.owner),
                                     strictOffline=true,migrationStage=stage,recordCompilerTail=false,
-                                    onArtifact={owner,file,size,sha->R569WebIntegration.capture(root,owner,file,size,sha,::offline)})
+                                    onArtifact={owner,file,size,sha->
+                                        synchronized(saved){saved.capture(owner,file,size,sha)}
+                                        R569WebIntegration.capture(root,owner,file,size,sha,::offline)
+                                    })
                                 rows[t.id]=report
                                 offline()
-                                report.lineSequence().any{it.startsWith(t.owner.name+" PROJECT=PASS ORIGINAL_SEAL=PASS ")}
+                                val row=report.lineSequence().singleOrNull{it.startsWith(t.owner.name+" PROJECT=PASS ORIGINAL_SEAL=PASS ")}
+                                if(row!=null)synchronized(saved){saved.complete(t.owner,row)}
+                                row!=null
                             }finally{times[t.id]=started to SystemClock.elapsedRealtime()}
                         }
                     }
@@ -89,12 +110,16 @@ internal object R566ParallelProbe {
                 offline()
                 var currentApk=""
                 R564StorageAudit.historicalUnderMutation(app,R564StorageAudit.STAGE,::offline,progress,
-                    onVerified={_,apk->currentApk=apk})
+                    onVerified={old,apk->
+                        require(R567Requalification.currentInputs(old,apk)==inputs){"R572_INPUTS_CHANGED"}
+                        currentApk=apk
+                    })
                 if(execution.state==R565TaskExecutor.State.COMPLETE && integrationRows.isNotEmpty()){
                     progress("R571_EXPORT")
                     val evidence=(integrationRows+listOf("R571_CURRENT_STUDIO_APK="+currentApk,
                         "R571_HISTORICAL_POSTCHECK=PASS","PRODUCTION_ACTIVATION=NO")).joinToString("\n",postfix="\n")
                     archive=R571WebArchive.publish(app.noBackupFilesDir,root,evidence,::offline)
+                    saved.clearAfterPublication()
                 }
                 execution
                 }finally{require(root.deleteRecursively()){"R569_TEMP_CLEANUP"}}
@@ -102,8 +127,11 @@ internal object R566ParallelProbe {
             offline()
             val simultaneous=times["node"]?.let{a->times["rust"]?.let{b->overlap(a,b)}}==true
             return buildString{
-                appendLine("R566_PARALLEL_PROBE="+(if(result.state==R565TaskExecutor.State.COMPLETE && simultaneous)"PASS" else if(result.state==R565TaskExecutor.State.COMPLETE)"SERIAL_ONLY" else result.state.name))
+                appendLine("R566_PARALLEL_PROBE="+(if(result.state==R565TaskExecutor.State.COMPLETE && simultaneous)"PASS" else if(result.state==R565TaskExecutor.State.COMPLETE && replayed.isNotEmpty())"RESUMED" else if(result.state==R565TaskExecutor.State.COMPLETE)"SERIAL_ONLY" else result.state.name))
                 appendLine("R566_TASKS="+result.completed.size+"/2")
+                appendLine("R572_REPLAYED_PRODUCERS="+replayed.size+"/2")
+                appendLine("R572_FRESH_PRODUCERS="+(result.completed.size-replayed.size)+"/2")
+                appendLine("R572_CHECKPOINT="+(if(archive!=null)"CLEARED_AFTER_PUBLICATION" else "RETAINED"))
                 appendLine("R566_FIXTURE_INTERVAL_OVERLAP="+simultaneous)
                 appendLine("R566_COMPILER_PHASE_OVERLAP=NOT_MEASURED")
                 for(t in tasks){
