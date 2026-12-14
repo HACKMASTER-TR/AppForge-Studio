@@ -566,3 +566,16 @@ test("R554 named APK handoff and individual SAF export preserve canonical eviden
  assert.match(s,/r554ApkSave.launch\(R541ArtifactExport.apkDisplayName\(apkPath\)\)/);
  assert.match(s,/R554_APK_EXPORT_READBACK/);
 });
+
+
+test("R555 cross-engine census binds verified roots and donor seals without mutation",()=>{
+ const a=read("R555SharedEnginePlan.kt"),s=read("../OfflineBuildPackScreen.kt");
+ assert.match(a,/generation.verifiedInventory\(check\)/);
+ assert.match(a,/R549ToolProjection.verify\(/);
+ assert.match(a,/R549ArchiveProjection.verify\(/);
+ assert.match(a,/require\(seals\[origin\]==seal\)/);
+ assert.match(a,/R555_PHYSICAL_SAVINGS=NOT_MEASURED/);
+ assert.match(a,/R555_ROOT_REUSE_AUTHORIZATION=NO/);
+ assert.doesNotMatch(a,/Files.delete|Files.move|\.select\(|\.rollback\(/);
+ assert.match(s,/startR555SharedEnginePlan\(context\)/);
+});

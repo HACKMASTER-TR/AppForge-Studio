@@ -1,0 +1,173 @@
+package com.appforge.studio.build
+
+import android.content.Context
+import com.appforge.studio.BuildConfig
+import com.appforge.studio.terminal.LinuxArchitecture
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.LinkOption
+
+/** Read-only cross-owner census. Exact content equivalence is not permission
+ * to share writable files or to delete an installed root. Existing candidate
+ * references are resolved once, not counted as additional physical copies. */
+internal object R555SharedEnginePlan {
+    private const val MIN=4096L
+    private const val MAX_GROUPS=400000
+    private val sha=Regex("[a-f0-9]{64}")
+    private val nf=LinkOption.NOFOLLOW_LINKS
+    internal enum class Storage { PRIVATE, TOOL_OBJECT, PINNED_ARCHIVE }
+    private data class Group(val bytes:Long,var owners:Long=0,var rawOwners:Long=0,
+        var raw:Int=0,var projected:Int=0,var allowlisted:Int=0)
+    internal data class Summary(val groups:Int,val crossOwnerGroups:Int,val sharedRawGroups:Int,
+        val rawBytes:Long,val projectedBytes:Long,val logicalRawReductionCeiling:Long,
+        val allowlistedRawCeiling:Long,val smallRawBytes:Long)
+    internal class Census {
+        private val groups=HashMap<String,Group>()
+        private var rawBytes=0L
+        private var projectedBytes=0L
+        private var smallRawBytes=0L
+        internal fun add(owner:OfflineModuleId,digest:String,bytes:Long,storage:Storage,allowlisted:Boolean=false){
+            require(bytes>=0 && sha.matches(digest))
+            if(storage==Storage.PRIVATE){
+                rawBytes=Math.addExact(rawBytes,bytes)
+                if(bytes<MIN){smallRawBytes=Math.addExact(smallRawBytes,bytes);return}
+            }else{
+                projectedBytes=Math.addExact(projectedBytes,bytes)
+                if(bytes<MIN)return
+            }
+            val g=groups[digest]?:Group(bytes).also{
+                require(groups.size<MAX_GROUPS){"R555_CENSUS_LIMIT"}
+                groups[digest]=it
+            }
+            require(g.bytes==bytes){"R555_DIGEST_SIZE_CONFLICT"}
+            val bit=1L shl owner.ordinal
+            g.owners=g.owners or bit
+            if(storage==Storage.PRIVATE){
+                g.rawOwners=g.rawOwners or bit
+                g.raw=Math.addExact(g.raw,1)
+                if(allowlisted)g.allowlisted=Math.addExact(g.allowlisted,1)
+            }else g.projected=Math.addExact(g.projected,1)
+        }
+        internal fun summary():Summary{
+            var cross=0;var rawShared=0;var potential=0L;var allow=0L
+            for(g in groups.values){
+                if(java.lang.Long.bitCount(g.owners)<2)continue
+                cross++
+                if(g.raw==0)continue
+                rawShared++
+                val copies=(g.raw-if(g.projected>0)0 else 1).coerceAtLeast(0)
+                potential=Math.addExact(potential,Math.multiplyExact(g.bytes,copies.toLong()))
+                // Allowlist is only an upper bound: alias, witness and
+                // transaction admission are intentionally not inferred.
+                val eligible=if(g.projected>0 || g.raw>g.allowlisted)g.allowlisted
+                    else (g.allowlisted-1).coerceAtLeast(0)
+                allow=Math.addExact(allow,Math.multiplyExact(g.bytes,eligible.toLong()))
+            }
+            return Summary(groups.size,cross,rawShared,rawBytes,projectedBytes,potential,allow,smallRawBytes)
+        }
+    }
+    private data class RootId(val stage:String,val owner:OfflineModuleId)
+    internal fun run(context:Context,check:()->Unit={},progress:(String)->Unit={}):String{
+        require(BuildConfig.DEBUG)
+        val app=context.applicationContext
+        return BuildModuleUsage.mutationLease().use{
+            R549ScratchLifecycle.requireNoDiagnosticScratch(app)
+            val ids=R540MigrationStage.existingStageIds(app)
+            require(ids.isNotEmpty())
+            val homes=ids.associateWith{R540MigrationStage.reopen(app,it).checkedHome(app)}
+            val family=requireNotNull(homes.values.first().parentFile)
+            RuntimeMutationLock.acquire(family).use{
+                val prod=R540SelectionStore(family).read()
+                val rehearsal=R540SelectionStore(family,rehearsal=true).read()
+                val routes=homes.mapValues{R549MixedGeneration.read(it.value)}
+                val journals=homes.mapValues{requireNotNull(R549UpdateTransaction.read(it.value))}
+                val arch=requireNotNull(LinuxArchitecture.fromAndroidAbis(android.os.Build.SUPPORTED_ABIS.toList()))
+                val owners=R548EngineSpec.all.filter{it.boundary==R548EngineSpec.Boundary.SEALED_GUEST}.map{it.id}
+                val cas=R549ToolProjection.directory(app)
+                val archives=File(RecoveryPathAnchor.checkedAndroidPath(app.noBackupFilesDir),R70SharedArchives.DIRECTORY)
+                val pins=R70SharedArchives.pins(app)
+                val objects=R553SharedVerificationSession()
+                val census=Census()
+                val seals=linkedMapOf<RootId,String>()
+                val claims=ArrayList<Pair<RootId,String>>()
+                val rootRows=ArrayList<String>()
+                for((id,home) in homes){
+                    check()
+                    val journal=journals.getValue(id)
+                    require(journal.completed==R548EngineSpec.installOrder){"R555_INCOMPLETE_STAGE"}
+                    val route=routes.getValue(id)
+                    if(route!=null){
+                        require(route.donor in ids && routes.getValue(route.donor)==null &&
+                            route.apk==journal.identity.apk && route.release==journal.identity.manifest &&
+                            route.signature==journal.identity.signature && route.sequence==journal.identity.sequence)
+                    }
+                    for(owner in owners){
+                        check()
+                        val generation=R540PathStableGeneration.open(home,owner,arch)
+                        val ref=route?.refs?.singleOrNull{it.owner==owner}
+                        if(ref!=null){
+                            require(ref.stage==route.donor && !Files.exists(generation.root.toPath(),nf))
+                            claims.add(RootId(ref.stage,owner) to ref.seal)
+                            continue
+                        }
+                        progress("VERIFY_"+owner.name)
+                        val inventory=generation.verifiedInventory(check)
+                        require(seals.put(RootId(id,owner),inventory.digest)==null)
+                        val tools=R549ToolProjection.verify(generation.root,cas,inventory.entries,check,objects)
+                        val pinned=R549ArchiveProjection.verify(generation.root,archives,pins,check,objects)
+                        var raw=0L;var projected=0L
+                        for((path,e) in inventory.entries){
+                            check()
+                            if(e.kind!="file" || path in setOf(".r549-tool-projection-v1.json",".r549-archive-projection-v1.tsv"))continue
+                            census.add(owner,e.digest,e.size,Storage.PRIVATE,R549ToolProjection.eligible(path,e))
+                            raw=Math.addExact(raw,e.size)
+                        }
+                        for(e in tools?.entries.orEmpty().values){
+                            check();census.add(owner,e.digest,e.size,Storage.TOOL_OBJECT)
+                            projected=Math.addExact(projected,e.size)
+                        }
+                        for(row in pinned){
+                            check();census.add(owner,row.sha,row.bytes,Storage.PINNED_ARCHIVE)
+                            projected=Math.addExact(projected,row.bytes)
+                        }
+                        rootRows.add("R555_ROOT="+id+" OWNER="+owner.name+" RAW_LOGICAL_BYTES="+raw+" PROJECTED_LOGICAL_BYTES="+projected)
+                    }
+                }
+                for((origin,seal) in claims)require(seals[origin]==seal){"R555_DONOR_SEAL_CHANGED"}
+                check()
+                require(R540MigrationStage.existingStageIds(app)==ids &&
+                    R540SelectionStore(family).read()==prod && R540SelectionStore(family,rehearsal=true).read()==rehearsal)
+                require(homes.all{(id,home)->R549MixedGeneration.read(home)==routes[id] &&
+                    R549UpdateTransaction.read(home)==journals[id]})
+                R549ScratchLifecycle.requireNoDiagnosticScratch(app)
+                val result=census.summary()
+                val total=R553StorageOptimization.appSize(app)
+                buildString{
+                    appendLine("R555_SHARED_ENGINE_PLAN=PASS")
+                    appendLine("R555_SCOPE=VERIFIED_CANDIDATE_LOCAL_GUEST_ROOTS_AND_REFERENCED_OBJECTS")
+                    appendLine("R555_STAGES="+ids.size)
+                    appendLine("R555_LOCAL_ROOTS="+seals.size)
+                    appendLine("R555_ROUTED_ROOTS_NOT_DOUBLE_COUNTED="+claims.size)
+                    appendLine("R555_MIN_GROUP_BYTES="+MIN)
+                    appendLine("R555_UNIQUE_CONTENT_GROUPS="+result.groups)
+                    appendLine("R555_CROSS_ENGINE_GROUPS="+result.crossOwnerGroups)
+                    appendLine("R555_CROSS_ENGINE_GROUPS_WITH_PRIVATE_COPIES="+result.sharedRawGroups)
+                    appendLine("R555_ROOT_RAW_LOGICAL_BYTES="+result.rawBytes)
+                    appendLine("R555_ALREADY_PROJECTED_LOGICAL_BYTES="+result.projectedBytes)
+                    appendLine("R555_SMALL_RAW_BYTES_NOT_GROUPED="+result.smallRawBytes)
+                    appendLine("R555_RAW_LOGICAL_REDUCTION_CEILING="+result.logicalRawReductionCeiling)
+                    appendLine("R555_ALLOWLIST_RAW_LOGICAL_REDUCTION_CEILING="+result.allowlistedRawCeiling)
+                    rootRows.forEach{appendLine(it)}
+                    appendLine("R555_APP_TOTAL_BYTES="+(total?.total?.toString()?:"UNKNOWN"))
+                    appendLine("R555_TARGET_BYTES="+R553StorageOptimization.TARGET)
+                    appendLine("R555_QUARANTINE_AND_LEGACY_ROOTS=EXCLUDED_PROTECTED")
+                    appendLine("R555_PHYSICAL_SAVINGS=NOT_MEASURED")
+                    appendLine("R555_ROOT_REUSE_AUTHORIZATION=NO")
+                    appendLine("R555_DELETE=NO")
+                    appendLine("R555_R2_MUTATION=NO")
+                    appendLine("PRODUCTION_ACTIVATION=NO")
+                }
+            }
+        }
+    }
+}
