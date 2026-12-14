@@ -46,13 +46,54 @@ class R548MatrixCheckpointTest {
         assertNull(store(root).restore(id){_,_,_->fail("tampered group must not replay")})
         assertEquals("fixed apk bytes",apk.readText())
     }
-    @Test fun changedStudioApkOrRootSealInvalidatesCheckpoint()=fixture{root,apk,aab->
-        for(key in listOf("STUDIO_APK","ROOT_RUST")){
+    @Test fun changedStudioApkOrRootSealInvalidatesCheckpoint(){
+        for(key in listOf("STUDIO_APK","ROOT_RUST"))fixture{root,apk,aab->
             val first=store(root)
             capture(first,apk);capture(first,aab);first.complete(id,row(apk,aab))
+            val active=File(root,"r548-matrix-checkpoint-v1")
+            val originalBinding=File(active,"binding").readText()
+            val originalReceipt=File(active,"ANDROID_CORE/receipt.json").readBytes()
             val changed=R548MatrixCheckpoint.open(root,stage,inputs+(key to "b".repeat(64)))
             assertNull(changed.restore(id){_,_,_->fail("foreign binding must not replay")})
+            val previous=File(root,"r562-matrix-checkpoint-previous")
+            assertEquals(originalBinding,File(previous,"binding").readText())
+            assertArrayEquals(originalReceipt,File(previous,"ANDROID_CORE/receipt.json").readBytes())
+            assertEquals(sha(apk),sha(File(previous,"ANDROID_CORE/"+apk.name)))
+            assertEquals(sha(aab),sha(File(previous,"ANDROID_CORE/"+aab.name)))
+            assertThrows(IllegalArgumentException::class.java){first.restore(id){_,_,_->fail("stale instance must not replay")}}
         }
+    }
+    @Test fun secondNonemptyForeignBindingFailsClosedWithoutReplacingEitherSlot()=fixture{root,apk,aab->
+        val first=store(root)
+        capture(first,apk);capture(first,aab);first.complete(id,row(apk,aab))
+        val nextInputs=inputs+("STUDIO_APK" to "b".repeat(64))
+        val second=R548MatrixCheckpoint.open(root,stage,nextInputs)
+        capture(second,apk);capture(second,aab);second.complete(id,row(apk,aab))
+        val active=File(root,"r548-matrix-checkpoint-v1")
+        val previous=File(root,"r562-matrix-checkpoint-previous")
+        val snapshots=listOf(active,previous).map{dir->listOf("binding","ANDROID_CORE/receipt.json","ANDROID_CORE/"+apk.name,"ANDROID_CORE/"+aab.name).map{File(dir,it).readBytes()}}
+        val failure=assertThrows(IllegalArgumentException::class.java){
+            R548MatrixCheckpoint.open(root,stage,inputs+("STUDIO_APK" to "c".repeat(64)))
+        }
+        assertEquals("R562_PREVIOUS_CHECKPOINT_PROTECTED",failure.message)
+        listOf(active,previous).forEachIndexed{i,dir->
+            listOf("binding","ANDROID_CORE/receipt.json","ANDROID_CORE/"+apk.name,"ANDROID_CORE/"+aab.name).forEachIndexed{j,name->assertArrayEquals(snapshots[i][j],File(dir,name).readBytes())}
+        }
+        assertEquals(row(apk,aab),R548MatrixCheckpoint.open(root,stage,nextInputs).restore(id){_,_,_->})
+    }
+    @Test fun bindingOnlySlotDoesNotConsumeOrOverwriteHistoricalEvidence()=fixture{root,apk,aab->
+        store(root)
+        val second=R548MatrixCheckpoint.open(root,stage,inputs+("STUDIO_APK" to "b".repeat(64)))
+        val previous=File(root,"r562-matrix-checkpoint-previous")
+        assertFalse(previous.exists())
+        capture(second,apk);capture(second,aab);second.complete(id,row(apk,aab))
+        R548MatrixCheckpoint.open(root,stage,inputs+("STUDIO_APK" to "c".repeat(64)))
+        val priorBinding=File(previous,"binding").readText()
+        val priorReceipt=File(previous,"ANDROID_CORE/receipt.json").readBytes()
+        val fourth=R548MatrixCheckpoint.open(root,stage,inputs+("STUDIO_APK" to "d".repeat(64)))
+        assertNull(fourth.restore(id){_,_,_->fail("foreign binding must not replay")})
+        assertEquals(priorBinding,File(previous,"binding").readText())
+        assertArrayEquals(priorReceipt,File(previous,"ANDROID_CORE/receipt.json").readBytes())
     }
     @Test fun mismatchedProofCannotCommit()=fixture{root,apk,aab->
         val first=store(root)

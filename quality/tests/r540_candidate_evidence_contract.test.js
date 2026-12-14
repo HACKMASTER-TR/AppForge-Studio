@@ -729,3 +729,11 @@ test("R562 complete stage bridge preserves prior identities and fixed-fixture ch
  assert.match(j,/R562_COMPILER_TAIL/);
  assert.match(m,/if\(strictOffline && migrationStage!=null\)R549CrashJournal.compilerTail/);
 });
+
+
+test("R563 only a valid binding-only slot may be recycled without historical preservation",()=>{
+ const c=read("R548MatrixCheckpoint.kt");
+ assert.match(c,/val emptyBindingOnly=Files.isRegularFile\(record.toPath\(\),LinkOption.NOFOLLOW_LINKS\)/);
+ assert.match(c,/root.list\(\)\?\.toSet\(\)==setOf\("binding"\)/);
+ assert.match(c,/if\(emptyBindingOnly\)\{[\s\S]*?removeOwned\(root\)[\s\S]*?else\{[\s\S]*?R562_PREVIOUS_CHECKPOINT_PROTECTED[\s\S]*?Files.move\(root.toPath\(\),previous.toPath\(\),StandardCopyOption.ATOMIC_MOVE\)/);
+});

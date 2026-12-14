@@ -13,7 +13,7 @@ import java.security.MessageDigest
 import org.json.JSONObject
 
 /**
- * One bounded, app-private recovery slot for the fixed diagnostic matrix.
+ * One active and at most one historical app-private recovery slot for the fixed diagnostic matrix.
  * Caller holds the app-wide mutation lease and has verified ALL input seals.
  * No receipt grants execution/activation authority; full input revalidation
  * and final R541 archive publication remain mandatory.
@@ -183,12 +183,24 @@ internal class R548MatrixCheckpoint private constructor(
                 // Old outputs are historical evidence, not current-APK PASS rows.
                 // Bound preservation to one prior slot; never silently delete it.
                 require(Files.isDirectory(root.toPath(),LinkOption.NOFOLLOW_LINKS))
-                val previous=File(parent,"r562-matrix-checkpoint-previous")
-                RecoveryPathAnchor.check(previous)
-                require(!Files.exists(previous.toPath(),LinkOption.NOFOLLOW_LINKS)){"R562_PREVIOUS_CHECKPOINT_PROTECTED"}
-                require(root.usableSpace>=MAX_TOTAL+64L*1024*1024){"R562_CHECKPOINT_PRESERVATION_SPACE"}
-                Files.move(root.toPath(),previous.toPath(),StandardCopyOption.ATOMIC_MOVE)
-                RuntimeFileClone.sync(parent,true)
+                // A valid binding with no output/receipt/pending directory is
+                // not historical evidence. Recycle only that empty slot.
+                val emptyBindingOnly=Files.isRegularFile(record.toPath(),LinkOption.NOFOLLOW_LINKS) &&
+                    record.length()==64L && hash.matches(record.readText()) &&
+                    root.list()?.toSet()==setOf("binding")
+                if(emptyBindingOnly){
+                    removeOwned(root)
+                    RuntimeFileClone.sync(parent,true)
+                }else{
+                    val previous=File(parent,"r562-matrix-checkpoint-previous")
+                    RecoveryPathAnchor.check(previous)
+                    require(!Files.exists(previous.toPath(),LinkOption.NOFOLLOW_LINKS)){"R562_PREVIOUS_CHECKPOINT_PROTECTED"}
+                    // Renaming within the same directory does not copy the old
+                    // artifacts. capture() enforces free space and the 4 GiB
+                    // current-slot limit for each subsequent output.
+                    Files.move(root.toPath(),previous.toPath(),StandardCopyOption.ATOMIC_MOVE)
+                    RuntimeFileClone.sync(parent,true)
+                }
             }
             if(!root.exists()){
                 require(root.mkdir())
