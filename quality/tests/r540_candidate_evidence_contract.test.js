@@ -24,8 +24,8 @@ test('candidate matrix cannot claim activation or use a caller supplied report',
 
 test('R540 fixed project evidence is bound to exact immutable inputs before and after acceptance',()=>{
  const s=read('R539DeviceEvidence.kt');
- assert.match(s,/val inputs=migrationStage\?\.evidenceInputs\(app,::checkOffline\)/);
- assert.match(s,/val after=migrationStage.evidenceInputs\(app,::checkOffline\)/);
+ assert.match(s,/val inputs=if\(historicalRequalification\)R567Requalification.inputs\(app,requireNotNull\(migrationStage\),::checkOffline\)\s+else migrationStage\?\.evidenceInputs\(app,::checkOffline\)/);
+ assert.match(s,/val after=if\(historicalRequalification\)R567Requalification.inputs\(app,migrationStage,::checkOffline\)\s+else migrationStage.evidenceInputs\(app,::checkOffline\)/);
  assert.match(s,/require\(inputs==after\)/);
  assert.match(s,/R540BuildEvidenceBinding.lines\(after\)/);
  assert.match(s,/R540_STABLE_CLOSURE=NOT_VERIFIED/);
@@ -417,7 +417,7 @@ test('R548 candidate inventory reuse retains independent clone and final seal ch
 
 test('R548 full candidate checkpoint commits only complete rows and still verifies all final inputs',()=>{
  const e=read('R539DeviceEvidence.kt'), m=read('R88ProjectMatrix.kt'), c=read('R548MatrixCheckpoint.kt');
- assert.match(e,/val inputs=migrationStage\?\.evidenceInputs\(app,::checkOffline\)[\s\S]*?R548MatrixCheckpoint.open/);
+ assert.match(e,/val inputs=if\(historicalRequalification\)R567Requalification.inputs\(app,requireNotNull\(migrationStage\),::checkOffline\)\s+else migrationStage\?\.evidenceInputs\(app,::checkOffline\)[\s\S]*?R548MatrixCheckpoint.open/);
  assert.match(e,/if\(row.startsWith\(id.name\+" PROJECT=PASS "\)\)saved\?\.complete\(id,row\)/);
  assert.match(m,/strictOffline && migrationStage!=null && targets.size==7\)resume\(id\)/);
  assert.match(c,/R540BuildEvidenceBinding.lines\(inputs\)/);
@@ -542,7 +542,7 @@ test("R554 retained archive history uses the same constrained resolver and readb
  const a=read("R541ArtifactExport.kt"), s=read("../OfflineBuildPackScreen.kt");
  assert.match(a,/fun history\(noBackup:File\):List<File> =/);
  assert.match(a,/resolve\(noBackup,it.name\)/);
- assert.match(s,/R541ArtifactExport.history\(context.noBackupFilesDir\)/);
+ assert.match(s,/R568ArtifactHistory.history\(context.noBackupFilesDir\)/);
  assert.match(s,/r541Pending=name;r541Save.launch\(name\)/);
 });
 
@@ -727,7 +727,7 @@ test("R562 complete stage bridge preserves prior identities and fixed-fixture ch
  assert.match(c,/r562-matrix-checkpoint-previous/);
  assert.match(c,/R562_PREVIOUS_CHECKPOINT_PROTECTED/);
  assert.match(j,/R562_COMPILER_TAIL/);
- assert.match(m,/if\(strictOffline && migrationStage!=null\)R549CrashJournal.compilerTail/);
+ assert.match(m,/if\(recordCompilerTail && strictOffline && migrationStage!=null\)R549CrashJournal.compilerTail/);
 });
 
 
@@ -736,4 +736,18 @@ test("R563 only a valid binding-only slot may be recycled without historical pre
  assert.match(c,/val emptyBindingOnly=Files.isRegularFile\(record.toPath\(\),LinkOption.NOFOLLOW_LINKS\)/);
  assert.match(c,/root.list\(\)\?\.toSet\(\)==setOf\("binding"\)/);
  assert.match(c,/if\(emptyBindingOnly\)\{[\s\S]*?removeOwned\(root\)[\s\S]*?else\{[\s\S]*?R562_PREVIOUS_CHECKPOINT_PROTECTED[\s\S]*?Files.move\(root.toPath\(\),previous.toPath\(\),StandardCopyOption.ATOMIC_MOVE\)/);
+});
+
+
+test('R567 and R568 preserve original acceptance and isolate new archive and checkpoint namespace',()=>{
+ const e=read('R539DeviceEvidence.kt'), r=read('R567Requalification.kt'), h=read('R568ArtifactHistory.kt');
+ assert.match(e,/val evidenceHome=if\(historicalRequalification\)R567Requalification.namespace/);
+ assert.match(e,/R548MatrixCheckpoint.open\(evidenceHome,/);
+ assert.match(e,/R541ArtifactExport.directory\(evidenceHome\)/);
+ assert.equal((e.match(/if\(!historicalRequalification\)migrationStage.recordEvidence/g)||[]).length,2);
+ assert.match(e,/if\(!historicalRequalification\)migrationStage.recordGenerationReferences/);
+ assert.match(r,/R564StorageAudit.historicalUnderMutation/);
+ assert.match(h,/R567Requalification.existingNamespace/);
+ assert.match(h,/R541ArtifactExport.resolve/);
+ assert.match(h,/R541ArtifactExport.extractApk/);
 });

@@ -300,7 +300,7 @@ test('R540 every terminal clipboard report includes monotonic attempt duration a
  const s=readFileSync(new URL('../../android-app/app/src/main/java/com/appforge/studio/OfflineBuildPackScreen.kt',import.meta.url),'utf8');
  assert.match(s,/val report=r540Timing\?\.decorate\(rawReport\)/);
  assert.match(s,/R540OperationTiming\("PREPARATION",android.os.SystemClock::elapsedRealtime\)/);
- assert.match(s,/R540OperationTiming\(if\(integrationOnly\)"TARGETED_INTEGRATION" else if\(pythonOnly\)"TARGETED_PYTHON" else if\(expoOnly\)"TARGETED_EXPO" else if\(donorProbe\)"DONOR_PROBE" else "OFFLINE_MATRIX",android.os.SystemClock::elapsedRealtime\)/);
+ assert.match(s,/R540OperationTiming\(if\(integrationOnly\)"TARGETED_INTEGRATION" else if\(pythonOnly\)"TARGETED_PYTHON" else if\(expoOnly\)"TARGETED_EXPO" else if\(donorProbe\)"DONOR_PROBE" else if\(historicalRequalification\)"R567_REQUALIFICATION" else "OFFLINE_MATRIX",android.os.SystemClock::elapsedRealtime\)/);
  assert.match(s,/fun advance\(next:String\)\{timing\.step\(next\);stage=next;r540Result\.value="Aday hazırlığı • "\+next\}/);
  assert.match(s,/onStep=\{advance\(it\)\}/);
  for(const [start,end] of [

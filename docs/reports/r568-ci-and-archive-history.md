@@ -1,0 +1,3 @@
+# R568 combined CI repair and independent archive history
+
+Observed R565 both CI jobs success. R566 and R567 failed source-contract assertions after intentional signature/timing and input-gate changes. No Kotlin or APK success was established for them. Update the assertions for both normal and independent requalification branches without removing the input-equality or compiler attribution guard. New archive history uses exact namespace-qualified keys and existing ZIP/APK proof verifier, preserving separate directories. Added namespace tests. Still not full production orchestration, donor retirement or sealed-root physical deduplication; no 6 GB or physical acceptance claim.

@@ -14,6 +14,14 @@ internal object R567Requalification {
         require(historical["STUDIO_APK"]==R564StorageAudit.APK && currentApk!=R564StorageAudit.APK)
         return (historical+("STUDIO_APK" to currentApk)).also{R540BuildEvidenceBinding.lines(it)}
     }
+    internal fun existingNamespace(noBackup:File):File?{
+        val parent=RecoveryPathAnchor.checkedAndroidPath(noBackup)
+        val root=File(parent,DIRECTORY)
+        RecoveryPathAnchor.check(root)
+        if(!Files.exists(root.toPath(),LinkOption.NOFOLLOW_LINKS))return null
+        require(Files.isDirectory(root.toPath(),LinkOption.NOFOLLOW_LINKS))
+        return root
+    }
     internal fun namespace(noBackup:File):File{
         val parent=RecoveryPathAnchor.checkedAndroidPath(noBackup)
         val root=File(parent,DIRECTORY)

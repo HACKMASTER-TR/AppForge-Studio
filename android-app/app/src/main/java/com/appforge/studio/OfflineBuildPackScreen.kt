@@ -968,7 +968,7 @@ internal object ModuleInstallOperations {
     var r541Status by remember{mutableStateOf("")}
     LaunchedEffect(busy){
         if(!busy)r541History=withContext(Dispatchers.IO){
-            runCatching{R541ArtifactExport.history(context.noBackupFilesDir).map{it.name}}.getOrDefault(emptyList())
+            runCatching{R568ArtifactHistory.history(context.noBackupFilesDir)}.getOrDefault(emptyList())
         }
     }
     val r541Save=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")){uri->
@@ -980,7 +980,7 @@ internal object ModuleInstallOperations {
                 try{
                     val hash=withContext(Dispatchers.IO){
                         val job=currentCoroutineContext()
-                        val file=R541ArtifactExport.resolve(context.noBackupFilesDir,name)
+                        val file=R568ArtifactHistory.resolve(context.noBackupFilesDir,name)
                         val resolver=context.contentResolver
                         val result=requireNotNull(resolver.openOutputStream(uri,"w")).use{output->
                             R541ArtifactExport.copy(file,output){job.ensureActive()}
@@ -1675,6 +1675,7 @@ internal object ModuleInstallOperations {
             items(r541History,key={it}){name->
                 Column {
                     val kind=when{
+                        R568ArtifactHistory.isNew(name)->"Yeni APK bağımsız tam kabul"
                         name.startsWith("R541-expo-")->"Expo APK + AAB"
                         name.startsWith("R541-python-")->"Python APK + AAB"
                         name.startsWith("R541-target-")->"Node / Rust JNI"
@@ -1683,9 +1684,9 @@ internal object ModuleInstallOperations {
                     Text(kind,style=MaterialTheme.typography.titleSmall)
                     Text(name,style=MaterialTheme.typography.bodySmall)
                     TextButton(enabled=!busy && !r541Exporting && r541Pending==null,onClick={
-                        r541HistoryOpen=false;r541Pending=name;r541Save.launch(name)
+                        r541HistoryOpen=false;r541Pending=name;r541Save.launch(R568ArtifactHistory.displayName(name))
                     }){Text("ZIP dışarı aktar")}
-                    for(apkPath in R541ArtifactExport.apkPaths(name)){
+                    for(apkPath in R568ArtifactHistory.apkPaths(name)){
                     Text(R541ArtifactExport.apkDisplayName(apkPath),style=MaterialTheme.typography.bodyMedium)
                     TextButton(
                         enabled=!busy && !r554Installing && !r541Exporting && r541Pending==null && r554ApkPendingArchive==null,onClick={

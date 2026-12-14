@@ -21,7 +21,7 @@ internal object R554DiagnosticApk {
             require(root.isDirectory || root.mkdir())
             val temp=File(root,"r554-"+UUID.randomUUID()+".part.apk")
             try{
-                val hash=R541ArtifactExport.extractApk(app.noBackupFilesDir,name,path,temp,checkpoint)
+                val hash=R568ArtifactHistory.extractApk(app.noBackupFilesDir,name,path,temp,checkpoint)
                 checkpoint()
                 require(ApkVerifier.Builder(temp).build().verify().isVerified){"R554_INSTALL_SIGNATURE"}
                 val info=requireNotNull(app.packageManager.getPackageArchiveInfo(temp.path,0)){"R554_INSTALL_MANIFEST"}
