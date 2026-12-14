@@ -27,16 +27,21 @@ internal object R564StorageAudit {
             current.copy(apk=APK)==old.identity){"R564_HISTORICAL_INPUTS_CHANGED"}
     }
 
+    internal fun historical(context:Context,id:String,check:()->Unit,progress:(String)->Unit):String=
+        BuildModuleUsage.mutationLease().use{historicalUnderMutation(context,id,check,progress)}
+
+    /** Caller holds the application-wide mutation lease. The family lease is
+     * acquired here; the result is observation only, not a transaction rebind. */
     @Suppress("DEPRECATION")
-    internal fun historical(context:Context,id:String,check:()->Unit,progress:(String)->Unit):String{
+    internal fun historicalUnderMutation(context:Context,id:String,check:()->Unit,progress:(String)->Unit,
+        onVerified:(Map<String,String>,String)->Unit={_,_->}):String{
         require(id==STAGE){"R564_EXACT_ACCEPTED_STAGE_REQUIRED"}
         val app=context.applicationContext
-        return BuildModuleUsage.mutationLease().use{
-            R549ScratchLifecycle.requireNoDiagnosticScratch(app)
+        R549ScratchLifecycle.requireNoDiagnosticScratch(app)
             val stage=R540MigrationStage.reopen(app,id)
             val home=stage.checkedHome(app)
             val family=requireNotNull(home.parentFile)
-            RuntimeMutationLock.acquire(family).use{
+            return RuntimeMutationLock.acquire(family).use{
                 val stages=R540MigrationStage.existingStageIds(app)
                 val active=R540SelectionStore(family).read()
                 val rehearsal=R540SelectionStore(family,rehearsal=true).read()
@@ -90,6 +95,7 @@ internal object R564StorageAudit {
                     R540SelectionStore(family).read()==active && R540SelectionStore(family,rehearsal=true).read()==rehearsal &&
                     R549UpdateTransaction.identity(app,check)==current)
                 R549ScratchLifecycle.requireNoDiagnosticScratch(app)
+                onVerified(inputs.toMap(),current.apk)
                 buildString{
                     appendLine("R564_HISTORICAL_R563_BASELINE=PASS")
                     appendLine("R564_STAGE="+id)
@@ -103,7 +109,6 @@ internal object R564StorageAudit {
                     appendLine("R564_OPERATOR_RUNTIME_OBSERVATION=SEPARATE")
                 }
             }
-        }
     }
 
     /** Sequential read-only snapshots; not a deletion transaction or an

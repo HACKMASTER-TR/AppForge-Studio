@@ -23,9 +23,15 @@ internal object R539DeviceEvidence {
         onStage:(String)->Unit={},onResult:(OfflineModuleId,String)->Unit={_,_->},checkpoint:()->Unit={},retainArtifacts:Boolean=false):String =
         runInternal(context,stage,progress,onStage,onResult,checkpoint,retainArtifacts)
 
+    internal suspend fun runHistoricalCandidate(context:Context,stage:R540MigrationStage,progress:(Int,Int)->Unit,
+        onStage:(String)->Unit={},onResult:(OfflineModuleId,String)->Unit={_,_->},checkpoint:()->Unit={}):String =
+        runInternal(context,stage,progress,onStage,onResult,checkpoint,retainArtifacts=true,historicalRequalification=true)
+
     private suspend fun runInternal(context:Context,migrationStage:R540MigrationStage?,progress:(Int,Int)->Unit,
-        onStage:(String)->Unit={},onResult:(OfflineModuleId,String)->Unit={_,_->},checkpoint:()->Unit={},retainArtifacts:Boolean=false):String {
+        onStage:(String)->Unit={},onResult:(OfflineModuleId,String)->Unit={_,_->},checkpoint:()->Unit={},retainArtifacts:Boolean=false,
+        historicalRequalification:Boolean=false):String {
         check(BuildConfig.DEBUG)
+        require(!historicalRequalification || (migrationStage!=null && retainArtifacts))
         val app = context.applicationContext
         val networks = requireNotNull(app.getSystemService(ConnectivityManager::class.java))
         val reconnected = AtomicBoolean(false)
@@ -51,7 +57,9 @@ internal object R539DeviceEvidence {
                     R549ScratchLifecycle.beforeCandidateOperation(app,::checkOffline)
                 }
                 onStage("INPUT_VERIFY")
-                val inputs=migrationStage?.evidenceInputs(app,::checkOffline)
+                val inputs=if(historicalRequalification)R567Requalification.inputs(app,requireNotNull(migrationStage),::checkOffline)
+                    else migrationStage?.evidenceInputs(app,::checkOffline)
+                val evidenceHome=if(historicalRequalification)R567Requalification.namespace(app.noBackupFilesDir) else app.noBackupFilesDir
                 val results = StringBuilder(if(migrationStage==null) "APPFORGE_R539_OFFLINE_EVIDENCE_V1\n" else "APPFORGE_R540_CANDIDATE_EVIDENCE_V1\n")
                 if(migrationStage!=null){
                     results.appendLine("R540_STAGE="+migrationStage.checkedHome(app).name)
@@ -60,12 +68,13 @@ internal object R539DeviceEvidence {
                         for(ref in route.refs)results.appendLine("R549_MIXED_OWNER_"+ref.owner.name+"="+ref.seal)
                     }
                 }
+                if(historicalRequalification)results.appendLine("R567_SCOPE=NEW_APK_FIXED_FIXTURES_ON_HISTORICAL_ROOTS")
                 // Every full candidate test checkpoints independently of ZIP export.
                 // All roots and the installed Studio APK were freshly verified above.
-                val saved=if(migrationStage!=null)R548MatrixCheckpoint.open(app.noBackupFilesDir,
+                val saved=if(migrationStage!=null)R548MatrixCheckpoint.open(evidenceHome,
                     requireNotNull(migrationStage).checkedHome(app).name,requireNotNull(inputs),::checkOffline) else null
                 val integrationRoot=if(migrationStage!=null)File(RecoveryPathAnchor.checkedAndroidPath(app.cacheDir),"r541-integration-"+UUID.randomUUID()) else null
-                val export=if(retainArtifacts)R541ArtifactExport(R541ArtifactExport.directory(app.noBackupFilesDir),requireNotNull(migrationStage).checkedHome(app).name,::checkOffline) else null
+                val export=if(retainArtifacts)R541ArtifactExport(R541ArtifactExport.directory(evidenceHome),requireNotNull(migrationStage).checkedHome(app).name,::checkOffline) else null
                 fun deliver(id:OfflineModuleId,file:File,size:Long,sha:String){
                     export?.add(id,file,size,sha)
                     if(integrationRoot!=null)R541AndroidIntegration.capture(integrationRoot,id,file,size,sha,::checkOffline)
@@ -231,17 +240,23 @@ internal object R539DeviceEvidence {
                     }
                     results.appendLine("R541_INTEGRATION_BUILD="+(if(integrationPassed)"PASS" else if(matrixPassed)"FAIL" else "SKIPPED"))
                     onStage("FINAL_INPUT_VERIFY")
-                    val after=migrationStage.evidenceInputs(app,::checkOffline)
+                    val after=if(historicalRequalification)R567Requalification.inputs(app,migrationStage,::checkOffline)
+                        else migrationStage.evidenceInputs(app,::checkOffline)
                     require(inputs==after){"R540_EVIDENCE_INPUTS_CHANGED"}
                     R540BuildEvidenceBinding.lines(after).forEach{results.appendLine(it)}
                     if(matrixPassed && integrationPassed)
                         R553EngineContentIdentity.lines(after).forEach{results.appendLine(it)}
                     results.appendLine("R540_STABLE_CLOSURE=NOT_VERIFIED")
                     results.appendLine("R540_ACTIVATION=NOT_AUTHORIZED")
+                    if(historicalRequalification){
+                        results.appendLine("R567_HISTORICAL_INPUTS_POSTCHECK=PASS")
+                        results.appendLine("R567_ORIGINAL_EVIDENCE_MUTATION=NO")
+                        results.appendLine("R567_CURRENT_APK_FIXED_MATRIX="+(if(matrixPassed && integrationPassed)"PASS" else "FAIL"))
+                    }
                     results.appendLine("APPFORGE_R540_CANDIDATE_EVIDENCE_END")
                     if(matrixPassed && integrationPassed){
                         R540BuildEvidenceBinding.requireMatchingDiagnostic(results.toString(),migrationStage.checkedHome(app).name,after)
-                        migrationStage.recordGenerationReferences(app,after)
+                        if(!historicalRequalification)migrationStage.recordGenerationReferences(app,after)
                     }
                     if(export!=null && matrixPassed && integrationPassed){
                         onStage("ARTIFACT_EXPORT")
@@ -249,13 +264,14 @@ internal object R539DeviceEvidence {
                         val archive=export.publish(results.toString())
                         // Preserve checkpoints until the independently verified
                         // archive AND its diagnostic report are durable.
-                        migrationStage.recordEvidence(app,results.toString())
+                        if(!historicalRequalification)migrationStage.recordEvidence(app,results.toString())
                         saved?.clearAfterPublication()
                         val marker="APPFORGE_R540_CANDIDATE_EVIDENCE_END"
-                        results.insert(results.lastIndexOf(marker),"R541_EXPORT=READY\nR548_EXPORT_READBACK=PASS\nR541_EXPORT_FILE="+archive.name+"\nR541_EXPORT_BYTES="+archive.length()+"\n")
+                        results.insert(results.lastIndexOf(marker),"R541_EXPORT=READY\nR548_EXPORT_READBACK=PASS\nR541_EXPORT_FILE="+archive.name+"\nR541_EXPORT_BYTES="+archive.length()+"\n"+
+                            (if(historicalRequalification)"R567_EXPORT_NAMESPACE=r567-requalification-v1/r541-artifact-exports\n" else ""))
                     } else {
-                        migrationStage.recordEvidence(app,results.toString())
-                        if(matrixPassed && integrationPassed)saved?.clearAfterPublication()
+                        if(!historicalRequalification)migrationStage.recordEvidence(app,results.toString())
+                        if(matrixPassed && integrationPassed && !historicalRequalification)saved?.clearAfterPublication()
                     }
                 } else results.appendLine("APPFORGE_R539_OFFLINE_EVIDENCE_END")
                 results.toString()

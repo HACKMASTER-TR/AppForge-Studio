@@ -322,19 +322,20 @@ internal object ModuleInstallOperations {
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    @Synchronized fun startR540Offline(context:android.content.Context,stageId:String,retainArtifacts:Boolean=false,integrationOnly:Boolean=false,pythonOnly:Boolean=false,expoOnly:Boolean=false,donorProbe:Boolean=false,normalPython:Boolean=false) {
+    @Synchronized fun startR540Offline(context:android.content.Context,stageId:String,retainArtifacts:Boolean=false,integrationOnly:Boolean=false,pythonOnly:Boolean=false,expoOnly:Boolean=false,donorProbe:Boolean=false,normalPython:Boolean=false,historicalRequalification:Boolean=false) {
         if(busy.value || !BuildConfig.DEBUG || !android.os.Build.SUPPORTED_ABIS.contains("arm64-v8a"))return
         val app=context.applicationContext
-        require(listOf(integrationOnly,pythonOnly,expoOnly,donorProbe).count{it}<=1)
+        require(listOf(integrationOnly,pythonOnly,expoOnly,donorProbe,historicalRequalification).count{it}<=1)
+        require(!historicalRequalification || (stageId==R564StorageAudit.STAGE && retainArtifacts))
         require(!donorProbe || !retainArtifacts)
         require(!normalPython || pythonOnly)
-        val timing=R540OperationTiming(if(integrationOnly)"TARGETED_INTEGRATION" else if(pythonOnly)"TARGETED_PYTHON" else if(expoOnly)"TARGETED_EXPO" else if(donorProbe)"DONOR_PROBE" else "OFFLINE_MATRIX",android.os.SystemClock::elapsedRealtime)
+        val timing=R540OperationTiming(if(integrationOnly)"TARGETED_INTEGRATION" else if(pythonOnly)"TARGETED_PYTHON" else if(expoOnly)"TARGETED_EXPO" else if(donorProbe)"DONOR_PROBE" else if(historicalRequalification)"R567_REQUALIFICATION" else "OFFLINE_MATRIX",android.os.SystemClock::elapsedRealtime)
             .trackResources(android.os.SystemClock::uptimeMillis,android.os.Process::getElapsedCpuTime)
         r540Timing=timing
         startedAt.value=android.os.SystemClock.elapsedRealtime()
         timing.step("OFFLINE_SERVICE")
         val token=java.util.UUID.randomUUID().toString()
-        val diagnosticMode=if(donorProbe)"DONOR_PROBE" else if(integrationOnly)"TARGETED_INTEGRATION" else if(pythonOnly)"TARGETED_PYTHON" else if(expoOnly)"TARGETED_EXPO" else "OFFLINE_MATRIX"
+        val diagnosticMode=if(donorProbe)"DONOR_PROBE" else if(integrationOnly)"TARGETED_INTEGRATION" else if(pythonOnly)"TARGETED_PYTHON" else if(expoOnly)"TARGETED_EXPO" else if(historicalRequalification)"R567_REQUALIFICATION" else "OFFLINE_MATRIX"
         try{R549CrashJournal.begin(app,token,stageId,diagnosticMode)}
         catch(e:Exception){r540Failure(app,"CRASH_JOURNAL_START",null,e,stageId);return}
         installTarget.value=null;completedInstall.value=null;diagnosticOperation.value=null
@@ -377,6 +378,11 @@ internal object ModuleInstallOperations {
                     current=name;timing.step(name);R549CrashJournal.step(app,token,name)
                     r540Result.value="Eski motor uyumluluk testi • "+name
                 },onResult={id,row->partial[id.name]=row},checkpoint={downloadControl.checkpoint()}){done,_->r540OfflineProgress.value=done}
+                else if(historicalRequalification)R539DeviceEvidence.runHistoricalCandidate(app,stage,
+                    progress={done,_->r540OfflineProgress.value=done},onStage={name->
+                        current=name;timing.step(name);R549CrashJournal.step(app,token,name)
+                        r540Result.value="Yeni APK bağımsız kabul • "+name+" • "+partial.size+"/10"
+                    },onResult={id,row->partial[id.name]=row},checkpoint={downloadControl.checkpoint()})
                 else stage.verifyOffline(app,onStage={name->
                     current=name
                     timing.step(name)
@@ -1629,6 +1635,9 @@ internal object ModuleInstallOperations {
                 ModuleInstallOperations.startR564StorageAudit(context,requireNotNull(r540Selected))
             }){Text("R564 birleşik depolama geçiş denetimi — silme yok")}
             if(r540Selected==R564StorageAudit.STAGE){
+                TextButton(enabled=!busy && !preparing,onClick={
+                    r540Confirm=false;ModuleInstallOperations.startR540Offline(context,R564StorageAudit.STAGE,retainArtifacts=true,historicalRequalification=true)
+                }){Text("R567 ağlar kapalı — yeni APK bağımsız tam kabul")}
                 TextButton(enabled=!busy && !preparing,onClick={
                     r540Confirm=false;ModuleInstallOperations.startR566Batch(context,"PREVIEW")
                 }){Text("R566 yarım kalan karantina tasfiye önizlemesi")}
