@@ -355,8 +355,10 @@ internal class R540MigrationStage private constructor(private val home:File) {
             control:DownloadControl=DownloadControl(),resumeStageId:String?=null,
             freshStageSnapshot:List<String>?=null,
             retryInterruptedExpo:Boolean=false,
+            storageMigration:Boolean=false,
             onStep:(String)->Unit={},onProgress:(ModuleProgress)->Unit={}):R540MigrationStage {
             require(!retryInterruptedExpo || (resumeStageId!=null && freshStageSnapshot==null)){"R545_EXPO_RETRY_EXPLICIT_RESUME_REQUIRED"}
+            require(!storageMigration || (resumeStageId==null && freshStageSnapshot!=null && !retryInterruptedExpo)){"R557_EXPLICIT_FRESH_MIGRATION_REQUIRED"}
             check(BuildConfig.DEBUG && userApproved && sdkConsent){"R540_EXPLICIT_CONSENT_REQUIRED"}
             require(order.size==10 && order.toSet()==OfflineModules.all.map{it.id}.toSet())
             val app=context.applicationContext
@@ -387,7 +389,8 @@ internal class R540MigrationStage private constructor(private val home:File) {
                         require(selection.current?.stage!=candidateId && selection.previous?.stage!=candidateId){"R540_SELECTED_STAGE_PROTECTED"}
                     }
                 } else {
-                    requireFreshStageBudget(app,existing)
+                    if(storageMigration)R557StorageMigration.requireExtraSlot(app,existing)
+                    else requireFreshStageBudget(app,existing)
                     require(existing.isEmpty() || freshStageSnapshot!=null){"R540_EXISTING_STAGE_REQUIRES_EXPLICIT_RESUME"}
                     if(existing.isNotEmpty()) {
                         // Validate the selection pointer, but never change it or any old stage.
@@ -481,7 +484,10 @@ internal class R540MigrationStage private constructor(private val home:File) {
                 job.ensureActive();control.checkpoint()
                 onStep("STAGE_CREATE")
                 require(existingStageIds(app)==existing){"R540_STAGE_CHOICE_CHANGED"}
-                if(resume==null)requireFreshStageBudget(app,existing)
+                if(resume==null){
+                    if(storageMigration)R557StorageMigration.requireExtraSlot(app,existing)
+                    else requireFreshStageBudget(app,existing)
+                }
                 require(R549UpdateTransaction.identity(app){job.ensureActive();control.checkpoint()}==updateIdentity){
                     "R549_UPDATE_INPUTS_CHANGED_PRESERVE_STAGE"
                 }
@@ -492,7 +498,7 @@ internal class R540MigrationStage private constructor(private val home:File) {
                 if(resume==null){
                     // A static pin comparison is informative only. The existing
                     // acquisition paths still verify each object before reuse.
-                    val previous=existing.singleOrNull()?.let{
+                    val previous=existing.singleOrNull()?.takeUnless{storageMigration}?.let{
                         R549UpdateTransaction.read(reopen(app,it).checkedHome(app))
                     }
                     if(previous!=null){
@@ -541,6 +547,7 @@ internal class R540MigrationStage private constructor(private val home:File) {
                     updateRecord=R549UpdateTransaction.begin(candidateHome,updateIdentity)
                     R549EngineInputPlan.record(candidateHome,updateIdentity,plan)
                     expectedPlan=plan
+                    require(!storageMigration || probed.isEmpty()){"R557_OLD_ROOT_REUSE_FORBIDDEN"}
                     if(probed.isNotEmpty()){
                         val route=R549MixedGeneration.expected(candidateHome.name,plan,requireNotNull(donorLedger),probed)
                         R549MixedGeneration.record(candidateHome,route)

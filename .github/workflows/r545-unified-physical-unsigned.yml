@@ -346,3 +346,5 @@ jobs:
 # R556 fresh Ubuntu baseline payload snapshot and reversible shared base projection.
 
 # R556 optional isolated raw CAS reflink and 4 KiB threshold regression correction.
+
+# R557 explicit bounded storage-migration candidate and storage policy identity.

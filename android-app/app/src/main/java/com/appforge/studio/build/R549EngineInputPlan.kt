@@ -53,6 +53,7 @@ internal object R549EngineInputPlan {
                     R548EngineSpec.Boundary.VERIFIED_WINDOWS_HOST->
                         add("host="+WindowsPortableHostStore.HOST_SHA256+":"+WindowsPortableHostStore.HOST_BYTES)
                     R548EngineSpec.Boundary.SEALED_GUEST->{
+                        add("storage-policy="+R557StorageMigration.POLICY)
                         add("rootfs="+manifest.archiveSha256)
                         add("architecture="+arch.id)
                         val android=R68PinnedAndroidArchives.plan(catalog,deps,true)+

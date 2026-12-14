@@ -261,7 +261,7 @@ internal object ModuleInstallOperations {
     }
 
     /** Explicit diagnostic only. Candidate events never enter active module receipts/journal. */
-    @Synchronized fun startR540Prefetch(context:android.content.Context,resumeStageId:String?,sdkConsent:Boolean,freshStageSnapshot:List<String>?=null,retryInterruptedExpo:Boolean=false) {
+    @Synchronized fun startR540Prefetch(context:android.content.Context,resumeStageId:String?,sdkConsent:Boolean,freshStageSnapshot:List<String>?=null,retryInterruptedExpo:Boolean=false,storageMigration:Boolean=false) {
         if(busy.value || !BuildConfig.DEBUG || !sdkConsent || !android.os.Build.SUPPORTED_ABIS.contains("arm64-v8a")) {
             DownloadNetwork.restorePreference();return
         }
@@ -293,12 +293,15 @@ internal object ModuleInstallOperations {
                 val existing=R540MigrationStage.existingStageIds(app)
                 require(if(freshStageSnapshot!=null)resumeStageId==null && existing.isNotEmpty() && existing==freshStageSnapshot
                     else if(resumeStageId==null)existing.isEmpty() else resumeStageId in existing){"R540_STAGE_CHOICE_CHANGED"}
-                if(resumeStageId==null)R540MigrationStage.requireFreshStageBudget(app,existing)
+                if(resumeStageId==null){
+                    if(storageMigration)R557StorageMigration.requireExtraSlot(app,existing)
+                    else R540MigrationStage.requireFreshStageBudget(app,existing)
+                }
                 advance("R2_DELTA")
                 val count=R540ArchivePrefetch.fetch(app,true,downloadControl,onStep={advance(it)}){done,_->r540Bytes.value=done}
                 require(count==10)
                 advance("UNIFIED_PREPARATION")
-                val candidate=R540MigrationStage.prepareAll(app,true,sdkConsent,downloadControl,resumeStageId,freshStageSnapshot=freshStageSnapshot,onStep={advance(it)},retryInterruptedExpo=retryInterruptedExpo){event->
+                val candidate=R540MigrationStage.prepareAll(app,true,sdkConsent,downloadControl,resumeStageId,freshStageSnapshot=freshStageSnapshot,onStep={advance(it)},retryInterruptedExpo=retryInterruptedExpo,storageMigration=storageMigration){event->
                     // Never publish candidate READY to the active module journal.
                     activeProgress.value=if(event.phase==ModulePhase.READY)event.copy(phase=ModulePhase.VERIFYING) else event
                 }
@@ -774,6 +777,7 @@ internal object ModuleInstallOperations {
     var r547StageLabels by remember{mutableStateOf<Map<String,String>>(emptyMap())}
     var r540Selected by remember{mutableStateOf<String?>(null)}
     var r540Fresh by remember{mutableStateOf(false)}
+    var r557StorageMigration by remember{mutableStateOf(false)}
     var r545RetryExpo by remember{mutableStateOf(false)}
     var r540SdkConsent by remember{mutableStateOf(false)}
     var r540Inspecting by remember{mutableStateOf(false)}
@@ -1367,7 +1371,7 @@ internal object ModuleInstallOperations {
         text={Column(Modifier.heightIn(max=400.dp).verticalScroll(rememberScrollState())) {
             Text("Yalnız tanılama: eksik imzalı/sabit paketler ve kilitli proje bağımlılıkları hazırlanır. Mobil veri kullanılabilir; mevcut motorlar etkin kalır.")
             for(id in r540Stages)Row(verticalAlignment=Alignment.CenterVertically) {
-                RadioButton(selected=r540Selected==id,onClick={r540Selected=id;r540Fresh=false})
+                RadioButton(selected=r540Selected==id,onClick={r540Selected=id;r540Fresh=false;r557StorageMigration=false})
                 Column(Modifier.weight(1f)){
                     Text(id,style=MaterialTheme.typography.bodySmall)
                     Text(r547StageLabels[id].orEmpty(),style=MaterialTheme.typography.labelSmall)
@@ -1376,6 +1380,10 @@ internal object ModuleInstallOperations {
             if(r540Stages.isNotEmpty())Row(verticalAlignment=Alignment.CenterVertically) {
                 RadioButton(selected=r540Fresh,onClick={r540Fresh=true;r540Selected=null})
                 Text("Eski adayları koru, yeni aday oluştur")
+            }
+            if(r540Fresh && r540Stages.size==2)Row(verticalAlignment=Alignment.CenterVertically){
+                Checkbox(r557StorageMigration,{r557StorageMigration=it})
+                Text("R557 ortak depo geçişi: iki eski adayı koru, yeterli alan varsa tek ek aday oluştur. Geçici alan artar; silme ve etkinleştirme yok.")
             }
             Row(verticalAlignment=Alignment.CenterVertically) {
                 Checkbox(r540SdkConsent,{r540SdkConsent=it});Text("Android SDK lisansını kabul ediyorum")
@@ -1455,7 +1463,7 @@ internal object ModuleInstallOperations {
         confirmButton={TextButton(enabled=!busy && !preparing && r540SdkConsent && (r540Stages.isEmpty() || r540Selected!=null || r540Fresh),onClick={
             r540Confirm=false
             DownloadNetwork.allowMobileOnce()
-            ModuleInstallOperations.startR540Prefetch(context,r540Selected,r540SdkConsent,if(r540Fresh)r540Stages.toList() else null,retryInterruptedExpo=r540Selected!=null && r545RetryExpo)
+            ModuleInstallOperations.startR540Prefetch(context,r540Selected,r540SdkConsent,if(r540Fresh)r540Stages.toList() else null,retryInterruptedExpo=r540Selected!=null && r545RetryExpo,storageMigration=r540Fresh && r557StorageMigration)
         }){Text(if(r540Fresh)"Yeni aday oluştur" else if(r540Stages.isEmpty())"Hazırla" else "Seçilen adayı sürdür")}},
         dismissButton={TextButton(onClick={r540Confirm=false}){Text("Vazgeç")}})
     if(r541HistoryOpen)AlertDialog(onDismissRequest={r541HistoryOpen=false},
@@ -1566,7 +1574,7 @@ internal object ModuleInstallOperations {
                                             ids to ids.associateWith{R540MigrationStage.expoStageLabel(context,it)}
                                         }
                                         r540Stages=candidates.first;r547StageLabels=candidates.second
-                                        r540Selected=null;r540Fresh=false;r540SdkConsent=false;r545RetryExpo=false;r540Confirm=true
+                                        r540Selected=null;r540Fresh=false;r557StorageMigration=false;r540SdkConsent=false;r545RetryExpo=false;r540Confirm=true
                                     } catch(e:Exception){detail="R540 aday listesi doğrulanamadı."}
                                     finally {r540Inspecting=false}
                                 }
