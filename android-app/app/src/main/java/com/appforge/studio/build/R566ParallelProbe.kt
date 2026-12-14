@@ -50,7 +50,6 @@ internal object R566ParallelProbe {
         networks.registerNetworkCallback(NetworkRequest.Builder().clearCapabilities().build(),callback)
         try{
             offline()
-            R564StorageAudit.historical(app,R564StorageAudit.STAGE,::offline,progress)
             val rows=ConcurrentHashMap<String,String>()
             val times=ConcurrentHashMap<String,Pair<Long,Long>>()
             val stage=R540MigrationStage.reopen(app,R564StorageAudit.STAGE)
@@ -58,12 +57,14 @@ internal object R566ParallelProbe {
                 R564Orchestration.Task("node",OfflineModuleId.NODE_WEB,emptySet(),768,2048,setOf("node-root")),
                 R564Orchestration.Task("rust",OfflineModuleId.RUST,emptySet(),768,2048,setOf("rust-root")))
             var integrationRows=emptyList<String>()
+            var archive:java.io.File?=null
             val result=BuildModuleUsage.mutationLease().use{
+                R564StorageAudit.historicalUnderMutation(app,R564StorageAudit.STAGE,::offline,progress)
                 R549ScratchLifecycle.requireNoDiagnosticScratch(app)
                 stage.requireUnselected(app)
-                RuntimeMutationLock.acquire(requireNotNull(stage.checkedHome(app).parentFile)).use{
-                    val root=Files.createTempDirectory(RecoveryPathAnchor.checkedAndroidPath(app.cacheDir).toPath(),"r569-web-").toFile()
-                    try{
+                val root=Files.createTempDirectory(RecoveryPathAnchor.checkedAndroidPath(app.cacheDir).toPath(),"r569-web-").toFile()
+                try{
+                val execution=RuntimeMutationLock.acquire(requireNotNull(stage.checkedHome(app).parentFile)).use{
                     val execution=R565TaskExecutor.run(tasks,R564Orchestration.Profile.BALANCED,{offline();budget(app)}){t->
                         withContext(Dispatchers.IO){
                             offline()
@@ -84,11 +85,21 @@ internal object R566ParallelProbe {
                         integrationRows=R569WebIntegration.build(app,stage,root,::offline,progress)
                     }
                     execution
-                    }finally{require(root.deleteRecursively()){"R569_TEMP_CLEANUP"}}
                 }
+                offline()
+                var currentApk=""
+                R564StorageAudit.historicalUnderMutation(app,R564StorageAudit.STAGE,::offline,progress,
+                    onVerified={_,apk->currentApk=apk})
+                if(execution.state==R565TaskExecutor.State.COMPLETE && integrationRows.isNotEmpty()){
+                    progress("R571_EXPORT")
+                    val evidence=(integrationRows+listOf("R571_CURRENT_STUDIO_APK="+currentApk,
+                        "R571_HISTORICAL_POSTCHECK=PASS","PRODUCTION_ACTIVATION=NO")).joinToString("\n",postfix="\n")
+                    archive=R571WebArchive.publish(app.noBackupFilesDir,root,evidence,::offline)
+                }
+                execution
+                }finally{require(root.deleteRecursively()){"R569_TEMP_CLEANUP"}}
             }
             offline()
-            R564StorageAudit.historical(app,R564StorageAudit.STAGE,::offline,progress)
             val simultaneous=times["node"]?.let{a->times["rust"]?.let{b->overlap(a,b)}}==true
             return buildString{
                 appendLine("R566_PARALLEL_PROBE="+(if(result.state==R565TaskExecutor.State.COMPLETE && simultaneous)"PASS" else if(result.state==R565TaskExecutor.State.COMPLETE)"SERIAL_ONLY" else result.state.name))
@@ -102,6 +113,8 @@ internal object R566ParallelProbe {
                 }
                 appendLine("R569_WEB_INTEGRATION="+(if(integrationRows.isNotEmpty())"PASS" else "NOT_RUN"))
                 integrationRows.forEach{appendLine(it)}
+                archive?.let{appendLine("R571_WEB_ARCHIVE="+it.name);appendLine("R571_WEB_ARCHIVE_BYTES="+it.length())}
+                appendLine("R571_ARTIFACT_RETENTION="+(if(archive!=null)"PASS" else "NOT_RUN"))
                 appendLine("R566_HISTORICAL_POSTCHECK=PASS")
                 appendLine("R566_CURRENT_APK_ACCEPTANCE=NOT_RUN")
                 appendLine("R566_NORMAL_PROJECT_DISPATCH=NOT_RUN")

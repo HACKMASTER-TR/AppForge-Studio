@@ -980,7 +980,7 @@ internal object ModuleInstallOperations {
                 try{
                     val hash=withContext(Dispatchers.IO){
                         val job=currentCoroutineContext()
-                        val file=R568ArtifactHistory.resolve(context.noBackupFilesDir,name)
+                        val file=R568ArtifactHistory.resolve(context.noBackupFilesDir,name){job.ensureActive()}
                         val resolver=context.contentResolver
                         val result=requireNotNull(resolver.openOutputStream(uri,"w")).use{output->
                             R541ArtifactExport.copy(file,output){job.ensureActive()}
@@ -1675,6 +1675,7 @@ internal object ModuleInstallOperations {
             items(r541History,key={it}){name->
                 Column {
                     val kind=when{
+                        R568ArtifactHistory.isWeb(name)->"Node + Rust + Android + Windows (APK/EXE ZIP)"
                         R568ArtifactHistory.isNew(name)->"Yeni APK bağımsız tam kabul"
                         name.startsWith("R541-expo-")->"Expo APK + AAB"
                         name.startsWith("R541-python-")->"Python APK + AAB"
@@ -1838,8 +1839,8 @@ internal object ModuleInstallOperations {
                     if(!busy && r541Latest!=null)OutlinedButton(enabled=!r541Exporting && r541Pending==null,onClick={
                         val name=requireNotNull(r541Latest)
                         r541Pending=name
-                        r541Save.launch(name)
-                    },modifier=Modifier.fillMaxWidth()){Text("R541 test ZIP dosyasını dışarı aktar")}
+                        r541Save.launch(R568ArtifactHistory.displayName(name))
+                    },modifier=Modifier.fillMaxWidth()){Text("Test ZIP dosyasını dışarı aktar")}
                     if(!busy && r541Latest!=null)Text(requireNotNull(r541Latest),style=MaterialTheme.typography.bodySmall)
                     if(!busy && r541History.isNotEmpty())OutlinedButton(enabled=!r541Exporting && r541Pending==null,onClick={
                         r541HistoryOpen=true

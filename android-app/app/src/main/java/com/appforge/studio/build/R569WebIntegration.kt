@@ -87,7 +87,6 @@ internal object R569WebIntegration {
         return listOf("R569_NODE_RUST_WASM_EXECUTION=PASS VALUE=42",
             "R569_FAST_HTML_RUST_APK=BUILD_PAYLOAD_PASS SHA256="+apkSha+" BYTES="+apk.length(),
             "R569_NODE_RUST_WINDOWS_PORTABLE=BUILD_PAYLOAD_PASS SHA256="+exeSha+" BYTES="+exe.length(),
-            "R569_WEB_HANDOFF_SHA256="+proof.digest(),"R569_ANDROID_WINDOWS_RUNTIME=NOT_RUN",
-            "R569_ARTIFACT_RETENTION=NO")
+            "R569_WEB_HANDOFF_SHA256="+proof.digest(),"R569_ANDROID_WINDOWS_RUNTIME=NOT_RUN")
     }
 }

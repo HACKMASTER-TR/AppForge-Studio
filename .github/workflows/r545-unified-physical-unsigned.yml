@@ -373,3 +373,5 @@ jobs:
 # R569 real fixed Node/Rust web handoff and Android/Windows payload validation.
 
 # R570 actual normal debug worker resource gate and bounded project metadata discovery.
+
+# R571 verified independent multi-engine archive and historical postcheck under one mutation lease.

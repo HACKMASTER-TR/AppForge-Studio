@@ -1,0 +1,3 @@
+# R571 retained multi-engine test archive
+
+The new R569 fixed integration test now produces a durable ZIP with APK, EXE, HTML, WASM and hash manifest only after original historical roots are revalidated under the same app mutation lease. ZIP publication includes CRC/SHA readback and atomic move. Archive history exports it as a ZIP; it does not enter the old APK installer or matrix evidence namespace. Actual Android/Windows execution is still operator-required. Also correct the latest ZIP canonical filename and fail closed on incomplete depth-limited project discovery. The remaining donor is still referenced by a rehearsal stage; no donor deletion or root seal rewrite is authorized. No physical storage reduction is asserted.

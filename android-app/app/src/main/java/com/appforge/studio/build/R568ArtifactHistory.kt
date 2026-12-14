@@ -11,7 +11,9 @@ internal object R568ArtifactHistory {
     private val name=Regex("R541-(?:target-|python-|expo-)?stage-[a-f0-9-]{36}-[a-f0-9-]{36}[.]zip")
     private val full=Regex("R541-stage-[a-f0-9-]{36}-[a-f0-9-]{36}[.]zip")
     internal fun isNew(key:String)=key.startsWith(PREFIX)
+    internal fun isWeb(key:String)=R571WebArchive.pattern.matches(key)
     internal fun displayName(key:String):String{
+        if(isWeb(key))return key
         val filename=if(isNew(key))key.removePrefix(PREFIX) else key
         require((if(isNew(key))full else name).matches(filename))
         return filename
@@ -33,11 +35,13 @@ internal object R568ArtifactHistory {
         }
         add(RecoveryPathAnchor.checkedAndroidPath(noBackup),"")
         R567Requalification.existingNamespace(noBackup)?.let{add(it,PREFIX)}
+        R571WebArchive.history(noBackup).forEach{rows.add(it.name to it.lastModified())}
         return rows.sortedWith(compareByDescending<Pair<String,Long>>{it.second}.thenByDescending{it.first}).map{it.first}
     }
-    internal fun resolve(noBackup:File,key:String):File=
-        R541ArtifactExport.resolve(home(noBackup,key),displayName(key))
-    internal fun apkPaths(key:String):List<String> =R541ArtifactExport.apkPaths(displayName(key))
+    internal fun resolve(noBackup:File,key:String,check:()->Unit={}):File=
+        if(isWeb(key))R571WebArchive.resolve(noBackup,key,check)
+        else R541ArtifactExport.resolve(home(noBackup,key),displayName(key))
+    internal fun apkPaths(key:String):List<String> =if(isWeb(key))emptyList() else R541ArtifactExport.apkPaths(displayName(key))
     internal fun extractApk(noBackup:File,key:String,path:String,destination:File,checkpoint:()->Unit={}):String=
         R541ArtifactExport.extractApk(home(noBackup,key),displayName(key),path,destination,checkpoint)
 }

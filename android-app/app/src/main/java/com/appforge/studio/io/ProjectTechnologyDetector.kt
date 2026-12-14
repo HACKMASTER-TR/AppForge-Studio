@@ -33,6 +33,7 @@ object ProjectTechnologyDetector {
                 }
                 override fun visitFile(file:java.nio.file.Path,attrs:java.nio.file.attribute.BasicFileAttributes):java.nio.file.FileVisitResult{
                     require(++entries<=MAX_FILES*4){"R570_DISCOVERY_ENTRY_LIMIT"}
+                    require(!attrs.isDirectory || file.fileName.toString() in ignoredTrees){"R570_DISCOVERY_DEPTH_LIMIT"}
                     if(attrs.isRegularFile){
                         require(result.size<MAX_FILES){"R570_DISCOVERY_FILE_LIMIT"}
                         result.add(file.toFile())
