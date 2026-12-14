@@ -378,6 +378,7 @@ internal object IsolatedModuleInstallerV3 {
                 checkpoint={job.ensureActive();control.checkpoint()},progress=onProgress)
         }
         control.checkpoint()
+        var freshBaseline=false
         if (!IsolatedModuleRuntimeV2.baselineVerified(layout, manifest)) {
             // Existing/partial or modified roots are never reset or force-overwritten.
             onProgress(ModuleProgress(target,operation,ModulePhase.CONNECTING,
@@ -398,6 +399,7 @@ internal object IsolatedModuleInstallerV3 {
                         detail=progress.detail,acquisitionPending=!extracting))
                 }
             }
+            freshBaseline=true
         }
         require(IsolatedModuleRuntimeV2.baselineVerified(layout, manifest)) {
             "Separate Ubuntu rootfs baseline failed verification"
@@ -415,6 +417,8 @@ internal object IsolatedModuleInstallerV3 {
             phase(target, ModulePhase.PREPARING, "Ayrı rootfs üzerinde tek kurulum işlemi hazırlanıyor.")
             val job = currentCoroutineContext()
             val canceled={job.ensureActive();control.checkpoint()}
+            val sharedBase=if(migrationStage!=null && freshBaseline)
+                R556UbuntuBaseContent.capture(root,manifest.archiveSha256,canceled) else null
             val transaction:InstallGeneration=if(migrationStage==null){
                 val legacy=RuntimeGenerationStore(root).prepareOwner("ISOLATED:${target.name}",canceled=canceled)
                 object:InstallGeneration{
@@ -705,7 +709,7 @@ internal object IsolatedModuleInstallerV3 {
                     val compact=R549ArchiveProjection.compactPreparing(app,staged,target,migrationStage,canceled)
                     onProgress(ModuleProgress(target,operation,ModulePhase.VERIFYING,
                         detail="R549 shared archive projection files="+compact.files+" logicalBytes="+compact.logicalBytes))
-                    val tools=R549ToolProjection.compactPreparing(app,staged,target,migrationStage,canceled)
+                    val tools=R549ToolProjection.compactPreparing(app,staged,target,migrationStage,canceled,sharedBase)
                     onProgress(ModuleProgress(target,operation,ModulePhase.VERIFYING,
                         detail="R549 tool projection files="+tools.files+" logicalBytes="+tools.logicalBytes+" newObjectBytes="+tools.newBytes+
                             " UBUNTU_FILES="+tools.ubuntuFiles+" UBUNTU_LOGICAL_BYTES="+tools.ubuntuLogicalBytes+
@@ -713,7 +717,9 @@ internal object IsolatedModuleInstallerV3 {
                             " WHEEL_FILES="+tools.wheelFiles+" WHEEL_LOGICAL_BYTES="+tools.wheelLogicalBytes+
                             " RUST_SYSROOT_FILES="+tools.rustFiles+" RUST_SYSROOT_LOGICAL_BYTES="+tools.rustLogicalBytes+
                             " WINDOWS_PAYLOAD_FILES="+tools.windowsFiles+" WINDOWS_PAYLOAD_LOGICAL_BYTES="+tools.windowsLogicalBytes+
-                            " ANDROID_TOOL_FILES="+tools.androidToolFiles+" ANDROID_TOOL_LOGICAL_BYTES="+tools.androidToolLogicalBytes))
+                            " ANDROID_TOOL_FILES="+tools.androidToolFiles+" ANDROID_TOOL_LOGICAL_BYTES="+tools.androidToolLogicalBytes+
+                            " BASE_SNAPSHOT="+(if(sharedBase!=null)"FRESH" else "NOT_CAPTURED")+
+                            " BASE_ONLY_FILES="+tools.baseFiles+" BASE_ONLY_LOGICAL_BYTES="+tools.baseLogicalBytes))
                 }
                 generation.commit(verify = { candidate ->
                     require(File(candidate, RECEIPT).isFile && AndroidRuntimeTrust.ready(candidate))

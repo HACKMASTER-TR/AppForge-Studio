@@ -394,6 +394,44 @@ class R549ToolProjectionTest {
             assertArrayEquals(data,File(two,next).readBytes())
         }finally{outer.deleteRecursively()}
     }
+    @Test fun freshBaseOnlyUnchangedPayloadsShareAndChangedOrResumedFilesRemainPrivate(){
+        val outer=Files.createTempDirectory("r556-base").toFile()
+        try{
+            val cas=File(outer,"cas").apply{mkdir()}
+            val relative="usr/share/zoneinfo/Example"
+            val changed="usr/lib/python3.12/example.py"
+            val trust="usr/share/ca-certificates/example.crt"
+            val state="var/lib/dpkg/status"
+            val bytes=ByteArray(8192){(it%251).toByte()}
+            val altered=ByteArray(8192){(it%239).toByte()}
+            val roots=(1..2).map{n->
+                val root=File(outer,"root-"+n).apply{mkdir()}
+                fun put(path:String)=File(root,path).apply{parentFile!!.mkdirs();writeBytes(bytes)}
+                put(relative);val modified=put(changed);val cert=put(trust);val db=put(state)
+                val snapshot=RuntimeGenerationStore(root).snapshot()
+                modified.writeBytes(altered)
+                val report=R549ToolProjection.compact(root,cas,emptySet(),baseline=snapshot)
+                assertEquals(1,report.baseFiles)
+                assertEquals(bytes.size.toLong(),report.baseLogicalBytes)
+                if(n==2)assertEquals(0L,report.newBytes)
+                assertFalse(File(root,relative).exists())
+                assertTrue(modified.isFile && cert.isFile && db.isFile)
+                root
+            }
+            val resumed=File(outer,"resumed").apply{mkdir()}
+            File(resumed,relative).apply{parentFile!!.mkdirs();writeBytes(bytes)}
+            assertEquals(0,R549ToolProjection.compact(resumed,cas,emptySet()).files)
+            assertEquals(1,cas.listFiles()!!.size)
+            for(root in roots){
+                assertEquals(1,R549ToolProjection.restore(root,cas).baseFiles)
+                assertArrayEquals(bytes,File(root,relative).readBytes())
+                assertArrayEquals(altered,File(root,changed).readBytes())
+                assertFalse(Files.isSameFile(File(root,relative).toPath(),cas.listFiles()!!.single().toPath()))
+            }
+            File(roots[0],relative).writeText("private mutation")
+            assertArrayEquals(bytes,File(roots[1],relative).readBytes())
+        }finally{outer.deleteRecursively()}
+    }
     @Test fun sameLengthRawTamperingFailsDuringRestoreAndRemovesPartial(){
         val outer=Files.createTempDirectory("r553-restore-tamper").toFile()
         try{

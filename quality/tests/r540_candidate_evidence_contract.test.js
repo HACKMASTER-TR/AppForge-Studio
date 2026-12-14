@@ -640,3 +640,14 @@ test("R555 Android tool payloads include assembled NDK target and keep pinned wi
  assert.match(a,/if\(R555AndroidToolContent.eligible\(relative,e\)\)return true/);
  assert.match(c,/androidToolPrivate/);
 });
+
+
+test("R556 base payload projection requires fresh vendor snapshot and exact unchanged entries",()=>{
+ const a=read("R549ToolProjection.kt"), b=read("R556UbuntuBaseContent.kt"), i=read("IsolatedModuleInstallerV3.kt");
+ assert.match(b,/BaseRuntimeOwnership.paths\(root\)/);
+ assert.match(b,/snapshot\[relative\]==e/);
+ assert.match(i,/migrationStage!=null && freshBaseline/);
+ assert.match(a,/R556UbuntuBaseContent.unchanged\(rel,e,baseline\)/);
+ assert.match(a,/R549UbuntuContent.independent\(original\)/);
+ assert.match(a,/R91PackedObject.materializeDisposable/);
+});

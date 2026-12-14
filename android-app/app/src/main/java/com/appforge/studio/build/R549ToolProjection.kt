@@ -36,7 +36,8 @@ internal object R549ToolProjection {
         val wheelFiles:Int=0,val wheelLogicalBytes:Long=0,
         val rustFiles:Int=0,val rustLogicalBytes:Long=0,
         val windowsFiles:Int=0,val windowsLogicalBytes:Long=0,
-        val androidToolFiles:Int=0,val androidToolLogicalBytes:Long=0)
+        val androidToolFiles:Int=0,val androidToolLogicalBytes:Long=0,
+        val baseFiles:Int=0,val baseLogicalBytes:Long=0)
     fun directory(app:Context)=File(File(RecoveryPathAnchor.checkedAndroidPath(app.noBackupFilesDir),R87PersistentContent.DIRECTORY),DIRECTORY)
     private fun ensureDirectory(dir:File){
         RecoveryPathAnchor.check(dir)
@@ -124,7 +125,7 @@ internal object R549ToolProjection {
             val row=rows.getJSONObject(relative);require(row.length()==4)
             val e=RuntimeGenerationStore.Entry("file",row.getLong("bytes"),row.getString("sha"),
                 row.getBoolean("execute"),row.getString("mode"))
-            require(eligible(relative,e));mode(e);file(root,relative);e
+            require(eligible(relative,e) || R556UbuntuBaseContent.eligible(relative,e));mode(e);file(root,relative);e
         }
         val plan=Plan(original,entries)
         require(raw.contentEquals(encode(plan))){"R549_TOOL_MANIFEST_ENCODING"}
@@ -165,10 +166,17 @@ internal object R549ToolProjection {
         canceled:()->Unit,objects:R553SharedVerificationSession){
         verify(root,directory(app),raw,canceled,objects)
     }
-    fun compactPreparing(app:Context,root:File,owner:OfflineModuleId,stage:R540MigrationStage,canceled:()->Unit):Report{
+    fun compactPreparing(app:Context,root:File,owner:OfflineModuleId,stage:R540MigrationStage,canceled:()->Unit,
+        baseline:R556UbuntuBaseContent.Snapshot?=null):Report{
         val arch=requireNotNull(com.appforge.studio.terminal.LinuxArchitecture.fromAndroidAbis(android.os.Build.SUPPORTED_ABIS.toList()))
         val generation=R540PathStableGeneration.open(stage.checkedHome(app),owner,arch)
         require(root==generation.root);generation.requirePreparing()
+        if(baseline!=null){
+            require(baseline.root==root.absoluteFile)
+            val manifest=requireNotNull(com.appforge.studio.terminal.LinuxRuntimeManifestRegistry.find(
+                com.appforge.studio.terminal.LinuxDistribution.UBUNTU,arch))
+            require(baseline.archive==manifest.archiveSha256)
+        }
         val protected=(IsolatedModuleInstallerV3.protectedEvidencePaths(owner)+
             listOf("opt/appforge-device/node-26.14.0/lib/node_modules/npm/bin/npm-cli.js")).flatMap{rel->
             val f=File(root,rel).canonicalFile
@@ -177,9 +185,10 @@ internal object R549ToolProjection {
         }.toSet()
         val cas=directory(app)
         ensureDirectory(requireNotNull(cas.parentFile));ensureDirectory(cas)
-        return compact(root,cas,protected,canceled)
+        return compact(root,cas,protected,canceled,baseline?.entries.orEmpty())
     }
-    internal fun compact(root:File,cas:File,protected:Set<String>,canceled:()->Unit={}):Report{
+    internal fun compact(root:File,cas:File,protected:Set<String>,canceled:()->Unit={},
+        baseline:Map<String,RuntimeGenerationStore.Entry> = emptyMap()):Report{
         RecoveryPathAnchor.check(root);RecoveryPathAnchor.check(cas)
         require(Files.isDirectory(cas.toPath(),nf) && !Files.exists(marker(root).toPath(),nf))
         val store=RuntimeGenerationStore(root)
@@ -206,7 +215,8 @@ internal object R549ToolProjection {
         val ubuntuAliases=R549UbuntuContent.aliasTargets(root,before,canceled)
         val eligibleEntries=before.filter{(rel,e)->
             canceled()
-            if(rel in protected || !eligible(rel,e))false else {
+            val admitted=eligible(rel,e) || R556UbuntuBaseContent.unchanged(rel,e,baseline)
+            if(rel in protected || !admitted)false else {
                 val original=file(root,rel)
                 val inode=key(original)
                 // Every projected file, not only Ubuntu payloads, must be
@@ -284,7 +294,8 @@ internal object R549ToolProjection {
         val rust=entries.filter{(rel,e)->R555RustContent.eligible(rel,e)}
         val windows=entries.filter{(rel,e)->R555WindowsContent.eligible(rel,e)}
         val androidTools=entries.filter{(rel,e)->R555AndroidToolContent.eligible(rel,e)}
-        return Report(entries.size,entries.values.sumOf{it.size},newBytes,ubuntu.size,ubuntu.values.sumOf{it.size},npm.size,npm.values.sumOf{it.size},wheels.size,wheels.values.sumOf{it.size},rust.size,rust.values.sumOf{it.size},windows.size,windows.values.sumOf{it.size},androidTools.size,androidTools.values.sumOf{it.size})
+        val baseOnly=entries.filter{(rel,e)->!eligible(rel,e) && R556UbuntuBaseContent.unchanged(rel,e,baseline)}
+        return Report(entries.size,entries.values.sumOf{it.size},newBytes,ubuntu.size,ubuntu.values.sumOf{it.size},npm.size,npm.values.sumOf{it.size},wheels.size,wheels.values.sumOf{it.size},rust.size,rust.values.sumOf{it.size},windows.size,windows.values.sumOf{it.size},androidTools.size,androidTools.values.sumOf{it.size},baseOnly.size,baseOnly.values.sumOf{it.size})
     }
     internal fun restore(root:File,cas:File,canceled:()->Unit={}):Report{
         val plan=read(root)?:return Report(0,0,0)
@@ -325,7 +336,8 @@ internal object R549ToolProjection {
         val rust=plan.entries.filter{(rel,e)->R555RustContent.eligible(rel,e)}
         val windows=plan.entries.filter{(rel,e)->R555WindowsContent.eligible(rel,e)}
         val androidTools=plan.entries.filter{(rel,e)->R555AndroidToolContent.eligible(rel,e)}
-        return Report(plan.entries.size,bytes,0,ubuntu.size,ubuntu.values.sumOf{it.size},npm.size,npm.values.sumOf{it.size},wheels.size,wheels.values.sumOf{it.size},rust.size,rust.values.sumOf{it.size},windows.size,windows.values.sumOf{it.size},androidTools.size,androidTools.values.sumOf{it.size})
+        val baseOnly=plan.entries.filter{(rel,e)->!eligible(rel,e) && R556UbuntuBaseContent.eligible(rel,e)}
+        return Report(plan.entries.size,bytes,0,ubuntu.size,ubuntu.values.sumOf{it.size},npm.size,npm.values.sumOf{it.size},wheels.size,wheels.values.sumOf{it.size},rust.size,rust.values.sumOf{it.size},windows.size,windows.values.sumOf{it.size},androidTools.size,androidTools.values.sumOf{it.size},baseOnly.size,baseOnly.values.sumOf{it.size})
     }
     fun restoreDisposable(app:Context,root:File,canceled:()->Unit={}):Report{
         val cache=RecoveryPathAnchor.checkedAndroidPath(app.cacheDir)

@@ -342,3 +342,5 @@ jobs:
 # R555 reversible Windows Native and Android CMake shared content; portable host unchanged.
 
 # R555 versioned Android SDK, NDK r30 target, JDK, Gradle and Maven package payloads.
+
+# R556 fresh Ubuntu baseline payload snapshot and reversible shared base projection.

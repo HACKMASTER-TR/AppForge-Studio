@@ -98,6 +98,7 @@ internal object R555SharedEnginePlan {
                 var windowsPrivate=0L;var windowsPrivateBytes=0L;var windowsProjected=0L;var windowsProjectedBytes=0L
                 val androidToolPrivate=sortedMapOf<String,Long>()
                 val androidToolProjected=sortedMapOf<String,Long>()
+                var basePrivate=0L;var baseProjected=0L
                 for((id,home) in homes){
                     check()
                     val journal=journals.getValue(id)
@@ -128,6 +129,8 @@ internal object R555SharedEnginePlan {
                             if(e.kind!="file" || path in setOf(".r549-tool-projection-v1.json",".r549-archive-projection-v1.tsv"))continue
                             census.add(owner,e.digest,e.size,Storage.PRIVATE,R549ToolProjection.eligible(path,e))
                             raw=Math.addExact(raw,e.size)
+                            if(!R549ToolProjection.eligible(path,e) && R556UbuntuBaseContent.eligible(path,e))
+                                basePrivate=Math.addExact(basePrivate,e.size)
                             if(R555RustContent.eligible(path,e)){rustPrivate++;rustPrivateBytes=Math.addExact(rustPrivateBytes,e.size)}
                             if(R555WindowsContent.eligible(path,e)){windowsPrivate++;windowsPrivateBytes=Math.addExact(windowsPrivateBytes,e.size)}
                             R555AndroidToolContent.category(path,e)?.let{category->
@@ -144,6 +147,8 @@ internal object R555SharedEnginePlan {
                         for((path,e) in tools?.entries.orEmpty()){
                             check();census.add(owner,e.digest,e.size,Storage.TOOL_OBJECT)
                             projected=Math.addExact(projected,e.size)
+                            if(!R549ToolProjection.eligible(path,e) && R556UbuntuBaseContent.eligible(path,e))
+                                baseProjected=Math.addExact(baseProjected,e.size)
                             if(R555RustContent.eligible(path,e)){rustProjected++;rustProjectedBytes=Math.addExact(rustProjectedBytes,e.size)}
                             if(R555WindowsContent.eligible(path,e)){windowsProjected++;windowsProjectedBytes=Math.addExact(windowsProjectedBytes,e.size)}
                             R555AndroidToolContent.category(path,e)?.let{category->
@@ -209,6 +214,9 @@ internal object R555SharedEnginePlan {
                         appendLine("R555_"+category+"_PRIVATE_LOGICAL_BYTES="+(androidToolPrivate[category]?:0L))
                         appendLine("R555_"+category+"_PROJECTED_LOGICAL_BYTES="+(androidToolProjected[category]?:0L))
                     }
+                    appendLine("R556_BASE_ONLY_PRIVATE_PATH_CANDIDATE_BYTES="+basePrivate)
+                    appendLine("R556_BASE_ONLY_PROJECTED_LOGICAL_BYTES="+baseProjected)
+                    appendLine("R556_PRIVATE_BASE_MEMBERSHIP_PROOF=NOT_RUN_IN_CENSUS")
                     rootRows.forEach{appendLine(it)}
                     appendLine("R555_APP_TOTAL_BYTES="+(total?.total?.toString()?:"UNKNOWN"))
                     appendLine("R555_TARGET_BYTES="+R553StorageOptimization.TARGET)
