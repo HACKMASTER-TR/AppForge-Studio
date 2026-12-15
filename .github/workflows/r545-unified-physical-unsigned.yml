@@ -395,3 +395,5 @@ jobs:
 # R580 Rust x64 COFF handoff to Windows Native CMake/MinGW and paired archive.
 
 # R581 propagate compression cancellation during transactional hash verification.
+
+# R582 assert throwing codec verification before atomic publication.

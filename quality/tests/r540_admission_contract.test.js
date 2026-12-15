@@ -613,8 +613,14 @@ test('R553 high ratio compression is explicit and legacy policy stays unchanged'
  assert.match(r,/compressWithPolicy\(f,size,sha,1024L\*1024,false,canceled\)/);
  assert.match(r,/compressWithPolicy\(f,size,sha,128L\*1024,true,canceled\)/);
  assert.match(r,/Deflater.BEST_COMPRESSION/);
- assert.match(r,/R91_COMPRESSED_VERIFY/);
- assert.match(r,/R91_ORIGINAL_CHANGED/);
+ // The throwing decoder preserves cancellation and exact SHA/size validation.
+ assert.match(r,/decode\(tmp,size,sha,canceled=canceled\)/);
+ assert.match(r,/decode\(f,size,sha,canceled=canceled\)/);
+ assert.match(r,/R91_OBJECT_SHA/);
+ const publish=r.indexOf('Files.move(tmp.toPath(),f.toPath()');
+ assert.ok(r.lastIndexOf('decode(tmp,size,sha,canceled=canceled)')<publish);
+ assert.ok(r.lastIndexOf('decode(f,size,sha,canceled=canceled)')<publish);
+ assert.match(r,/compressWithPolicy\(f,size,sha,16L\*1024,true,canceled\)/);
  assert.match(o,/R91PackedObject.compressCandidate\(file,ref.size,ref.digest,check\)/);
 });
 
