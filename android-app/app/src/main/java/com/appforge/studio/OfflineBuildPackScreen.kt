@@ -673,7 +673,7 @@ internal object ModuleInstallOperations {
     @OptIn(ExperimentalCoroutinesApi::class)
     @Synchronized fun startR566Batch(context:android.content.Context,mode:String){
         if(busy.value || !BuildConfig.DEBUG)return
-        require(mode in setOf("PREVIEW","APPLY","PARALLEL","RETIRE_PREVIEW","RELEASE_REHEARSAL"))
+        require(mode in setOf("PREVIEW","APPLY","PARALLEL","RETIRE_PREVIEW","RELEASE_REHEARSAL","HOLD_OLD","RESTORE_OLD"))
         val app=context.applicationContext
         r549GcPreview.value=null
         r540Timing=R540OperationTiming("R566_"+mode,android.os.SystemClock::elapsedRealtime)
@@ -689,6 +689,7 @@ internal object ModuleInstallOperations {
                 val progress:(String)->Unit={r540Result.value="R566 • "+it}
                 val report=when(mode){
                     "PARALLEL"->R566ParallelProbe.run(app,check,progress)
+                    "HOLD_OLD","RESTORE_OLD"->R574RetirementHolding.run(app,mode=="RESTORE_OLD",true,check,progress)
                     "RETIRE_PREVIEW","RELEASE_REHEARSAL"->R573RetirementPlan.run(app,mode=="RELEASE_REHEARSAL",mode=="RELEASE_REHEARSAL",check,progress)
                     else->R566QuarantineCleanup.run(app,mode=="APPLY",mode=="APPLY",check,progress)
                 }
@@ -960,6 +961,7 @@ internal object ModuleInstallOperations {
     var r565CompressConfirm by remember{mutableStateOf(false)}
     var r566RetireConfirm by remember{mutableStateOf(false)}
     var r573ReleaseConfirm by remember{mutableStateOf(false)}
+    var r574HoldConfirm by remember{mutableStateOf<String?>(null)}
     var r541Retain by rememberSaveable{mutableStateOf(false)}
     var r541History by remember{mutableStateOf<List<String>>(emptyList())}
     var r541HistoryOpen by remember{mutableStateOf(false)}
@@ -1649,6 +1651,12 @@ internal object ModuleInstallOperations {
                     r540Confirm=false;r573ReleaseConfirm=true
                 }){Text("R573 eski prova referansını arşivle ve bırak")}
                 TextButton(enabled=!busy && !preparing,onClick={
+                    r540Confirm=false;r574HoldConfirm="HOLD_OLD"
+                }){Text("R574 eski iki adayı geri alınabilir olarak ayır")}
+                TextButton(enabled=!busy && !preparing,onClick={
+                    r540Confirm=false;r574HoldConfirm="RESTORE_OLD"
+                }){Text("R574 ayrılan adayları eski yollarına geri getir")}
+                TextButton(enabled=!busy && !preparing,onClick={
                     r540Confirm=false;ModuleInstallOperations.startR566Batch(context,"PREVIEW")
                 }){Text("R566 yarım kalan karantina tasfiye önizlemesi")}
                 TextButton(enabled=!busy && !preparing,onClick={
@@ -1735,6 +1743,15 @@ internal object ModuleInstallOperations {
                 }
             }
         }},confirmButton={TextButton(onClick={r541HistoryOpen=false}){Text("Kapat")}})
+    r574HoldConfirm?.let{mode->
+        AlertDialog(onDismissRequest={r574HoldConfirm=null},
+            title={Text(if(mode=="HOLD_OLD")"Eski iki adayı geri alınabilir ayır" else "Ayrılan adayları geri getir")},
+            text={Text(if(mode=="HOLD_OLD")"Yeni APK'nın tam matris ve 15 çıktı kanıtı, boş prova/üretim seçimi ve kesin bağımlılık sırası doğrulanır. İki eski aday silinmeden ayrı koruma alanına taşınır; bu işlem depolama kazandırmaz. Koruma alanı varken yeni aday hazırlığı ve ortak nesne tasfiyesi engellenir." else "Ayrılan adaylar özgün yollarına ters bağımlılık sırasıyla geri taşınır. Dosya silinmez ve üretim seçimi değişmez.")},
+            confirmButton={TextButton(enabled=!busy && !preparing,onClick={
+                r574HoldConfirm=null;ModuleInstallOperations.startR566Batch(context,mode)
+            }){Text("Onayla ve doğrula")}},
+            dismissButton={TextButton(onClick={r574HoldConfirm=null}){Text("Vazgeç")}})
+    }
     if(r573ReleaseConfirm)AlertDialog(onDismissRequest={r573ReleaseConfirm=false},
         title={Text("Eski prova geri alma referansını bırak")},
         text={Text("Yeni APK'nın R567 tam matris ve 15 çıktı arşivi yeniden doğrulanır. Yalnız eski karışık adayın prova geri alma işaretçisi arşivlenip kaldırılır. Eski prova geri alma seçeneği artık görünmez; motor dosyaları ve üretim seçimi silinmez/değişmez.")},

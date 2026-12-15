@@ -380,6 +380,7 @@ internal class R540MigrationStage private constructor(private val home:File) {
                 R540ArchivePrefetch.requireVerified(app){job.ensureActive();control.checkpoint()}
                 onStep("STAGE_RESUME")
                 val existing=existingStageIds(app)
+                R574RetirementHolding.requireNoHold(File(RecoveryPathAnchor.checkedAndroidPath(app.noBackupFilesDir),"r540-migration-v1"))
                 require(freshStageSnapshot==null || (resumeStageId==null && existing==freshStageSnapshot && existing.isNotEmpty())){"R540_STAGE_CHOICE_CHANGED"}
                 val resume=if(resumeStageId!=null) {
                     require(resumeStageId in existing){"R540_STAGE_RESUME_NOT_FOUND"}
