@@ -427,3 +427,5 @@ jobs:
 # R596 multi-language provider graph and explicit bridge planning.
 
 # R597 shared verified candidate provider execution boundary.
+
+# R597 coroutine JUnit fix: explicitly request unsigned APK validation after regression success.
