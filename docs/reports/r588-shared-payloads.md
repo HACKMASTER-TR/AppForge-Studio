@@ -1,0 +1,3 @@
+# R588 shared NDK host and smaller npm payloads
+
+Extend reversible fresh-candidate projection to non-executable independent versioned libraries and static archives in the exact signed NDK30 LLVM/system payload directories. The existing alias, witness, SHA-256, full-tree restore and preparing-state guards remain mandatory. Executable compiler tools, wrappers, receipt and linked files remain private. Admit npm SHA-512-addressed objects from 16 KiB instead of 32 KiB, with existing dual digest verification and bounded manifest. No existing sealed root is rewritten. No physical gain is claimed; R587 CI was still running at the start of this change.

@@ -15,7 +15,7 @@ internal object R555NpmContent {
         it.groupValues[2]+it.groupValues[3]+it.groupValues[4]
     }
     internal fun eligible(relative:String,e:RuntimeGenerationStore.Entry):Boolean=
-        e.kind=="file" && !e.executable && e.size in 32L*1024..2L*1024*1024*1024 &&
+        e.kind=="file" && !e.executable && e.size in 16L*1024..2L*1024*1024*1024 &&
             e.digest.matches(Regex("[a-f0-9]{64}")) && digest(relative)!=null
 
     internal fun requireContent(relative:String,file:File,e:RuntimeGenerationStore.Entry,check:()->Unit={}){

@@ -9,6 +9,9 @@ internal object R555AndroidToolContent {
     private val segment="[A-Za-z0-9_+@.-]{1,180}"
     private val nested="($segment/)*"
     private val ndk=Regex(BASE+"(android-sdk/ndk/$version/toolchains/llvm/prebuilt/linux-(aarch64|x86_64)|r543-ndk30/target)/(sysroot/usr/(include|lib)|lib/clang/$version/(include|lib))/$nested$segment")
+    // Host LLVM payloads extracted from the signed r30 extension, not
+    // its executable tools, linker wrappers, assembly receipt or config.
+    private val ndkHost=Regex(BASE+"r543-ndk30/(llvm/usr/lib/(aarch64-linux-gnu|llvm-21/lib)|system/(usr/)?lib/aarch64-linux-gnu)/lib[A-Za-z0-9_+.-]+[.](a|so[.][0-9]+([.][0-9]+)*)")
     private val sdk=Regex(BASE+"(android-sdk|expo-sdk-36)/(platforms/android-$version|build-tools/$version)/$nested$segment")
     private val jdk=Regex(BASE+"jdk-17/(jmods|lib)/$nested$segment")
     private val gradle=Regex(BASE+"gradle-$version/lib/$nested$segment")
@@ -51,6 +54,7 @@ internal object R555AndroidToolContent {
         val ext=relative.substringAfterLast('.', "")
         return when{
             ndk.matches(relative) && ext in targetExtensions->"NDK_TARGET"
+            ndkHost.matches(relative)->"NDK_HOST_PAYLOAD"
             sdk.matches(relative) && (ext in archiveExtensions || ext in targetExtensions)->"SDK_PAYLOAD"
             jdk.matches(relative) && (ext in archiveExtensions || ext=="so" || relative==BASE+"jdk-17/lib/modules")->"JDK_PAYLOAD"
             gradle.matches(relative) && ext=="jar"->"GRADLE_PAYLOAD"

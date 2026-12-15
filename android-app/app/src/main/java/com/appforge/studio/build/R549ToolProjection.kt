@@ -53,8 +53,8 @@ internal object R549ToolProjection {
         if(R555RustContent.eligible(relative,e))return true
         if(R555WindowsContent.eligible(relative,e))return true
         if(R555AndroidToolContent.eligible(relative,e))return true
-        if(e.size<minimum)return false
         if(R555NpmContent.eligible(relative,e))return true
+        if(e.size<minimum)return false
         if(R259ReviewedTools.category(relative,e.digest,e.size)==null)return false
         val base="opt/appforge-device/"
         // Ubuntu is separately allowlisted. No dpkg state, .l2s, project
