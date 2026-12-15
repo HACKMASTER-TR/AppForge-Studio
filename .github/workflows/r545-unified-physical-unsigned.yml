@@ -397,3 +397,5 @@ jobs:
 # R581 propagate compression cancellation during transactional hash verification.
 
 # R582 assert throwing codec verification before atomic publication.
+
+# R583 fixed PyO3 Android producer and independent Chaquopy APK consumer.

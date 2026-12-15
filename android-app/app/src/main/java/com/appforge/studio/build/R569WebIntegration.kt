@@ -69,6 +69,7 @@ internal object R569WebIntegration {
         wasm.copyTo(File(site,"answer.wasm"))
         val proof=R542WebHandoff.inventory(site,check)
         require(proof.files.getValue("answer.wasm").sha256==wasmHash)
+        val pyo3Rows=R583Pyo3Integration.run(app,stage,root,check,progress)
         progress("R580_RUST_WINDOWS_COFF")
         val windowsObject=R580RustWindowsBridge.produce(app,stage,root,check)
         progress("FAST_HTML_WASM_APK")
@@ -107,6 +108,6 @@ internal object R569WebIntegration {
             "R579_EMBEDDED_ANDROID_PYTHON_RUNTIME=NOT_RUN",
             "R569_FAST_HTML_RUST_APK=BUILD_PAYLOAD_PASS SHA256="+apkSha+" BYTES="+apk.length(),
             "R569_NODE_RUST_WINDOWS_PORTABLE=BUILD_PAYLOAD_PASS SHA256="+exeSha+" BYTES="+exe.length(),
-            "R569_WEB_HANDOFF_SHA256="+proof.digest(),"R569_ANDROID_WINDOWS_RUNTIME=NOT_RUN")+nativeRows
+            "R569_WEB_HANDOFF_SHA256="+proof.digest(),"R569_ANDROID_WINDOWS_RUNTIME=NOT_RUN")+pyo3Rows+nativeRows
     }
 }

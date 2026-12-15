@@ -18,7 +18,8 @@ internal object R571WebArchive {
     private val nf=LinkOption.NOFOLLOW_LINKS
     private val names=setOf("R569-Web.apk","R569-Web.exe","index.html","answer.wasm")
     private val nativeNames=setOf("R580-answer.obj","R580-Rust-Windows.exe")
-    private fun validNames(keys:Set<String>)=keys==names || keys==names+nativeNames
+    private val pythonNames=setOf("R583-appforge-native.so","R583-PyO3.apk")
+    private fun validNames(keys:Set<String>)=keys in setOf(names,names+nativeNames,names+pythonNames,names+nativeNames+pythonNames)
     private val sha=Regex("[a-f0-9]{64}")
     private const val MAX=768L*1024*1024
     internal val pattern=Regex("R571-web-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}[.]zip")
@@ -30,10 +31,10 @@ internal object R571WebArchive {
     }
     internal fun decode(raw:String):Map<String,Row>{
         val lines=raw.split('\n')
-        require(lines.size in setOf(5,7) && lines.last().isEmpty())
+        require(lines.size in setOf(5,7,9) && lines.last().isEmpty())
         val rows=linkedMapOf<String,Row>()
         for(line in lines.dropLast(1)){
-            val p=line.split(' ');require(p.size==3 && p[2] in (names+nativeNames) && p[2] !in rows)
+            val p=line.split(' ');require(p.size==3 && p[2] in (names+nativeNames+pythonNames) && p[2] !in rows)
             rows[p[2]]=Row(p[1].toLong(),p[0])
         }
         require(encode(rows)==raw)
@@ -55,6 +56,7 @@ internal object R571WebArchive {
         RecoveryPathAnchor.check(file)
         require(Files.isRegularFile(file.toPath(),nf) && file.length() in 1..MAX+1024*1024)
         ZipFile(file).use{zip->
+            require(zip.size() in setOf(6,8,10))
             val entries=zip.entries().toList()
             val dataNames=entries.map{it.name}.toSet()-setOf("SHA256SUMS","build-evidence.txt")
             require(validNames(dataNames) && entries.size==dataNames.size+2 &&
@@ -85,6 +87,11 @@ internal object R571WebArchive {
                 require(zip.getInputStream(e).use{R541ArtifactExport.digest(CheckedInputStream(it,crc),row.size,check)}==row.sha256 &&
                     crc.value==e.crc)
             }
+            if(rows.keys.containsAll(pythonNames)){
+                val module=rows.getValue("R583-appforge-native.so");val apk=rows.getValue("R583-PyO3.apk")
+                for(line in R583Pyo3Integration.resultRows(module.sha256,module.size,apk.sha256,apk.size))
+                    require(report.lineSequence().count{it==line}==1)
+            }else require(report.lineSequence().none{it=="R583_PYO3_ANDROID=BUILD_PAYLOAD_PASS"})
             if(rows.keys.containsAll(nativeNames)){
                 require(report.lineSequence().count{it=="R580_RUST_WINDOWS_NATIVE=BUILD_LINK_PASS"}==1 &&
                     report.lineSequence().count{it=="R580_WINDOWS_RUNTIME=NOT_RUN"}==1)
@@ -118,6 +125,10 @@ internal object R571WebArchive {
         if(report.lineSequence().any{it=="R580_RUST_WINDOWS_NATIVE=BUILD_LINK_PASS"}){
             files["R580-answer.obj"]=File(root,"r580-answer.obj")
             files["R580-Rust-Windows.exe"]=File(root,"r580-rust-windows.exe")
+        }
+        if(report.lineSequence().any{it=="R583_PYO3_ANDROID=BUILD_PAYLOAD_PASS"}){
+            files["R583-appforge-native.so"]=File(root,"r583-appforge-native.so")
+            files["R583-PyO3.apk"]=File(root,"r583-pyo3.apk")
         }
         val rows=files.mapValues{(_,file)->
             check();RecoveryPathAnchor.check(file)

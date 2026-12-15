@@ -70,6 +70,7 @@ internal object R566ParallelProbe {
                 R549ScratchLifecycle.requireNoDiagnosticScratch(app)
                 stage.requireUnselected(app)
                 val root=Files.createTempDirectory(RecoveryPathAnchor.checkedAndroidPath(app.cacheDir).toPath(),"r569-web-").toFile()
+                R549ScratchLifecycle.register(app,root)
                 try{
                 val execution=RuntimeMutationLock.acquire(requireNotNull(stage.checkedHome(app).parentFile)).use{
                     for(task in tasks){
@@ -122,7 +123,7 @@ internal object R566ParallelProbe {
                     saved.clearAfterPublication()
                 }
                 execution
-                }finally{require(root.deleteRecursively()){"R569_TEMP_CLEANUP"}}
+                }finally{R549ScratchLifecycle.removeOwned(RecoveryPathAnchor.checkedAndroidPath(app.cacheDir),root)}
             }
             offline()
             val simultaneous=times["node"]?.let{a->times["rust"]?.let{b->overlap(a,b)}}==true

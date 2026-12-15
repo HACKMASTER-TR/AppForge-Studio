@@ -1,0 +1,3 @@
+# R583 fresh candidate PyO3 producer/consumer
+
+The historical R512 physical PyO3 example is bundled verbatim as a fixed fixture. Local pinned Cargo closure and CPython ARM64 link archive only, with explicit blocked status when missing. A verified RUST_ANDROID_NDK disposable clone uses the r30 linker and frozen offline vendor closure, exports a real PyO3 module with existing source receipt verification, and a separate PYTHON_ANDROID clone builds a distinct Chaquopy APK with exact nested extension payload validation. APK and module retained as a paired archive addition; Windows linking remains last. Runtime test still required. R569 workspace now has owned scratch recovery. No device execution, storage saving or production activation claimed.
