@@ -30,7 +30,17 @@ internal object R549EngineInputPlan {
         require(lines.isNotEmpty() && lines.size<=10000 && lines.all{it.isNotEmpty() && '\n' !in it && '\r' !in it})
         return R525Digest.linesSha(lines.sorted().distinct().asSequence())
     }
-    internal fun capture(app:Context,identity:R549UpdateTransaction.Identity,check:()->Unit={}):Plan{
+    internal fun capture(app:Context,identity:R549UpdateTransaction.Identity,check:()->Unit={}):Plan=
+        captureWithStoragePolicy(app,identity,R557StorageMigration.POLICY,check)
+
+    // Exact historical R563 ledger contract (19d64fae4adcfc02162e554b96a28613bd5c2975).
+    // Never used by current installation, reuse, recovery or production dispatch.
+    internal const val R563_STORAGE_POLICY="R556_SHARED_PAYLOAD_V1"
+    internal fun captureHistoricalR563(app:Context,identity:R549UpdateTransaction.Identity,check:()->Unit={}):Plan=
+        captureWithStoragePolicy(app,identity,R563_STORAGE_POLICY,check)
+
+    private fun captureWithStoragePolicy(app:Context,identity:R549UpdateTransaction.Identity,
+        storagePolicy:String,check:()->Unit):Plan{
         val arch=requireNotNull(LinuxArchitecture.fromAndroidAbis(android.os.Build.SUPPORTED_ABIS.toList()))
         require(arch==LinuxArchitecture.ARM64)
         val manifest=requireNotNull(LinuxRuntimeManifestRegistry.find(LinuxDistribution.UBUNTU,arch))
@@ -53,7 +63,7 @@ internal object R549EngineInputPlan {
                     R548EngineSpec.Boundary.VERIFIED_WINDOWS_HOST->
                         add("host="+WindowsPortableHostStore.HOST_SHA256+":"+WindowsPortableHostStore.HOST_BYTES)
                     R548EngineSpec.Boundary.SEALED_GUEST->{
-                        add("storage-policy="+R557StorageMigration.POLICY)
+                        add("storage-policy="+storagePolicy)
                         add("rootfs="+manifest.archiveSha256)
                         add("architecture="+arch.id)
                         val android=R68PinnedAndroidArchives.plan(catalog,deps,true)+

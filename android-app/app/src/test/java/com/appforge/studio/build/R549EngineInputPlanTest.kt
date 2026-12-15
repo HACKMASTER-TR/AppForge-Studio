@@ -50,4 +50,26 @@ class R549EngineInputPlanTest{
             assertTrue(runCatching{R549EngineInputPlan.record(home,identity,p)}.isFailure)
         }finally{outer.deleteRecursively()}
     }
+    @Test fun historicalStoragePolicyIsPinnedAndCurrentPolicyRemainsDistinct(){
+        assertEquals("R556_SHARED_PAYLOAD_V1",R549EngineInputPlan.R563_STORAGE_POLICY)
+        assertEquals("R588_SHARED_PAYLOAD_V2",R557StorageMigration.POLICY)
+        val common=listOf("owner=LINUX_RUNTIME","rootfs="+"d".repeat(64))
+        val historical=R549EngineInputPlan.fingerprint(common+("storage-policy="+R549EngineInputPlan.R563_STORAGE_POLICY))
+        val current=R549EngineInputPlan.fingerprint(common+("storage-policy="+R557StorageMigration.POLICY))
+        assertNotEquals(historical,current)
+    }
+    @Test fun historicalRequalificationStillRejectsAnyChangedOwnerOrIdentity(){
+        val prior=plan()
+        R564StorageAudit.requireHistoricalEnginePlan(prior,prior)
+        val changed=prior.copy(rows=prior.rows.map{
+            if(it.owner==OfflineModuleId.EXPO_REACT_NATIVE)it.copy(digest="f".repeat(64)) else it
+        })
+        val failure=assertThrows(IllegalArgumentException::class.java){
+            R564StorageAudit.requireHistoricalEnginePlan(prior,changed)
+        }
+        assertTrue(failure.message.orEmpty().contains("OWNERS=EXPO_REACT_NATIVE"))
+        assertThrows(IllegalArgumentException::class.java){
+            R564StorageAudit.requireHistoricalEnginePlan(prior,prior.copy(apk="e".repeat(64)))
+        }
+    }
 }

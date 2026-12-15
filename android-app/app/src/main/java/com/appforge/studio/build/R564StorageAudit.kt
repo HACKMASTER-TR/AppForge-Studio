@@ -27,6 +27,16 @@ internal object R564StorageAudit {
             current.copy(apk=APK)==old.identity){"R564_HISTORICAL_INPUTS_CHANGED"}
     }
 
+    internal fun requireHistoricalEnginePlan(prior:R549EngineInputPlan.Plan,observed:R549EngineInputPlan.Plan){
+        val changed=R549EngineInputPlan.compare(prior,observed).filterValues{
+            it==R549EngineInputPlan.Difference.OBSERVED_INPUT_CHANGED
+        }.keys
+        require(prior==observed){
+            "R601_HISTORICAL_ENGINE_INPUTS_CHANGED OWNERS="+changed.joinToString(","){it.name}+
+                " POLICY="+R549EngineInputPlan.R563_STORAGE_POLICY
+        }
+    }
+
     internal fun historical(context:Context,id:String,check:()->Unit,progress:(String)->Unit):String=
         BuildModuleUsage.mutationLease().use{historicalUnderMutation(context,id,check,progress)}
 
@@ -54,7 +64,11 @@ internal object R564StorageAudit {
                     .digest(signing.apkContentsSigners.single().toByteArray()))==SIGNER){"R564_ORIGINAL_SIGNER_REQUIRED"}
                 require(R549MixedGeneration.read(home)==null){"R564_BASELINE_MUST_BE_LOCAL"}
                 val prior=requireNotNull(R549EngineInputPlan.read(home,old.identity))
-                require(R549EngineInputPlan.capture(app,current,check).copy(apk=APK)==prior)
+                // Reproduce the exact historical preparation policy. The
+                // unchanged runtime pins, original identity, ledger, root seals,
+                // signer, report and 15-output export still require exact matches.
+                requireHistoricalEnginePlan(prior,
+                    R549EngineInputPlan.captureHistoricalR563(app,current,check).copy(apk=APK))
                 val report=requireNotNull(R549ReferenceResolver.readReport(home))
                 require(R525Digest.hex(MessageDigest.getInstance("SHA-256")
                     .digest(report.toByteArray(Charsets.UTF_8)))==REPORT){"R564_HISTORICAL_REPORT_MISMATCH"}
@@ -98,6 +112,9 @@ internal object R564StorageAudit {
                 onVerified(inputs.toMap(),current.apk)
                 buildString{
                     appendLine("R564_HISTORICAL_R563_BASELINE=PASS")
+                    appendLine("R601_HISTORICAL_STORAGE_POLICY="+R549EngineInputPlan.R563_STORAGE_POLICY)
+                    appendLine("R601_CURRENT_STORAGE_POLICY="+R557StorageMigration.POLICY)
+                    appendLine("R601_HISTORICAL_ENGINE_INPUTS=EXACT_MATCH")
                     appendLine("R564_STAGE="+id)
                     appendLine("R564_HISTORICAL_APK_SHA256="+APK)
                     appendLine("R564_CURRENT_APK_SHA256="+current.apk)

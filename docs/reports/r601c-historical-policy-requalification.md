@@ -1,0 +1,3 @@
+# R601C historical storage policy requalification
+
+Device R567 failed at R564StorageAudit.kt:57. R563 source commit 19d64fae4adcfc02162e554b96a28613bd5c2975 used R556_SHARED_PAYLOAD_V1, while current storage preparation uses R588_SHARED_PAYLOAD_V2. The historical fingerprint capture source is otherwise identical. Recalculate only the pinned historical preparation-policy input for the R564 diagnostic gate. All other fingerprint rows, identity, original signer, actual root seals, report/export and generation-reference checks remain exact. No old ledger mutation, storage migration, selection, deletion or activation. Current preparation/recovery continues to use current policy. Device acceptance pending.
