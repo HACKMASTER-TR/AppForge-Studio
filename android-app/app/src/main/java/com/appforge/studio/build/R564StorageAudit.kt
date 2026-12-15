@@ -34,10 +34,10 @@ internal object R564StorageAudit {
      * acquired here; the result is observation only, not a transaction rebind. */
     @Suppress("DEPRECATION")
     internal fun historicalUnderMutation(context:Context,id:String,check:()->Unit,progress:(String)->Unit,
-        onVerified:(Map<String,String>,String)->Unit={_,_->}):String{
+        ownedWebScratch:File?=null,onVerified:(Map<String,String>,String)->Unit={_,_->}):String{
         require(id==STAGE){"R564_EXACT_ACCEPTED_STAGE_REQUIRED"}
         val app=context.applicationContext
-        R549ScratchLifecycle.requireNoDiagnosticScratch(app)
+        R549ScratchLifecycle.requireNoDiagnosticScratch(app,ownedWebScratch)
             val stage=R540MigrationStage.reopen(app,id)
             val home=stage.checkedHome(app)
             val family=requireNotNull(home.parentFile)
@@ -94,7 +94,7 @@ internal object R564StorageAudit {
                     R540MigrationStage.existingStageIds(app)==stages &&
                     R540SelectionStore(family).read()==active && R540SelectionStore(family,rehearsal=true).read()==rehearsal &&
                     R549UpdateTransaction.identity(app,check)==current)
-                R549ScratchLifecycle.requireNoDiagnosticScratch(app)
+                R549ScratchLifecycle.requireNoDiagnosticScratch(app,ownedWebScratch)
                 onVerified(inputs.toMap(),current.apk)
                 buildString{
                     appendLine("R564_HISTORICAL_R563_BASELINE=PASS")

@@ -110,7 +110,7 @@ internal object R566ParallelProbe {
                 }
                 offline()
                 var currentApk=""
-                R564StorageAudit.historicalUnderMutation(app,R564StorageAudit.STAGE,::offline,progress,
+                R564StorageAudit.historicalUnderMutation(app,R564StorageAudit.STAGE,::offline,progress,ownedWebScratch=root,
                     onVerified={old,apk->
                         require(R567Requalification.currentInputs(old,apk)==inputs){"R572_INPUTS_CHANGED"}
                         currentApk=apk

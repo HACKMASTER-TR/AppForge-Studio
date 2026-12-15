@@ -100,12 +100,16 @@ internal object R549ScratchLifecycle {
     }
     /** GC must not race surviving diagnostic clones, including unknown ones.
      * Do not remove anything during this preflight. */
-    internal fun requireNoDiagnosticScratch(app:Context){
+    internal fun requireNoDiagnosticScratch(app:Context,ownedWebScratch:File?=null){
         val cache=RecoveryPathAnchor.checkedAndroidPath(app.cacheDir)
+        if(ownedWebScratch!=null){
+            require(ownedWebScratch.name.startsWith("r569-web-") &&
+                read(cache,ownedWebScratch)==boot(app)){"R584_WEB_SCRATCH_OWNERSHIP"}
+        }
         Files.newDirectoryStream(cache.toPath()).use{children->
-            require(children.none{it.fileName.toString().startsWith("r78b-native-") ||
+            require(children.none{it.toFile()!=ownedWebScratch && (it.fileName.toString().startsWith("r78b-native-") ||
                 it.fileName.toString().startsWith("r539-project-") ||
-                it.fileName.toString().startsWith("r569-web-")}){"R549_GC_SCRATCH_PROTECTED"}
+                it.fileName.toString().startsWith("r569-web-"))}){"R549_GC_SCRATCH_PROTECTED"}
         }
     }
     fun beforeCandidateOperation(app:Context,canceled:()->Unit={},report:(String)->Unit={}){

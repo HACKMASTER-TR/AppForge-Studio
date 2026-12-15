@@ -399,3 +399,5 @@ jobs:
 # R582 assert throwing codec verification before atomic publication.
 
 # R583 fixed PyO3 Android producer and independent Chaquopy APK consumer.
+
+# R584 fixed fixture shell interpolation and owned scratch audit exception.
