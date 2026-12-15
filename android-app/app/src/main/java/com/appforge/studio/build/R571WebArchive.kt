@@ -17,21 +17,23 @@ import java.util.zip.ZipOutputStream
 internal object R571WebArchive {
     private val nf=LinkOption.NOFOLLOW_LINKS
     private val names=setOf("R569-Web.apk","R569-Web.exe","index.html","answer.wasm")
+    private val nativeNames=setOf("R580-answer.obj","R580-Rust-Windows.exe")
+    private fun validNames(keys:Set<String>)=keys==names || keys==names+nativeNames
     private val sha=Regex("[a-f0-9]{64}")
     private const val MAX=768L*1024*1024
     internal val pattern=Regex("R571-web-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}[.]zip")
     internal data class Row(val size:Long,val sha256:String)
     internal fun encode(rows:Map<String,Row>):String{
-        require(rows.keys==names && rows.values.all{it.size in 1..MAX && sha.matches(it.sha256)} &&
+        require(validNames(rows.keys) && rows.values.all{it.size in 1..MAX && sha.matches(it.sha256)} &&
             rows.values.sumOf{it.size}<=MAX)
         return rows.entries.sortedBy{it.key}.joinToString("\n",postfix="\n"){it.value.sha256+" "+it.value.size+" "+it.key}
     }
     internal fun decode(raw:String):Map<String,Row>{
         val lines=raw.split('\n')
-        require(lines.size==5 && lines.last().isEmpty())
+        require(lines.size in setOf(5,7) && lines.last().isEmpty())
         val rows=linkedMapOf<String,Row>()
         for(line in lines.dropLast(1)){
-            val p=line.split(' ');require(p.size==3 && p[2] in names && p[2] !in rows)
+            val p=line.split(' ');require(p.size==3 && p[2] in (names+nativeNames) && p[2] !in rows)
             rows[p[2]]=Row(p[1].toLong(),p[0])
         }
         require(encode(rows)==raw)
@@ -54,8 +56,9 @@ internal object R571WebArchive {
         require(Files.isRegularFile(file.toPath(),nf) && file.length() in 1..MAX+1024*1024)
         ZipFile(file).use{zip->
             val entries=zip.entries().toList()
-            require(entries.size==6 && entries.map{it.name}.toSet()==names+setOf("SHA256SUMS","build-evidence.txt") &&
-                entries.none{it.isDirectory})
+            val dataNames=entries.map{it.name}.toSet()-setOf("SHA256SUMS","build-evidence.txt")
+            require(validNames(dataNames) && entries.size==dataNames.size+2 &&
+                entries.map{it.name}.toSet()==dataNames+setOf("SHA256SUMS","build-evidence.txt") && entries.none{it.isDirectory})
             fun text(name:String):String{
                 val e=requireNotNull(zip.getEntry(name));require(e.size in 1..65536)
                 val crc=CRC32()
@@ -67,6 +70,7 @@ internal object R571WebArchive {
                 return raw.toString(Charsets.UTF_8).also{require(raw.contentEquals(it.toByteArray(Charsets.UTF_8)))}
             }
             val rows=decode(text("SHA256SUMS"))
+            require(rows.keys==dataNames)
             val report=text("build-evidence.txt")
             if(expected!=null)require(rows==expected)
             if(expectedReport!=null)require(report==expectedReport)
@@ -81,6 +85,14 @@ internal object R571WebArchive {
                 require(zip.getInputStream(e).use{R541ArtifactExport.digest(CheckedInputStream(it,crc),row.size,check)}==row.sha256 &&
                     crc.value==e.crc)
             }
+            if(rows.keys.containsAll(nativeNames)){
+                require(report.lineSequence().count{it=="R580_RUST_WINDOWS_NATIVE=BUILD_LINK_PASS"}==1 &&
+                    report.lineSequence().count{it=="R580_WINDOWS_RUNTIME=NOT_RUN"}==1)
+                for((name,prefix) in listOf("R580-answer.obj" to "R580_COFF_SHA256=","R580-Rust-Windows.exe" to "R580_WINDOWS_EXE_SHA256=")){
+                    val r=rows.getValue(name)
+                    require(report.lineSequence().count{it==prefix+r.sha256+" BYTES="+r.size}==1)
+                }
+            }else require(report.lineSequence().none{it=="R580_RUST_WINDOWS_NATIVE=BUILD_LINK_PASS"})
             if(report.lineSequence().any{it.startsWith("R579_")}){
                 require(report.lineSequence().count{it=="R579_PYTHON_NODE_RUST_HANDOFF=PASS VALUE=42"}==1 &&
                     report.lineSequence().count{it=="R579_EMBEDDED_ANDROID_PYTHON_RUNTIME=NOT_RUN"}==1)
@@ -101,8 +113,12 @@ internal object R571WebArchive {
         }
     }
     internal fun publish(noBackup:File,root:File,report:String,check:()->Unit):File{
-        val files=mapOf("R569-Web.apk" to File(root,"android/html-output.apk"),"R569-Web.exe" to File(root,"r569-web.exe"),
+        val files=linkedMapOf("R569-Web.apk" to File(root,"android/html-output.apk"),"R569-Web.exe" to File(root,"r569-web.exe"),
             "index.html" to File(root,"site/index.html"),"answer.wasm" to File(root,"site/answer.wasm"))
+        if(report.lineSequence().any{it=="R580_RUST_WINDOWS_NATIVE=BUILD_LINK_PASS"}){
+            files["R580-answer.obj"]=File(root,"r580-answer.obj")
+            files["R580-Rust-Windows.exe"]=File(root,"r580-rust-windows.exe")
+        }
         val rows=files.mapValues{(_,file)->
             check();RecoveryPathAnchor.check(file)
             require(Files.isRegularFile(file.toPath(),nf) && file.length() in 1..MAX)

@@ -69,6 +69,8 @@ internal object R569WebIntegration {
         wasm.copyTo(File(site,"answer.wasm"))
         val proof=R542WebHandoff.inventory(site,check)
         require(proof.files.getValue("answer.wasm").sha256==wasmHash)
+        progress("R580_RUST_WINDOWS_COFF")
+        val windowsObject=R580RustWindowsBridge.produce(app,stage,root,check)
         progress("FAST_HTML_WASM_APK")
         val draft=ProjectDraft(appName="R569 Node Rust Web",packageName="com.appforge.r569.wasm",
             importedFolder=site.path,startPage=File(site,"index.html").path,
@@ -91,6 +93,12 @@ internal object R569WebIntegration {
             versionName="1.0.0",versionCode=1,siteRoot=site,startPage="index.html"),exe)
         WindowsPortableExePackager.verifyWebPayload(exe,proof,check)
         val exeSha=R525Digest.FileHasher().sha(exe,check)
+        // Native Windows linking is the last compiler step.
+        val nativeRows=if(windowsObject==null)listOf("R580_RUST_WINDOWS_NATIVE=BLOCKED_LOCAL_TARGET_MISSING")
+            else {
+                progress("R580_WINDOWS_NATIVE_LINK")
+                R580RustWindowsBridge.link(app,stage,root,windowsObject,check)
+            }
         R542WebHandoff.verify(site,proof,check)
         require(R525Digest.FileHasher().sha(node,check)==nodeHash && R525Digest.FileHasher().sha(wasm,check)==wasmHash)
         return listOf("R569_NODE_RUST_WASM_EXECUTION=PASS VALUE=42",
@@ -99,6 +107,6 @@ internal object R569WebIntegration {
             "R579_EMBEDDED_ANDROID_PYTHON_RUNTIME=NOT_RUN",
             "R569_FAST_HTML_RUST_APK=BUILD_PAYLOAD_PASS SHA256="+apkSha+" BYTES="+apk.length(),
             "R569_NODE_RUST_WINDOWS_PORTABLE=BUILD_PAYLOAD_PASS SHA256="+exeSha+" BYTES="+exe.length(),
-            "R569_WEB_HANDOFF_SHA256="+proof.digest(),"R569_ANDROID_WINDOWS_RUNTIME=NOT_RUN")
+            "R569_WEB_HANDOFF_SHA256="+proof.digest(),"R569_ANDROID_WINDOWS_RUNTIME=NOT_RUN")+nativeRows
     }
 }

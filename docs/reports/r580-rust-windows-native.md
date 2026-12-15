@@ -1,0 +1,3 @@
+# R580 native Rust COFF to Windows linker fixture
+
+Use the existing pinned Rust 1.100.1 Windows x64 target archive only if it is already present in the known shared archive or Rust crate cache and verified. A disposable Rust owner clone emits a real x64 COFF object from fixed Rust source, then Windows Native's CMake/Ninja/MinGW clone links a C executable against the Rust symbol. The EXE checks result 42 and shows a Windows message box when physically executed. Both object and EXE are independently hashed and optionally retained in the existing web archive as an exact pair. Missing target pin is explicitly BLOCKED, no download or fake success; the earlier web chain remains available. Native Windows is last. No physical execution or storage gain is claimed.
