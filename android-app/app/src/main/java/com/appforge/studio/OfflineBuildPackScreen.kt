@@ -673,7 +673,7 @@ internal object ModuleInstallOperations {
     @OptIn(ExperimentalCoroutinesApi::class)
     @Synchronized fun startR566Batch(context:android.content.Context,mode:String){
         if(busy.value || !BuildConfig.DEBUG)return
-        require(mode in setOf("PREVIEW","APPLY","PARALLEL"))
+        require(mode in setOf("PREVIEW","APPLY","PARALLEL","RETIRE_PREVIEW","RELEASE_REHEARSAL"))
         val app=context.applicationContext
         r549GcPreview.value=null
         r540Timing=R540OperationTiming("R566_"+mode,android.os.SystemClock::elapsedRealtime)
@@ -687,8 +687,11 @@ internal object ModuleInstallOperations {
                 val coroutine=currentCoroutineContext()
                 val check={coroutine.ensureActive();downloadControl.checkpoint()}
                 val progress:(String)->Unit={r540Result.value="R566 • "+it}
-                val report=if(mode=="PARALLEL")R566ParallelProbe.run(app,check,progress)
-                    else R566QuarantineCleanup.run(app,mode=="APPLY",mode=="APPLY",check,progress)
+                val report=when(mode){
+                    "PARALLEL"->R566ParallelProbe.run(app,check,progress)
+                    "RETIRE_PREVIEW","RELEASE_REHEARSAL"->R573RetirementPlan.run(app,mode=="RELEASE_REHEARSAL",mode=="RELEASE_REHEARSAL",check,progress)
+                    else->R566QuarantineCleanup.run(app,mode=="APPLY",mode=="APPLY",check,progress)
+                }
                 publishR540Report(report)
                 r540Result.value="R566 işlem sonucu raporda"
             }catch(e:CancellationException){
@@ -956,6 +959,7 @@ internal object ModuleInstallOperations {
     var r553CompressConfirm by remember{mutableStateOf(false)}
     var r565CompressConfirm by remember{mutableStateOf(false)}
     var r566RetireConfirm by remember{mutableStateOf(false)}
+    var r573ReleaseConfirm by remember{mutableStateOf(false)}
     var r541Retain by rememberSaveable{mutableStateOf(false)}
     var r541History by remember{mutableStateOf<List<String>>(emptyList())}
     var r541HistoryOpen by remember{mutableStateOf(false)}
@@ -1639,6 +1643,12 @@ internal object ModuleInstallOperations {
                     r540Confirm=false;ModuleInstallOperations.startR540Offline(context,R564StorageAudit.STAGE,retainArtifacts=true,historicalRequalification=true)
                 }){Text("R567 ağlar kapalı — yeni APK bağımsız tam kabul")}
                 TextButton(enabled=!busy && !preparing,onClick={
+                    r540Confirm=false;ModuleInstallOperations.startR566Batch(context,"RETIRE_PREVIEW")
+                }){Text("R573 eski iki aday — tasfiye sırası önizlemesi")}
+                TextButton(enabled=!busy && !preparing,onClick={
+                    r540Confirm=false;r573ReleaseConfirm=true
+                }){Text("R573 eski prova referansını arşivle ve bırak")}
+                TextButton(enabled=!busy && !preparing,onClick={
                     r540Confirm=false;ModuleInstallOperations.startR566Batch(context,"PREVIEW")
                 }){Text("R566 yarım kalan karantina tasfiye önizlemesi")}
                 TextButton(enabled=!busy && !preparing,onClick={
@@ -1725,6 +1735,13 @@ internal object ModuleInstallOperations {
                 }
             }
         }},confirmButton={TextButton(onClick={r541HistoryOpen=false}){Text("Kapat")}})
+    if(r573ReleaseConfirm)AlertDialog(onDismissRequest={r573ReleaseConfirm=false},
+        title={Text("Eski prova geri alma referansını bırak")},
+        text={Text("Yeni APK'nın R567 tam matris ve 15 çıktı arşivi yeniden doğrulanır. Yalnız eski karışık adayın prova geri alma işaretçisi arşivlenip kaldırılır. Eski prova geri alma seçeneği artık görünmez; motor dosyaları ve üretim seçimi silinmez/değişmez.")},
+        confirmButton={TextButton(enabled=!busy && !preparing,onClick={
+            r573ReleaseConfirm=false;ModuleInstallOperations.startR566Batch(context,"RELEASE_REHEARSAL")
+        }){Text("Doğrula, arşivle ve bırak")}},
+        dismissButton={TextButton(onClick={r573ReleaseConfirm=false}){Text("Vazgeç")}})
     if(r566RetireConfirm)AlertDialog(onDismissRequest={r566RetireConfirm=false},
         title={Text("Yarım kalan karantinayı kalıcı sil")},
         text={Text("Yalnız önceki açılışta önizlenen PREPARING kayıtlı, R563 kabul adayındaki yarım kurulum kopyaları silinir. Telefon önizlemeden sonra yeniden başlatılmış olmalıdır. Silme geri alınamaz. Doğrulanmış, bilinmeyen ve bağışçı adaylar korunur.")},

@@ -377,3 +377,5 @@ jobs:
 # R571 verified independent multi-engine archive and historical postcheck under one mutation lease.
 
 # R572 resumable verified producer checkpoint for the four-engine diagnostic.
+
+# R573 current matrix proof gate and explicit archived diagnostic rehearsal reference release.

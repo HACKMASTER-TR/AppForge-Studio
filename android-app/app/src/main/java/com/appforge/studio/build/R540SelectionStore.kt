@@ -49,7 +49,8 @@ internal class R540SelectionStore(private val parent:File,private val rehearsal:
         val revision=lines[1].toLong()
         require(revision>0)
         val state=State(revision,decode(lines[2]),decode(lines[3]))
-        require(state.current?.stage!=state.previous?.stage && raw.contentEquals(bytes(state)))
+        require((state.current?.stage!=state.previous?.stage ||
+            (rehearsal && state.current==null && state.previous==null)) && raw.contentEquals(bytes(state)))
         return state
     }
 
@@ -103,6 +104,26 @@ internal class R540SelectionStore(private val parent:File,private val rehearsal:
         check(rehearsal)
         return rollbackLocked(expectedRevision,userApproved,lease,verify,beforeRename)
     }
+    /** Explicitly release an archived diagnostic rollback reference only.
+     * Never use for production; revision remains monotonic. Caller archives
+     * and verifies the former receipt before changing the pointer. */
+    internal fun releaseRehearsalPrevious(expected:State,userApproved:Boolean,
+        lease:RuntimeMutationLock.Lease,archiveAndVerify:(Ref)->Unit):State{
+        check(rehearsal && userApproved)
+        checkParent()
+        return lease.borrow(parent).use{
+            val old=read()
+            require(old==expected && old.current==null && old.previous!=null){"R573_REHEARSAL_CHANGED"}
+            val ref=requireNotNull(old.previous)
+            archiveAndVerify(ref)
+            require(read()==old)
+            val next=State(Math.addExact(old.revision,1),null,null)
+            write(next){}
+            require(read()==next)
+            next
+        }
+    }
+
     private fun rollbackLocked(expectedRevision:Long,userApproved:Boolean,
         lease:RuntimeMutationLock.Lease?,verify:(Ref?)->Unit,beforeRename:()->Unit):State {
         check(userApproved)
