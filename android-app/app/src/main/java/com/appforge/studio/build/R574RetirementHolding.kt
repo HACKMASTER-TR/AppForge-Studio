@@ -117,8 +117,69 @@ internal object R574RetirementHolding {
         }
     }
     internal fun planHash(p:Plan)=R525Digest.hex(java.security.MessageDigest.getInstance("SHA-256").digest(encode(p).toByteArray(Charsets.UTF_8)))
-    internal fun run(context:Context,restore:Boolean,approved:Boolean,check:()->Unit={},progress:(String)->Unit={}):String{
-        require(BuildConfig.DEBUG && approved)
+    internal fun treeProof(p:Plan,root:File,check:()->Unit={}):R575TreeProof.Proof=
+        if(p.relocatable)R575TreeProof.scanRelocatable(root,check) else R575TreeProof.scan(root,check)
+
+    internal data class LegacyReceipt(val plan:Plan,val observed:Map<String,String>,val relocation:Map<String,String>)
+    internal fun encodeLegacy(r:LegacyReceipt):String{
+        require(!r.plan.relocatable && r.observed.keys==order.toSet() && r.relocation.keys==order.toSet())
+        require(r.observed.values.all{sha.matches(it)} && r.relocation.values.all{sha.matches(it)})
+        require(order.any{r.observed.getValue(it)!=r.plan.treeSeals.getValue(it)})
+        return "R602_LEGACY_RESTORE_V1\n"+encode(r.plan)+order.joinToString("\n",postfix="\n"){
+            it+" "+r.observed.getValue(it)+" "+r.relocation.getValue(it)
+        }
+    }
+    internal fun decodeLegacy(raw:String):LegacyReceipt{
+        val l=raw.split('\n')
+        require(l.size==10 && l.first()=="R602_LEGACY_RESTORE_V1" && l.last().isEmpty())
+        val p=decode(l.subList(1,7).joinToString("\n",postfix="\n"))
+        val rows=l.subList(7,9).map{it.split(' ').also{row->require(row.size==3)}}
+        return LegacyReceipt(p,rows.associate{it[0] to it[1]},rows.associate{it[0] to it[2]}).also{
+            require(encodeLegacy(it)==raw)
+        }
+    }
+
+    // An old V2 plan did not record the original root mtime. Its mismatch
+    // cannot be certified away. Explicit restore only, preserving the old
+    // plan and observed hashes in a durable receipt outside the holding area.
+    // The receipt is NOT a deletion, reuse or old-content-equivalence proof.
+    private fun legacyReceipt(app:Context,p:Plan,family:File,hold:File,held:Set<String>,
+        check:()->Unit,progress:(String)->Unit):LegacyReceipt{
+        val parent=RecoveryPathAnchor.checkedAndroidPath(app.noBackupFilesDir)
+        val file=File(parent,"r602-legacy-restore-"+planHash(p)+".txt")
+        RecoveryPathAnchor.check(file)
+        fun readReceipt():LegacyReceipt{
+            require(Files.isRegularFile(file.toPath(),nf) && file.length() in 1..8192)
+            return decodeLegacy(file.readText(Charsets.UTF_8)).also{require(it.plan==p)}
+        }
+        if(Files.exists(file.toPath(),nf))return readReceipt()
+        require(held.isNotEmpty())
+        val observed=order.associateWith{id->
+            progress("R602_LEGACY_HASH_"+id)
+            R575TreeProof.scan(File(if(id in held)hold else family,id),check).sha
+        }
+        require(order.filter{observed.getValue(it)!=p.treeSeals.getValue(it)}.let{
+            it.isNotEmpty() && held.containsAll(it)
+        }){"R602_MISMATCH_NOT_LIMITED_TO_HELD_STAGES"}
+        val relocation=order.associateWith{id->
+            progress("R602_RELOCATION_HASH_"+id)
+            R575TreeProof.scanRelocatable(File(if(id in held)hold else family,id),check).sha
+        }
+        val receipt=LegacyReceipt(p,observed,relocation)
+        val tmp=Files.createTempFile(parent.toPath(),".r602-legacy-",".part").toFile()
+        try{
+            FileOutputStream(tmp).use{it.write(encodeLegacy(receipt).toByteArray(Charsets.UTF_8));it.fd.sync()}
+            require(!Files.exists(file.toPath(),nf))
+            Files.move(tmp.toPath(),file.toPath(),StandardCopyOption.ATOMIC_MOVE)
+            RuntimeFileClone.sync(parent,true)
+            require(readReceipt()==receipt)
+        }finally{Files.deleteIfExists(tmp.toPath())}
+        return receipt
+    }
+
+    internal fun run(context:Context,restore:Boolean,approved:Boolean,check:()->Unit={},progress:(String)->Unit={},
+        recoverLegacy:Boolean=false):String{
+        require(BuildConfig.DEBUG && approved && (!recoverLegacy || restore))
         val app=context.applicationContext
         return BuildModuleUsage.mutationLease().use{
             R549ScratchLifecycle.requireNoDiagnosticScratch(app)
@@ -160,7 +221,7 @@ internal object R574RetirementHolding {
                         r.signature==j.identity.signature && r.sequence==j.identity.sequence)
                     val next=Plan(current.apk,current.sha,rehearsal.revision,
                         order.associateWith{fingerprint(homes.getValue(it),check)},
-                        order.associateWith{progress("R575_HASH_"+it);R575TreeProof.scan(homes.getValue(it),check).sha})
+                        order.associateWith{progress("R602_HASH_"+it);R575TreeProof.scanRelocatable(homes.getValue(it),check).sha},relocatable=true)
                     require(hold.mkdir());RuntimeFileClone.sync(family,true)
                     publish(hold,next);next
                 }
@@ -179,12 +240,50 @@ internal object R574RetirementHolding {
                     return held
                 }
                 var held=validate()
+                if(recoverLegacy){
+                    require(!p.relocatable && p.revision==rehearsal.revision && !Files.exists(intent.toPath(),nf)){
+                        "R602_LEGACY_RESTORE_SCOPE"
+                    }
+                    val receipt=legacyReceipt(app,p,family,hold,held,check,progress)
+                    for(id in order){
+                        progress("R602_VERIFY_"+id)
+                        require(R575TreeProof.scanRelocatable(File(if(id in held)hold else family,id),check).sha==
+                            receipt.relocation.getValue(id)){"R602_RECOVERY_CONTENT_CHANGED"}
+                    }
+                    for(id in remaining(held,true)){
+                        progress("R602_RESTORE_"+id)
+                        val src=File(hold,id);val dst=File(family,id)
+                        require(validate()==held && directory(src) && !directory(dst))
+                        Files.move(src.toPath(),dst.toPath(),StandardCopyOption.ATOMIC_MOVE)
+                        RuntimeFileClone.sync(hold,true);RuntimeFileClone.sync(family,true)
+                        held=validate()
+                        require(R575TreeProof.scanRelocatable(dst,check).sha==receipt.relocation.getValue(id)){
+                            "R602_RECOVERY_CONTENT_CHANGED"
+                        }
+                    }
+                    require(held.isEmpty() && validate().isEmpty() && hold.listFiles()?.map{it.name}==listOf(PLAN))
+                    Files.delete(File(hold,PLAN).toPath());RuntimeFileClone.sync(hold,true)
+                    Files.delete(hold.toPath());RuntimeFileClone.sync(family,true)
+                    return@familyLease buildString{
+                        appendLine("R602_LEGACY_RESTORE=PASS")
+                        appendLine("R602_OLD_PLAN_SHA256="+planHash(p))
+                        order.forEach{id->appendLine("R602_STAGE="+id+" OLD="+p.treeSeals.getValue(id)+
+                            " OBSERVED="+receipt.observed.getValue(id)+" RELOCATION="+receipt.relocation.getValue(id))}
+                        appendLine("R602_LEGACY_EQUIVALENCE=NOT_ESTABLISHED")
+                        appendLine("R602_RESTORE_SNAPSHOT_CONTENT=PASS")
+                        appendLine("R602_LIVE_STAGES=3")
+                        appendLine("R602_FRESH_R567_REQUIRED=YES")
+                        appendLine("R602_PERMANENT_RETIREMENT_AUTHORIZED=NO")
+                        appendLine("DELETE=NO")
+                        appendLine("PRODUCTION_ACTIVATION=NO")
+                    }
+                }
                 // Verify every tree before making any additional move, including
                 // an already held prefix from a prior interrupted attempt.
                 for(id in order){
                     progress("R575_VERIFY_"+id)
                     val root=File(if(id in held)hold else family,id)
-                    require(R575TreeProof.scan(root,check).sha==p.treeSeals.getValue(id)){"R575_HELD_CONTENT_CHANGED"}
+                    require(treeProof(p,root,check).sha==p.treeSeals.getValue(id)){"R575_HELD_CONTENT_CHANGED STAGE="+id+" LOCATION="+(if(id in held)"HELD" else "LIVE")}
                 }
                 // A preview alone is not a destructive journal. Explicit
                 // restoration invalidates the preview only after full proof.
@@ -202,7 +301,7 @@ internal object R574RetirementHolding {
                     Files.move(src.toPath(),dst.toPath(),StandardCopyOption.ATOMIC_MOVE)
                     RuntimeFileClone.sync(hold,true);RuntimeFileClone.sync(family,true)
                     held=validate()
-                    require(R575TreeProof.scan(dst,check).sha==p.treeSeals.getValue(id)){"R575_HELD_CONTENT_CHANGED"}
+                    require(treeProof(p,dst,check).sha==p.treeSeals.getValue(id)){"R575_HELD_CONTENT_CHANGED STAGE="+id+" LOCATION=AFTER_MOVE"}
                 }
                 require(held==(if(restore)emptySet<String>() else order.toSet()))
                 if(restore){
@@ -216,6 +315,7 @@ internal object R574RetirementHolding {
                     appendLine("R574_LIVE_STAGES="+R540MigrationStage.existingStageIds(app).size)
                     appendLine("R574_METADATA_FINGERPRINTS=PASS")
                     appendLine("R574_HELD_ROOT_CONTENT_REHASH=PASS")
+                    appendLine("R602_HOLD_PROOF="+(if(p.relocatable)"RELOCATABLE_V2" else "LEGACY_V1"))
                     appendLine("R574_PHYSICAL_SAVINGS=NONE_EXPECTED")
                     appendLine("R574_GC_WHILE_HELD=BLOCKED")
                     appendLine("R574_PERMANENT_RETIREMENT=NOT_AUTHORIZED")

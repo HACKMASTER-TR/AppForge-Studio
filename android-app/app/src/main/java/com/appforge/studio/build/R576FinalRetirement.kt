@@ -185,7 +185,7 @@ internal object R576FinalRetirement {
                 }
                 val hashes=pending.associateWith{id->
                     progress("R576_VERIFY_"+id)
-                    R575TreeProof.scan(File(hold,id),check).also{require(it.sha==p.treeSeals.getValue(id))}
+                    R574RetirementHolding.treeProof(p,File(hold,id),check).also{require(it.sha==p.treeSeals.getValue(id))}
                 }
                 val intent=Intent(proof.apk,proof.sha,R574RetirementHolding.planHash(p),boot)
                 var removed=order.size-pending.size
@@ -203,7 +203,7 @@ internal object R576FinalRetirement {
                         liveUnchanged()
                         val root=File(hold,id)
                         progress("R576_RECHECK_"+id)
-                        require(R575TreeProof.scan(root,check)==hashes.getValue(id)){"R576_TREE_CHANGED"}
+                        require(R574RetirementHolding.treeProof(p,root,check)==hashes.getValue(id)){"R576_TREE_CHANGED"}
                         // The durable STARTED marker prevents automatic re-entry
                         // if the process dies during an irreversible traversal.
                         progress("R576_ERASE_"+id)

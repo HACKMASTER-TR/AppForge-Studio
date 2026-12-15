@@ -435,3 +435,5 @@ jobs:
 # R599-R600 verified vendor base preference and encoded object accounting.
 
 # R601C historical R563 storage-policy ledger requalification, strict identity preserved.
+
+# R602 relocation-safe tree proof and explicit legacy rollback only.

@@ -16,7 +16,12 @@ import java.security.MessageDigest
 internal object R575TreeProof {
     private val nf=LinkOption.NOFOLLOW_LINKS
     internal data class Proof(val sha:String,val entries:Int,val bytes:Long)
-    internal fun scan(root:File,check:()->Unit={}):Proof{
+    internal fun scan(root:File,check:()->Unit={}):Proof=scanInternal(root,false,check)
+    // Cross-parent rename can legitimately change the moved directory's own
+    // mtime (e.g. F2FS updates its ".." entry). All descendant timestamps,
+    // names, modes, symlink targets and file bytes remain in the digest.
+    internal fun scanRelocatable(root:File,check:()->Unit={}):Proof=scanInternal(root,true,check)
+    private fun scanInternal(root:File,relocatable:Boolean,check:()->Unit):Proof{
         RecoveryPathAnchor.check(root)
         require(Files.isDirectory(root.toPath(),nf))
         val digest=MessageDigest.getInstance("SHA-256")
@@ -42,7 +47,7 @@ internal object R575TreeProof {
                 require(before.isDirectory || before.isRegularFile){"R575_SPECIAL_FILE_PROTECTED"}
                 field(if(before.isDirectory)"DIR" else "FILE")
                 field(Files.getPosixFilePermissions(path,nf).map{it.name}.sorted().joinToString(","))
-                field(before.lastModifiedTime().toString())
+                field(if(relocatable && depth==0)"ROOT_RENAME_MTIME" else before.lastModifiedTime().toString())
                 if(before.isDirectory){
                     val children=Files.newDirectoryStream(path).use{stream->
                         val list=ArrayList<Path>()
@@ -73,7 +78,7 @@ internal object R575TreeProof {
                 before.isSymbolicLink==after.isSymbolicLink && before.fileKey()==after.fileKey() &&
                 before.size()==after.size() && before.lastModifiedTime()==after.lastModifiedTime()){"R575_TREE_CHANGED"}
         }
-        field("R575_PHYSICAL_TREE_V1")
+        field(if(relocatable)"R602_RELOCATABLE_TREE_V2" else "R575_PHYSICAL_TREE_V1")
         visit(root.toPath(),0)
         out.flush()
         return Proof(R525Digest.hex(digest.digest()),count,bytes)
