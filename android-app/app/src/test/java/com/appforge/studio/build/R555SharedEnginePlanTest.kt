@@ -53,4 +53,17 @@ class R555SharedEnginePlanTest {
         assertEquals(16384L,result.repeatedReferenceLogicalBytes)
         assertEquals(32768L,result.projectedBytes)
     }
+    @Test fun encodedObjectsCountOnceWithoutConflatingNamespaces(){
+        val s=R555SharedEnginePlan.StoredObjects()
+        val tool=R555SharedEnginePlan.Storage.TOOL_OBJECT
+        val archive=R555SharedEnginePlan.Storage.PINNED_ARCHIVE
+        val digest="f".repeat(64)
+        s.record(tool,digest,8192){2048}
+        s.record(tool,digest,8192){error("duplicate must not reread length")}
+        s.record(archive,digest,8192){8192}
+        assertEquals(R555SharedEnginePlan.StoredObjects.Total(1,8192,2048),s.total(tool))
+        assertEquals(R555SharedEnginePlan.StoredObjects.Total(1,8192,8192),s.total(archive))
+        assertThrows(IllegalArgumentException::class.java){s.record(tool,digest,8193){2048}}
+        assertThrows(IllegalArgumentException::class.java){s.record(archive,"a".repeat(64),8192){2048}}
+    }
 }

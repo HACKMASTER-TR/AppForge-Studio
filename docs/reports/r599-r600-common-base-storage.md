@@ -1,0 +1,3 @@
+# R599–R600 candidate common-base and storage accounting
+
+R598 CI passed 2/2. Preserve existing R556 exact vendor-baseline and R549 eligibility/alias/witness gates. Prefer substantial baseline-matching Ubuntu payloads for residual manifest slots after existing objects and repeated groups; no new writable sharing, no manifest schema change. Report distinct verified referenced encoded file lengths per namespace, encoding reduction, and measured Android app total versus 6 GB. Encoded bytes are not allocated physical blocks or a savings receipt. Unreferenced objects and historic stages remain protected. Physical device acceptance, retirement and actual target remain pending.

@@ -80,6 +80,28 @@ internal object R555SharedEnginePlan {
                 uniqueTools,uniqueArchives,repeated)
         }
     }
+    /** Encoded file length, not allocated blocks. Distinct namespaces may
+     * refer to the same content but are not assumed to share an inode. */
+    internal class StoredObjects {
+        private data class Size(val logical:Long,val encoded:Long)
+        private val rows=HashMap<Pair<Storage,String>,Size>()
+        internal data class Total(val objects:Int,val logical:Long,val encoded:Long)
+        internal fun record(storage:Storage,digest:String,logical:Long,encoded:()->Long){
+            require(storage!=Storage.PRIVATE && sha.matches(digest) && logical>0)
+            val key=storage to digest
+            val prior=rows[key]
+            if(prior!=null){require(prior.logical==logical){"R600_STORED_SIZE_CONFLICT"};return}
+            require(rows.size<MAX_GROUPS){"R600_OBJECT_LIMIT"}
+            val n=encoded()
+            require(n in 1..logical && (storage!=Storage.PINNED_ARCHIVE || n==logical))
+            rows[key]=Size(logical,n)
+        }
+        internal fun total(storage:Storage):Total{
+            val values=rows.filterKeys{it.first==storage}.values
+            return Total(values.size,values.fold(0L){sum,v->Math.addExact(sum,v.logical)},
+                values.fold(0L){sum,v->Math.addExact(sum,v.encoded)})
+        }
+    }
     private data class RootId(val stage:String,val owner:OfflineModuleId)
     internal fun run(context:Context,check:()->Unit={},progress:(String)->Unit={}):String{
         require(BuildConfig.DEBUG)
@@ -102,6 +124,7 @@ internal object R555SharedEnginePlan {
                 val pins=R70SharedArchives.pins(app)
                 val objects=R553SharedVerificationSession()
                 val census=Census()
+                val stored=StoredObjects()
                 val seals=linkedMapOf<RootId,String>()
                 val claims=ArrayList<Pair<RootId,String>>()
                 val rootRows=ArrayList<String>()
@@ -160,6 +183,7 @@ internal object R555SharedEnginePlan {
                         }
                         for((path,e) in tools?.entries.orEmpty()){
                             check();census.add(owner,e.digest,e.size,Storage.TOOL_OBJECT)
+                            stored.record(Storage.TOOL_OBJECT,e.digest,e.size){Files.size(File(cas,e.digest).toPath())}
                             projected=Math.addExact(projected,e.size)
                             if(!R549ToolProjection.eligible(path,e) && R556UbuntuBaseContent.eligible(path,e))
                                 baseProjected=Math.addExact(baseProjected,e.size)
@@ -173,6 +197,7 @@ internal object R555SharedEnginePlan {
                         }
                         for(row in pinned){
                             check();census.add(owner,row.sha,row.bytes,Storage.PINNED_ARCHIVE)
+                            stored.record(Storage.PINNED_ARCHIVE,row.sha,row.bytes){Files.size(File(archives,row.sha+".archive").toPath())}
                             projected=Math.addExact(projected,row.bytes)
                         }
                         rootRows.add("R555_ROOT="+id+" OWNER="+owner.name+" RAW_LOGICAL_BYTES="+raw+" PROJECTED_LOGICAL_BYTES="+projected)
@@ -186,6 +211,8 @@ internal object R555SharedEnginePlan {
                     R549UpdateTransaction.read(home)==journals[id]})
                 R549ScratchLifecycle.requireNoDiagnosticScratch(app)
                 val result=census.summary()
+                val storedTools=stored.total(Storage.TOOL_OBJECT)
+                val storedArchives=stored.total(Storage.PINNED_ARCHIVE)
                 val total=R553StorageOptimization.appSize(app)
                 buildString{
                     appendLine("R555_SHARED_ENGINE_PLAN=PASS")
@@ -204,6 +231,14 @@ internal object R555SharedEnginePlan {
                     appendLine("R598_REPEATED_REFERENCE_LOGICAL_BYTES="+result.repeatedReferenceLogicalBytes)
                     appendLine("R598_OBJECT_ACCOUNTING_MIN_BYTES="+MIN)
                     appendLine("R598_OBJECT_ACCOUNTING=LOGICAL_PER_NAMESPACE_NOT_PHYSICAL")
+                    appendLine("R600_REFERENCED_TOOL_OBJECTS="+storedTools.objects)
+                    appendLine("R600_REFERENCED_TOOL_LOGICAL_BYTES="+storedTools.logical)
+                    appendLine("R600_REFERENCED_TOOL_ENCODED_BYTES="+storedTools.encoded)
+                    appendLine("R600_REFERENCED_TOOL_ENCODING_REDUCTION_BYTES="+(storedTools.logical-storedTools.encoded))
+                    appendLine("R600_REFERENCED_ARCHIVE_OBJECTS="+storedArchives.objects)
+                    appendLine("R600_REFERENCED_ARCHIVE_ENCODED_BYTES="+storedArchives.encoded)
+                    appendLine("R600_ENCODED_SCOPE=VERIFIED_REFERENCED_FILES_PER_NAMESPACE_NOT_ALLOCATED_BLOCKS")
+                    appendLine("R600_UNREFERENCED_OBJECTS=NOT_MEASURED")
                     appendLine("R555_SMALL_RAW_BYTES_NOT_GROUPED="+result.smallRawBytes)
                     appendLine("R555_RAW_LOGICAL_REDUCTION_CEILING="+result.logicalRawReductionCeiling)
                     appendLine("R555_ALLOWLIST_RAW_LOGICAL_REDUCTION_CEILING="+result.allowlistedRawCeiling)
@@ -239,6 +274,8 @@ internal object R555SharedEnginePlan {
                     rootRows.forEach{appendLine(it)}
                     appendLine("R555_APP_TOTAL_BYTES="+(total?.total?.toString()?:"UNKNOWN"))
                     appendLine("R555_TARGET_BYTES="+R553StorageOptimization.TARGET)
+                    appendLine("R600_APP_STORAGE_TARGET="+(if(total==null)"NOT_MEASURED" else if(total.total<=R553StorageOptimization.TARGET)"MET" else "NOT_MET"))
+                    appendLine("R600_APP_STORAGE_OVER_TARGET_BYTES="+(total?.let{(it.total-R553StorageOptimization.TARGET).coerceAtLeast(0L).toString()}?:"UNKNOWN"))
                     appendLine("R555_QUARANTINE_AND_LEGACY_ROOTS=EXCLUDED_PROTECTED")
                     appendLine("R555_PHYSICAL_SAVINGS=NOT_MEASURED")
                     appendLine("R555_ROOT_REUSE_AUTHORIZATION=NO")

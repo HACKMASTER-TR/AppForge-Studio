@@ -196,8 +196,12 @@ internal object R549ToolProjection {
      * larger unique payloads. Existing objects still require full verification
      * before any private file can be removed. */
     internal fun selectEntries(candidates:Map<String,RuntimeGenerationStore.Entry>,limit:Int,
-        hasObject:(RuntimeGenerationStore.Entry)->Boolean):Map<String,RuntimeGenerationStore.Entry>{
-        require(limit in 1..MAX_ENTRIES)
+        hasObject:(RuntimeGenerationStore.Entry)->Boolean):Map<String,RuntimeGenerationStore.Entry> =
+        selectEntries(candidates,limit,emptySet(),hasObject)
+
+    internal fun selectEntries(candidates:Map<String,RuntimeGenerationStore.Entry>,limit:Int,
+        commonBase:Set<String>,hasObject:(RuntimeGenerationStore.Entry)->Boolean):Map<String,RuntimeGenerationStore.Entry>{
+        require(limit in 1..MAX_ENTRIES && candidates.keys.containsAll(commonBase))
         val groups=candidates.entries.groupBy{it.value.digest}
         require(groups.values.all{rows->rows.all{it.value.size==rows.first().value.size}}){
             "R598_PROJECTION_DIGEST_SIZE_CONFLICT"
@@ -219,10 +223,14 @@ internal object R549ToolProjection {
         for(rows in ordered.filter{!present.getValue(it.first().value.digest) && it.size>1}){
             if(limit-selected.size>=2)take(rows,limit-selected.size)
         }
-        // Use any remaining slots for the largest other candidates.
-        // Their compression or future reuse is not guaranteed.
+        // Seed substantial unchanged vendor-base objects before unproven
+        // singletons. This gives later owners of the same verified Ubuntu
+        // archive a chance to reuse them; it is not a savings guarantee.
+        // Keep smaller base files in the ordinary size-ranked remainder.
         val remaining=candidates.entries.filter{it.key !in selected}
-            .sortedWith(compareByDescending<Map.Entry<String,RuntimeGenerationStore.Entry>>{it.value.size}.thenBy{it.key})
+            .sortedWith(compareByDescending<Map.Entry<String,RuntimeGenerationStore.Entry>>{
+                it.key in commonBase && it.value.size>=64L*1024
+            }.thenByDescending{it.value.size}.thenBy{it.key})
         for(row in remaining.take(limit-selected.size))selected[row.key]=row.value
         return selected
     }
@@ -266,7 +274,10 @@ internal object R549ToolProjection {
             }
         }
         // Unselected files remain private and intact.
-        val entries=selectEntries(eligibleEntries,MAX_ENTRIES){e->
+        val commonBase=eligibleEntries.filter{(rel,e)->
+            R556UbuntuBaseContent.unchanged(rel,e,baseline)
+        }.keys
+        val entries=selectEntries(eligibleEntries,MAX_ENTRIES,commonBase){e->
             canceled();Files.isRegularFile(objectFile(cas,e).toPath(),nf)
         }
         if(entries.isEmpty())return Report(0,0,0)
