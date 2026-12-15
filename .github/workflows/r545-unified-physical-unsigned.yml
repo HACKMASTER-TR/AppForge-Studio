@@ -409,3 +409,5 @@ jobs:
 # R587 Expo Gradle shared artifact projection and reusable-content admission order.
 
 # R588 exact NDK30 host library payloads and smaller npm content objects.
+
+# R589 persistent completed artifact receipts and interrupted local job recovery.

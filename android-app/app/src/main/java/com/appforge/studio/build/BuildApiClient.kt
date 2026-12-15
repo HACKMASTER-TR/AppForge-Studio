@@ -136,6 +136,27 @@ class BuildApiClient(
             )
         }
 
+        val recovery=R516BuildJournal.recover(context,buildId)
+        if(recovery!=null && recovery.status in setOf("INTERRUPTED_UNKNOWN","failed","cancelled","unknown")){
+            // Existing UI has three terminal states. Use failed as the UI
+            // terminal transport state, but explicitly preserve unknown
+            // execution outcome rather than inventing a compiler failure.
+            return BuildStatusResult(buildId,recovery.buildNo,
+                if(recovery.status=="cancelled")"cancelled" else "failed",0,
+                listOf("R589_RECOVERY_STATUS="+recovery.status,"LAST_STAGE="+recovery.lastStage,
+                    "Kesilen derleme otomatik çalıştırılmadı. Kaynağı kontrol edip yeniden başlatabilirsiniz."),
+                emptyList(),false,false,false)
+        }
+        if(recovery?.status=="success" && recovery.rows!=null){
+            val available=recovery.rows.mapNotNull{row->
+                runCatching{R589BuildRecovery.resolve(context.filesDir,context.cacheDir,buildId,row)}.getOrNull()?.let{row.kind}
+            }.toSet()
+            return BuildStatusResult(buildId,recovery.buildNo,"success",100,
+                listOf("R589_COMPLETED_BUILD_RESTORED","R589_ARTIFACTS_VERIFIED="+available.size+"/"+recovery.rows.size),
+                listOf("Tamamlanan derleme kaydı geri yüklendi; yalnız doğrulanan çıktılar erişilebilir."),
+                "apk" in available,"aab" in available,"exe" in available || "native-exe" in available)
+        }
+
         /*
          * NOTIFICATION_RESULT_RESTORE_V1
          *
@@ -238,10 +259,16 @@ class BuildApiClient(
     }
 
     fun createDownloadTicket(buildId: String, kind: String): DownloadTicketResult {
-        val artifact = DeviceBuildEngine.artifact(buildId, kind)
-            ?: persistedDeviceArtifact(buildId, kind)
-            ?: persistedUnifiedAgentArtifact(buildId, kind)
-            ?: error("${kind.uppercase()} çıktısı hazır değil.")
+        val live=DeviceBuildEngine.artifact(buildId,kind)
+        val recovery=if(live==null && DeviceBuildEngine.snapshot(buildId)==null)R516BuildJournal.recover(context,buildId) else null
+        val artifact=live ?: if(recovery!=null && recovery.status!="success")null
+            else if(recovery?.rows!=null){
+                val ticket=normalizedArtifactTicketKind(kind)
+                recovery.rows.singleOrNull{it.kind==ticket}?.let{row->
+                    R589BuildRecovery.resolve(context.filesDir,context.cacheDir,buildId,row)
+                }
+            }else persistedDeviceArtifact(buildId,kind) ?: persistedUnifiedAgentArtifact(buildId,kind)
+        requireNotNull(artifact){"${kind.uppercase()} çıktısı hazır değil."}
 
         return DownloadTicketResult(
             Uri.fromFile(artifact).toString(),

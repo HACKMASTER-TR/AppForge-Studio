@@ -9,7 +9,7 @@ import org.json.JSONObject
 
 /** Durable, bounded metadata only. Never save commands, paths, passwords or raw compiler output.
  * A prior process's unfinished record is interrupted/unknown, never an invented failure or success. */
-internal class R516BuildJournal(context:Context,private val id:String,private val buildNo:Long) {
+internal class R516BuildJournal(private val context:Context,private val id:String,private val buildNo:Long) {
     private val dir=File(context.noBackupFilesDir,"r516-build-journal")
     private val data=JSONObject().put("id",id).put("buildNo",buildNo)
         .put("epoch",epoch).put("status","running").put("stages",JSONArray())
@@ -38,7 +38,13 @@ internal class R516BuildJournal(context:Context,private val id:String,private va
             if(exit==0 && !timeout)R550Diagnostics.Outcome.PASS else R550Diagnostics.Outcome.FAIL,
             if(timeout)R550Diagnostics.Category.TIMEOUT else if(exit!=0)R550Diagnostics.Category.GUEST_EXIT else R550Diagnostics.Category.NONE)
     }
-    @Synchronized fun finish(status:String,ms:Long,performance:List<String> = emptyList()) {
+    @Synchronized fun finish(status:String,ms:Long,performance:List<String> = emptyList(),outputs:Map<String,File> = emptyMap()) {
+        if(status=="success" && outputs.isNotEmpty()){
+            // Optional for older unsupported artifact layouts; never claim
+            // a recovered output without exact final bytes.
+            val receipt=runCatching{R589BuildRecovery.encode(R589BuildRecovery.capture(context.filesDir,context.cacheDir,id,outputs))}.getOrNull()
+            if(receipt!=null)data.put("artifactReceipt",receipt)
+        }
         data.put("status",status.takeIf{it in setOf("success","failed","cancelled")}?:"unknown").put("totalMs",ms)
         data.put("performance",JSONArray(R535PerformanceReport.evidence(performance)))
         write()
@@ -53,6 +59,28 @@ internal class R516BuildJournal(context:Context,private val id:String,private va
         private val epoch=UUID.randomUUID().toString()
         internal fun visibleStatus(status:String,sameProcess:Boolean):String =
             if(status=="running" && !sameProcess)"INTERRUPTED_UNKNOWN" else status
+        internal data class Recovery(val buildNo:Long,val status:String,val lastStage:String,val rows:List<R589BuildRecovery.Row>?)
+        internal fun recover(context:Context,id:String):Recovery?=runCatching{
+            require(id.matches(Regex("local-[0-9a-f]{20}")))
+            val dir=RecoveryPathAnchor.checkedAndroidPath(File(context.noBackupFilesDir,"r516-build-journal"))
+            val f=File(dir,id+".json")
+            RecoveryPathAnchor.check(f)
+            // AtomicFile may have an interrupted write; only its committed
+            // result is read. Bound the metadata before parsing.
+            val raw=AtomicFile(f).openRead().use{input->
+                val out=java.io.ByteArrayOutputStream()
+                val buffer=ByteArray(4096)
+                while(true){val n=input.read(buffer);if(n<0)break;require(out.size()+n<=256*1024);out.write(buffer,0,n)}
+                out.toByteArray()
+            }
+            val j=JSONObject(raw.toString(Charsets.UTF_8))
+            require(j.getString("id")==id && j.getLong("buildNo")>0)
+            val status=visibleStatus(j.getString("status"),j.getString("epoch")==epoch)
+            require(status in setOf("running","INTERRUPTED_UNKNOWN","success","failed","cancelled","unknown"))
+            val stage=j.getString("stage");require(stage.matches(Regex("[A-Za-z0-9_-]{1,80}")))
+            val rows=if(status=="success" && j.has("artifactReceipt"))R589BuildRecovery.decode(j.getJSONArray("artifactReceipt")) else null
+            Recovery(j.getLong("buildNo"),status,stage,rows)
+        }.getOrNull()
         fun latestReport(context:Context):String = runCatching {
             val dir=RecoveryPathAnchor.checkedAndroidPath(File(context.noBackupFilesDir,"r516-build-journal"))
             val records=dir.listFiles()?.filter{it.name.matches(Regex("local-[0-9a-f]{20}\\.json"))}

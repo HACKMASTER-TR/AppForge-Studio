@@ -248,7 +248,12 @@ object DeviceBuildEngine {
                     synchronized(state) {
                         state.finishWorker(workerFailure)
                         state.logs.add("R522_JOB_TOTAL_MS="+((System.nanoTime()-r522SubmittedNs)/1_000_000L)+" STATUS="+state.status+" OFFLINE="+state.offline+" PREPARATION="+(preparationPermit!=null))
-                        state.journal?.finish(state.status,(System.nanoTime()-workerStarted)/1_000_000L,R535PerformanceReport.evidence(state.logs.toList()))
+                        val outputs=if(state.status=="success")buildMap<String,File>{
+                            state.apk?.let{put("apk",it)}
+                            state.aab?.let{put("aab",it)}
+                            state.exe?.let{put(if(state.windowsArtifactKind==DeviceArtifactKind.WINDOWS_NATIVE_EXE)"native-exe" else "exe",it)}
+                        }else emptyMap()
+                        state.journal?.finish(state.status,(System.nanoTime()-workerStarted)/1_000_000L,R535PerformanceReport.evidence(state.logs.toList()),outputs)
                         state.executionFinished=true
                     }
                 }
