@@ -84,7 +84,10 @@ internal object R91PackedObject {
         RecoveryPathAnchor.check(f)
         require(regular(f))
         if(size<minimum || f.length()<size)return 0
-        require(f.length()==size && valid(f,size,sha,canceled=canceled))
+        require(f.length()==size)
+        // Use the throwing verifier inside the transaction so cancellation
+        // is never converted into a false integrity result by valid().
+        decode(f,size,sha,canceled=canceled)
         val parent=requireNotNull(f.parentFile)
         val tmp=File(parent,".r91-"+sha+".part")
         RecoveryPathAnchor.check(tmp)
@@ -107,9 +110,9 @@ internal object R91PackedObject {
             // Candidate pass retains even modest gains, with a minimum
             // 4 KiB logical reduction. This is not a physical block claim.
             if(gain<(if(maximize)4096L else maxOf(65536L,size/10)))return 0
-            require(valid(tmp,size,sha,canceled=canceled)){"R91_COMPRESSED_VERIFY"}
+            decode(tmp,size,sha,canceled=canceled)
             canceled()
-            require(valid(f,size,sha,canceled=canceled)){"R91_ORIGINAL_CHANGED"}
+            decode(f,size,sha,canceled=canceled)
             Files.move(tmp.toPath(),f.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)
             RuntimeFileClone.sync(parent,true)
             return gain

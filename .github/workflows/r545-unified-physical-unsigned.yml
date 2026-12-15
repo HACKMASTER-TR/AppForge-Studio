@@ -393,3 +393,5 @@ jobs:
 # R579 actual offline Python data producer and Node/Rust web handoff.
 
 # R580 Rust x64 COFF handoff to Windows Native CMake/MinGW and paired archive.
+
+# R581 propagate compression cancellation during transactional hash verification.

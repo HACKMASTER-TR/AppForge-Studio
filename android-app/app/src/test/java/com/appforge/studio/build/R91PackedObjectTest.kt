@@ -44,6 +44,19 @@ class R91PackedObjectTest {
             assertFalse(R91PackedObject.valid(f,size-1,sha))
         } finally {dir.deleteRecursively()}
     }
+    @Test fun canceledSmallCandidateCompressionRetainsRawObject() {
+        val dir=Files.createTempDirectory("r581-cancel").toFile()
+        try {
+            val f=File(dir,"object").apply{writeBytes(ByteArray(32768))}
+            val size=f.length();val sha=VerifiedModuleDownload.sha(f)
+            assertThrows(java.util.concurrent.CancellationException::class.java){
+                R91PackedObject.compressSmallCandidate(f,size,sha){throw java.util.concurrent.CancellationException("stop")}
+            }
+            assertEquals(size,f.length())
+            assertTrue(R91PackedObject.valid(f,size,sha))
+            assertEquals(1,dir.listFiles()!!.size)
+        }finally{dir.deleteRecursively()}
+    }
     @Test fun canceledCompressionRetainsRawObject() {
         val dir=Files.createTempDirectory("r91-cancel").toFile()
         try {
