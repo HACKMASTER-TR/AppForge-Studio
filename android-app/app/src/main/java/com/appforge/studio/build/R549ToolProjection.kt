@@ -198,11 +198,33 @@ internal object R549ToolProjection {
     internal fun selectEntries(candidates:Map<String,RuntimeGenerationStore.Entry>,limit:Int,
         hasObject:(RuntimeGenerationStore.Entry)->Boolean):Map<String,RuntimeGenerationStore.Entry>{
         require(limit in 1..MAX_ENTRIES)
-        val counts=candidates.values.groupingBy{it.digest}.eachCount()
-        val present=candidates.values.distinctBy{it.digest}.associate{it.digest to hasObject(it)}
-        return candidates.entries.sortedWith(compareByDescending<Map.Entry<String,RuntimeGenerationStore.Entry>>{
-            if(present.getValue(it.value.digest))2 else if(counts.getValue(it.value.digest)>1)1 else 0
-        }.thenByDescending{it.value.size}.thenBy{it.key}).take(limit).associate{it.key to it.value}
+        val groups=candidates.entries.groupBy{it.value.digest}
+        require(groups.values.all{rows->rows.all{it.value.size==rows.first().value.size}}){
+            "R598_PROJECTION_DIGEST_SIZE_CONFLICT"
+        }
+        val present=groups.mapValues{(_,rows)->hasObject(rows.first().value)}
+        val ordered=groups.values.sortedWith(
+            compareByDescending<List<Map.Entry<String,RuntimeGenerationStore.Entry>>>{it.first().value.size}
+                .thenBy{rows->rows.minOf{it.key}})
+        val selected=linkedMapOf<String,RuntimeGenerationStore.Entry>()
+        fun take(rows:List<Map.Entry<String,RuntimeGenerationStore.Entry>>,count:Int){
+            for(row in rows.sortedBy{it.key}.take(count))selected[row.key]=row.value
+        }
+        // Existing verified-address objects have no new payload cost.
+        for(rows in ordered.filter{present.getValue(it.first().value.digest)}){
+            take(rows,limit-selected.size)
+        }
+        // A new digest with only one admitted copy has no deduplication
+        // benefit yet. Reserve at least two slots for a new repeated group.
+        for(rows in ordered.filter{!present.getValue(it.first().value.digest) && it.size>1}){
+            if(limit-selected.size>=2)take(rows,limit-selected.size)
+        }
+        // Use any remaining slots for the largest other candidates.
+        // Their compression or future reuse is not guaranteed.
+        val remaining=candidates.entries.filter{it.key !in selected}
+            .sortedWith(compareByDescending<Map.Entry<String,RuntimeGenerationStore.Entry>>{it.value.size}.thenBy{it.key})
+        for(row in remaining.take(limit-selected.size))selected[row.key]=row.value
+        return selected
     }
     internal fun compact(root:File,cas:File,protected:Set<String>,canceled:()->Unit={},
         baseline:Map<String,RuntimeGenerationStore.Entry>):Report{

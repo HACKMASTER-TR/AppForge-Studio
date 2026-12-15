@@ -429,3 +429,5 @@ jobs:
 # R597 shared verified candidate provider execution boundary.
 
 # R597 coroutine JUnit fix: explicitly request unsigned APK validation after regression success.
+
+# R598 shared storage selection and per-namespace accounting regression.

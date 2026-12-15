@@ -36,4 +36,21 @@ class R555SharedEnginePlanTest {
             c.add(OfflineModuleId.PYTHON_ANDROID,"a".repeat(64),8192,R555SharedEnginePlan.Storage.PRIVATE)
         }
     }
+    @Test fun centralObjectReferencesAreCountedOncePerNamespace(){
+        val c=R555SharedEnginePlan.Census()
+        val tool=R555SharedEnginePlan.Storage.TOOL_OBJECT
+        val archive=R555SharedEnginePlan.Storage.PINNED_ARCHIVE
+        val a=OfflineModuleId.ANDROID_CORE
+        val b=OfflineModuleId.EXPO_REACT_NATIVE
+        val digest="e".repeat(64)
+        c.add(a,digest,8192,tool)
+        c.add(b,digest,8192,tool)
+        c.add(a,digest,8192,archive)
+        c.add(b,digest,8192,archive)
+        val result=c.summary()
+        assertEquals(8192L,result.uniqueToolLogicalBytes)
+        assertEquals(8192L,result.uniqueArchiveLogicalBytes)
+        assertEquals(16384L,result.repeatedReferenceLogicalBytes)
+        assertEquals(32768L,result.projectedBytes)
+    }
 }

@@ -17,10 +17,11 @@ internal object R555SharedEnginePlan {
     private val nf=LinkOption.NOFOLLOW_LINKS
     internal enum class Storage { PRIVATE, TOOL_OBJECT, PINNED_ARCHIVE }
     private data class Group(val bytes:Long,var owners:Long=0,var rawOwners:Long=0,
-        var raw:Int=0,var projected:Int=0,var allowlisted:Int=0)
+        var raw:Int=0,var projected:Int=0,var allowlisted:Int=0,var toolRefs:Int=0,var archiveRefs:Int=0)
     internal data class Summary(val groups:Int,val crossOwnerGroups:Int,val sharedRawGroups:Int,
         val rawBytes:Long,val projectedBytes:Long,val logicalRawReductionCeiling:Long,
-        val allowlistedRawCeiling:Long,val smallRawBytes:Long)
+        val allowlistedRawCeiling:Long,val smallRawBytes:Long,
+        val uniqueToolLogicalBytes:Long,val uniqueArchiveLogicalBytes:Long,val repeatedReferenceLogicalBytes:Long)
     internal class Census {
         private val groups=HashMap<String,Group>()
         private var rawBytes=0L
@@ -46,11 +47,23 @@ internal object R555SharedEnginePlan {
                 g.rawOwners=g.rawOwners or bit
                 g.raw=Math.addExact(g.raw,1)
                 if(allowlisted)g.allowlisted=Math.addExact(g.allowlisted,1)
-            }else g.projected=Math.addExact(g.projected,1)
+            }else {
+                g.projected=Math.addExact(g.projected,1)
+                when(storage){
+                    Storage.TOOL_OBJECT->g.toolRefs=Math.addExact(g.toolRefs,1)
+                    Storage.PINNED_ARCHIVE->g.archiveRefs=Math.addExact(g.archiveRefs,1)
+                    Storage.PRIVATE->error("R598_STORAGE_CLASS")
+                }
+            }
         }
         internal fun summary():Summary{
             var cross=0;var rawShared=0;var potential=0L;var allow=0L
+            var uniqueTools=0L;var uniqueArchives=0L;var repeated=0L
             for(g in groups.values){
+                if(g.toolRefs>0)uniqueTools=Math.addExact(uniqueTools,g.bytes)
+                if(g.archiveRefs>0)uniqueArchives=Math.addExact(uniqueArchives,g.bytes)
+                val repeat=(g.toolRefs-1).coerceAtLeast(0).toLong()+(g.archiveRefs-1).coerceAtLeast(0)
+                repeated=Math.addExact(repeated,Math.multiplyExact(g.bytes,repeat))
                 if(java.lang.Long.bitCount(g.owners)<2)continue
                 cross++
                 if(g.raw==0)continue
@@ -63,7 +76,8 @@ internal object R555SharedEnginePlan {
                     else (g.allowlisted-1).coerceAtLeast(0)
                 allow=Math.addExact(allow,Math.multiplyExact(g.bytes,eligible.toLong()))
             }
-            return Summary(groups.size,cross,rawShared,rawBytes,projectedBytes,potential,allow,smallRawBytes)
+            return Summary(groups.size,cross,rawShared,rawBytes,projectedBytes,potential,allow,smallRawBytes,
+                uniqueTools,uniqueArchives,repeated)
         }
     }
     private data class RootId(val stage:String,val owner:OfflineModuleId)
@@ -185,6 +199,11 @@ internal object R555SharedEnginePlan {
                     appendLine("R555_CROSS_ENGINE_GROUPS_WITH_PRIVATE_COPIES="+result.sharedRawGroups)
                     appendLine("R555_ROOT_RAW_LOGICAL_BYTES="+result.rawBytes)
                     appendLine("R555_ALREADY_PROJECTED_LOGICAL_BYTES="+result.projectedBytes)
+                    appendLine("R598_UNIQUE_TOOL_OBJECT_LOGICAL_BYTES="+result.uniqueToolLogicalBytes)
+                    appendLine("R598_UNIQUE_ARCHIVE_LOGICAL_BYTES="+result.uniqueArchiveLogicalBytes)
+                    appendLine("R598_REPEATED_REFERENCE_LOGICAL_BYTES="+result.repeatedReferenceLogicalBytes)
+                    appendLine("R598_OBJECT_ACCOUNTING_MIN_BYTES="+MIN)
+                    appendLine("R598_OBJECT_ACCOUNTING=LOGICAL_PER_NAMESPACE_NOT_PHYSICAL")
                     appendLine("R555_SMALL_RAW_BYTES_NOT_GROUPED="+result.smallRawBytes)
                     appendLine("R555_RAW_LOGICAL_REDUCTION_CEILING="+result.logicalRawReductionCeiling)
                     appendLine("R555_ALLOWLIST_RAW_LOGICAL_REDUCTION_CEILING="+result.allowlistedRawCeiling)
