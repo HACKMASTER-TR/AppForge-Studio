@@ -59,6 +59,11 @@ internal object R539DeviceEvidence {
                 onStage("INPUT_VERIFY")
                 val inputs=if(historicalRequalification)R567Requalification.inputs(app,requireNotNull(migrationStage),::checkOffline)
                     else migrationStage?.evidenceInputs(app,::checkOffline)
+                val storageReceipt=if(migrationStage!=null && !historicalRequalification)
+                    R593StorageReceipt.read(migrationStage.checkedHome(app)) else null
+                if(storageReceipt!=null)R593StorageReceipt.requireScope(storageReceipt,requireNotNull(migrationStage).checkedHome(app).name,
+                    requireNotNull(inputs).getValue("STUDIO_APK"),R540MigrationStage.existingStageIds(app),
+                    R549MixedGeneration.read(migrationStage.checkedHome(app))!=null)
                 val evidenceHome=if(historicalRequalification)R567Requalification.namespace(app.noBackupFilesDir) else app.noBackupFilesDir
                 val detachedProof=if(historicalRequalification)R574RetirementHolding.detachedProof(app,::checkOffline) else null
                 val results = StringBuilder(if(migrationStage==null) "APPFORGE_R539_OFFLINE_EVIDENCE_V1\n" else "APPFORGE_R540_CANDIDATE_EVIDENCE_V1\n")
@@ -259,6 +264,14 @@ internal object R539DeviceEvidence {
                         results.appendLine("R567_HISTORICAL_INPUTS_POSTCHECK=PASS")
                         results.appendLine("R567_ORIGINAL_EVIDENCE_MUTATION=NO")
                         results.appendLine("R567_CURRENT_APK_FIXED_MATRIX="+(if(matrixPassed && integrationPassed)"PASS" else "FAIL"))
+                    }
+                    if(storageReceipt!=null){
+                        val home=migrationStage.checkedHome(app)
+                        require(R593StorageReceipt.read(home)==storageReceipt)
+                        R593StorageReceipt.requireScope(storageReceipt,home.name,after.getValue("STUDIO_APK"),
+                            R540MigrationStage.existingStageIds(app),R549MixedGeneration.read(home)!=null)
+                        results.appendLine("R594_STORAGE_RECEIPT_SHA256="+R593StorageReceipt.digest(storageReceipt))
+                        results.appendLine("R594_STORAGE_POLICY="+R593StorageReceipt.POLICY)
                     }
                     results.appendLine("APPFORGE_R540_CANDIDATE_EVIDENCE_END")
                     if(matrixPassed && integrationPassed){

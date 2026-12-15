@@ -64,6 +64,12 @@ internal object R559AcceptanceCheckpoint {
                 val report=requireNotNull(R549ReferenceResolver.readReport(home))
                 require(R525Digest.hex(java.security.MessageDigest.getInstance("SHA-256")
                     .digest(report.toByteArray(Charsets.UTF_8)))==reportSha)
+                val storageReceipt=R593StorageReceipt.read(home)
+                if(storageReceipt!=null){
+                    R593StorageReceipt.requireScope(storageReceipt,stageId,journal.identity.apk,stages,
+                        R549MixedGeneration.read(home)!=null)
+                    R594StorageAcceptance.requireReceipt(report,storageReceipt)
+                }
                 val proof=artifactProof(report)
                 val dir=File(RecoveryPathAnchor.checkedAndroidPath(app.noBackupFilesDir),"r541-artifact-exports")
                 RecoveryPathAnchor.check(dir)
@@ -76,7 +82,12 @@ internal object R559AcceptanceCheckpoint {
                 progress("VERIFY_15_OUTPUTS")
                 R541ArtifactExport.verifyPrepared(archive,proof,report,check)
                 val archiveSha=R525Digest.FileHasher().sha(archive,check)
+                val storageRows=if(storageReceipt!=null){
+                    progress("R594_VERIFY_PROJECTED_OBJECTS")
+                    R594StorageAcceptance.census(app,home,check)
+                }else emptyList()
                 check()
+                require(R593StorageReceipt.read(home)==storageReceipt)
                 require(R549ReferenceResolver.readReport(home)==report &&
                     R549UpdateTransaction.read(home)==journal &&
                     R540MigrationStage.existingStageIds(app)==stages &&
@@ -99,6 +110,13 @@ internal object R559AcceptanceCheckpoint {
                     appendLine("R559_TARGET_BYTES="+R553StorageOptimization.TARGET)
                     appendLine("R559_STORAGE_TARGET="+targetStatus(before?.total,after?.total))
                     appendLine("R559_RETAINED_STAGES="+stages.size)
+                    if(storageReceipt!=null){
+                        appendLine("R594_STORAGE_CANDIDATE_BUILD_EXPORT=PASS")
+                        appendLine("R594_STORAGE_RECEIPT_SHA256="+R593StorageReceipt.digest(storageReceipt))
+                        appendLine("R594_PRE_MIGRATION_APP_TOTAL="+storageReceipt.beforeBytes)
+                        storageRows.forEach{appendLine(it)}
+                        appendLine("R594_FINAL_SINGLE_STAGE_STORAGE_ACCEPTANCE=NOT_RUN")
+                    }
                     appendLine("R559_ANDROID_RUNTIME=NOT_VERIFIED")
                     appendLine("R559_WINDOWS_RUNTIME=NOT_VERIFIED")
                     appendLine("R559_RETIREMENT_AUTHORIZED=NO")

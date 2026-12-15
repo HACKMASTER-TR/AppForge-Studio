@@ -419,3 +419,5 @@ jobs:
 # R592 bind retirement recovery to exact approved export and guard CAS reachability.
 
 # R593 durable clean-storage preparation policy receipt.
+
+# R594 bind clean-storage matrix receipt and read-only referenced CAS accounting.

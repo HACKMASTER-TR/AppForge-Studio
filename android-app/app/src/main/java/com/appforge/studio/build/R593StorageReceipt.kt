@@ -27,6 +27,8 @@ internal object R593StorageReceipt {
         require(l.size in 7..8 && l[0]=="R593_STORAGE_V1" && l[1]==POLICY && l.last().isEmpty())
         return Record(l[2],l[3],l.subList(5,l.lastIndex),l[4].toLong()).also{require(encode(it)==raw)}
     }
+    internal fun digest(r:Record):String=R525Digest.hex(java.security.MessageDigest.getInstance("SHA-256")
+        .digest(encode(r).toByteArray(Charsets.UTF_8)))
     private fun marker(home:File)=File(home,NAME).also{RecoveryPathAnchor.check(home);RecoveryPathAnchor.check(it)}
     internal fun read(home:File):Record?{
         val f=marker(home)

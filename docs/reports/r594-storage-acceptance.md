@@ -1,0 +1,3 @@
+# R594 storage-policy matrix binding and object census
+
+Bind the R593 clean storage receipt to the current fixed ten-engine evidence and 15-output export. Read-only acceptance checks the receipt against the current APK and exact preserved stages and inventories all eight local guest projection manifests. Count repeated logical bytes separately from unique original bytes and actual stored file lengths of referenced tool CAS objects. Recheck decoded content, preserve all roots, report measured whole-app totals using existing R559. No extrapolation to physical savings, no final single-stage 6GB acceptance, no activation/deletion. Old non-migration evidence remains compatible.
