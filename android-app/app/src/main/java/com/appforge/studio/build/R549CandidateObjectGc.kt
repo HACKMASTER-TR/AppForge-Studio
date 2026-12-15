@@ -191,6 +191,12 @@ internal object R549CandidateObjectGc {
             require(stages.isNotEmpty()){"R549_GC_NO_STAGES"}
             val family=requireNotNull(R540MigrationStage.reopen(app,stages.first()).checkedHome(app).parentFile)
             RuntimeMutationLock.acquire(family).use{
+                // A held or interrupted retirement may still reference CAS
+                // objects invisible to the live-stage enumeration.
+                R574RetirementHolding.requireNoHold(family)
+                val retirement=R576FinalRetirement.readProgress(File(family,R576FinalRetirement.PROGRESS))
+                require(retirement==null || (retirement.complete &&
+                    R576FinalRetirement.read(File(family,R576FinalRetirement.INTENT))==retirement.intent)){"R592_RETIREMENT_GC_BLOCKED"}
                 val active=R540SelectionStore(family).read()
                 val rehearsal=R540SelectionStore(family,rehearsal=true).read()
                 require(listOfNotNull(active.current,active.previous,rehearsal.current,rehearsal.previous).all{it.stage in stages})

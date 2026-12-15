@@ -58,13 +58,13 @@ internal object R576FinalRetirement {
             (!p.complete || absent.size==2)){"R577_ERASE_STATE_AMBIGUOUS"}
         return order.drop(absent.size)
     }
-    private fun readProgress(file:File):Progress?{
+    internal fun readProgress(file:File):Progress?{
         RecoveryPathAnchor.check(file)
         if(!Files.exists(file.toPath(),nf))return null
         require(Files.isRegularFile(file.toPath(),nf) && file.length() in 1..2048)
         return journalDecode(file.readText(Charsets.UTF_8))
     }
-    private fun read(file:File):Intent?{
+    internal fun read(file:File):Intent?{
         RecoveryPathAnchor.check(file)
         if(!Files.exists(file.toPath(),nf))return null
         require(Files.isRegularFile(file.toPath(),nf) && file.length() in 1..1024)
@@ -114,9 +114,15 @@ internal object R576FinalRetirement {
         val before=R553StorageOptimization.appSize(app)
         val result=BuildModuleUsage.mutationLease().use{
             R549ScratchLifecycle.requireNoDiagnosticScratch(app)
-            val proof=R573CurrentAcceptance.verifyUnderMutation(app,check,progress)
             val keep=R540MigrationStage.reopen(app,R564StorageAudit.STAGE).checkedHome(app)
             val family=requireNotNull(keep.parentFile)
+            val pinned=RuntimeMutationLock.acquire(family).use{
+                val intent=read(File(family,INTENT))
+                val previous=readProgress(File(family,PROGRESS))
+                require(previous==null || (apply && approved && previous.intent==intent)){"R577_EXPLICIT_RECOVERY_REQUIRED"}
+                if(apply)requireNotNull(intent){"R576_PREVIEW_REQUIRED"} else null
+            }
+            val proof=R573CurrentAcceptance.verifyUnderMutation(app,check,progress,expectedSha=pinned?.export)
             val report=RuntimeMutationLock.acquire(family).use familyLease@{
                 val hold=R574RetirementHolding.holding(family)
                 val intentFile=File(family,INTENT);val journal=File(family,PROGRESS)
@@ -128,6 +134,7 @@ internal object R576FinalRetirement {
                 require(production.current==null && production.previous==null && rehearsal.current==null && rehearsal.previous==null)
                 require(R540MigrationStage.existingStageIds(app)==listOf(keep.name) && R549MixedGeneration.read(keep)==null)
                 val old=read(intentFile)
+                require(!apply || old==pinned){"R592_APPROVED_INTENT_CHANGED"}
                 val boot=Settings.Global.getInt(app.contentResolver,"boot_count",-1)
                 require(boot>=0)
                 if(previous!=null){

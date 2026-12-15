@@ -47,6 +47,7 @@ internal object R557StorageMigration {
             require(java.nio.file.Files.isRegularFile(journal.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS) &&
                 journal.length() in 1..2048){"R578_COMPLETED_RETIREMENT_REQUIRED"}
             val retired=R576FinalRetirement.journalDecode(journal.readText(Charsets.UTF_8))
+            require(R576FinalRetirement.read(java.io.File(family,R576FinalRetirement.INTENT))==retired.intent){"R592_RETIREMENT_INTENT_MISMATCH"}
             requireRetiredPairSlot(stages,completed,production,rehearsal,retired,size.total,app.noBackupFilesDir.usableSpace)
         }else requireExtraSlot(stages,completed,production,rehearsal,size.total,app.noBackupFilesDir.usableSpace)
     }

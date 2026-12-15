@@ -415,3 +415,5 @@ jobs:
 # R590 verified interrupted Node producer handoff checkpoint.
 
 # R591 engine-specific resource admission and owned normal candidate scratch.
+
+# R592 bind retirement recovery to exact approved export and guard CAS reachability.
