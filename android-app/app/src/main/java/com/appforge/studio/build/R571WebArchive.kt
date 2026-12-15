@@ -81,6 +81,21 @@ internal object R571WebArchive {
                 require(zip.getInputStream(e).use{R541ArtifactExport.digest(CheckedInputStream(it,crc),row.size,check)}==row.sha256 &&
                     crc.value==e.crc)
             }
+            if(report.lineSequence().any{it.startsWith("R579_")}){
+                require(report.lineSequence().count{it=="R579_PYTHON_NODE_RUST_HANDOFF=PASS VALUE=42"}==1 &&
+                    report.lineSequence().count{it=="R579_EMBEDDED_ANDROID_PYTHON_RUNTIME=NOT_RUN"}==1)
+                val hash=report.lineSequence().single{it.startsWith("R579_PYTHON_DATA_SHA256=")}.substringAfter('=')
+                require(sha.matches(hash))
+                val entry=requireNotNull(zip.getEntry("index.html"))
+                require(entry.size in 1..1024L*1024)
+                val html=zip.getInputStream(entry).use{input->
+                    val raw=input.readNBytes(entry.size.toInt())
+                    require(raw.size.toLong()==entry.size && input.read()==-1)
+                    raw.toString(Charsets.UTF_8)
+                }
+                val data=Regex("""<script id="r579-python-data" type="application/json">([^<]+)</script>""").findAll(html).single().groupValues[1]
+                require(R525Digest.hex(java.security.MessageDigest.getInstance("SHA-256").digest(data.toByteArray(Charsets.UTF_8)))==hash)
+            }
             require(report.lineSequence().count{it=="R569_FAST_HTML_RUST_APK=BUILD_PAYLOAD_PASS SHA256="+rows.getValue("R569-Web.apk").sha256+" BYTES="+rows.getValue("R569-Web.apk").size}==1)
             require(report.lineSequence().count{it=="R569_NODE_RUST_WINDOWS_PORTABLE=BUILD_PAYLOAD_PASS SHA256="+rows.getValue("R569-Web.exe").sha256+" BYTES="+rows.getValue("R569-Web.exe").size}==1)
         }

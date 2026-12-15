@@ -389,3 +389,5 @@ jobs:
 # R577 detached matrix contract and guarded interrupted-retirement recovery.
 
 # R578 small candidate CAS compression and clean post-retirement storage-policy slot.
+
+# R579 actual offline Python data producer and Node/Rust web handoff.

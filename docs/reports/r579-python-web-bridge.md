@@ -1,0 +1,3 @@
+# R579 Python offline data producer in web integration
+
+A real Python 3.12 guest in the retained PYTHON_ANDROID owner clone consumes actual Node HTML and Rust WASM bytes, calculates their SHA-256 and generates a deterministic result manifest. Node independently verifies both hashes and executes the real Rust WASM export; both results must equal 42. The same Python-generated JSON is embedded into the HTML payload packaged by Fast HTML APK and Windows Portable EXE, with a verified archive receipt. This is a five-owner static-data/build handoff, not embedded Android Python runtime, not Expo/JSI or production dispatch. Device execution and physical storage savings remain unverified. Old four-artifact archive history remains compatible.
