@@ -1761,7 +1761,7 @@ internal object ModuleInstallOperations {
         dismissButton={TextButton(onClick={r573ReleaseConfirm=false}){Text("Vazgeç")}})
     if(r566RetireConfirm)AlertDialog(onDismissRequest={r566RetireConfirm=false},
         title={Text("Yarım kalan karantinayı kalıcı sil")},
-        text={Text("Yalnız önceki açılışta önizlenen PREPARING kayıtlı, R563 kabul adayındaki yarım kurulum kopyaları silinir. Telefon önizlemeden sonra yeniden başlatılmış olmalıdır. Silme geri alınamaz. Doğrulanmış, bilinmeyen ve bağışçı adaylar korunur.")},
+        text={Text("Yeni APK'nın bağımsız tam matris ve 15 çıktı kanıtı gerekir. Yalnız önceki açılışta tam içerik SHA-256 ile önizlenen PREPARING kayıtlı, R563 kabul adayındaki yarım kurulum kopyaları silinir. Telefon önizlemeden sonra yeniden başlatılmış olmalıdır. Silme geri alınamaz. Doğrulanmış, bilinmeyen ve bağışçı adaylar korunur.")},
         confirmButton={TextButton(enabled=!busy && !preparing,onClick={
             r566RetireConfirm=false;ModuleInstallOperations.startR566Batch(context,"APPLY")
         }){Text("Onayla ve sil")}},

@@ -5,7 +5,7 @@ import org.junit.Test
 
 class R566BatchTest {
     private val row=R566QuarantineCleanup.Row("r545-expo-quarantine-00000000-0000-0000-0000-000000000001",
-        OfflineModuleId.EXPO_REACT_NATIVE,"a".repeat(64),100)
+        OfflineModuleId.EXPO_REACT_NATIVE,"a".repeat(64),100,"c".repeat(64))
     @Test fun planExactRoundTripAndDuplicateRejected(){
         val p=R566QuarantineCleanup.Plan("b".repeat(64),7,listOf(row))
         assertEquals(p,R566QuarantineCleanup.decode(R566QuarantineCleanup.encode(p)))

@@ -19,23 +19,23 @@ internal object R566QuarantineCleanup {
     private val nf=LinkOption.NOFOLLOW_LINKS
     private val name=Regex("r545-expo-quarantine-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}")
     private val sha=Regex("[a-f0-9]{64}")
-    private const val PLAN="r566-interrupted-quarantine-plan-v1.txt"
-    internal data class Row(val name:String,val owner:OfflineModuleId,val markerSha:String,val bytes:Long)
+    private const val PLAN="r575-interrupted-quarantine-plan-v2.txt"
+    internal data class Row(val name:String,val owner:OfflineModuleId,val markerSha:String,val bytes:Long,val treeSha:String)
     internal data class Plan(val apk:String,val boot:Int,val rows:List<Row>)
     internal fun encode(p:Plan):String{
         require(sha.matches(p.apk) && p.boot>=0 && p.rows.size in 1..32)
         require(p.rows.map{it.name}==p.rows.map{it.name}.distinct().sorted())
-        require(p.rows.all{name.matches(it.name) && sha.matches(it.markerSha) && it.bytes>=0 &&
+        require(p.rows.all{name.matches(it.name) && sha.matches(it.markerSha) && sha.matches(it.treeSha) && it.bytes>=0 &&
             R548EngineSpec.get(it.owner).boundary==R548EngineSpec.Boundary.SEALED_GUEST})
-        return (listOf("R566_QUARANTINE_PLAN_V1",p.apk,p.boot.toString())+
-            p.rows.map{it.name+" "+it.owner.name+" "+it.markerSha+" "+it.bytes}).joinToString("\n",postfix="\n")
+        return (listOf("R575_QUARANTINE_PLAN_V2",p.apk,p.boot.toString())+
+            p.rows.map{it.name+" "+it.owner.name+" "+it.markerSha+" "+it.bytes+" "+it.treeSha}).joinToString("\n",postfix="\n")
     }
     internal fun decode(raw:String):Plan{
         val l=raw.split('\n')
-        require(l.size in 5..36 && l.first()=="R566_QUARANTINE_PLAN_V1" && l.last().isEmpty())
+        require(l.size in 5..36 && l.first()=="R575_QUARANTINE_PLAN_V2" && l.last().isEmpty())
         val p=Plan(l[1],l[2].toInt(),l.subList(3,l.lastIndex).map{
-            val f=it.split(' ');require(f.size==4)
-            Row(f[0],OfflineModuleId.valueOf(f[1]),f[2],f[3].toLong())
+            val f=it.split(' ');require(f.size==5)
+            Row(f[0],OfflineModuleId.valueOf(f[1]),f[2],f[3].toLong(),f[4])
         })
         require(encode(p)==raw)
         return p
@@ -81,13 +81,13 @@ internal object R566QuarantineCleanup {
         require(Files.isRegularFile(f.toPath(),nf) && f.length() in 1..16384)
         return decode(f.readText())
     }
-    private fun publish(home:File,p:Plan){
-        require(read(home)==null)
+    private fun publish(home:File,p:Plan,previous:Plan?){
+        require(read(home)==previous)
         val tmp=Files.createTempFile(home.toPath(),".r566-plan-",".part").toFile()
         try{
             FileOutputStream(tmp).use{it.write(encode(p).toByteArray(Charsets.UTF_8));it.fd.sync()}
-            require(read(home)==null)
-            Files.move(tmp.toPath(),planFile(home).toPath(),StandardCopyOption.ATOMIC_MOVE)
+            require(read(home)==previous)
+            Files.move(tmp.toPath(),planFile(home).toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)
             RuntimeFileClone.sync(home,true)
             require(read(home)==p)
         }finally{Files.deleteIfExists(tmp.toPath())}
@@ -137,8 +137,9 @@ internal object R566QuarantineCleanup {
         require(BuildConfig.DEBUG && (!apply || approved))
         val app=context.applicationContext
         val before=R553StorageOptimization.appSize(app)
-        R564StorageAudit.historical(app,R564StorageAudit.STAGE,check,progress)
         val result=BuildModuleUsage.mutationLease().use{
+            val acceptance=if(apply)R573CurrentAcceptance.verifyUnderMutation(app,check,progress) else null
+            R564StorageAudit.historicalUnderMutation(app,R564StorageAudit.STAGE,check,progress)
             R549ScratchLifecycle.requireNoDiagnosticScratch(app)
             val stage=R540MigrationStage.reopen(app,R564StorageAudit.STAGE)
             val home=stage.checkedHome(app)
@@ -163,8 +164,7 @@ internal object R566QuarantineCleanup {
                         R549UpdateTransaction.read(home)==old && R549MixedGeneration.read(home)==null)
                     R549ScratchLifecycle.requireNoDiagnosticScratch(app)
                 }
-                val rows=if(existing!=null)existing.rows else {
-                    require(!apply){"R566_PREVIEW_REQUIRED"}
+                val rows=if(apply)requireNotNull(existing){"R566_PREVIEW_REQUIRED"}.rows else {
                     val found=mutableListOf<Row>()
                     val names=Files.newDirectoryStream(home.toPath()).use{stream->
                         stream.map{it.fileName.toString()}.filter{name.matches(it)}.sorted()
@@ -178,12 +178,16 @@ internal object R566QuarantineCleanup {
                         val pair=known.singleOrNull()?:continue
                         require(pair.first in old.completed &&
                             IsolatedModuleInstallerV3.ready(app,pair.first,migrationStage=stage))
-                        val size=R69StorageInventory.scan(q,canceled=check,hashDuplicates=false)
-                        require(!size.incomplete && size.skipped==0L)
-                        found.add(Row(n,pair.first,pair.second,size.logicalBytes))
+                        R549MixedGeneration.requireNotReferenced(home,pair.first)
+                        progress("R575_HASH_"+n)
+                        val tree=R575TreeProof.scan(q,check)
+                        found.add(Row(n,pair.first,pair.second,tree.bytes,tree.sha))
                     }
                     if(found.isNotEmpty()){
-                        unchanged();publish(home,Plan(current.apk,now,found))
+                        unchanged();publish(home,Plan(current.apk,now,found),existing)
+                    }else if(existing!=null){
+                        unchanged();require(read(home)==existing)
+                        Files.delete(planFile(home).toPath());RuntimeFileClone.sync(home,true)
                     }
                     found
                 }
@@ -192,24 +196,33 @@ internal object R566QuarantineCleanup {
                 var removed=0;var absent=0
                 if(apply){
                     requireNotNull(p)
+                    require(acceptance?.apk==current.apk)
                     requireLaterBoot(p.boot,now)
                     // Verify all surviving targets before any payload deletion.
                     for(row in rows){
                         val q=target(home,row.name)
-                        if(!Files.exists(q.toPath(),nf))continue
+                        require(Files.exists(q.toPath(),nf)){"R575_TARGET_MISSING_REPREVIEW"}
                         require(Files.isDirectory(q.toPath(),nf))
                         require(receipt(home,q,row.owner,check)?.second==row.markerSha){"R566_RECEIPT_CHANGED"}
                         require(IsolatedModuleInstallerV3.ready(app,row.owner,migrationStage=stage))
+                        R549MixedGeneration.requireNotReferenced(home,row.owner)
+                        progress("R575_VERIFY_"+row.name)
+                        val tree=R575TreeProof.scan(q,check)
+                        require(tree.sha==row.treeSha && tree.bytes==row.bytes){"R575_CONTENT_CHANGED_REPREVIEW"}
                     }
                     for(row in rows){
                         unchanged()
                         val q=target(home,row.name)
-                        if(!Files.exists(q.toPath(),nf)){absent++;continue}
+                        require(Files.exists(q.toPath(),nf)){"R575_TARGET_MISSING_REPREVIEW"}
                         val r=requireNotNull(receipt(home,q,row.owner,check))
                         require(r.second==row.markerSha)
+                        val tree=R575TreeProof.scan(q,check)
+                        require(tree.sha==row.treeSha && tree.bytes==row.bytes){"R575_CONTENT_CHANGED_REPREVIEW"}
                         progress("RETIRE_"+row.owner.name)
                         erase(q,r.first,check);removed++
                     }
+                    unchanged();require(read(home)==p)
+                    Files.delete(planFile(home).toPath());RuntimeFileClone.sync(home,true)
                 }
                 unchanged()
                 buildString{
@@ -218,10 +231,11 @@ internal object R566QuarantineCleanup {
                     appendLine("R566_PREVIEW_LOGICAL_BYTES="+rows.sumOf{it.bytes})
                     appendLine("R566_PREVIEW_BOOT="+(p?.boot?:now))
                     appendLine("R566_CURRENT_BOOT="+now)
-                    rows.forEach{appendLine("R566_TARGET="+it.name+" OWNER="+it.owner.name+" LOGICAL_BYTES="+it.bytes)}
+                    rows.forEach{appendLine("R566_TARGET="+it.name+" OWNER="+it.owner.name+" LOGICAL_BYTES="+it.bytes+" TREE_SHA256="+it.treeSha)}
                     appendLine("R566_REMOVED_THIS_RUN="+removed)
                     appendLine("R566_ALREADY_ABSENT="+absent)
                     appendLine("R566_VERIFIED_UNKNOWN_DONOR_QUARANTINE=PROTECTED")
+                    appendLine("R575_FULL_TREE_PROOF="+(if(rows.isEmpty())"NOT_APPLICABLE" else "PASS"))
                     appendLine("R566_STAGE_RETIREMENT=NOT_RUN")
                     appendLine("DELETE="+(if(removed>0)"YES_INTERRUPTED_QUARANTINE_ONLY" else "NO"))
                     appendLine("PRODUCTION_ACTIVATION=NO")
@@ -231,6 +245,6 @@ internal object R566QuarantineCleanup {
         R564StorageAudit.historical(app,R564StorageAudit.STAGE,check,progress)
         val after=R553StorageOptimization.appSize(app)
         return result+"R566_HISTORICAL_POSTCHECK=PASS\nR566_APP_TOTAL_BEFORE="+(before?.total?:"UNKNOWN")+
-            "\nR566_APP_TOTAL_AFTER="+(after?.total?:"UNKNOWN")+"\nR566_CURRENT_APK_ACCEPTANCE=NOT_RUN\n"
+            "\nR566_APP_TOTAL_AFTER="+(after?.total?:"UNKNOWN")+"\nR566_CURRENT_APK_ACCEPTANCE="+(if(apply)"FIXED_MATRIX_10_15_PASS" else "NOT_RUN")+"\n"
     }
 }

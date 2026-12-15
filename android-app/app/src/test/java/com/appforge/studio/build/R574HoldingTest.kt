@@ -15,7 +15,8 @@ class R574HoldingTest {
     }
     @Test fun immutablePlanGrammar(){
         val p=R574RetirementHolding.Plan("a".repeat(64),"b".repeat(64),3,
-            mapOf(leaf to "c".repeat(64),donor to "d".repeat(64)))
+            mapOf(leaf to "c".repeat(64),donor to "d".repeat(64)),
+            mapOf(leaf to "e".repeat(64),donor to "f".repeat(64)))
         assertEquals(p,R574RetirementHolding.decode(R574RetirementHolding.encode(p)))
         assertThrows(IllegalArgumentException::class.java){R574RetirementHolding.encode(p.copy(fingerprints=mapOf(leaf to "c".repeat(64))))}
         assertThrows(IllegalArgumentException::class.java){R574RetirementHolding.encode(p.copy(apk=R564StorageAudit.APK))}

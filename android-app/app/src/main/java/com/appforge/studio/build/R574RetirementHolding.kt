@@ -21,18 +21,19 @@ internal object R574RetirementHolding {
     private val metadata=listOf("r549-update-transaction-v1.txt","r560-recovery-transaction-v1.txt",
         "r562-complete-recovery-transaction-v1.txt","r549-engine-inputs-v1.txt",
         "r549-generation-references-v1.txt","r549-mixed-generation-v1.txt","offline-build-evidence.txt")
-    internal data class Plan(val apk:String,val export:String,val revision:Long,val fingerprints:Map<String,String>)
+    internal data class Plan(val apk:String,val export:String,val revision:Long,val fingerprints:Map<String,String>,val treeSeals:Map<String,String>)
     internal fun encode(p:Plan):String{
         require(sha.matches(p.apk) && p.apk!=R564StorageAudit.APK && sha.matches(p.export) && p.revision>=0)
-        require(p.fingerprints.keys==order.toSet() && p.fingerprints.values.all{sha.matches(it)})
-        return (listOf("R574_HOLD_V1",p.apk,p.export,p.revision.toString())+
-            order.map{it+" "+p.fingerprints.getValue(it)}).joinToString("\n",postfix="\n")
+        require(p.fingerprints.keys==order.toSet() && p.fingerprints.values.all{sha.matches(it)} &&
+            p.treeSeals.keys==order.toSet() && p.treeSeals.values.all{sha.matches(it)})
+        return (listOf("R575_HOLD_V2",p.apk,p.export,p.revision.toString())+
+            order.map{it+" "+p.fingerprints.getValue(it)+" "+p.treeSeals.getValue(it)}).joinToString("\n",postfix="\n")
     }
     internal fun decode(text:String):Plan{
         val l=text.split('\n')
-        require(l.size==7 && l.first()=="R574_HOLD_V1" && l.last().isEmpty())
-        val rows=l.subList(4,6).map{val f=it.split(' ');require(f.size==2);f[0] to f[1]}
-        val p=Plan(l[1],l[2],l[3].toLong(),rows.toMap())
+        require(l.size==7 && l.first()=="R575_HOLD_V2" && l.last().isEmpty())
+        val rows=l.subList(4,6).map{it.split(' ').also{f->require(f.size==3)}}
+        val p=Plan(l[1],l[2],l[3].toLong(),rows.associate{it[0] to it[1]},rows.associate{it[0] to it[2]})
         require(encode(p)==text)
         return p
     }
@@ -137,7 +138,9 @@ internal object R574RetirementHolding {
                     val j=journals.getValue(R573RetirementPlan.LEAF)
                     require(r.apk==j.identity.apk && r.release==j.identity.manifest &&
                         r.signature==j.identity.signature && r.sequence==j.identity.sequence)
-                    val next=Plan(current.apk,current.sha,rehearsal.revision,order.associateWith{fingerprint(homes.getValue(it),check)})
+                    val next=Plan(current.apk,current.sha,rehearsal.revision,
+                        order.associateWith{fingerprint(homes.getValue(it),check)},
+                        order.associateWith{progress("R575_HASH_"+it);R575TreeProof.scan(homes.getValue(it),check).sha})
                     require(hold.mkdir());RuntimeFileClone.sync(family,true)
                     publish(hold,next);next
                 }
@@ -156,6 +159,13 @@ internal object R574RetirementHolding {
                     return held
                 }
                 var held=validate()
+                // Verify every tree before making any additional move, including
+                // an already held prefix from a prior interrupted attempt.
+                for(id in order){
+                    progress("R575_VERIFY_"+id)
+                    val root=File(if(id in held)hold else family,id)
+                    require(R575TreeProof.scan(root,check).sha==p.treeSeals.getValue(id)){"R575_HELD_CONTENT_CHANGED"}
+                }
                 for(id in remaining(held,restore)){
                     progress((if(restore)"R574_RESTORE_" else "R574_HOLD_")+id)
                     val src=File(if(restore)hold else family,id)
@@ -164,6 +174,7 @@ internal object R574RetirementHolding {
                     Files.move(src.toPath(),dst.toPath(),StandardCopyOption.ATOMIC_MOVE)
                     RuntimeFileClone.sync(hold,true);RuntimeFileClone.sync(family,true)
                     held=validate()
+                    require(R575TreeProof.scan(dst,check).sha==p.treeSeals.getValue(id)){"R575_HELD_CONTENT_CHANGED"}
                 }
                 require(held==(if(restore)emptySet<String>() else order.toSet()))
                 if(restore){
@@ -176,7 +187,7 @@ internal object R574RetirementHolding {
                     appendLine("R574_HELD_STAGES="+held.size+"/2")
                     appendLine("R574_LIVE_STAGES="+R540MigrationStage.existingStageIds(app).size)
                     appendLine("R574_METADATA_FINGERPRINTS=PASS")
-                    appendLine("R574_HELD_ROOT_CONTENT_REHASH=NOT_RUN")
+                    appendLine("R574_HELD_ROOT_CONTENT_REHASH=PASS")
                     appendLine("R574_PHYSICAL_SAVINGS=NONE_EXPECTED")
                     appendLine("R574_GC_WHILE_HELD=BLOCKED")
                     appendLine("R574_PERMANENT_RETIREMENT=NOT_AUTHORIZED")
