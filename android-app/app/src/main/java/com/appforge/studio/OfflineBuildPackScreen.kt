@@ -1562,9 +1562,9 @@ internal object ModuleInstallOperations {
                 RadioButton(selected=r540Fresh,onClick={r540Fresh=true;r540Selected=null})
                 Text("Eski adayları koru, yeni aday oluştur")
             }
-            if(r540Fresh && r540Stages.size==2)Row(verticalAlignment=Alignment.CenterVertically){
+            if(r540Fresh && (r540Stages.size==2 || r540Stages==listOf(R564StorageAudit.STAGE)))Row(verticalAlignment=Alignment.CenterVertically){
                 Checkbox(r557StorageMigration,{r557StorageMigration=it})
-                Text("R557 ortak depo geçişi: iki eski adayı koru, yeterli alan varsa tek ek aday oluştur. Geçici alan artar; silme ve etkinleştirme yok.")
+                Text(if(r540Stages.size==1)"R578 ortak depo geçişi: eski iki adayın tamamlanmış tasfiye kaydı gerekir. Korunan adayın yanında sıfırdan, bağışçı kökü kullanmadan yeni aday oluştur. Geçici alan artar." else "R557 ortak depo geçişi: iki eski adayı koru, yeterli alan varsa tek ek aday oluştur. Geçici alan artar; silme ve etkinleştirme yok.")
             }
             Row(verticalAlignment=Alignment.CenterVertically) {
                 Checkbox(r540SdkConsent,{r540SdkConsent=it});Text("Android SDK lisansını kabul ediyorum")

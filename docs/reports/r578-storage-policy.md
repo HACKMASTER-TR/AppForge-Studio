@@ -1,0 +1,3 @@
+# R578 small CAS compression and post-retirement clean storage candidate
+
+The existing candidate-only verified gzip codec now covers independent raw objects from 16 KiB to 128 KiB, with the same 4 KiB minimum encoded gain and exact decoded SHA verification. No legacy codec policy or sealed root is changed. The existing fresh storage-policy candidate path now accepts the exact single retained R563 stage after the donor pair has a completed retirement journal, no hold, empty selections and the existing free-space reserve. This uses the ordinary second diagnostic slot and the existing no-mixed-root-reuse policy. Actual full preparation, physical dedup and storage savings remain device-dependent. No device mutation was performed. R577 CI still running when patch began.

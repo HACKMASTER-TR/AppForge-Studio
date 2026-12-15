@@ -387,3 +387,5 @@ jobs:
 # R576 fresh detached full matrix and guarded permanent old-stage retirement.
 
 # R577 detached matrix contract and guarded interrupted-retirement recovery.
+
+# R578 small candidate CAS compression and clean post-retirement storage-policy slot.

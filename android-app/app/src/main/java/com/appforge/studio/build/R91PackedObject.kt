@@ -75,11 +75,16 @@ internal object R91PackedObject {
     internal fun compressCandidate(f:File,size:Long,sha:String,canceled:()->Unit={}):Long =
         compressWithPolicy(f,size,sha,128L*1024,true,canceled)
 
+    /** Small candidate CAS objects only; preserve the legacy policy.
+     * The same 4 KiB minimum encoded reduction and full readback apply. */
+    internal fun compressSmallCandidate(f:File,size:Long,sha:String,canceled:()->Unit={}):Long =
+        compressWithPolicy(f,size,sha,16L*1024,true,canceled)
+
     private fun compressWithPolicy(f:File,size:Long,sha:String,minimum:Long,maximize:Boolean,canceled:()->Unit):Long {
         RecoveryPathAnchor.check(f)
         require(regular(f))
         if(size<minimum || f.length()<size)return 0
-        require(f.length()==size && valid(f,size,sha))
+        require(f.length()==size && valid(f,size,sha,canceled=canceled))
         val parent=requireNotNull(f.parentFile)
         val tmp=File(parent,".r91-"+sha+".part")
         RecoveryPathAnchor.check(tmp)
@@ -102,9 +107,9 @@ internal object R91PackedObject {
             // Candidate pass retains even modest gains, with a minimum
             // 4 KiB logical reduction. This is not a physical block claim.
             if(gain<(if(maximize)4096L else maxOf(65536L,size/10)))return 0
-            require(valid(tmp,size,sha)){"R91_COMPRESSED_VERIFY"}
+            require(valid(tmp,size,sha,canceled=canceled)){"R91_COMPRESSED_VERIFY"}
             canceled()
-            require(valid(f,size,sha)){"R91_ORIGINAL_CHANGED"}
+            require(valid(f,size,sha,canceled=canceled)){"R91_ORIGINAL_CHANGED"}
             Files.move(tmp.toPath(),f.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)
             RuntimeFileClone.sync(parent,true)
             return gain

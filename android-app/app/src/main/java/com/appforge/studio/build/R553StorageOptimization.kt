@@ -18,7 +18,7 @@ internal object R553StorageOptimization {
     private val sha=Regex("[0-9a-f]{64}")
     internal data class ObjectRef(val digest:String,val size:Long)
     internal data class Result(val examined:Int,val compressed:Int,val storedBefore:Long,val storedAfter:Long,
-        val allocatedBefore:Long?,val allocatedAfter:Long?)
+        val allocatedBefore:Long?,val allocatedAfter:Long?,val smallCompressed:Int=0)
     internal data class AppSize(val app:Long,val data:Long,val cache:Long){
         val total:Long get()=Math.addExact(app,data)
     }
@@ -38,7 +38,7 @@ internal object R553StorageOptimization {
         require(grouped.values.all{v->v.all{it.size==v.first().size}}){"R553_OBJECT_SIZE_CONFLICT"}
         val objects=grouped.values.map{it.first()}.sortedByDescending{it.size}
         var before=0L;var after=0L;var allocatedBefore=0L;var allocatedAfter=0L
-        var measured=true;var compressed=0
+        var measured=true;var compressed=0;var smallCompressed=0
         for((index,ref) in objects.withIndex()){
             check()
             val file=File(dir,ref.digest)
@@ -58,6 +58,12 @@ internal object R553StorageOptimization {
                     compressed++
                     require(R91PackedObject.valid(file,ref.size,ref.digest,canceled=check)){"R553_OBJECT_POSTCHECK"}
                 }
+            }else if(previous==ref.size && ref.size in 16L*1024 until 128L*1024 && R549UbuntuContent.independent(file)){
+                val gain=R91PackedObject.compressSmallCandidate(file,ref.size,ref.digest,check)
+                if(gain>0){
+                    compressed++;smallCompressed++
+                    require(R91PackedObject.valid(file,ref.size,ref.digest,canceled=check)){"R553_OBJECT_POSTCHECK"}
+                }
             }else{
                 // Unchanged objects have one content verification.
                 require(R91PackedObject.valid(file,ref.size,ref.digest,canceled=check)){"R553_OBJECT_INVALID"}
@@ -70,7 +76,7 @@ internal object R553StorageOptimization {
             if(aa<0)measured=false else allocatedAfter=Math.addExact(allocatedAfter,aa)
             progress(index+1,objects.size)
         }
-        return Result(objects.size,compressed,before,after,allocatedBefore.takeIf{measured},allocatedAfter.takeIf{measured})
+        return Result(objects.size,compressed,before,after,allocatedBefore.takeIf{measured},allocatedAfter.takeIf{measured},smallCompressed)
     }
     internal fun run(context:Context,approved:Boolean,check:()->Unit={},progress:(String)->Unit={}):String{
         require(BuildConfig.DEBUG && approved)
@@ -129,6 +135,8 @@ internal object R553StorageOptimization {
                     appendLine("R553_STORAGE_TARGET_BYTES="+TARGET)
                     appendLine("R553_STORAGE_SCOPE=VERIFIED_REFERENCED_CAS_OBJECTS_ONLY")
                     appendLine("R553_COMPRESSION_POLICY=GZIP_BEST_COMPRESSION_MIN_INPUT_131072_MIN_GAIN_4096")
+                    appendLine("R578_SMALL_CAS_POLICY=GZIP_BEST_COMPRESSION_MIN_INPUT_16384_MIN_GAIN_4096")
+                    appendLine("R578_SMALL_CAS_COMPRESSED="+result.smallCompressed)
                     appendLine("R553_OBJECTS_EXAMINED="+result.examined)
                     appendLine("R553_REFERENCE_COLLECTION=MANIFEST_AND_ROOT_SEAL")
                     appendLine("R553_OBJECT_VERIFICATION=UNIQUE_REENCODE_PASS")
