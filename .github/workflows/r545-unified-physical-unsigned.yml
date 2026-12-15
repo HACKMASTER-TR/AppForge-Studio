@@ -437,3 +437,5 @@ jobs:
 # R601C historical R563 storage-policy ledger requalification, strict identity preserved.
 
 # R602 relocation-safe tree proof and explicit legacy rollback only.
+
+# R602B: source contract verifies both tree-proof versions and final gates.

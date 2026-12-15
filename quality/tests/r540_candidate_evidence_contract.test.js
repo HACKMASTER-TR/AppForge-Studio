@@ -758,6 +758,15 @@ test('R577 detached full matrix never replays pre-detach checkpoints and recover
  assert.match(e,/R574RetirementHolding.detachedProof\(app,::checkOffline\)/);
  assert.match(e,/R576_FRESH_MATRIX_NO_REPLAY=YES/);
  assert.match(r,/R577_RECOVERY_PROOF_CHANGED/);
- assert.match(r,/R575TreeProof.scan\(File\(hold,id\),check\)/);
+ assert.match(r,/R574RetirementHolding.treeProof\(p,File\(hold,id\),check\)/);
+ assert.match(r,/R574RetirementHolding.treeProof\(p,root,check\)==hashes.getValue\(id\)/);
+ const hold=read('R574RetirementHolding.kt'), tree=read('R575TreeProof.kt');
+ assert.match(hold,/if\(p.relocatable\)R575TreeProof.scanRelocatable\(root,check\) else R575TreeProof.scan\(root,check\)/);
+ assert.match(r,/require\(it.sha==p.treeSeals.getValue\(id\)\)/);
+ assert.match(tree,/if\(relocatable && depth==0\)"ROOT_RENAME_MTIME" else before.lastModifiedTime\(\).toString\(\)/);
+ assert.match(tree,/if\(relocatable\)"R602_RELOCATABLE_TREE_V2" else "R575_PHYSICAL_TREE_V1"/);
+ assert.match(tree,/out.write\(fileDigest.digest\(\)\)/);
+ assert.match(hold,/R602_LEGACY_EQUIVALENCE=NOT_ESTABLISHED/);
+ assert.match(hold,/R602_PERMANENT_RETIREMENT_AUTHORIZED=NO/);
  assert.match(r,/R564StorageAudit.historicalUnderMutation/);
 });
