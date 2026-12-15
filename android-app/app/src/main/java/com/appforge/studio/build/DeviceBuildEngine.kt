@@ -429,7 +429,7 @@ object DeviceBuildEngine {
                     val sourceIdentity=R525Digest.linesSha(sequenceOf(original.path,draft.startPage.orEmpty()))
                     R590NodeResume.scope(stageId,sourceIdentity,frozenSeal,apk,nodeSeal,androidSeal)
                 }else null
-                R542CandidateExecution.sequential(plan,checkpoint,runProducer={owner->
+                R542CandidateExecution.sequentialObserved(plan,checkpoint,runProducer={owner->
                     val dest=File(scratch,"web-handoff")
                     val previous=resumeScope?.let{R516BuildJournal.interruptedProducer(app,it,state.id)}
                     val restored=if(previous!=null)R590NodeResume.restore(app.noBackupFilesDir,requireNotNull(resumeScope),
@@ -467,6 +467,10 @@ object DeviceBuildEngine {
                         state.logs.add("R590_PRODUCER_CHECKPOINT="+if(stored)"STORED" else "UNAVAILABLE")
                     }
                 },runConsumer={owner->
+                    if(plan.splitNodeAndroid){
+                        val handoff=requireNotNull(state.r542Handoff){"R597_PRODUCER_HANDOFF_REQUIRED"}
+                        R542WebHandoff.verify(handoff.first,handoff.second,checkpoint)
+                    }
                     R87PersistentContent.projectEvidenceCopy(app,owner,checkpoint,timing={state.logs.add(it)},migrationStage=stage,
                         onCandidateSeal={seal->
                             state.r544CandidateCacheIdentity=R525Digest.linesSha(sequenceOf("r544-v1",stageId,owner.name,seal,
@@ -477,6 +481,9 @@ object DeviceBuildEngine {
                         checkpoint()
                     }
                     state.logs.add("R542_CONSUMER_POSTCHECK=PASS OWNER="+owner.name)
+                },event={step,phase->
+                    state.journal?.stage("provider-"+step.id+"-"+phase.name.lowercase(java.util.Locale.ROOT))
+                    state.logs.add("R597_PROVIDER_TASK="+step.id+" OWNER="+step.owner.name+" PHASE="+phase.name)
                 })
                 require(R528SourceSeal.digest(snapshot,checkpoint)==frozenSeal &&
                     R528SourceSeal.digest(original,checkpoint)==originalSeal){"R542_SOURCE_CHANGED"}
@@ -521,6 +528,7 @@ object DeviceBuildEngine {
             require(selection.read()==initialSelection){"R542_SELECTION_CHANGED"}
             state.logs.add("R542_SELECTION_UNCHANGED=PASS REVISION="+initialSelection.revision)
             state.logs.add("R542_NORMAL_CANDIDATE=PASS ACTIVATION=NO")
+            state.logs.add("R597_PROVIDER_CHAIN_POSTCHECK=PASS SCOPE=EXPLICIT_CANDIDATE")
             state.complete("Aday normal derleme tamamlandı; mühürler ve geçici alan doğrulandı.")
         }finally{
             networks.unregisterNetworkCallback(callback)

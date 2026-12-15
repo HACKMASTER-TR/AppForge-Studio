@@ -39,13 +39,22 @@ internal object R542CandidateExecution {
      * A failed producer/postcheck never invokes the next owner. */
     suspend fun <T> sequential(plan:Plan,checkpoint:()->Unit,
         runProducer:suspend(OfflineModuleId)->Unit,
-        runConsumer:suspend(OfflineModuleId)->T):T {
+        runConsumer:suspend(OfflineModuleId)->T):T =
+        sequentialObserved(plan,checkpoint,runProducer,runConsumer)
+
+    internal suspend fun <T> sequentialObserved(plan:Plan,checkpoint:()->Unit,
+        runProducer:suspend(OfflineModuleId)->Unit,runConsumer:suspend(OfflineModuleId)->T,
+        event:(R597ProviderExecution.Step,R597ProviderExecution.Phase)->Unit={_,_->}):T{
         require(plan.owners.size==1 || plan.splitNodeAndroid)
-        checkpoint()
-        if(plan.splitNodeAndroid){
-            runProducer(OfflineModuleId.NODE_WEB)
-            checkpoint()
+        val steps=if(plan.splitNodeAndroid)listOf(
+            R597ProviderExecution.Step("node-producer",OfflineModuleId.NODE_WEB,emptySet()),
+            R597ProviderExecution.Step("final-consumer",OfflineModuleId.ANDROID_CORE,setOf("node-producer")))
+        else listOf(R597ProviderExecution.Step("final-consumer",plan.owners.single(),emptySet()))
+        var result:Result<T>?=null
+        R597ProviderExecution.run(steps,checkpoint,event){step->
+            if(step.id=="node-producer")runProducer(step.owner)
+            else result=Result.success(runConsumer(step.owner))
         }
-        return runConsumer(plan.owners.last()).also{checkpoint()}
+        return requireNotNull(result).getOrThrow()
     }
 }
