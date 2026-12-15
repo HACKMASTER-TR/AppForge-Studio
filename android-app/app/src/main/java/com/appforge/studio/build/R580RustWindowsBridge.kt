@@ -55,11 +55,11 @@ internal object R580RustWindowsBridge {
                 export PATH=/opt/appforge-device/rust-1.100.1/bin:/usr/sbin:/usr/bin:/sbin:/bin
                 export CARGO_NET_OFFLINE=true
                 prefix=/opt/appforge-device/rust-1.100.1
-                if [ ! -d "$prefix/lib/rustlib/x86_64-pc-windows-gnu" ]; then
-                  /usr/bin/python3.12 -I -S /workspace/runtime/rust-windows.py --prepare-target --prefix "$prefix" --cache /workspace/crate-cache
+                if [ ! -d "${'$'}prefix/lib/rustlib/x86_64-pc-windows-gnu" ]; then
+                  /usr/bin/python3.12 -I -S /workspace/runtime/rust-windows.py --prepare-target --prefix "${'$'}prefix" --cache /workspace/crate-cache
                 fi
-                "$prefix/bin/rustc" --version | grep -Eq '^rustc 1[.]100[.]1( |$)'
-                "$prefix/bin/rustc" --sysroot "$prefix" --edition=2021 --crate-name r580_answer --crate-type=lib --target x86_64-pc-windows-gnu -C panic=abort -C opt-level=2 --emit=obj -o /workspace/answer.obj /workspace/answer.rs
+                "${'$'}prefix/bin/rustc" --version | grep -Eq '^rustc 1[.]100[.]1( |$)'
+                "${'$'}prefix/bin/rustc" --sysroot "${'$'}prefix" --edition=2021 --crate-name r580_answer --crate-type=lib --target x86_64-pc-windows-gnu -C panic=abort -C opt-level=2 --emit=obj -o /workspace/answer.obj /workspace/answer.rs
                 test -s /workspace/answer.obj
                 echo R580_RUST_COFF_PASS
             """.trimIndent()
