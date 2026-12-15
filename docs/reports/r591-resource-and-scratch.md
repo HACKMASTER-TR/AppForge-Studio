@@ -1,0 +1,3 @@
+# R591 engine-specific resource admission and normal candidate scratch ownership
+
+Keep two-worker executor and exclusive legacy writable roots. Classify admission reservations by actual project engine and Rust requirement, and use the smaller available disk across private/cache paths. Reservations are conservative policy estimates, not measured peak memory; live clone-space checks remain mandatory. Register r542-normal scratch under the existing durable ownership protocol; cleanup is exact/no-follow, abandoned scratch requires a later boot. Unknown scratch remains protected. No automatic source replay or activation. R588 regression passed before the patch; cumulative APK and R590 CI still pending. Physical resource performance remains unmeasured.

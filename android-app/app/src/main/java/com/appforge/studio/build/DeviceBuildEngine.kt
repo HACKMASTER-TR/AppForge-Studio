@@ -138,7 +138,10 @@ object DeviceBuildEngine {
                 // Preparation owns a distinct exclusive permit; do not wait on itself.
                 if(com.appforge.studio.BuildConfig.DEBUG && android.os.Build.VERSION.SDK_INT>=29 && preparationPermit==null){
                     val fast=FastHtmlApkPolicy.isCandidate(effectiveDraft)
-                    val request=R570BuildAdmission.Request(id,fast,exclusive=candidateStageId!=null)
+                    val estimate=R570BuildAdmission.estimate(effectiveSourceEngine(effectiveDraft),fast,state.rustWorkflow)
+                    val request=R570BuildAdmission.Request(id,fast,exclusive=candidateStageId!=null,estimate=estimate)
+                    state.logs.add("R591_RESOURCE_RESERVATION OWNER="+estimate.owner.name+
+                        " RAM_MIB="+estimate.ramMiB+" SCRATCH_MIB="+estimate.scratchMiB+" BASIS=POLICY_NOT_MEASURED")
                     val began=System.nanoTime()
                     resourceLease=R570BuildAdmission.acquire(app,request,{checkCancelled(state)}){
                         state.journal?.stage("resource-queued")
@@ -373,6 +376,8 @@ object DeviceBuildEngine {
         val selection=R540SelectionStore(family)
         val initialSelection=selection.read()
         stage.requireUnselected(app)
+        // A surviving guest may still own scratch on the same boot.
+        R549ScratchLifecycle.beforeCandidateOperation(app,{checkCancelled(state)}){state.logs.add(it)}
         val networks=requireNotNull(app.getSystemService(ConnectivityManager::class.java))
         val reconnected=java.util.concurrent.atomic.AtomicBoolean(false)
         val callback=object:android.net.ConnectivityManager.NetworkCallback(){
@@ -390,6 +395,7 @@ object DeviceBuildEngine {
             checkpoint()
             val scratch=java.nio.file.Files.createTempDirectory(
                 RecoveryPathAnchor.checkedAndroidPath(app.cacheDir).toPath(),"r542-normal-").toFile()
+            R549ScratchLifecycle.register(app,scratch)
             try{
                 val original=RecoveryPathAnchor.checkedAndroidPath(File(requireNotNull(draft.importedFolder)))
                 val originalSeal=R528SourceSeal.digest(original,checkpoint)
@@ -502,7 +508,8 @@ object DeviceBuildEngine {
                 state.r528NativeCache=null
                 state.shell=null;state.shellSessionId=null
                 val cleaned=R516WorkspaceCleanup.clean(app.cacheDir,state.id,listOfNotNull(state.apk,state.aab,state.exe))
-                check(scratch.deleteRecursively() && cleaned){"R542_WORKSPACE_CLEANUP_FAILED"}
+                R549ScratchLifecycle.removeOwned(RecoveryPathAnchor.checkedAndroidPath(app.cacheDir),scratch)
+                check(cleaned){"R542_WORKSPACE_CLEANUP_FAILED"}
             }
             checkpoint()
             require(selection.read()==initialSelection){"R542_SELECTION_CHANGED"}

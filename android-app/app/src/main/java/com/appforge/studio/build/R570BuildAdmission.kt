@@ -13,12 +13,29 @@ import java.io.Closeable
 internal object R570BuildAdmission {
     private const val MIB=1024L*1024
     private const val MAX_WAIT_MS=180_000L
-    internal data class Request(val id:String,val fast:Boolean,val exclusive:Boolean=false){
+    internal data class Estimate(val owner:OfflineModuleId,val ramMiB:Long,val scratchMiB:Long)
+    // Conservative initial admission reservations, not measured peak usage.
+    // Separate clone/scratch capacity checks are still mandatory.
+    internal fun estimate(engine:String,fast:Boolean,hasRust:Boolean):Estimate{
+        if(fast)return Estimate(OfflineModuleId.FAST_HTML,256,128)
+        return when(engine){
+            "expo","react-native"->Estimate(OfflineModuleId.EXPO_REACT_NATIVE,2048,4096)
+            "python-android"->if(hasRust)Estimate(OfflineModuleId.RUST_ANDROID_NDK,1536,3072)
+                else Estimate(OfflineModuleId.PYTHON_ANDROID,1280,2048)
+            "android-ndk"->Estimate(OfflineModuleId.RUST_ANDROID_NDK,1536,3072)
+            "windows-native"->Estimate(OfflineModuleId.WINDOWS_NATIVE,1024,2048)
+            "node-web"->Estimate(OfflineModuleId.NODE_WEB,1280,2048)
+            else->if(hasRust)Estimate(OfflineModuleId.RUST_ANDROID_NDK,1536,3072)
+                else Estimate(OfflineModuleId.ANDROID_CORE,1024,1024)
+        }
+    }
+    internal data class Request(val id:String,val fast:Boolean,val exclusive:Boolean=false,
+        val estimate:Estimate=estimate("",fast,false)){
         val task:R564Orchestration.Task get(){
             val resources=if(exclusive)setOf("fast-template","shared-build-root")
                 else if(fast)setOf("fast-template") else setOf("shared-build-root")
-            return R564Orchestration.Task(id,if(fast)OfflineModuleId.FAST_HTML else OfflineModuleId.ANDROID_CORE,
-                emptySet(),if(fast)256L else 1024L,if(fast)128L else 1024L,resources)
+            return R564Orchestration.Task(id,estimate.owner,
+                emptySet(),estimate.ramMiB,estimate.scratchMiB,resources)
         }
     }
     internal class Gate {
@@ -44,7 +61,7 @@ internal object R570BuildAdmission {
         val thermal=if(Build.VERSION.SDK_INT>=29)runCatching{
             requireNotNull(app.getSystemService(PowerManager::class.java)).currentThermalStatus
         }.getOrNull() else null
-        val scratch=((app.cacheDir.usableSpace/MIB)-512L).coerceAtLeast(0L)
+        val scratch=((minOf(app.cacheDir.usableSpace,app.filesDir.usableSpace)/MIB)-512L).coerceAtLeast(0L)
         return R564Orchestration.Budget(ram,scratch,thermal)
     }
     internal fun acquire(app:Context,request:Request,check:()->Unit,onWaiting:()->Unit):Closeable{

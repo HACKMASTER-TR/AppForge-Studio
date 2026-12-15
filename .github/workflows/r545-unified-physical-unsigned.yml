@@ -413,3 +413,5 @@ jobs:
 # R589 persistent completed artifact receipts and interrupted local job recovery.
 
 # R590 verified interrupted Node producer handoff checkpoint.
+
+# R591 engine-specific resource admission and owned normal candidate scratch.

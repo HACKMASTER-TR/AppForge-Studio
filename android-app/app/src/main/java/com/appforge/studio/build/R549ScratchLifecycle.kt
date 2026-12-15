@@ -20,7 +20,7 @@ import java.nio.file.attribute.PosixFilePermission
  */
 internal object R549ScratchLifecycle {
     private val nf=LinkOption.NOFOLLOW_LINKS
-    private val names=Regex("(r78b-native-|r539-project-|r569-web-)[0-9]+")
+    private val names=Regex("(r78b-native-|r539-project-|r569-web-|r542-normal-)[0-9]+")
     private const val MARKER=".r549-owned-scratch-v1"
     internal data class Report(val removed:Int,val pending:Int,val unknown:Int)
     private fun boot(app:Context):Int=runCatching{
@@ -109,7 +109,8 @@ internal object R549ScratchLifecycle {
         Files.newDirectoryStream(cache.toPath()).use{children->
             require(children.none{it.toFile()!=ownedWebScratch && (it.fileName.toString().startsWith("r78b-native-") ||
                 it.fileName.toString().startsWith("r539-project-") ||
-                it.fileName.toString().startsWith("r569-web-"))}){"R549_GC_SCRATCH_PROTECTED"}
+                it.fileName.toString().startsWith("r569-web-") ||
+                it.fileName.toString().startsWith("r542-normal-"))}){"R549_GC_SCRATCH_PROTECTED"}
         }
     }
     fun beforeCandidateOperation(app:Context,canceled:()->Unit={},report:(String)->Unit={}){
