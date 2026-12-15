@@ -766,6 +766,10 @@ test('R577 detached full matrix never replays pre-detach checkpoints and recover
  assert.match(tree,/if\(relocatable && depth==0\)"ROOT_RENAME_MTIME" else before.lastModifiedTime\(\).toString\(\)/);
  assert.match(tree,/if\(relocatable\)"R602_RELOCATABLE_TREE_V2" else "R575_PHYSICAL_TREE_V1"/);
  assert.match(tree,/out.write\(fileDigest.digest\(\)\)/);
+ assert.match(hold,/val relocatable:Boolean=false\)/);
+ assert.match(hold,/if\(p.relocatable\)"R602_HOLD_V3" else "R575_HOLD_V2"/);
+ assert.match(hold,/l.first\(\) in setOf\("R575_HOLD_V2","R602_HOLD_V3"\)/);
+ assert.match(hold,/rows.associate\{it\[0\] to it\[2\]\},l.first\(\)=="R602_HOLD_V3"\)/);
  assert.match(hold,/R602_LEGACY_EQUIVALENCE=NOT_ESTABLISHED/);
  assert.match(hold,/R602_PERMANENT_RETIREMENT_AUTHORIZED=NO/);
  assert.match(r,/R564StorageAudit.historicalUnderMutation/);

@@ -21,19 +21,19 @@ internal object R574RetirementHolding {
     private val metadata=listOf("r549-update-transaction-v1.txt","r560-recovery-transaction-v1.txt",
         "r562-complete-recovery-transaction-v1.txt","r549-engine-inputs-v1.txt",
         "r549-generation-references-v1.txt","r549-mixed-generation-v1.txt","offline-build-evidence.txt")
-    internal data class Plan(val apk:String,val export:String,val revision:Long,val fingerprints:Map<String,String>,val treeSeals:Map<String,String>)
+    internal data class Plan(val apk:String,val export:String,val revision:Long,val fingerprints:Map<String,String>,val treeSeals:Map<String,String>,val relocatable:Boolean=false)
     internal fun encode(p:Plan):String{
         require(sha.matches(p.apk) && p.apk!=R564StorageAudit.APK && sha.matches(p.export) && p.revision>=0)
         require(p.fingerprints.keys==order.toSet() && p.fingerprints.values.all{sha.matches(it)} &&
             p.treeSeals.keys==order.toSet() && p.treeSeals.values.all{sha.matches(it)})
-        return (listOf("R575_HOLD_V2",p.apk,p.export,p.revision.toString())+
+        return (listOf(if(p.relocatable)"R602_HOLD_V3" else "R575_HOLD_V2",p.apk,p.export,p.revision.toString())+
             order.map{it+" "+p.fingerprints.getValue(it)+" "+p.treeSeals.getValue(it)}).joinToString("\n",postfix="\n")
     }
     internal fun decode(text:String):Plan{
         val l=text.split('\n')
-        require(l.size==7 && l.first()=="R575_HOLD_V2" && l.last().isEmpty())
+        require(l.size==7 && l.first() in setOf("R575_HOLD_V2","R602_HOLD_V3") && l.last().isEmpty())
         val rows=l.subList(4,6).map{it.split(' ').also{f->require(f.size==3)}}
-        val p=Plan(l[1],l[2],l[3].toLong(),rows.associate{it[0] to it[1]},rows.associate{it[0] to it[2]})
+        val p=Plan(l[1],l[2],l[3].toLong(),rows.associate{it[0] to it[1]},rows.associate{it[0] to it[2]},l.first()=="R602_HOLD_V3")
         require(encode(p)==text)
         return p
     }

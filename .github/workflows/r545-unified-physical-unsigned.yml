@@ -439,3 +439,5 @@ jobs:
 # R602 relocation-safe tree proof and explicit legacy rollback only.
 
 # R602B: source contract verifies both tree-proof versions and final gates.
+
+# R602C: persist proof version in plan model and codec.
