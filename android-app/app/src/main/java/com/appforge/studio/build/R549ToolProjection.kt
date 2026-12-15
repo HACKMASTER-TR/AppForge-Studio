@@ -191,6 +191,19 @@ internal object R549ToolProjection {
     internal fun compact(root:File,cas:File,protected:Set<String>,canceled:()->Unit={}):Report=
         compact(root,cas,protected,canceled,emptyMap())
 
+    /** Within the same manifest budget, prefer verified-address candidates
+     * with an existing CAS object, then repeated content in this root, then
+     * larger unique payloads. Existing objects still require full verification
+     * before any private file can be removed. */
+    internal fun selectEntries(candidates:Map<String,RuntimeGenerationStore.Entry>,limit:Int,
+        hasObject:(RuntimeGenerationStore.Entry)->Boolean):Map<String,RuntimeGenerationStore.Entry>{
+        require(limit in 1..MAX_ENTRIES)
+        val counts=candidates.values.groupingBy{it.digest}.eachCount()
+        val present=candidates.values.distinctBy{it.digest}.associate{it.digest to hasObject(it)}
+        return candidates.entries.sortedWith(compareByDescending<Map.Entry<String,RuntimeGenerationStore.Entry>>{
+            if(present.getValue(it.value.digest))2 else if(counts.getValue(it.value.digest)>1)1 else 0
+        }.thenByDescending{it.value.size}.thenBy{it.key}).take(limit).associate{it.key to it.value}
+    }
     internal fun compact(root:File,cas:File,protected:Set<String>,canceled:()->Unit={},
         baseline:Map<String,RuntimeGenerationStore.Entry>):Report{
         RecoveryPathAnchor.check(root);RecoveryPathAnchor.check(cas)
@@ -230,10 +243,10 @@ internal object R549ToolProjection {
                     !R549UbuntuContent.coveredByAlias(rel,ubuntuAliases)
             }
         }
-        // Keep the largest candidates when the bounded manifest is full.
         // Unselected files remain private and intact.
-        val entries=eligibleEntries.entries.sortedWith(compareByDescending<Map.Entry<String,RuntimeGenerationStore.Entry>>{it.value.size}
-            .thenBy{it.key}).take(MAX_ENTRIES).associate{it.key to it.value}
+        val entries=selectEntries(eligibleEntries,MAX_ENTRIES){e->
+            canceled();Files.isRegularFile(objectFile(cas,e).toPath(),nf)
+        }
         if(entries.isEmpty())return Report(0,0,0)
         // Verify each digest-addressed npm payload before creating any new
         // projection marker or removing private files. No cache-index mutation.
@@ -241,6 +254,8 @@ internal object R549ToolProjection {
             canceled()
             if(R555NpmContent.eligible(rel,e))R555NpmContent.requireContent(rel,file(root,rel),e,canceled)
             if(R555PythonWheelContent.eligible(rel,e))R555PythonWheelContent.requireContent(rel,file(root,rel),e,canceled)
+            if(R555AndroidToolContent.expoCacheDigest(rel)!=null)
+                R555AndroidToolContent.requireExpoCacheContent(rel,file(root,rel),e,canceled)
         }
         val plan=Plan(store.treeDigest(before),entries)
         val manifest=encode(plan);require(manifest.size.toLong()<=MAX_RECORD)
@@ -335,6 +350,8 @@ internal object R549ToolProjection {
                 try{
                     if(R555NpmContent.eligible(rel,e))R555NpmContent.requireContent(rel,dest,e,canceled)
                     if(R555PythonWheelContent.eligible(rel,e))R555PythonWheelContent.requireContent(rel,dest,e,canceled)
+                    if(R555AndroidToolContent.expoCacheDigest(rel)!=null)
+                        R555AndroidToolContent.requireExpoCacheContent(rel,dest,e,canceled)
                 }catch(error:Exception){Files.deleteIfExists(dest.toPath());throw error}
                 Files.setPosixFilePermissions(dest.toPath(),mode(e))
                 require(!Files.isSameFile(obj.toPath(),dest.toPath()) &&

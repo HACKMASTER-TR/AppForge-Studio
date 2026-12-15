@@ -1,0 +1,3 @@
+# R587 Expo Gradle shared storage policy
+
+R585 both CI runs and R586 all three CI runs passed. Admit only Expo58's exact Gradle distribution JARs and content-addressed Maven artifacts to the existing reversible candidate projection. New Maven paths independently verify the SHA-1 cache-address and SHA-256 inventory on compact and restore. No Gradle transforms, metadata, writable cache indices, protected witnesses, aliases or sealed-root mutation. Prioritize existing CAS objects and repeated content under the unchanged bounded manifest budget. The old physical root is untouched; this policy takes effect during fresh candidate compaction. Device savings and physical tests remain unverified.

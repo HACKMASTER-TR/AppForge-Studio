@@ -405,3 +405,5 @@ jobs:
 # R585 escape all Rust Windows guest shell prefix references in Kotlin.
 
 # R586 fixed Expo58 Rust JNI and Python-data handoff acceptance fixture.
+
+# R587 Expo Gradle shared artifact projection and reusable-content admission order.

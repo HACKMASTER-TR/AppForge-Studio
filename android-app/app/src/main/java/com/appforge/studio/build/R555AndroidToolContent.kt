@@ -13,6 +13,31 @@ internal object R555AndroidToolContent {
     private val jdk=Regex(BASE+"jdk-17/(jmods|lib)/$nested$segment")
     private val gradle=Regex(BASE+"gradle-$version/lib/$nested$segment")
     private val maven=Regex("root/[.]gradle-appforge/caches/modules-2/files-2[.]1/$segment/$segment/$segment/[a-f0-9]{40}/$segment")
+    private val expoGradle=Regex(BASE+"r545-expo-candidate/gradle-home/caches/modules-2/files-2[.]1/$segment/$segment/$segment/([a-f0-9]{40})/$segment")
+    private val expoDistribution=Regex(BASE+"r545-expo-candidate/gradle-$version/lib/$nested$segment")
+    internal fun expoCacheDigest(relative:String):String?=expoGradle.matchEntire(relative)?.groupValues?.get(1)
+    /** New cache path requires both Gradle's SHA-1 content address and the
+     * inventory SHA-256. Metadata/transforms never enter this namespace. */
+    internal fun requireExpoCacheContent(relative:String,file:java.io.File,e:RuntimeGenerationStore.Entry,check:()->Unit={}){
+        val expected=expoCacheDigest(relative)?:return
+        require(category(relative,e)=="EXPO_MAVEN_PAYLOAD")
+        RecoveryPathAnchor.check(file)
+        val nf=java.nio.file.LinkOption.NOFOLLOW_LINKS
+        require(java.nio.file.Files.isRegularFile(file.toPath(),nf) && file.length()==e.size)
+        val sha1=java.security.MessageDigest.getInstance("SHA-1")
+        val sha256=java.security.MessageDigest.getInstance("SHA-256")
+        var bytes=0L
+        val buffer=ByteArray(128*1024)
+        java.nio.file.Files.newInputStream(file.toPath(),nf).use{input->
+            while(true){
+                check();val n=input.read(buffer);if(n<0)break
+                bytes=Math.addExact(bytes,n.toLong());require(bytes<=e.size)
+                sha1.update(buffer,0,n);sha256.update(buffer,0,n)
+            }
+        }
+        require(bytes==e.size && R525Digest.hex(sha1.digest())==expected &&
+            R525Digest.hex(sha256.digest())==e.digest){"R587_EXPO_CACHE_CONTENT_ADDRESS"}
+    }
     private val targetExtensions=setOf("h","hh","hpp","hxx","inc","a","so","o")
     private val archiveExtensions=setOf("jar","aar","jmod","zip")
     private val protectedR30=setOf(
@@ -30,6 +55,8 @@ internal object R555AndroidToolContent {
             jdk.matches(relative) && (ext in archiveExtensions || ext=="so" || relative==BASE+"jdk-17/lib/modules")->"JDK_PAYLOAD"
             gradle.matches(relative) && ext=="jar"->"GRADLE_PAYLOAD"
             maven.matches(relative) && ext in archiveExtensions->"MAVEN_PAYLOAD"
+            expoGradle.matches(relative) && ext in archiveExtensions->"EXPO_MAVEN_PAYLOAD"
+            expoDistribution.matches(relative) && ext=="jar"->"EXPO_GRADLE_PAYLOAD"
             else->null
         }
     }
