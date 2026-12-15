@@ -18,7 +18,7 @@ internal object R544ScopedDirectoryCache {
     private const val MAX_ENTRIES=20000
     private const val MAX_ARCHIVE=MAX_BYTES+32L*1024*1024
     private const val MAGIC="APPFORGE-R544-DIRECTORY-1"
-    private val lanes=setOf("node","python-wheel","cargo","node-tree")
+    private val lanes=setOf("node","python-wheel","cargo","node-tree","node-handoff")
     private val hash=Regex("[a-f0-9]{64}")
     private val nf=LinkOption.NOFOLLOW_LINKS
     data class Pending(val lane:String,val scope:String,val file:File)
@@ -108,6 +108,7 @@ internal object R544ScopedDirectoryCache {
                 }
                 require(R525Digest.FileHasher().sha(temp,check)==digest)
                 check();Files.move(temp.toPath(),dest.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)
+                RuntimeFileClone.sync(parent,true)
                 "STORED"
             }finally{Files.deleteIfExists(temp.toPath())}
         }

@@ -38,6 +38,12 @@ internal class R516BuildJournal(private val context:Context,private val id:Strin
             if(exit==0 && !timeout)R550Diagnostics.Outcome.PASS else R550Diagnostics.Outcome.FAIL,
             if(timeout)R550Diagnostics.Category.TIMEOUT else if(exit!=0)R550Diagnostics.Category.GUEST_EXIT else R550Diagnostics.Category.NONE)
     }
+    @Synchronized fun producerCheckpoint(scope:String,proof:String){
+        require(scope.matches(Regex("[a-f0-9]{64}")) && proof.matches(Regex("[a-f0-9]{64}")))
+        data.put("producerScope",scope).put("producerProof",proof)
+        lastStage="node-producer-checkpoint"
+        write()
+    }
     @Synchronized fun finish(status:String,ms:Long,performance:List<String> = emptyList(),outputs:Map<String,File> = emptyMap()) {
         if(status=="success" && outputs.isNotEmpty()){
             // Optional for older unsupported artifact layouts; never claim
@@ -59,7 +65,8 @@ internal class R516BuildJournal(private val context:Context,private val id:Strin
         private val epoch=UUID.randomUUID().toString()
         internal fun visibleStatus(status:String,sameProcess:Boolean):String =
             if(status=="running" && !sameProcess)"INTERRUPTED_UNKNOWN" else status
-        internal data class Recovery(val buildNo:Long,val status:String,val lastStage:String,val rows:List<R589BuildRecovery.Row>?)
+        internal data class Recovery(val buildNo:Long,val status:String,val lastStage:String,val rows:List<R589BuildRecovery.Row>?,
+            val producerScope:String?=null,val producerProof:String?=null)
         internal fun recover(context:Context,id:String):Recovery?=runCatching{
             require(id.matches(Regex("local-[0-9a-f]{20}")))
             val dir=RecoveryPathAnchor.checkedAndroidPath(File(context.noBackupFilesDir,"r516-build-journal"))
@@ -79,8 +86,22 @@ internal class R516BuildJournal(private val context:Context,private val id:Strin
             require(status in setOf("running","INTERRUPTED_UNKNOWN","success","failed","cancelled","unknown"))
             val stage=j.getString("stage");require(stage.matches(Regex("[A-Za-z0-9_-]{1,80}")))
             val rows=if(status=="success" && j.has("artifactReceipt"))R589BuildRecovery.decode(j.getJSONArray("artifactReceipt")) else null
-            Recovery(j.getLong("buildNo"),status,stage,rows)
+            fun hash(key:String)=j.optString(key).takeIf{it.matches(Regex("[a-f0-9]{64}"))}
+            Recovery(j.getLong("buildNo"),status,stage,rows,hash("producerScope"),hash("producerProof"))
         }.getOrNull()
+        internal fun interruptedProducer(context:Context,scope:String,currentId:String):Pair<String,String>?{
+            val dir=RecoveryPathAnchor.checkedAndroidPath(File(context.noBackupFilesDir,"r516-build-journal"))
+            val records=dir.listFiles().orEmpty().filter{it.name.matches(Regex("local-[0-9a-f]{20}[.]json")) &&
+                it.nameWithoutExtension!=currentId && java.nio.file.Files.isRegularFile(it.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS)}
+                .sortedByDescending{it.lastModified()}.take(32)
+            for(file in records){
+                val id=file.nameWithoutExtension
+                val previous=recover(context,id)?:continue
+                if(previous.status=="INTERRUPTED_UNKNOWN" && previous.producerScope==scope && previous.producerProof!=null)
+                    return id to previous.producerProof
+            }
+            return null
+        }
         fun latestReport(context:Context):String = runCatching {
             val dir=RecoveryPathAnchor.checkedAndroidPath(File(context.noBackupFilesDir,"r516-build-journal"))
             val records=dir.listFiles()?.filter{it.name.matches(Regex("local-[0-9a-f]{20}\\.json"))}

@@ -411,3 +411,5 @@ jobs:
 # R588 exact NDK30 host library payloads and smaller npm content objects.
 
 # R589 persistent completed artifact receipts and interrupted local job recovery.
+
+# R590 verified interrupted Node producer handoff checkpoint.

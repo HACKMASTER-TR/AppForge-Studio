@@ -410,7 +410,22 @@ object DeviceBuildEngine {
                 state.r544CacheHome=app.noBackupFilesDir
                 state.r544CacheScratch=scratch
                 state.logs.add("R542_EXECUTION_OWNERS="+plan.owners.joinToString(","){it.name}+" ACTIVATION=NO")
+                val resumeScope=if(plan.splitNodeAndroid){
+                    val nodeSeal=stage.stableInventory(app,OfflineModuleId.NODE_WEB,checkpoint).digest
+                    val androidSeal=stage.stableInventory(app,OfflineModuleId.ANDROID_CORE,checkpoint).digest
+                    val apk=R525Digest.FileHasher().sha(File(app.applicationInfo.sourceDir),checkpoint)
+                    val sourceIdentity=R525Digest.linesSha(sequenceOf(original.path,draft.startPage.orEmpty()))
+                    R590NodeResume.scope(stageId,sourceIdentity,frozenSeal,apk,nodeSeal,androidSeal)
+                }else null
                 R542CandidateExecution.sequential(plan,checkpoint,runProducer={owner->
+                    val dest=File(scratch,"web-handoff")
+                    val previous=resumeScope?.let{R516BuildJournal.interruptedProducer(app,it,state.id)}
+                    val restored=if(previous!=null)R590NodeResume.restore(app.noBackupFilesDir,requireNotNull(resumeScope),
+                        previous.first,previous.second,dest,checkpoint) else null
+                    if(restored!=null){
+                        state.r542Handoff=dest to restored
+                        state.logs.add("R590_NODE_PRODUCER=REPLAYED_VERIFIED")
+                    }else{
                     R87PersistentContent.projectEvidenceCopy(app,owner,checkpoint,timing={state.logs.add(it)},migrationStage=stage,
                         onCandidateSeal={seal->state.r544CandidateCacheIdentity=R525Digest.linesSha(sequenceOf("r544-node-v1",stageId,owner.name,seal,original.path,frozenSeal,app.applicationInfo.sourceDir,app.packageManager.getPackageInfo(app.packageName,0).lastUpdateTime.toString()))}){clone,workspace->
                         copyRuntimeAssets(app,File(workspace,"runtime"))
@@ -420,12 +435,25 @@ object DeviceBuildEngine {
                         state.offline=true
                         advanceProgress(state,15,"Node bağımsız ortamı")
                         val site=compileNodeSite(frozen,workspace,clone,shell,state)
-                        val dest=File(scratch,"web-handoff")
                         val proof=R542WebHandoff.capture(site,dest,checkpoint)
                         state.r542Handoff=dest to proof
                         state.logs.add("R542_WEB_HANDOFF_SHA256="+proof.digest()+" FILES="+proof.files.size)
                     }
                     state.logs.add("R542_PRODUCER_POSTCHECK=PASS OWNER="+owner.name)
+                    state.logs.add("R590_NODE_PRODUCER=FRESH")
+                    }
+                    checkpoint()
+                    require(R528SourceSeal.digest(snapshot,checkpoint)==frozenSeal &&
+                        R528SourceSeal.digest(original,checkpoint)==originalSeal && selection.read()==initialSelection)
+                    stage.requireUnselected(app)
+                    if(resumeScope!=null){
+                        val handoff=requireNotNull(state.r542Handoff)
+                        val stored=runCatching{R590NodeResume.publish(app.noBackupFilesDir,scratch,handoff.first,handoff.second,
+                            resumeScope,state.id,checkpoint)}.getOrDefault(false)
+                        checkpoint()
+                        if(stored)state.journal?.producerCheckpoint(resumeScope,handoff.second.digest())
+                        state.logs.add("R590_PRODUCER_CHECKPOINT="+if(stored)"STORED" else "UNAVAILABLE")
+                    }
                 },runConsumer={owner->
                     R87PersistentContent.projectEvidenceCopy(app,owner,checkpoint,timing={state.logs.add(it)},migrationStage=stage,
                         onCandidateSeal={seal->
