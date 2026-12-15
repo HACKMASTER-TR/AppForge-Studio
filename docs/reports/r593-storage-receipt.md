@@ -1,0 +1,3 @@
+# R593 durable clean-storage migration receipt
+
+Fresh explicitly approved storage-policy preparations now persist a bounded atomic receipt before installing any owner: exact new stage, APK hash, preserved stage IDs, and measured app bytes immediately before stage creation. Resume validates the same APK and preserved set, with no mixed route. Final preparation report exposes before/after app totals without treating temporary growth or projection as savings. Old candidates without this receipt remain compatible. New receipt does not authorize activation or deletion and a changed APK requires separate migration review. Physical acceptance still pending.

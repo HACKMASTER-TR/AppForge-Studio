@@ -417,3 +417,5 @@ jobs:
 # R591 engine-specific resource admission and owned normal candidate scratch.
 
 # R592 bind retirement recovery to exact approved export and guard CAS reachability.
+
+# R593 durable clean-storage preparation policy receipt.

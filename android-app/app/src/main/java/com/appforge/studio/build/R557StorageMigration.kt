@@ -5,7 +5,7 @@ import android.content.Context
 /** A single explicitly authorized preservation slot for a new storage-policy
  * candidate. Does not authorize removal, activation or old-root reuse. */
 internal object R557StorageMigration {
-    const val POLICY="R556_SHARED_PAYLOAD_V1"
+    const val POLICY=R593StorageReceipt.POLICY
     private const val RESERVE=8L*1024*1024*1024
     internal fun requiredFreeBytes(appBytes:Long):Long{
         require(appBytes>0)

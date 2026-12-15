@@ -308,7 +308,10 @@ internal object ModuleInstallOperations {
                     activeProgress.value=if(event.phase==ModulePhase.READY)event.copy(phase=ModulePhase.VERIFYING) else event
                 }
                 r540Result.value="Aday hazır: "+candidate.checkedHome(app).name+" • Ağları kapatıp çevrimdışı kabulü başlatın. Etkinleştirme yok."
-                publishR540Report("R540_PREPARATION=PASS\nR540_STAGE="+candidate.checkedHome(app).name+"\nR540_DELTA_ARCHIVES="+count+"/10\nR540_BUILD_MATRIX=NOT_RUN\nPRODUCTION_ACTIVATION=NO")
+                val storageReport=com.appforge.studio.build.R593StorageReceipt.read(candidate.checkedHome(app))?.let{
+                    com.appforge.studio.build.R593StorageReceipt.report(it,com.appforge.studio.build.R553StorageOptimization.appSize(app)?.total)
+                }.orEmpty()
+                publishR540Report("R540_PREPARATION=PASS\nR540_STAGE="+candidate.checkedHome(app).name+"\nR540_DELTA_ARCHIVES="+count+"/10\nR540_BUILD_MATRIX=NOT_RUN\nPRODUCTION_ACTIVATION=NO\n"+storageReport)
             } catch(e:CancellationException) {
                 r540Result.value="İşlem durduruldu; doğrulanmış arşivler korundu."
                 publishR540Report("R540_PREPARATION=CANCELED\nSTAGE="+stage+"\nPRODUCTION_ACTIVATION=NO")

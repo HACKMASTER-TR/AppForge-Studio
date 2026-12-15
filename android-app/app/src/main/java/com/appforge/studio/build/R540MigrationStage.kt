@@ -407,6 +407,12 @@ internal class R540MigrationStage private constructor(private val home:File) {
                     onStep("R560_INTERRUPTED_RECOVERY_IDENTITY")
                     R560InterruptedRecovery.rebindIfNeeded(app,resume,updateIdentity){job.ensureActive();control.checkpoint()}
                 }
+                val storageReceipt=resume?.let{R593StorageReceipt.read(it.checkedHome(app))}
+                if(storageReceipt!=null){
+                    val home=requireNotNull(resume).checkedHome(app)
+                    R593StorageReceipt.requireScope(storageReceipt,home.name,updateIdentity.apk,existing,
+                        R549MixedGeneration.read(home)!=null)
+                }
                 var updateRecord=resume?.let{R549UpdateTransaction.requireResume(it.checkedHome(app),updateIdentity)}
                 if(resume==null){
                     R549UpdateTransaction.requireDistinctIdentity(existing.mapNotNull{
@@ -496,8 +502,18 @@ internal class R540MigrationStage private constructor(private val home:File) {
                 require(R549UpdateTransaction.identity(app){job.ensureActive();control.checkpoint()}==updateIdentity){
                     "R549_UPDATE_INPUTS_CHANGED_PRESERVE_STAGE"
                 }
+                val migrationBefore=if(storageMigration)requireNotNull(R553StorageOptimization.appSize(app)){
+                    "R593_STORAGE_STATS_UNAVAILABLE"
+                }.total else null
                 val candidate=resume ?: create(app)
                 val candidateHome=candidate.checkedHome(app)
+                val migrationReceipt=if(storageMigration){
+                    val receipt=R593StorageReceipt.Record(candidateHome.name,updateIdentity.apk,existing,requireNotNull(migrationBefore))
+                    R593StorageReceipt.publish(candidateHome,receipt)
+                    receipt
+                }else storageReceipt
+                if(migrationReceipt!=null)R593StorageReceipt.requireScope(migrationReceipt,candidateHome.name,
+                    updateIdentity.apk,existingStageIds(app),R549MixedGeneration.read(candidateHome)!=null)
                 var expectedPlan=resumePlan
                 var referencedOwners=resumedRefs
                 if(resume==null){
@@ -618,6 +634,12 @@ internal class R540MigrationStage private constructor(private val home:File) {
                 if(referencedOwners.isNotEmpty())require(candidate.verifyMixed(app,requireNotNull(expectedPlan)){
                     job.ensureActive();control.checkpoint()
                 }==referencedOwners){"R549_MIXED_ROUTE_CHANGED"}
+                if(migrationReceipt!=null){
+                    require(R593StorageReceipt.read(candidateHome)==migrationReceipt)
+                    R593StorageReceipt.requireScope(migrationReceipt,candidateHome.name,updateIdentity.apk,
+                        existingStageIds(app),R549MixedGeneration.read(candidateHome)!=null)
+                    onStep("R593_CLEAN_STORAGE_SCOPE_VERIFIED")
+                }
                 onStep("R549_PREPARATION_JOURNAL_COMPLETE")
                 candidate // not ACTIVE, not a full offline acceptance result
             }
