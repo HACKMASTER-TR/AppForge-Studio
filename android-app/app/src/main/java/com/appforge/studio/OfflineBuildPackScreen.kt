@@ -1755,7 +1755,7 @@ internal object ModuleInstallOperations {
     if(r576FinalConfirm)AlertDialog(onDismissRequest={r576FinalConfirm=false},
         title={Text("Eski iki aday kalıcı olarak silinecek")},
         text={Column{
-            Text("Bu işlem geri alınamaz. Önce R574 ile ayırın, ağlar kapalıyken R567 tam kabulü yeniden çalıştırın, yeni çıktıları cihazda sınayın, R576 önizlemesini yapın ve telefonu yeniden başlatın. Yalnız iki eski aday silinir. Ortak nesneler ve çalışan aday korunur. Kesinti olursa kısmi tasfiye korumalı kalır.")
+            Text("Bu işlem geri alınamaz. Önce R574 ile ayırın, ağlar kapalıyken R567 tam kabulü yeniden çalıştırın, yeni çıktıları cihazda sınayın, R576 önizlemesini yapın ve telefonu yeniden başlatın. Yalnız iki eski aday silinir. Ortak nesneler ve çalışan aday korunur. Kesinti olursa aynı onayla tamamen silinmiş adaylar ve bütünlüğü değişmemiş kalan adaylar için güvenli devam mümkündür. Kısmen silinmiş içerik korumalı kalır.")
             Row{Checkbox(r576RuntimeAttested,{r576RuntimeAttested=it});Text("Yeni çıktıları fiziksel olarak doğruladım ve eski iki adayı kalıcı silmeyi onaylıyorum.")}
         }},
         confirmButton={TextButton(enabled=r576RuntimeAttested && !busy && !preparing,onClick={

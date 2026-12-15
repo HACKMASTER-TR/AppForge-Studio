@@ -134,8 +134,9 @@ internal object R574RetirementHolding {
                 require(R549MixedGeneration.read(keep)==null)
                 val hold=holding(family)
                 val exists=directory(hold)
-                require(!Files.exists(File(family,R576FinalRetirement.INTENT).toPath(),nf) &&
-                    !Files.exists(File(family,R576FinalRetirement.PROGRESS).toPath(),nf)){"R576_RETIREMENT_IN_PROGRESS_OR_FINAL"}
+                val intent=File(family,R576FinalRetirement.INTENT).also{RecoveryPathAnchor.check(it)}
+                require(!Files.exists(File(family,R576FinalRetirement.PROGRESS).toPath(),nf) &&
+                    (restore || !Files.exists(intent.toPath(),nf))){"R576_RETIREMENT_IN_PROGRESS_OR_FINAL"}
                 // Empty directory can be left by a crash before the plan publication.
                 // No rename has occurred until a durable plan exists.
                 if(restore && exists && hold.listFiles()?.isEmpty()==true){
@@ -184,6 +185,14 @@ internal object R574RetirementHolding {
                     progress("R575_VERIFY_"+id)
                     val root=File(if(id in held)hold else family,id)
                     require(R575TreeProof.scan(root,check).sha==p.treeSeals.getValue(id)){"R575_HELD_CONTENT_CHANGED"}
+                }
+                // A preview alone is not a destructive journal. Explicit
+                // restoration invalidates the preview only after full proof.
+                if(restore && Files.exists(intent.toPath(),nf)){
+                    require(Files.isRegularFile(intent.toPath(),nf) && intent.length() in 1..1024)
+                    val approved=R576FinalRetirement.decode(intent.readText(Charsets.UTF_8))
+                    require(approved.plan==planHash(p))
+                    Files.delete(intent.toPath());RuntimeFileClone.sync(family,true)
                 }
                 for(id in remaining(held,restore)){
                     progress((if(restore)"R574_RESTORE_" else "R574_HOLD_")+id)

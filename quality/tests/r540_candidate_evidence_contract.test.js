@@ -723,7 +723,7 @@ test("R562 complete stage bridge preserves prior identities and fixed-fixture ch
  assert.match(u,/r562-complete-recovery-transaction-v1.txt/);
  assert.match(u,/R562_COMPLETE_RECOVERY_IMMUTABLE/);
  assert.match(p,/completeRecoveryActive\(home\)/);
- assert.match(e,/val saved=if\(migrationStage!=null\)R548MatrixCheckpoint.open/);
+ assert.match(e,/val saved=if\(detachedProof!=null\)null else if\(migrationStage!=null\)R548MatrixCheckpoint.open/);
  assert.match(c,/r562-matrix-checkpoint-previous/);
  assert.match(c,/R562_PREVIOUS_CHECKPOINT_PROTECTED/);
  assert.match(j,/R562_COMPILER_TAIL/);
@@ -750,4 +750,14 @@ test('R567 and R568 preserve original acceptance and isolate new archive and che
  assert.match(h,/R567Requalification.existingNamespace/);
  assert.match(h,/R541ArtifactExport.resolve/);
  assert.match(h,/R541ArtifactExport.extractApk/);
+});
+
+
+test('R577 detached full matrix never replays pre-detach checkpoints and recovery is proof-bound',()=>{
+ const e=read('R539DeviceEvidence.kt'), r=read('R576FinalRetirement.kt');
+ assert.match(e,/R574RetirementHolding.detachedProof\(app,::checkOffline\)/);
+ assert.match(e,/R576_FRESH_MATRIX_NO_REPLAY=YES/);
+ assert.match(r,/R577_RECOVERY_PROOF_CHANGED/);
+ assert.match(r,/R575TreeProof.scan\(File\(hold,id\),check\)/);
+ assert.match(r,/R564StorageAudit.historicalUnderMutation/);
 });
