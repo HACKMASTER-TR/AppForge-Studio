@@ -40,6 +40,9 @@ import kotlinx.coroutines.*
             Text("Algılanan derleme yolu: "+p.route)
             Text("Gerekli sağlayıcılar: "+p.providers.joinToString(" → "){it.name})
             p.blocker?.let{Text(it)}
+            if(p.graph.languages.isNotEmpty())Text("Kaynak dilleri: "+p.graph.languages.joinToString(", "))
+            if(p.graph.stages.isNotEmpty())Text("Planlanan görevler: "+p.graph.stages.joinToString(" → "){it.id})
+            if(p.graph.blockers.isNotEmpty())Text("Dil bağlantısı incelemesi gerekiyor: "+p.graph.blockers.joinToString(", "))
             Text("Tek yönetim katmanı • Mevcut izole motor kökleri korunur. Bu plan fiziksel kabul kanıtı değildir.",style=MaterialTheme.typography.bodySmall)
         }
         plan?.let{p->Text("Motor: ${p.engine} • ${p.manifests.size} manifest • ${p.dependencies.size} kilitli kayıt")

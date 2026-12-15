@@ -1,0 +1,3 @@
+# R596 multi-language provider graph
+
+Build a read-only per-project topology over the existing verified Rust WASM/JNI/PyO3/JSI/Windows adapters, Node producer, Android packager and Windows output routes. Report observed source extensions from the bounded existing scanner separately from explicit target bindings. Missing declarations and unsupported combinations are unresolved, not auto-executed. The graph is advisory: existing preflight, Rust source receipts, build consent and actual adapter dispatch stay authoritative. No arbitrary multi-language integration, new ABI, shared physical root or parallel execution is claimed. Windows remains last. R595 cumulative regression and APK CI passed.
