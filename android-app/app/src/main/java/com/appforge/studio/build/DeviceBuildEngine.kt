@@ -89,8 +89,9 @@ object DeviceBuildEngine {
         candidateApproved:Boolean=false
     ): DeviceBuildStart {
         val r522SubmittedNs = System.nanoTime()
-        val effectiveDraft = if(preparationPermit!=null && preparationRoot!=null) draft
-            else draft.copy(allowDependencyDownloads=false)
+        val selectedDraft=R595UnifiedEngine.resolveDraft(draft)
+        val effectiveDraft = if(preparationPermit!=null && preparationRoot!=null) selectedDraft
+            else selectedDraft.copy(allowDependencyDownloads=false)
 
         /*
          * OFFLINE_BUILD_PREFLIGHT_GATE_V1
@@ -123,6 +124,11 @@ object DeviceBuildEngine {
             expoDeadline = if (preparationPermit == null && effectiveSourceEngine(effectiveDraft) == "expo") R521ExpoDeadline(System.nanoTime()) else null)
         state.journal?.stage("worker-queued")
         state.preflight.add("✅ Build cihaz üzerinde çalışacak.")
+        state.preflight.add("AppForge Unified Engine • "+R595UnifiedEngine.effectiveSourceEngine(effectiveDraft))
+        if(preparationPermit==null){
+            val plan=R595UnifiedEngine.plan(effectiveDraft)
+            state.logs.addAll(plan.reportLines())
+        }
         state.preflight.add("✅ Clean Device Build Runtime V3 • Terminal Linux ortamından izole.")
         jobs[id] = state
 
@@ -1236,63 +1242,8 @@ object DeviceBuildEngine {
     }
 
 
-    private fun effectiveSourceEngine(
-        draft: ProjectDraft
-    ): String {
-        val outputs =
-            DeviceBuildCapabilities
-                .requestedOutputs(
-                    draft.buildOutput
-                )
-
-        if (
-            DeviceArtifactKind.WINDOWS_NATIVE_EXE in
-                outputs
-        ) {
-            require(
-                draft.sourceMode ==
-                    SourceMode.LOCAL
-            ) {
-                "Windows Native EXE yalnız yerel C/C++ kaynak projelerinden üretilebilir."
-            }
-
-            val technology =
-                draft.sourceTechnology
-                    .trim()
-                    .lowercase()
-
-            val declaredEngine =
-                draft.sourceBuildEngine
-                    .trim()
-                    .lowercase()
-
-            require(
-                technology in
-                    setOf(
-                        "cpp",
-                        "c",
-                        "cmake"
-                    ) ||
-                    declaredEngine in
-                        setOf(
-                            "android-ndk",
-                            "windows-native"
-                        )
-            ) {
-                "Windows Native EXE için C/C++ CMake projesi gerekli."
-            }
-
-            return "windows-native"
-        }
-
-        return draft
-            .sourceBuildEngine
-            .trim()
-            .lowercase()
-            .ifBlank {
-                "webview-static"
-            }
-    }
+    private fun effectiveSourceEngine(draft:ProjectDraft):String =
+        R595UnifiedEngine.effectiveSourceEngine(draft)
 
 
     private fun requestedOutputs(

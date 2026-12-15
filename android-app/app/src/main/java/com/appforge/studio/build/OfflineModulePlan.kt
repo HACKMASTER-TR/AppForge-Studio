@@ -25,7 +25,10 @@ internal object OfflineModules {
         fun visit(id:OfflineModuleId){if(id in result)return;check(active.add(id)){"Modül bağımlılık döngüsü"};spec(id).dependencies.forEach{visit(it)};active.remove(id);result.add(id)}
         selected.forEach{visit(it)};return result.toList()
     }
-    fun forProject(d:ProjectDraft):OfflineModulePlan {
+    fun forProject(draft:ProjectDraft):OfflineModulePlan {
+        val d=runCatching{R595UnifiedEngine.resolveDraft(draft)}.getOrElse{
+            return OfflineModulePlan(emptyList(),it.message?:"Otomatik proje algılama başarısız")
+        }
         if(d.sourceBuildEngine=="universal-cross-platform" || RustProjectPolicy.hasRust(d)) {
             try { RustProjectPolicy.requirePackageable(d) }
             catch(e:Exception) {

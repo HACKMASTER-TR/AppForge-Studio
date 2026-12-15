@@ -19,9 +19,9 @@ import kotlinx.coroutines.*
     LaunchedEffect(draft,preparing){preparedNodeRust=withContext(Dispatchers.IO){RustProjectPolicy.canPrepareEngineDependencies(draft)}}
     if(RustProjectPolicy.hasRust(draft) && !preparedNodeRust){RustProjectPreparationCard(draft,onPrepared,autoContinue);return}
     var plan by remember(draft){mutableStateOf<ProjectDependencyPlan?>(null)}
-    var enginePlan by remember(draft){mutableStateOf<OfflineModulePlan?>(null)}
+    var enginePlan by remember(draft){mutableStateOf<R595UnifiedEngine.Plan?>(null)}
     LaunchedEffect(draft,preparing){
-        enginePlan=withContext(Dispatchers.IO){runCatching{OfflineModules.forProject(draft)}.getOrNull()}
+        enginePlan=withContext(Dispatchers.IO){runCatching{R595UnifiedEngine.plan(draft)}.getOrNull()}
     }
     var info by remember{mutableStateOf("")};var ready by remember{mutableStateOf(false)}
     var confirmation by remember{mutableStateOf<Boolean?>(null)};var trusted by remember{mutableStateOf(false)}
@@ -36,9 +36,11 @@ import kotlinx.coroutines.*
         Text("Proje bağımlılıklarını hazırla",style=MaterialTheme.typography.titleMedium)
         Text("Araç paketi hazır olması proje cache'i hazır demek değildir.")
         enginePlan?.let{p->
-            Text("Gerekli motorlar: "+p.modules.joinToString(" → "){it.name})
-            p.error?.let{Text(it)}
-            Text("Bu sıra araç bağımlılığıdır; paralel çalıştırma veya fiziksel kabul kanıtı değildir.",style=MaterialTheme.typography.bodySmall)
+            Text(R595UnifiedEngine.NAME,style=MaterialTheme.typography.titleMedium)
+            Text("Algılanan derleme yolu: "+p.route)
+            Text("Gerekli sağlayıcılar: "+p.providers.joinToString(" → "){it.name})
+            p.blocker?.let{Text(it)}
+            Text("Tek yönetim katmanı • Mevcut izole motor kökleri korunur. Bu plan fiziksel kabul kanıtı değildir.",style=MaterialTheme.typography.bodySmall)
         }
         plan?.let{p->Text("Motor: ${p.engine} • ${p.manifests.size} manifest • ${p.dependencies.size} kilitli kayıt")
             Text("İndirme: Boyut bilinmiyor; Maven/npm/SDK alt işlemlerinde doğrulanmış toplam yok.")
