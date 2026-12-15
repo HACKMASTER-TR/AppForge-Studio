@@ -1673,7 +1673,7 @@ internal object ModuleInstallOperations {
                 }){Text("R566 önizlenen karantinayı tasfiye et")}
                 TextButton(enabled=!busy && !preparing,onClick={
                     r540Confirm=false;ModuleInstallOperations.startR566Batch(context,"PARALLEL")
-                }){Text("R583 Node + Rust + Python / PyO3 + Android + Windows — kesintiden devam")}
+                }){Text("R586 Node + Rust + Python + Expo / Android + Windows — kesintiden devam")}
             }
             if(r540Selected==R564StorageAudit.STAGE)TextButton(enabled=!busy && !preparing,onClick={
                 r540Confirm=false;r565CompressConfirm=true

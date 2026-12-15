@@ -403,3 +403,5 @@ jobs:
 # R584 fixed fixture shell interpolation and owned scratch audit exception.
 
 # R585 escape all Rust Windows guest shell prefix references in Kotlin.
+
+# R586 fixed Expo58 Rust JNI and Python-data handoff acceptance fixture.
