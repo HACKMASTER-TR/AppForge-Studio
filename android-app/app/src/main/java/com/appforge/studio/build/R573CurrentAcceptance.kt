@@ -7,7 +7,7 @@ import java.util.zip.ZipFile
 /** Current APK acceptance is distinct from the preserved R563 report.
  * Caller holds the app mutation lease. No device execution is inferred. */
 internal object R573CurrentAcceptance {
-    internal data class Proof(val apk:String,val name:String,val sha:String,val reportSha:String)
+    internal data class Proof(val apk:String,val name:String,val sha:String,val reportSha:String,val detached:String?=null)
     internal fun requireReport(report:String,inputs:Map<String,String>){
         R540BuildEvidenceBinding.requireMatchingDiagnostic(report,R564StorageAudit.STAGE,inputs)
         require(inputs.getValue("STUDIO_APK")!=R564StorageAudit.APK)
@@ -40,6 +40,13 @@ internal object R573CurrentAcceptance {
         val hash=R525Digest.FileHasher().sha(archive,check)
         val reportHash=R525Digest.hex(java.security.MessageDigest.getInstance("SHA-256").digest(report.toByteArray(Charsets.UTF_8)))
         check()
-        return Proof(inputs.getValue("STUDIO_APK"),archive.name,hash,reportHash)
+        val rows=report.lineSequence().filter{it.startsWith("R576_DETACHED_HOLD_SHA256=")}.toList()
+        require(rows.size<=1)
+        val detached=rows.singleOrNull()?.substringAfter('=')?.also{
+            require(it.matches(Regex("[a-f0-9]{64}")) &&
+                report.lineSequence().count{line->line=="R576_FRESH_MATRIX_NO_REPLAY=YES"}==1 &&
+                report.lineSequence().none{line->line.startsWith("R548_MATRIX_REUSED=")})
+        }
+        return Proof(inputs.getValue("STUDIO_APK"),archive.name,hash,reportHash,detached)
     }
 }

@@ -42,7 +42,7 @@ internal object R574RetirementHolding {
         require(held==order.take(held.size).toSet()){"R574_HOLD_ORDER_INVALID"}
         return if(restore)order.take(held.size).asReversed() else order.drop(held.size)
     }
-    private fun holding(family:File)=File(family,HOLD).also{RecoveryPathAnchor.check(it)}
+    internal fun holding(family:File)=File(family,HOLD).also{RecoveryPathAnchor.check(it)}
     internal fun requireNoHold(family:File){
         require(!Files.exists(holding(family).toPath(),nf)){"R574_RESTORE_HELD_CANDIDATES_FIRST"}
     }
@@ -68,7 +68,7 @@ internal object R574RetirementHolding {
         return R525Digest.hex(java.security.MessageDigest.getInstance("SHA-256")
             .digest(rows.joinToString("\n",postfix="\n").toByteArray(Charsets.UTF_8)))
     }
-    private fun read(hold:File):Plan{
+    internal fun read(hold:File):Plan{
         val file=File(hold,PLAN);RecoveryPathAnchor.check(file)
         require(Files.isRegularFile(file.toPath(),nf) && file.length() in 1..4096)
         return decode(file.readText(Charsets.UTF_8))
@@ -85,7 +85,7 @@ internal object R574RetirementHolding {
             require(read(hold)==p)
         }finally{Files.deleteIfExists(temp.toPath())}
     }
-    private fun observed(family:File,hold:File,p:Plan,check:()->Unit):Set<String>{
+    internal fun observed(family:File,hold:File,p:Plan,check:()->Unit):Set<String>{
         require(directory(hold))
         require(hold.listFiles()?.all{it.name==PLAN || it.name in order}==true){"R574_UNKNOWN_HOLD_ENTRY"}
         require(read(hold)==p)
@@ -100,6 +100,23 @@ internal object R574RetirementHolding {
         remaining(held,false)
         return held
     }
+    /** Called under app mutation lease, outside the family lease. The
+     * digest binds the exact detached plan, never a prior matrix. */
+    internal fun detachedProof(app:Context,check:()->Unit):String?{
+        val family=requireNotNull(R540MigrationStage.reopen(app,R564StorageAudit.STAGE).checkedHome(app).parentFile)
+        return RuntimeMutationLock.acquire(family).use{
+            val hold=holding(family)
+            if(!directory(hold))return@use null
+            require(!Files.exists(File(family,R576FinalRetirement.PROGRESS).toPath(),nf)){"R576_PARTIAL_RETIREMENT_PROTECTED"}
+            val p=read(hold)
+            val held=observed(family,hold,p,check)
+            require(held==order.toSet() && R540MigrationStage.existingStageIds(app)==listOf(R564StorageAudit.STAGE)){"R576_FULL_DETACH_REQUIRED"}
+            val prod=R540SelectionStore(family).read();val trial=R540SelectionStore(family,rehearsal=true).read()
+            require(prod.current==null && prod.previous==null && trial.current==null && trial.previous==null && trial.revision==p.revision)
+            planHash(p)
+        }
+    }
+    internal fun planHash(p:Plan)=R525Digest.hex(java.security.MessageDigest.getInstance("SHA-256").digest(encode(p).toByteArray(Charsets.UTF_8)))
     internal fun run(context:Context,restore:Boolean,approved:Boolean,check:()->Unit={},progress:(String)->Unit={}):String{
         require(BuildConfig.DEBUG && approved)
         val app=context.applicationContext
@@ -117,6 +134,8 @@ internal object R574RetirementHolding {
                 require(R549MixedGeneration.read(keep)==null)
                 val hold=holding(family)
                 val exists=directory(hold)
+                require(!Files.exists(File(family,R576FinalRetirement.INTENT).toPath(),nf) &&
+                    !Files.exists(File(family,R576FinalRetirement.PROGRESS).toPath(),nf)){"R576_RETIREMENT_IN_PROGRESS_OR_FINAL"}
                 // Empty directory can be left by a crash before the plan publication.
                 // No rename has occurred until a durable plan exists.
                 if(restore && exists && hold.listFiles()?.isEmpty()==true){

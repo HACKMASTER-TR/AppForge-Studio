@@ -60,6 +60,7 @@ internal object R539DeviceEvidence {
                 val inputs=if(historicalRequalification)R567Requalification.inputs(app,requireNotNull(migrationStage),::checkOffline)
                     else migrationStage?.evidenceInputs(app,::checkOffline)
                 val evidenceHome=if(historicalRequalification)R567Requalification.namespace(app.noBackupFilesDir) else app.noBackupFilesDir
+                val detachedProof=if(historicalRequalification)R574RetirementHolding.detachedProof(app,::checkOffline) else null
                 val results = StringBuilder(if(migrationStage==null) "APPFORGE_R539_OFFLINE_EVIDENCE_V1\n" else "APPFORGE_R540_CANDIDATE_EVIDENCE_V1\n")
                 if(migrationStage!=null){
                     results.appendLine("R540_STAGE="+migrationStage.checkedHome(app).name)
@@ -71,7 +72,8 @@ internal object R539DeviceEvidence {
                 if(historicalRequalification)results.appendLine("R567_SCOPE=NEW_APK_FIXED_FIXTURES_ON_HISTORICAL_ROOTS")
                 // Every full candidate test checkpoints independently of ZIP export.
                 // All roots and the installed Studio APK were freshly verified above.
-                val saved=if(migrationStage!=null)R548MatrixCheckpoint.open(evidenceHome,
+                // Detached acceptance must freshly build every fixture, not replay pre-detach checkpoints.
+                val saved=if(detachedProof!=null)null else if(migrationStage!=null)R548MatrixCheckpoint.open(evidenceHome,
                     requireNotNull(migrationStage).checkedHome(app).name,requireNotNull(inputs),::checkOffline) else null
                 val integrationRoot=if(migrationStage!=null)File(RecoveryPathAnchor.checkedAndroidPath(app.cacheDir),"r541-integration-"+UUID.randomUUID()) else null
                 val export=if(retainArtifacts)R541ArtifactExport(R541ArtifactExport.directory(evidenceHome),requireNotNull(migrationStage).checkedHome(app).name,::checkOffline) else null
@@ -249,6 +251,11 @@ internal object R539DeviceEvidence {
                     results.appendLine("R540_STABLE_CLOSURE=NOT_VERIFIED")
                     results.appendLine("R540_ACTIVATION=NOT_AUTHORIZED")
                     if(historicalRequalification){
+                        if(detachedProof!=null){
+                            require(R574RetirementHolding.detachedProof(app,::checkOffline)==detachedProof)
+                            results.appendLine("R576_DETACHED_HOLD_SHA256="+detachedProof)
+                            results.appendLine("R576_FRESH_MATRIX_NO_REPLAY=YES")
+                        }
                         results.appendLine("R567_HISTORICAL_INPUTS_POSTCHECK=PASS")
                         results.appendLine("R567_ORIGINAL_EVIDENCE_MUTATION=NO")
                         results.appendLine("R567_CURRENT_APK_FIXED_MATRIX="+(if(matrixPassed && integrationPassed)"PASS" else "FAIL"))

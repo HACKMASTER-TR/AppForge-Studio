@@ -673,7 +673,7 @@ internal object ModuleInstallOperations {
     @OptIn(ExperimentalCoroutinesApi::class)
     @Synchronized fun startR566Batch(context:android.content.Context,mode:String){
         if(busy.value || !BuildConfig.DEBUG)return
-        require(mode in setOf("PREVIEW","APPLY","PARALLEL","RETIRE_PREVIEW","RELEASE_REHEARSAL","HOLD_OLD","RESTORE_OLD"))
+        require(mode in setOf("PREVIEW","APPLY","PARALLEL","RETIRE_PREVIEW","RELEASE_REHEARSAL","HOLD_OLD","RESTORE_OLD","FINAL_PREVIEW","FINAL_APPLY"))
         val app=context.applicationContext
         r549GcPreview.value=null
         r540Timing=R540OperationTiming("R566_"+mode,android.os.SystemClock::elapsedRealtime)
@@ -690,6 +690,7 @@ internal object ModuleInstallOperations {
                 val report=when(mode){
                     "PARALLEL"->R566ParallelProbe.run(app,check,progress)
                     "HOLD_OLD","RESTORE_OLD"->R574RetirementHolding.run(app,mode=="RESTORE_OLD",true,check,progress)
+                    "FINAL_PREVIEW","FINAL_APPLY"->R576FinalRetirement.run(app,mode=="FINAL_APPLY",mode=="FINAL_APPLY",check,progress)
                     "RETIRE_PREVIEW","RELEASE_REHEARSAL"->R573RetirementPlan.run(app,mode=="RELEASE_REHEARSAL",mode=="RELEASE_REHEARSAL",check,progress)
                     else->R566QuarantineCleanup.run(app,mode=="APPLY",mode=="APPLY",check,progress)
                 }
@@ -962,6 +963,8 @@ internal object ModuleInstallOperations {
     var r566RetireConfirm by remember{mutableStateOf(false)}
     var r573ReleaseConfirm by remember{mutableStateOf(false)}
     var r574HoldConfirm by remember{mutableStateOf<String?>(null)}
+    var r576FinalConfirm by remember{mutableStateOf(false)}
+    var r576RuntimeAttested by remember{mutableStateOf(false)}
     var r541Retain by rememberSaveable{mutableStateOf(false)}
     var r541History by remember{mutableStateOf<List<String>>(emptyList())}
     var r541HistoryOpen by remember{mutableStateOf(false)}
@@ -1657,6 +1660,12 @@ internal object ModuleInstallOperations {
                     r540Confirm=false;r574HoldConfirm="RESTORE_OLD"
                 }){Text("R574 ayrılan adayları eski yollarına geri getir")}
                 TextButton(enabled=!busy && !preparing,onClick={
+                    r540Confirm=false;ModuleInstallOperations.startR566Batch(context,"FINAL_PREVIEW")
+                }){Text("R576 kalıcı tasfiye — tam kanıt önizlemesi")}
+                TextButton(enabled=!busy && !preparing,onClick={
+                    r540Confirm=false;r576RuntimeAttested=false;r576FinalConfirm=true
+                }){Text("R576 eski iki adayı kalıcı sil")}
+                TextButton(enabled=!busy && !preparing,onClick={
                     r540Confirm=false;ModuleInstallOperations.startR566Batch(context,"PREVIEW")
                 }){Text("R566 yarım kalan karantina tasfiye önizlemesi")}
                 TextButton(enabled=!busy && !preparing,onClick={
@@ -1743,6 +1752,16 @@ internal object ModuleInstallOperations {
                 }
             }
         }},confirmButton={TextButton(onClick={r541HistoryOpen=false}){Text("Kapat")}})
+    if(r576FinalConfirm)AlertDialog(onDismissRequest={r576FinalConfirm=false},
+        title={Text("Eski iki aday kalıcı olarak silinecek")},
+        text={Column{
+            Text("Bu işlem geri alınamaz. Önce R574 ile ayırın, ağlar kapalıyken R567 tam kabulü yeniden çalıştırın, yeni çıktıları cihazda sınayın, R576 önizlemesini yapın ve telefonu yeniden başlatın. Yalnız iki eski aday silinir. Ortak nesneler ve çalışan aday korunur. Kesinti olursa kısmi tasfiye korumalı kalır.")
+            Row{Checkbox(r576RuntimeAttested,{r576RuntimeAttested=it});Text("Yeni çıktıları fiziksel olarak doğruladım ve eski iki adayı kalıcı silmeyi onaylıyorum.")}
+        }},
+        confirmButton={TextButton(enabled=r576RuntimeAttested && !busy && !preparing,onClick={
+            r576FinalConfirm=false;r576RuntimeAttested=false;ModuleInstallOperations.startR566Batch(context,"FINAL_APPLY")
+        }){Text("Kalıcı sil")}},
+        dismissButton={TextButton(onClick={r576FinalConfirm=false}){Text("Vazgeç")}})
     r574HoldConfirm?.let{mode->
         AlertDialog(onDismissRequest={r574HoldConfirm=null},
             title={Text(if(mode=="HOLD_OLD")"Eski iki adayı geri alınabilir ayır" else "Ayrılan adayları geri getir")},
