@@ -65,7 +65,9 @@ internal object R539DeviceEvidence {
                     requireNotNull(inputs).getValue("STUDIO_APK"),R540MigrationStage.existingStageIds(app),
                     R549MixedGeneration.read(migrationStage.checkedHome(app))!=null)
                 val evidenceHome=if(historicalRequalification)R567Requalification.namespace(app.noBackupFilesDir) else app.noBackupFilesDir
-                val detachedProof=if(historicalRequalification)R574RetirementHolding.detachedProof(app,::checkOffline) else null
+                val storageRequalification=historicalRequalification && migrationStage?.checkedHome(app)?.name==R603StorageRetirement.KEEP
+                val detachedProof=if(storageRequalification)R603StorageRetirement.detachedProof(app,::checkOffline)
+                    else if(historicalRequalification)R574RetirementHolding.detachedProof(app,::checkOffline) else null
                 val results = StringBuilder(if(migrationStage==null) "APPFORGE_R539_OFFLINE_EVIDENCE_V1\n" else "APPFORGE_R540_CANDIDATE_EVIDENCE_V1\n")
                 if(migrationStage!=null){
                     results.appendLine("R540_STAGE="+migrationStage.checkedHome(app).name)
@@ -257,9 +259,15 @@ internal object R539DeviceEvidence {
                     results.appendLine("R540_ACTIVATION=NOT_AUTHORIZED")
                     if(historicalRequalification){
                         if(detachedProof!=null){
-                            require(R574RetirementHolding.detachedProof(app,::checkOffline)==detachedProof)
-                            results.appendLine("R576_DETACHED_HOLD_SHA256="+detachedProof)
-                            results.appendLine("R576_FRESH_MATRIX_NO_REPLAY=YES")
+                            if(storageRequalification){
+                                require(R603StorageRetirement.detachedProof(app,::checkOffline)==detachedProof)
+                                results.appendLine("R603_DETACHED_HOLD_SHA256="+detachedProof)
+                                results.appendLine("R603_FRESH_MATRIX_NO_REPLAY=YES")
+                            }else{
+                                require(R574RetirementHolding.detachedProof(app,::checkOffline)==detachedProof)
+                                results.appendLine("R576_DETACHED_HOLD_SHA256="+detachedProof)
+                                results.appendLine("R576_FRESH_MATRIX_NO_REPLAY=YES")
+                            }
                         }
                         results.appendLine("R567_HISTORICAL_INPUTS_POSTCHECK=PASS")
                         results.appendLine("R567_ORIGINAL_EVIDENCE_MUTATION=NO")

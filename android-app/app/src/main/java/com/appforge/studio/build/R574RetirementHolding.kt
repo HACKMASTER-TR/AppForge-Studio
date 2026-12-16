@@ -44,6 +44,7 @@ internal object R574RetirementHolding {
     }
     internal fun holding(family:File)=File(family,HOLD).also{RecoveryPathAnchor.check(it)}
     internal fun requireNoHold(family:File){
+        R603StorageRetirement.requireNoHold(family)
         require(!Files.exists(holding(family).toPath(),nf)){"R574_RESTORE_HELD_CANDIDATES_FIRST"}
     }
     private fun directory(f:File):Boolean{

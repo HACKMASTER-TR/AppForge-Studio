@@ -57,7 +57,7 @@ internal object R566QuarantineCleanup {
         require(!rel.startsWith(".."))
         return q.toPath().resolve(rel).toFile().also{RecoveryPathAnchor.check(it)}
     }
-    private fun receipt(home:File,q:File,owner:OfflineModuleId,check:()->Unit):Pair<File,String>?{
+    internal fun receipt(home:File,q:File,owner:OfflineModuleId,check:()->Unit):Pair<File,String>?{
         val m=marker(home,q,owner)
         if(!Files.isRegularFile(m.toPath(),nf) || m.length() !in 1..8192)return null
         val raw=m.readBytes()

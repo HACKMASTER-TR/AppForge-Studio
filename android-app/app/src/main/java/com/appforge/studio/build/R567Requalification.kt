@@ -31,6 +31,7 @@ internal object R567Requalification {
         return root
     }
     internal fun inputs(app:Context,stage:R540MigrationStage,check:()->Unit):Map<String,String>{
+        if(stage.checkedHome(app).name==R603StorageRetirement.KEEP)return R603StorageRetirement.inputs(app,stage,check)
         var observed:Map<String,String>?=null
         R564StorageAudit.historicalUnderMutation(app,stage.checkedHome(app).name,check,{},onVerified={old,apk->
             observed=currentInputs(old,apk)

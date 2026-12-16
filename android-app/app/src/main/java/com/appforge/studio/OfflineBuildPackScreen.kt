@@ -329,7 +329,7 @@ internal object ModuleInstallOperations {
         if(busy.value || !BuildConfig.DEBUG || !android.os.Build.SUPPORTED_ABIS.contains("arm64-v8a"))return
         val app=context.applicationContext
         require(listOf(integrationOnly,pythonOnly,expoOnly,donorProbe,historicalRequalification).count{it}<=1)
-        require(!historicalRequalification || (stageId==R564StorageAudit.STAGE && retainArtifacts))
+        require(!historicalRequalification || (stageId in setOf(R564StorageAudit.STAGE,R603StorageRetirement.KEEP) && retainArtifacts))
         require(!donorProbe || !retainArtifacts)
         require(!normalPython || pythonOnly)
         val timing=R540OperationTiming(if(integrationOnly)"TARGETED_INTEGRATION" else if(pythonOnly)"TARGETED_PYTHON" else if(expoOnly)"TARGETED_EXPO" else if(donorProbe)"DONOR_PROBE" else if(historicalRequalification)"R567_REQUALIFICATION" else "OFFLINE_MATRIX",android.os.SystemClock::elapsedRealtime)
@@ -676,7 +676,7 @@ internal object ModuleInstallOperations {
     @OptIn(ExperimentalCoroutinesApi::class)
     @Synchronized fun startR566Batch(context:android.content.Context,mode:String){
         if(busy.value || !BuildConfig.DEBUG)return
-        require(mode in setOf("PREVIEW","APPLY","PARALLEL","RETIRE_PREVIEW","RELEASE_REHEARSAL","HOLD_OLD","RESTORE_OLD","RECOVER_LEGACY_HOLD","FINAL_PREVIEW","FINAL_APPLY"))
+        require(mode in setOf("PREVIEW","APPLY","PARALLEL","RETIRE_PREVIEW","RELEASE_REHEARSAL","HOLD_OLD","RESTORE_OLD","RECOVER_LEGACY_HOLD","FINAL_PREVIEW","FINAL_APPLY","R603_HOLD","R603_RESTORE","R603_PREVIEW","R603_APPLY"))
         val app=context.applicationContext
         r549GcPreview.value=null
         r540Timing=R540OperationTiming("R566_"+mode,android.os.SystemClock::elapsedRealtime)
@@ -691,6 +691,7 @@ internal object ModuleInstallOperations {
                 val check={coroutine.ensureActive();downloadControl.checkpoint()}
                 val progress:(String)->Unit={r540Result.value="R566 • "+it}
                 val report=when(mode){
+                    "R603_HOLD","R603_RESTORE","R603_PREVIEW","R603_APPLY"->R603StorageRetirement.run(app,mode.removePrefix("R603_"),true,check,progress)
                     "PARALLEL"->R566ParallelProbe.run(app,check,progress)
                     "HOLD_OLD","RESTORE_OLD","RECOVER_LEGACY_HOLD"->R574RetirementHolding.run(app,mode!="HOLD_OLD",true,check,progress,recoverLegacy=mode=="RECOVER_LEGACY_HOLD")
                     "FINAL_PREVIEW","FINAL_APPLY"->R576FinalRetirement.run(app,mode=="FINAL_APPLY",mode=="FINAL_APPLY",check,progress)
@@ -700,7 +701,7 @@ internal object ModuleInstallOperations {
                 publishR540Report(report)
                 r540Result.value="R566 işlem sonucu raporda"
             }catch(e:CancellationException){
-                publishR540Report("R566_OPERATION=CANCELED\nR566_PARTIAL_RETIREMENT_POSSIBLE="+(mode=="APPLY")+"\nPRODUCTION_ACTIVATION=NO")
+                publishR540Report("R566_OPERATION=CANCELED\nR566_PARTIAL_RETIREMENT_POSSIBLE="+(mode in setOf("APPLY","FINAL_APPLY","R603_APPLY"))+"\nPRODUCTION_ACTIVATION=NO")
             }catch(e:Exception){
                 r540Failure(app,"R566_"+mode,null,e)
             }finally{
@@ -968,6 +969,8 @@ internal object ModuleInstallOperations {
     var r574HoldConfirm by remember{mutableStateOf<String?>(null)}
     var r576FinalConfirm by remember{mutableStateOf(false)}
     var r576RuntimeAttested by remember{mutableStateOf(false)}
+    var r603Confirm by remember{mutableStateOf<String?>(null)}
+    var r603RuntimeAttested by remember{mutableStateOf(false)}
     var r541Retain by rememberSaveable{mutableStateOf(false)}
     var r541History by remember{mutableStateOf<List<String>>(emptyList())}
     var r541HistoryOpen by remember{mutableStateOf(false)}
@@ -1642,6 +1645,24 @@ internal object ModuleInstallOperations {
                 r540Confirm=false
                 ModuleInstallOperations.startR559AcceptanceCheckpoint(context,keep)
             }){Text("6 GB kabul kontrolü — tam matris ve 15 çıktı doğrulaması")}
+            if(r540Selected==R603StorageRetirement.KEEP){
+                TextButton(enabled=!busy && !preparing,onClick={
+                    r540Confirm=false;r603Confirm="R603_HOLD"
+                }){Text("R603 eski aday ve yarım Expo karantinasını geri alınabilir ayır")}
+                TextButton(enabled=!busy && !preparing,onClick={
+                    r540Confirm=false;r603Confirm="R603_RESTORE"
+                }){Text("R603 ayrılan verileri geri getir — silme yok")}
+                TextButton(enabled=!busy && !preparing,onClick={
+                    r540Confirm=false
+                    ModuleInstallOperations.startR540Offline(context,R603StorageRetirement.KEEP,retainArtifacts=true,historicalRequalification=true)
+                }){Text("R603 ağlar kapalı — ayırma sonrası bağımsız tam kabul")}
+                TextButton(enabled=!busy && !preparing,onClick={
+                    r540Confirm=false;ModuleInstallOperations.startR566Batch(context,"R603_PREVIEW")
+                }){Text("R603 kalıcı tasfiye — tam kanıt önizlemesi")}
+                TextButton(enabled=!busy && !preparing,onClick={
+                    r540Confirm=false;r603RuntimeAttested=false;r603Confirm="R603_APPLY"
+                }){Text("R603 eski aday ve yarım Expo karantinasını kalıcı sil")}
+            }
             if(r540Selected==R564StorageAudit.STAGE)TextButton(enabled=!busy && !preparing,onClick={
                 r540Confirm=false
                 ModuleInstallOperations.startR564StorageAudit(context,requireNotNull(r540Selected))
@@ -1758,6 +1779,22 @@ internal object ModuleInstallOperations {
                 }
             }
         }},confirmButton={TextButton(onClick={r541HistoryOpen=false}){Text("Kapat")}})
+    r603Confirm?.let{mode->
+        AlertDialog(onDismissRequest={r603Confirm=null;r603RuntimeAttested=false},
+            title={Text(when(mode){"R603_HOLD"->"R603 geri alınabilir ayırma";"R603_RESTORE"->"R603 özgün konumlara geri getir";else->"R603 kalıcı tasfiye"})},
+            text={Column{
+                Text(when(mode){
+                    "R603_HOLD"->"R602C tarihsel 10/10 ve 15/15 kanıtı, tam kök ve içerik SHA-256 doğrulaması gerekir. Yalnız eski aday ile PREPARING kayıtlı tek Expo karantinası silinmeden ayrılır. Ortak nesneler korunur."
+                    "R603_RESTORE"->"Ayırma sırasında kanıtlanan içerik özgün yollarına geri taşınır. Kalıcı silme başladıysa geri alma engellenir."
+                    else->"Geri alınamaz. R603 ayırma sonrası taze tam kabul ZIP'ini cihazlarda sınayın, R603 önizleme yapın ve telefonu yeniden başlatın. Yalnız doğrulanmış eski aday ve yarım Expo karantinası silinir. Kısmen silinmiş ağaçlar otomatik silinmez."
+                })
+                if(mode=="R603_APPLY")Row{Checkbox(r603RuntimeAttested,{r603RuntimeAttested=it});Text("Yeni ZIP çıktılarının tümünü fiziksel olarak sınadım; eski adayı ve yarım Expo karantinasını kalıcı silmeyi onaylıyorum.")}
+            }},
+            confirmButton={TextButton(enabled=!busy && !preparing && (mode!="R603_APPLY" || r603RuntimeAttested),onClick={
+                r603Confirm=null;r603RuntimeAttested=false;ModuleInstallOperations.startR566Batch(context,mode)
+            }){Text("Onayla ve doğrula")}},
+            dismissButton={TextButton(onClick={r603Confirm=null;r603RuntimeAttested=false}){Text("Vazgeç")}})
+    }
     if(r576FinalConfirm)AlertDialog(onDismissRequest={r576FinalConfirm=false},
         title={Text("Eski iki aday kalıcı olarak silinecek")},
         text={Column{
