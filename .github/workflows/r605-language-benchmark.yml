@@ -1,0 +1,38 @@
+name: R605A language benchmark (research only)
+on:
+  push:
+    branches: [research/r605-language-benchmark]
+    paths:
+      - 'quality/research/r605-language-benchmark/**'
+      - '.github/workflows/r605-language-benchmark.yml'
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    if: github.repository == 'HACKMASTER-TR/AppForge-Studio' && github.ref == 'refs/heads/research/r605-language-benchmark'
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Confirm installed language tools and native libraries
+        shell: bash
+        run: |
+          set -euo pipefail
+          uname -a
+          python3 --version
+          node --version
+          go version
+          rustc --version
+          java -version
+          test -f /usr/include/openssl/evp.h
+          test -f /usr/include/zlib.h
+      - name: Equivalent output smoke tests (all five languages)
+        run: python3 -I quality/research/r605-language-benchmark/bench.py --smoke
+      - name: Full benchmark (five repeated rounds, same workload)
+        run: python3 -I quality/research/r605-language-benchmark/bench.py
