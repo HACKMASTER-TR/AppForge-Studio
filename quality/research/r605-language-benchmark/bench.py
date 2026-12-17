@@ -141,6 +141,10 @@ def java_tools():
 def build(work,selected):
     cmds={};env=dict(os.environ,GOTOOLCHAIN="local",GOPROXY="off",GOSUMDB="off",CGO_ENABLED="0",GOENV="off",GOWORK="off",GOCACHE=str(work/"go-cache"),GOPATH=str(work/"go-path"),GOTMPDIR=str(work/"go-tmp"))
     (work/"go-tmp").mkdir()
+    # Android Go executables may require external linking; use the installed
+    # Termux clang toolchain, never download a Go toolchain or build module.
+    if P.Path("/system/bin/getprop").is_file():
+        env.update(CGO_ENABLED="1",CC=tool("clang"),CXX=tool("clang++"))
     for lang in selected:
         p=work/("Bench.java" if lang=="java" else "bench."+EXT[lang]);p.write_text(SOURCES[lang],encoding="utf-8")
         if lang=="python":cmds[lang]=[sys.executable,str(p)];ver=cmd_version([sys.executable,"--version"])
