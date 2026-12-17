@@ -2,6 +2,7 @@ name: R540 compile and regression (no APK)
 # R547: exact Compose marker, pinned Kotlin CI repositories and HTTP client parent POM mirror.
 # R548: use the same opt-in Central release mirror as the physical APK workflow.
 # R604 compressed shared candidate payload trial; original roots protected.
+# R604B: preserve original unselected-stage guard before owned scratch scope.
 on:
   push:
     branches: [candidate/r539-unified-stable-engines]

@@ -63,8 +63,8 @@ internal object R539DeviceEvidence {
         try {
             checkOffline()
             return BuildModuleUsage.mutationLease().use {
-                try {
                 migrationStage?.requireUnselected(app)
+                try {
                 if(migrationStage!=null){
                     onStage("R549_SCRATCH_RECOVERY")
                     R549ScratchLifecycle.beforeCandidateOperation(app,::checkOffline)
