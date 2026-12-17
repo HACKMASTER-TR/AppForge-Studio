@@ -222,6 +222,26 @@ internal object R603StorageRetirement {
             verify(app,stage,check,{}).also{require(it.getValue("STUDIO_APK")==p.apk);fullyHeld(app,home,family,h,p)}
         }
     }
+    /** Read-only proof for a later APK after R603 retirement completed. The
+     * prior export remains bound to its own APK, never rewritten or replayed. */
+    internal fun completedInputs(app:Context,stage:R540MigrationStage,check:()->Unit):Map<String,String>{
+        val home=stage.checkedHome(app);val family=requireNotNull(home.parentFile)
+        return RuntimeMutationLock.acquire(family).use{
+            requireNoHold(family)
+            val raw=requireNotNull(read(file(family,COMPLETE))){"R604_R603_COMPLETION_REQUIRED"}
+            val split=raw.indexOf("R603_INTENT_V1");require(split>0)
+            val p=decode(raw.substring(0,split));val i=intentDecode(raw.substring(split))
+            require(i.plan==digest(encode(p)))
+            bind(family,p)
+            require(sources(family,home,p).none{exists(it)} && names(home).isEmpty() &&
+                R540MigrationStage.existingStageIds(app)==listOf(KEEP))
+            val current=verify(app,stage,check,{})
+            currentExport(app,current+("STUDIO_APK" to p.apk),p,i,check)
+            require(read(file(family,COMPLETE))==raw)
+            requireNoHold(family)
+            current
+        }
+    }
     internal fun detachedProof(app:Context,check:()->Unit):String{
         val home=R540MigrationStage.reopen(app,KEEP).checkedHome(app)
         val family=requireNotNull(home.parentFile)

@@ -220,7 +220,7 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
         }
     /** Use a disposable independent copy for native probes; never activate it.
      * Both original digest and full clone inventory must match before execution. */
-    internal suspend fun <T> withDiagnosticClone(scratchParent:File,canceled:()->Unit={},sourceFor:(String)->File?={null},candidateSeal:(()->String)?=null,candidateInventory:(()->R540PathStableGeneration.VerifiedInventory)?=null,timing:(String)->Unit={},scratchOwner:((File)->Unit)?=null,action:suspend(File)->T):T {
+    internal suspend fun <T> withDiagnosticClone(scratchParent:File,canceled:()->Unit={},sourceFor:(String)->File?={null},candidateSeal:(()->String)?=null,candidateInventory:(()->R540PathStableGeneration.VerifiedInventory)?=null,timing:(String)->Unit={},scratchOwner:((File)->Unit)?=null,packedCopy:((File,Map<String,Entry>,String)->Unit)?=null,action:suspend(File)->T):T {
         require(candidateSeal==null || candidateInventory==null)
         fun recheckCandidate():String= candidateInventory?.invoke()?.digest ?: requireNotNull(candidateSeal).invoke()
         fun measured(name:String,started:Long){
@@ -253,7 +253,10 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
             try {
                 if(scratchOwner!=null){scratchOwner(outer);registered=true}
                 val copyStart=System.nanoTime()
-                copyTree(active,clone,canceled,availableBytes={scratchParent.usableSpace},probeParent=outer,sourceFor=sourceFor,durable=stableSeal==null,scratchReport={line->runCatching{timing(line)}})
+                if(packedCopy!=null){
+                    packedCopy(clone,before,requireNotNull(stableSeal))
+                    timing("R604_CLONE_SOURCE=COMPRESSED_SHARED_PAYLOAD")
+                }else copyTree(active,clone,canceled,availableBytes={scratchParent.usableSpace},probeParent=outer,sourceFor=sourceFor,durable=stableSeal==null,scratchReport={line->runCatching{timing(line)}})
                 measured("COPY",copyStart)
                 val cloneInventoryStart=System.nanoTime()
                 val requiresRebase=stableSeal!=null && before.keys.any{it.startsWith(".l2s/")}

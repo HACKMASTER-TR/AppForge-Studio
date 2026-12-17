@@ -24,8 +24,8 @@ test('candidate matrix cannot claim activation or use a caller supplied report',
 
 test('R540 fixed project evidence is bound to exact immutable inputs before and after acceptance',()=>{
  const s=read('R539DeviceEvidence.kt');
- assert.match(s,/val inputs=if\(historicalRequalification\)R567Requalification.inputs\(app,requireNotNull\(migrationStage\),::checkOffline\)\s+else migrationStage\?\.evidenceInputs\(app,::checkOffline\)/);
- assert.match(s,/val after=if\(historicalRequalification\)R567Requalification.inputs\(app,migrationStage,::checkOffline\)\s+else migrationStage.evidenceInputs\(app,::checkOffline\)/);
+ assert.match(s,/else if\(historicalRequalification\)R567Requalification.inputs\(app,requireNotNull\(migrationStage\),::checkOffline\)\s+else migrationStage\?\.evidenceInputs\(app,::checkOffline\)/);
+ assert.match(s,/else if\(historicalRequalification\)R567Requalification.inputs\(app,migrationStage,::checkOffline\)\s+else migrationStage.evidenceInputs\(app,::checkOffline\)/);
  assert.match(s,/require\(inputs==after\)/);
  assert.match(s,/R540BuildEvidenceBinding.lines\(after\)/);
  assert.match(s,/R540_STABLE_CLOSURE=NOT_VERIFIED/);
@@ -417,7 +417,7 @@ test('R548 candidate inventory reuse retains independent clone and final seal ch
 
 test('R548 full candidate checkpoint commits only complete rows and still verifies all final inputs',()=>{
  const e=read('R539DeviceEvidence.kt'), m=read('R88ProjectMatrix.kt'), c=read('R548MatrixCheckpoint.kt');
- assert.match(e,/val inputs=if\(historicalRequalification\)R567Requalification.inputs\(app,requireNotNull\(migrationStage\),::checkOffline\)\s+else migrationStage\?\.evidenceInputs\(app,::checkOffline\)[\s\S]*?R548MatrixCheckpoint.open/);
+ assert.match(e,/else if\(historicalRequalification\)R567Requalification.inputs\(app,requireNotNull\(migrationStage\),::checkOffline\)\s+else migrationStage\?\.evidenceInputs\(app,::checkOffline\)[\s\S]*?R548MatrixCheckpoint.open/);
  assert.match(e,/if\(row.startsWith\(id.name\+" PROJECT=PASS "\)\)saved\?\.complete\(id,row\)/);
  assert.match(m,/strictOffline && migrationStage!=null && targets.size==7\)resume\(id\)/);
  assert.match(c,/R540BuildEvidenceBinding.lines\(inputs\)/);
@@ -723,7 +723,7 @@ test("R562 complete stage bridge preserves prior identities and fixed-fixture ch
  assert.match(u,/r562-complete-recovery-transaction-v1.txt/);
  assert.match(u,/R562_COMPLETE_RECOVERY_IMMUTABLE/);
  assert.match(p,/completeRecoveryActive\(home\)/);
- assert.match(e,/val saved=if\(detachedProof!=null\)null else if\(migrationStage!=null\)R548MatrixCheckpoint.open/);
+ assert.match(e,/val saved=if\(detachedProof!=null \|\| packedTrial!=null\)null else if\(migrationStage!=null\)R548MatrixCheckpoint.open/);
  assert.match(c,/r562-matrix-checkpoint-previous/);
  assert.match(c,/R562_PREVIOUS_CHECKPOINT_PROTECTED/);
  assert.match(j,/R562_COMPILER_TAIL/);
@@ -773,4 +773,23 @@ test('R577 detached full matrix never replays pre-detach checkpoints and recover
  assert.match(hold,/R602_LEGACY_EQUIVALENCE=NOT_ESTABLISHED/);
  assert.match(hold,/R602_PERMANENT_RETIREMENT_AUTHORIZED=NO/);
  assert.match(r,/R564StorageAudit.historicalUnderMutation/);
+});
+
+test('R604 packed trial is explicit, fresh, verified, and does not overwrite historical authority',()=>{
+ const e=read('R539DeviceEvidence.kt'), p=read('R604PackedTrial.kt'), c=read('R604PackedPayload.kt'),
+   r=read('R603StorageRetirement.kt'), ui=read('../OfflineBuildPackScreen.kt'), clone=read('RuntimeGenerationStore.kt');
+ assert.match(e,/val inputs=if\(packedTrial!=null\)R603StorageRetirement.completedInputs/);
+ assert.match(e,/val after=if\(packedTrial!=null\)R603StorageRetirement.completedInputs/);
+ assert.match(e,/packedTrial\?\.finish\(matrixPassed && integrationPassed\)/);
+ assert.match(e,/R604_FRESH_MATRIX_NO_REPLAY=YES/);
+ assert.match(p,/R549ScratchLifecycle.register\(app,work\)/);
+ assert.match(p,/R549ScratchLifecycle.removeOwned\(requireNotNull\(cache\),work\)/);
+ assert.match(p,/R604_RAW_ROOT_RETIREMENT=NOT_AUTHORIZED/);
+ assert.match(r,/currentExport\(app,current\+\("STUDIO_APK" to p.apk\),p,i,check\)/);
+ assert.match(c,/R604_PAYLOAD_HASH/);
+ assert.match(c,/R604_PARENT_NOT_DIRECTORY/);
+ assert.match(c,/R604_ARCHIVE_MEMBERS/);
+ assert.match(clone,/packedCopy\(clone,before,requireNotNull\(stableSeal\)\)[\s\S]*?require\(inventory\(clone,canceled\)==before\)/);
+ assert.match(ui,/retainArtifacts=true,packedTrial=true/);
+ assert.match(ui,/if\(r540Evidence.value.isBlank\(\)\)r540Evidence.value=report/);
 });

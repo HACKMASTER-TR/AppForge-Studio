@@ -55,7 +55,8 @@ internal object ModuleInstallOperations {
         if(busy.value || (automatic && recoveredCrashShown))return
         if(automatic && r540PendingClipboard.value!=null)return
         recoveredCrashShown=true
-        r540Evidence.value=report
+        // A diagnostic has its own clipboard delivery; never replace an operation report.
+        if(r540Evidence.value.isBlank())r540Evidence.value=report
         r540PendingClipboard.value=ClipboardReport(clipboardSequence.incrementAndGet(),report)
     }
     internal fun acknowledgeR540Clipboard(item:ClipboardReport){
@@ -325,20 +326,21 @@ internal object ModuleInstallOperations {
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    @Synchronized fun startR540Offline(context:android.content.Context,stageId:String,retainArtifacts:Boolean=false,integrationOnly:Boolean=false,pythonOnly:Boolean=false,expoOnly:Boolean=false,donorProbe:Boolean=false,normalPython:Boolean=false,historicalRequalification:Boolean=false) {
+    @Synchronized fun startR540Offline(context:android.content.Context,stageId:String,retainArtifacts:Boolean=false,integrationOnly:Boolean=false,pythonOnly:Boolean=false,expoOnly:Boolean=false,donorProbe:Boolean=false,normalPython:Boolean=false,historicalRequalification:Boolean=false,packedTrial:Boolean=false) {
         if(busy.value || !BuildConfig.DEBUG || !android.os.Build.SUPPORTED_ABIS.contains("arm64-v8a"))return
         val app=context.applicationContext
-        require(listOf(integrationOnly,pythonOnly,expoOnly,donorProbe,historicalRequalification).count{it}<=1)
+        require(listOf(integrationOnly,pythonOnly,expoOnly,donorProbe,historicalRequalification,packedTrial).count{it}<=1)
         require(!historicalRequalification || (stageId in setOf(R564StorageAudit.STAGE,R603StorageRetirement.KEEP) && retainArtifacts))
+        require(!packedTrial || (stageId==R603StorageRetirement.KEEP && retainArtifacts))
         require(!donorProbe || !retainArtifacts)
         require(!normalPython || pythonOnly)
-        val timing=R540OperationTiming(if(integrationOnly)"TARGETED_INTEGRATION" else if(pythonOnly)"TARGETED_PYTHON" else if(expoOnly)"TARGETED_EXPO" else if(donorProbe)"DONOR_PROBE" else if(historicalRequalification)"R567_REQUALIFICATION" else "OFFLINE_MATRIX",android.os.SystemClock::elapsedRealtime)
+        val timing=R540OperationTiming(if(integrationOnly)"TARGETED_INTEGRATION" else if(pythonOnly)"TARGETED_PYTHON" else if(expoOnly)"TARGETED_EXPO" else if(donorProbe)"DONOR_PROBE" else if(packedTrial)"R604_PACKED_TRIAL" else if(historicalRequalification)"R567_REQUALIFICATION" else "OFFLINE_MATRIX",android.os.SystemClock::elapsedRealtime)
             .trackResources(android.os.SystemClock::uptimeMillis,android.os.Process::getElapsedCpuTime)
         r540Timing=timing
         startedAt.value=android.os.SystemClock.elapsedRealtime()
         timing.step("OFFLINE_SERVICE")
         val token=java.util.UUID.randomUUID().toString()
-        val diagnosticMode=if(donorProbe)"DONOR_PROBE" else if(integrationOnly)"TARGETED_INTEGRATION" else if(pythonOnly)"TARGETED_PYTHON" else if(expoOnly)"TARGETED_EXPO" else if(historicalRequalification)"R567_REQUALIFICATION" else "OFFLINE_MATRIX"
+        val diagnosticMode=if(donorProbe)"DONOR_PROBE" else if(integrationOnly)"TARGETED_INTEGRATION" else if(pythonOnly)"TARGETED_PYTHON" else if(expoOnly)"TARGETED_EXPO" else if(packedTrial)"R604_PACKED_TRIAL" else if(historicalRequalification)"R567_REQUALIFICATION" else "OFFLINE_MATRIX"
         try{R549CrashJournal.begin(app,token,stageId,diagnosticMode)}
         catch(e:Exception){r540Failure(app,"CRASH_JOURNAL_START",null,e,stageId);return}
         installTarget.value=null;completedInstall.value=null;diagnosticOperation.value=null
@@ -381,6 +383,11 @@ internal object ModuleInstallOperations {
                     current=name;timing.step(name);R549CrashJournal.step(app,token,name)
                     r540Result.value="Eski motor uyumluluk testi • "+name
                 },onResult={id,row->partial[id.name]=row},checkpoint={downloadControl.checkpoint()}){done,_->r540OfflineProgress.value=done}
+                else if(packedTrial)R539DeviceEvidence.runPackedCandidate(app,stage,
+                    progress={done,_->r540OfflineProgress.value=done},onStage={name->
+                        current=name;timing.step(name);R549CrashJournal.step(app,token,name)
+                        r540Result.value="Sıkıştırılmış motor denemesi • "+name+" • "+partial.size+"/10"
+                    },onResult={id,row->partial[id.name]=row},checkpoint={downloadControl.checkpoint()})
                 else if(historicalRequalification)R539DeviceEvidence.runHistoricalCandidate(app,stage,
                     progress={done,_->r540OfflineProgress.value=done},onStage={name->
                         current=name;timing.step(name);R549CrashJournal.step(app,token,name)
@@ -1646,6 +1653,10 @@ internal object ModuleInstallOperations {
                 ModuleInstallOperations.startR559AcceptanceCheckpoint(context,keep)
             }){Text("6 GB kabul kontrolü — tam matris ve 15 çıktı doğrulaması")}
             if(r540Selected==R603StorageRetirement.KEEP){
+                TextButton(enabled=!busy && !preparing,onClick={
+                    r540Confirm=false
+                    ModuleInstallOperations.startR540Offline(context,R603StorageRetirement.KEEP,retainArtifacts=true,packedTrial=true)
+                }){Text("R604 ağlar kapalı — sıkıştırılmış ortak motor denemesi (silme yok)")}
                 TextButton(enabled=!busy && !preparing,onClick={
                     r540Confirm=false;r603Confirm="R603_HOLD"
                 }){Text("R603 eski aday ve yarım Expo karantinasını geri alınabilir ayır")}

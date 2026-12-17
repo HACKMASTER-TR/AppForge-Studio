@@ -300,7 +300,7 @@ test('R540 every terminal clipboard report includes monotonic attempt duration a
  const s=readFileSync(new URL('../../android-app/app/src/main/java/com/appforge/studio/OfflineBuildPackScreen.kt',import.meta.url),'utf8');
  assert.match(s,/val report=r540Timing\?\.decorate\(rawReport\)/);
  assert.match(s,/R540OperationTiming\("PREPARATION",android.os.SystemClock::elapsedRealtime\)/);
- assert.match(s,/R540OperationTiming\(if\(integrationOnly\)"TARGETED_INTEGRATION" else if\(pythonOnly\)"TARGETED_PYTHON" else if\(expoOnly\)"TARGETED_EXPO" else if\(donorProbe\)"DONOR_PROBE" else if\(historicalRequalification\)"R567_REQUALIFICATION" else "OFFLINE_MATRIX",android.os.SystemClock::elapsedRealtime\)/);
+ assert.match(s,/R540OperationTiming\(if\(integrationOnly\)"TARGETED_INTEGRATION" else if\(pythonOnly\)"TARGETED_PYTHON" else if\(expoOnly\)"TARGETED_EXPO" else if\(donorProbe\)"DONOR_PROBE" else if\(packedTrial\)"R604_PACKED_TRIAL" else if\(historicalRequalification\)"R567_REQUALIFICATION" else "OFFLINE_MATRIX",android.os.SystemClock::elapsedRealtime\)/);
  assert.match(s,/fun advance\(next:String\)\{timing\.step\(next\);stage=next;r540Result\.value="Aday hazırlığı • "\+next\}/);
  assert.match(s,/onStep=\{advance\(it\)\}/);
  for(const [start,end] of [
@@ -530,7 +530,7 @@ test('R549 tool projection keeps physical seal and original content proof before
  assert.match(p,/store.acceptanceInventory\(canceled\)==before\+plan.entries/);
  assert.doesNotMatch(p,/Files.createLink\(|Files.createSymbolicLink\(/);
  assert.match(m,/generation.verifiedInventory\(canceled\)[\s\S]*?R549ArchiveProjection.verify\(context,generation.root,canceled\)[\s\S]*?R549ToolProjection.verify\(context,generation.root,verified.entries,canceled\)/);
- assert.match(r,/withDiagnosticClone\(scratch,canceled,candidateInventory=candidateInventory,timing=timing,scratchOwner=scratchOwner\)\{clone->[\s\S]*?R549ToolProjection.restoreDisposable\(app,clone,canceled\)[\s\S]*?R549ArchiveProjection.restoreDisposable\(app,clone,canceled\)[\s\S]*?action\(clone,workspace\)/);
+ assert.match(r,/withDiagnosticClone\(scratch,canceled,candidateInventory=candidateInventory,timing=timing,scratchOwner=scratchOwner,packedCopy=packedCopy\)\{clone->[\s\S]*?R549ToolProjection.restoreDisposable\(app,clone,canceled\)[\s\S]*?R549ArchiveProjection.restoreDisposable\(app,clone,canceled\)[\s\S]*?action\(clone,workspace\)/);
 });
 
 test('R549 donor probe is separately timed, offline, and non-promotable',()=>{

@@ -13,7 +13,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 /** Private, explicit diagnostic archive. Only fixed fixture outputs, no rootfs or user projects. */
-internal class R541ArtifactExport(private val root:File,private val stage:String,private val checkpoint:()->Unit={},private val targeted:Boolean=false,private val pythonOnly:Boolean=false,private val expoOnly:Boolean=false):AutoCloseable {
+internal class R541ArtifactExport(private val root:File,private val stage:String,private val checkpoint:()->Unit={},private val targeted:Boolean=false,private val pythonOnly:Boolean=false,private val expoOnly:Boolean=false,private val compressExport:Boolean=false):AutoCloseable {
     private data class Row(val bytes:Long,val sha:String)
     private val rows=linkedMapOf<String,Row>()
     private val attempt=UUID.randomUUID().toString()
@@ -34,7 +34,7 @@ internal class R541ArtifactExport(private val root:File,private val stage:String
         temp=Files.createTempFile(root.toPath(),".r541-",".part").toFile()
         try {
             raw=FileOutputStream(temp)
-            zip=ZipOutputStream(raw).apply{setLevel(0)}
+            zip=ZipOutputStream(raw).apply{setLevel(if(compressExport)6 else 0)}
         }catch(e:Exception){Files.deleteIfExists(temp.toPath());throw e}
     }
     fun add(id:OfflineModuleId,source:File,size:Long,sha:String){

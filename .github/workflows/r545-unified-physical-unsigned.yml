@@ -8,6 +8,7 @@ name: R545 unified v203 physical test candidate (unsigned)
 # R562 explicit complete-stage recovery, durable full-matrix checkpoints and bounded compiler tail.
 # R603: exact R594 retirement, reversible hold, fresh post-hold matrix and protected shared storage.
 # R563 checkpoint preservation regression: independently verify both invalidation keys and bounded historical slot.
+# R604 compressed shared candidate payload trial; original roots protected.
 on:
   push:
     branches: [candidate/r539-unified-stable-engines]

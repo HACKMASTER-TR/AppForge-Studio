@@ -507,7 +507,14 @@ internal object R87PersistentContent {
             var verifiedSeal:String?=null
             val candidateInventory:(()->R540PathStableGeneration.VerifiedInventory)?=migrationStage?.let{stage->{stage.stableInventory(app,id,canceled).also{verifiedSeal=it.digest}}}
             val scratchOwner:((File)->Unit)?=if(migrationStage==null)null else {outer->R549ScratchLifecycle.register(app,outer)}
-            return RuntimeGenerationStore(active).withDiagnosticClone(scratch,canceled,candidateInventory=candidateInventory,timing=timing,scratchOwner=scratchOwner){clone->
+            val trial=kotlinx.coroutines.currentCoroutineContext()[R604PackedTrial]
+            val packedCopy:((File,Map<String,RuntimeGenerationStore.Entry>,String)->Unit)?=trial?.let{session->
+                val stageName=requireNotNull(migrationStage).checkedHome(app).name
+                val callback:(File,Map<String,RuntimeGenerationStore.Entry>,String)->Unit =
+                    {dest,entries,seal->session.materialize(stageName,id,dest,entries,seal,canceled)}
+                callback
+            }
+            return RuntimeGenerationStore(active).withDiagnosticClone(scratch,canceled,candidateInventory=candidateInventory,timing=timing,scratchOwner=scratchOwner,packedCopy=packedCopy){clone->
                 if(migrationStage!=null){
                     val tools=R549ToolProjection.restoreDisposable(app,clone,canceled)
                     timing("R549_TOOL_RESTORE_FILES="+tools.files+" LOGICAL_BYTES="+tools.logicalBytes)
