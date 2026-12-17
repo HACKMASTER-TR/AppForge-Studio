@@ -1,0 +1,44 @@
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+const read=p=>readFileSync(new URL('../../'+p,import.meta.url),'utf8');
+const base='android-app/app/src/main/java/com/appforge/studio/';
+const benchmark=read(base+'build/R605BInventoryBenchmark.kt');
+const bridge=read(base+'build/R605BRust.kt');
+const native=read('native/r605b/src/lib.rs');
+const screen=read(base+'OfflineBuildPackScreen.kt');
+test('R605B preserves the standard seal authority and measures actual eight local roots',()=>{
+  assert.match(benchmark,/BuildModuleUsage\.mutationLease\(\)\.use/);
+  assert.match(benchmark,/RuntimeMutationLock\.acquire\(family\)\.use/);
+  assert.match(benchmark,/stage\.requireUnselected\(app\)/);
+  assert.match(benchmark,/R549MixedGeneration\.read\(home\)==null/);
+  assert.match(benchmark,/stage\.stableInventory\(app,id,check\)/);
+  assert.match(benchmark,/store\.acceptanceInventory\(check\)/);
+  assert.match(benchmark,/R605BRust\.scan\(root,workers,check\)/);
+  assert.match(benchmark,/require\(actual==expected\)/);
+  assert.match(benchmark,/require\(verified\(app,stage,id,check\)==expected\)/);
+  assert.match(benchmark,/owners.size==8/);
+  assert.match(benchmark,/R540SelectionStore\(family\).read\(\)==production/);
+  assert.doesNotMatch(benchmark,/recordEvidence|startR540Offline|deleteRecursively|\.writeBytes\(|\.renameTo\(/);
+});
+test('R605B native scan is anchored, bounded and checks exact UTF-16 order',()=>{
+  assert.match(native,/libc::openat/);
+  assert.match(native,/libc::O_NOFOLLOW/);
+  assert.match(native,/LIMIT: usize = 250_000/);
+  assert.match(native,/a.encode_utf16\(\).cmp\(b.encode_utf16\(\)\)/);
+  assert.match(native,/fs::read_link\(/);
+  assert.match(native,/same\(&before,&f.metadata\(\)\?\)/);
+  assert.doesNotMatch(native,/create_dir|remove_file|File::create|\.write_all\(/);
+  assert.match(bridge,/System.loadLibrary\("appforge_r605b"\)/);
+  assert.match(bridge,/nativeCancel\(\)/);
+});
+test('R605B is an explicit debug foreground diagnostic and keeps automatic report delivery',()=>{
+  const op=screen.slice(screen.indexOf('fun startR605BInventoryBenchmark'),screen.indexOf('fun startR558RetirementReview'));
+  assert.match(op,/!BuildConfig.DEBUG/);
+  assert.match(op,/R540OfflineService.start\(app,token\)/);
+  assert.match(op,/R605BInventoryBenchmark.run\(app,stageId/);
+  assert.match(op,/publishR540Report\(report.toString\(\)\)/);
+  assert.match(op,/APPFORGE_ENGINE_MUTATION=NO USER_DATA_DELETION=NO PRODUCTION_ACTIVATION=NO/);
+  assert.match(screen,/ModuleInstallOperations.startR605BInventoryBenchmark\(context,id\)/);
+  assert.match(screen,/Motor performans testi • Rust \/ JVM/);
+});

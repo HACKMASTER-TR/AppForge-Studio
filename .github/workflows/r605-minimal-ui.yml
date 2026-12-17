@@ -1,4 +1,4 @@
-name: R605 minimal test screen (unsigned candidate)
+name: R605B minimal UI and read-only Rust root benchmark (unsigned candidate)
 # R548 first runtime and clone measurement candidate; production activation remains disabled.
 # Retry: full Central release mirror scoped to physical APK CI; pinned inputs unchanged.
 # R548 durable R2 prefix recovery; final signed-content SHA-256 remains mandatory.
@@ -17,12 +17,17 @@ on:
       - '.github/workflows/r605-minimal-ui.yml'
       - 'android-app/app/src/main/java/com/appforge/studio/OfflineBuildPackScreen.kt'
       - 'quality/tests/r605_minimal_test_ui_contract.test.js'
+      - 'quality/tests/r605b*'
+      - 'quality/tools/r605b*'
+      - 'native/r605b/**'
+      - 'android-app/app/src/main/java/com/appforge/studio/build/R605B*.kt'
+      - 'android-app/app/build.gradle.kts'
   workflow_dispatch:
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: r605-minimal-ui
+  group: r605b-research
   cancel-in-progress: false
 jobs:
   verify:
@@ -37,7 +42,7 @@ jobs:
         with:
           node-version: '22'
       - name: Candidate source contracts
-        run: node --test quality/tests/r540_migration_stage_contract.test.js quality/tests/r540_candidate_evidence_contract.test.js quality/tests/r540_archive_prefetch_contract.test.js quality/tests/r540_admission_contract.test.js quality/tests/v548-r21-isolated-dns-contract.test.js quality/tests/r605_minimal_test_ui_contract.test.js
+        run: node --test quality/tests/r540_migration_stage_contract.test.js quality/tests/r540_candidate_evidence_contract.test.js quality/tests/r540_archive_prefetch_contract.test.js quality/tests/r540_admission_contract.test.js quality/tests/v548-r21-isolated-dns-contract.test.js quality/tests/r605_minimal_test_ui_contract.test.js quality/tests/r605b_real_root_contract.test.js
       - name: Targeted certificate recovery shell regression
         run: |
           sh -n android-app/app/src/main/assets/device-build/apt-snapshot-lock.sh
@@ -70,6 +75,42 @@ jobs:
           set -euo pipefail
           bash quality/tests/r548_pinned_sdk_retry_test.sh
           bash quality/tools/r548_pinned_sdk.sh --build-tools
+      - name: R605B pinned Rust host oracle and Android ARM64 JNI library
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.96.0 --profile minimal --target aarch64-linux-android
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/r605b-target"
+          rustup run 1.96.0 cargo build --locked --release --manifest-path native/r605b/Cargo.toml --bin host
+          python3 quality/tests/r605b_inventory_oracle.py "$CARGO_TARGET_DIR/release/host"
+          toolchain="$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$toolchain/aarch64-linux-android26-clang"
+          rustup run 1.96.0 cargo build --locked --release --target aarch64-linux-android --manifest-path native/r605b/Cargo.toml --lib
+          mkdir -p android-app/app/src/debug/jniLibs/arm64-v8a
+          lib=android-app/app/src/debug/jniLibs/arm64-v8a/libappforge_r605b.so
+          "$toolchain/aarch64-linux-android26-clang" -shared -fPIC -O2 -Wl,-z,max-page-size=16384 -Wl,-z,relro,-z,now -Wl,--no-undefined -Wl,--exclude-libs,ALL -Wl,-soname,libappforge_r605b.so native/r605b/jni.c "$CARGO_TARGET_DIR/aarch64-linux-android/release/libappforge_r605b.a" -ldl -lm -llog -lunwind -o "$lib"
+          "$toolchain/llvm-strip" --strip-unneeded "$lib"
+          for symbol in nativeInventory nativeReset nativeCancel; do
+            "$toolchain/llvm-nm" -D --defined-only "$lib" | grep -F "Java_com_appforge_studio_build_R605BRust_$symbol"
+          done
+          python3 quality/tools/r605b_verify_elf.py "$lib" "$toolchain/llvm-readelf"
+          rustup run 1.96.0 cargo metadata --locked --format-version 1 --manifest-path native/r605b/Cargo.toml > "$RUNNER_TEMP/r605b-metadata.json"
+          python3 - "$RUNNER_TEMP/r605b-metadata.json" <<'PY'
+          import json, pathlib, shutil, sys
+          metadata=json.loads(pathlib.Path(sys.argv[1]).read_text())
+          dest=pathlib.Path("android-app/app/src/debug/assets/r605b-licenses")
+          dest.mkdir(parents=True,exist_ok=True)
+          for p in metadata["packages"]:
+              if not p["source"]: continue
+              source=pathlib.Path(p["manifest_path"]).parent
+              target=dest/(p["name"]+"-"+p["version"])
+              target.mkdir(exist_ok=True)
+              candidates=[x for x in source.iterdir() if x.is_file() and x.name.lower().startswith(("license","copying","notice","copyright"))]
+              assert candidates, "missing license files: "+p["name"]
+              for x in candidates: shutil.copyfile(x,target/x.name)
+          shutil.copyfile("native/r605b/Cargo.lock",dest/"Cargo.lock")
+          print("R605B_CRATE_LICENSE_FILES=PACKAGED")
+          PY
       - name: JDK archive gate parity and negative fixtures
         run: python3 quality/tests/r547_expo_archive_gate_test.py "$ANDROID_HOME/build-tools/36.0.0/zipalign"
       - name: Verify original package and replay exact previously verified Termux inputs
@@ -187,14 +228,15 @@ jobs:
                   assert z.read("assets/r543-ndk30/"+n)==(base/n).read_bytes(),n
           print("R545_APK_EXPO_AND_NDK_INPUTS=PASS")
           PY
+          python3 quality/tools/r605b_verify_elf.py android-app/app/src/debug/jniLibs/arm64-v8a/libappforge_r605b.so "$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" "$APK"
           mkdir -p r545-unified
-          cp "$APK" r545-unified/AppForgeStudio-v203-R605UI-UNSIGNED.apk
+          cp "$APK" r545-unified/AppForgeStudio-v203-R605B-UNSIGNED.apk
           (cd r545-unified && sha256sum *.apk > SHA256SUMS)
           printf 'SOURCE=%s\nPACKAGE=com.appforge.studio\nVERSION_CODE=729\nVERSION_NAME=v203\nAPK_SIGNED=NO\nPHYSICAL_ACCEPTANCE=NOT_RUN\nSOURCE_LICENSE_CLOSURE=NOT_VERIFIED\nPRODUCTION_ACTIVATION=NO\n' "$GITHUB_SHA" > r545-unified/ACCEPTANCE.txt
-          echo R545_UNIFIED_UNSIGNED_APK=PASS_NOT_INSTALLABLE
+          echo R605B_UNIFIED_UNSIGNED_APK=PASS_NOT_INSTALLABLE
       - uses: actions/upload-artifact@v4
         with:
-          name: r605-minimal-ui-v203-unsigned
+          name: r605b-research-v203-unsigned
           path: r545-unified/
           retention-days: 14
           if-no-files-found: error

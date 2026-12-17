@@ -593,6 +593,75 @@ internal object ModuleInstallOperations {
         }
     }
 
+    /** Explicit read-only research; the existing foreground/wake and clipboard route is reused. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Synchronized fun startR605BInventoryBenchmark(context:android.content.Context,stageId:String){
+        if(busy.value || !BuildConfig.DEBUG)return
+        val app=context.applicationContext
+        val token=java.util.UUID.randomUUID().toString()
+        val timing=R540OperationTiming("R605B_REAL_ROOT_BENCHMARK",android.os.SystemClock::elapsedRealtime)
+            .trackResources(android.os.SystemClock::uptimeMillis,android.os.Process::getElapsedCpuTime)
+        r540Timing=timing
+        startedAt.value=android.os.SystemClock.elapsedRealtime()
+        timing.step("R605B_FOREGROUND_SERVICE")
+        try{R549CrashJournal.begin(app,token,stageId,"R605B_REAL_ROOT_BENCHMARK")}
+        catch(e:Exception){r540Failure(app,"R605B_JOURNAL_START",null,e,stageId);return}
+        installTarget.value=null;completedInstall.value=null;diagnosticOperation.value=null
+        activeProgress.value=null;busy.value=true;r540Prefetch.value=true;r540OfflineProgress.value=0
+        r540Result.value="Rust/JVM motor performans testi";r540Evidence.value="";r540PendingClipboard.value=null
+        pauseRequested=false;downloadControl=DownloadControl();stopPending.value=false
+        offlineForegroundToken=null;offlineToken=token;offlineStopReason="UNREPORTED"
+        var current="R605B_FOREGROUND_READY"
+        try{R540OfflineService.start(app,token)}
+        catch(e:RuntimeException){
+            offlineToken=null;busy.value=false;r540Prefetch.value=false;r540OfflineProgress.value=null
+            R549CrashJournal.terminalBestEffort(app,token,"FAIL",e)
+            r540Failure(app,"R605B_FOREGROUND_SERVICE",null,e,stageId);return
+        }
+        job=scope.launch(start=CoroutineStart.ATOMIC){
+            val report=StringBuilder()
+            fun finish(status:String){
+                report.appendLine("R605B="+status)
+                report.appendLine("APPFORGE_ENGINE_MUTATION=NO USER_DATA_DELETION=NO PRODUCTION_ACTIVATION=NO")
+                publishR540Report(report.toString())
+            }
+            try{
+                R549CrashJournal.step(app,token,current)
+                check(withTimeoutOrNull(15_000L){
+                    while(offlineForegroundToken!=token){check(ownsOffline(token));delay(50L)}
+                    true
+                }==true){"R605B_FOREGROUND_READY_TIMEOUT"}
+                val coroutine=currentCoroutineContext()
+                R605BInventoryBenchmark.run(app,stageId,
+                    check={coroutine.ensureActive();downloadControl.checkpoint()},
+                    progress={name,done->
+                        current="R605B_"+name;timing.step(current);R549CrashJournal.step(app,token,current)
+                        r540Result.value="Rust/JVM performans • "+name+" • "+done+"/8"
+                        r540OfflineProgress.value=(done*10/8).coerceIn(0,10)
+                    },log={report.appendLine(it)})
+                R549CrashJournal.terminal(app,token,"PASS")
+                finish("PASS")
+                r540Result.value="Motor performans testi: PASS • 8/8 • Motorlar değişmedi"
+            }catch(e:CancellationException){
+                R549CrashJournal.terminalBestEffort(app,token,"CANCELED",e)
+                report.appendLine("R605B_LAST_STEP="+current)
+                report.appendLine("R605B_ROOT_POSTCHECK=NOT_COMPLETED")
+                finish("CANCELED");r540Result.value="Motor performans testi durduruldu"
+            }catch(e:Exception){
+                R549CrashJournal.terminalBestEffort(app,token,"FAIL",e)
+                R550Diagnostics.failure(e,null)
+                report.appendLine(R540FailureDiagnostic.report(current,null,null,e))
+                report.appendLine("R605B_ROOT_POSTCHECK=NOT_COMPLETED")
+                finish("FAIL");r540Result.value="Motor performans testi: FAIL • "+current
+            }catch(e:Error){
+                R549CrashJournal.terminalBestEffort(app,token,"FATAL",e);throw e
+            }finally{
+                offlineForegroundToken=null;busy.value=false;offlineToken=null
+                activeProgress.value=null;r540Prefetch.value=false;r540OfflineProgress.value=null;stopPending.value=false
+            }
+        }
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     @Synchronized fun startR558RetirementReview(context:android.content.Context,keep:String){
         if(busy.value || !BuildConfig.DEBUG)return
@@ -1600,6 +1669,11 @@ internal object ModuleInstallOperations {
                 r540Confirm=false
                 ModuleInstallOperations.startR553StorageFootprint(context)
             }){Text("Depolamayı ölç")}
+            if(r540Selected!=null)OutlinedButton(enabled=!busy && !preparing,onClick={
+                val id=requireNotNull(r540Selected)
+                r540Confirm=false
+                ModuleInstallOperations.startR605BInventoryBenchmark(context,id)
+            },modifier=Modifier.fillMaxWidth()){Text("Motor performans testi • Rust / JVM")}
             OutlinedButton(enabled=!busy && !preparing,onClick={r605TestSection=if(r605TestSection=="targeted")"" else "targeted"},modifier=Modifier.fillMaxWidth()){
                 Text("Hedefli ve gelişmiş testler "+if(r605TestSection=="targeted")"−" else "+")
             }

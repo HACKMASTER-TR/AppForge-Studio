@@ -1,0 +1,198 @@
+//! Read-only R605B inventory probe; not a production seal or execution authority.
+use sha2::{Digest, Sha256};
+use std::{
+    ffi::CString,
+    fs::{self, File, Metadata, OpenOptions},
+    io::{self, Read},
+    os::unix::{ffi::OsStrExt, fs::{MetadataExt, OpenOptionsExt}, io::{AsRawFd, FromRawFd}},
+    path::{Component, Path, PathBuf},
+    sync::atomic::{AtomicBool, Ordering},
+};
+
+const LIMIT: usize = 250_000;
+static CANCELED: AtomicBool = AtomicBool::new(false);
+fn invalid() -> io::Error { io::Error::new(io::ErrorKind::InvalidData, "inventory rejected") }
+fn checkpoint() -> io::Result<()> {
+    if CANCELED.load(Ordering::Acquire) { Err(io::Error::new(io::ErrorKind::Interrupted, "canceled")) } else { Ok(()) }
+}
+fn cstring(path: &Path) -> io::Result<CString> {
+    CString::new(path.as_os_str().as_bytes()).map_err(|_| invalid())
+}
+fn fd_path(fd: &File) -> PathBuf { PathBuf::from(format!("/proc/self/fd/{}", fd.as_raw_fd())) }
+
+// All intermediate directory components are opened without following links.
+// The root is admitted by the Kotlin candidate/path validator and held by FD.
+fn open_dir(root: &File, path: &Path) -> io::Result<File> {
+    let mut fd = root.try_clone()?;
+    for part in path.components() {
+        checkpoint()?;
+        let Component::Normal(name) = part else { return Err(invalid()); };
+        let name = CString::new(name.as_bytes()).map_err(|_| invalid())?;
+        let next = unsafe {
+            libc::openat(fd.as_raw_fd(), name.as_ptr(),
+                libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC)
+        };
+        if next < 0 { return Err(io::Error::last_os_error()); }
+        fd = unsafe { File::from_raw_fd(next) };
+    }
+    Ok(fd)
+}
+
+fn same(a: &Metadata, b: &Metadata) -> bool {
+    a.dev() == b.dev() && a.ino() == b.ino() && a.mode() == b.mode() &&
+    a.len() == b.len() && a.mtime() == b.mtime() && a.mtime_nsec() == b.mtime_nsec() &&
+    a.ctime() == b.ctime() && a.ctime_nsec() == b.ctime_nsec()
+}
+fn executable(path: &Path) -> io::Result<bool> {
+    let p = cstring(path)?;
+    // POSIX real-UID access check mirrors Files.isExecutable, including noexec.
+    Ok(unsafe { libc::access(p.as_ptr(), libc::X_OK) } == 0)
+}
+fn permissions(mode: u32) -> String {
+    [(0o010,"GROUP_EXECUTE"),(0o040,"GROUP_READ"),(0o020,"GROUP_WRITE"),
+     (0o001,"OTHERS_EXECUTE"),(0o004,"OTHERS_READ"),(0o002,"OTHERS_WRITE"),
+     (0o100,"OWNER_EXECUTE"),(0o400,"OWNER_READ"),(0o200,"OWNER_WRITE")]
+        .into_iter().filter_map(|(bit,n)| if mode & bit != 0 { Some(n) } else { None })
+        .collect::<Vec<_>>().join(",")
+}
+fn hex(bytes: &[u8]) -> String {
+    const HEX:&[u8;16]=b"0123456789abcdef";
+    let mut out=String::with_capacity(bytes.len()*2);
+    for &b in bytes { out.push(HEX[(b>>4) as usize] as char); out.push(HEX[(b&15) as usize] as char); }
+    out
+}
+fn collect(root: &File) -> io::Result<Vec<String>> {
+    let mut paths = vec![String::new()];
+    let mut pending = vec![PathBuf::new()];
+    while let Some(dir) = pending.pop() {
+        checkpoint()?;
+        let fd = open_dir(root, &dir)?;
+        for child in fs::read_dir(fd_path(&fd))? {
+            checkpoint()?;
+            let child = child?;
+            if paths.len() >= LIMIT { return Err(invalid()); }
+            let name = child.file_name();
+            let relative = dir.join(name);
+            let key = relative.to_str().ok_or_else(invalid)?.to_owned();
+            let kind = child.file_type()?;
+            if kind.is_dir() { pending.push(relative); }
+            else if !kind.is_file() && !kind.is_symlink() { return Err(invalid()); }
+            paths.push(key);
+        }
+    }
+    // Java/Kotlin String ordering is UTF-16 code-unit order, not UTF-8 byte order.
+    paths.sort_unstable_by(|a,b| a.encode_utf16().cmp(b.encode_utf16()));
+    Ok(paths)
+}
+
+fn inspect(root: &File, paths: &[String]) -> io::Result<Vec<(String,u64)>> {
+    let mut out = Vec::with_capacity(paths.len());
+    let mut cached: Option<(PathBuf,File)> = None;
+    let mut buffer = vec![0u8; 65_536];
+    for relative in paths {
+        checkpoint()?;
+        let rel = Path::new(relative);
+        let full = if relative.is_empty() { fd_path(root).join(".") } else {
+            let parent = rel.parent().ok_or_else(invalid)?;
+            if cached.as_ref().map(|p|p.0.as_path()) != Some(parent) {
+                cached = Some((parent.to_path_buf(),open_dir(root,parent)?));
+            }
+            fd_path(&cached.as_ref().ok_or_else(invalid)?.1).join(rel.file_name().ok_or_else(invalid)?)
+        };
+        let before = fs::symlink_metadata(&full)?;
+        let kind = before.file_type();
+        let (ty,size,digest,exec,perm) = if kind.is_symlink() {
+            let target = fs::read_link(&full)?;
+            ("link",0,target.to_str().ok_or_else(invalid)?.to_owned(),false,String::new())
+        } else if kind.is_dir() {
+            ("directory",0,String::new(),executable(&full)?,permissions(before.mode()))
+        } else if kind.is_file() {
+            let mut f = OpenOptions::new().read(true)
+                .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC | libc::O_NONBLOCK).open(&full)?;
+            let opened=f.metadata()?;
+            if !opened.is_file() || !same(&before,&opened) { return Err(invalid()); }
+            let mut hash=Sha256::new();
+            let mut bytes=0u64;
+            loop {
+                checkpoint()?;
+                let n=match f.read(&mut buffer) {
+                    Err(e) if e.kind()==io::ErrorKind::Interrupted => continue,
+                    other=>other?,
+                };
+                if n==0 { break; }
+                bytes=bytes.checked_add(n as u64).ok_or_else(invalid)?;
+                hash.update(&buffer[..n]);
+            }
+            if bytes!=before.len() || !same(&before,&f.metadata()?) { return Err(invalid()); }
+            ("file",bytes,hex(&hash.finalize()),executable(&full)?,permissions(before.mode()))
+        } else { return Err(invalid()); };
+        if !same(&before,&fs::symlink_metadata(&full)?) { return Err(invalid()); }
+        // Exact existing RuntimeGenerationStore.Entry.toString() representation.
+        let row=format!("{relative}\tEntry(kind={ty}, size={size}, digest={digest}, executable={exec}, permissions={perm})");
+        out.push((row,size));
+    }
+    Ok(out)
+}
+pub fn inventory(root: &Path, workers: usize) -> io::Result<String> {
+    if !matches!(workers,1|4|8) || !root.is_absolute() { return Err(invalid()); }
+    checkpoint()?;
+    let fd=OpenOptions::new().read(true).custom_flags(libc::O_DIRECTORY|libc::O_NOFOLLOW|libc::O_CLOEXEC).open(root)?;
+    let identity=fd.metadata()?;
+    let paths=collect(&fd)?;
+    let count=paths.len();
+    let chunk=(count+workers-1)/workers;
+    let rows=std::thread::scope(|scope| {
+        let mut handles=Vec::new();
+        for part in paths.chunks(chunk) {
+            let fd=&fd;
+            handles.push(scope.spawn(move || inspect(fd,part)));
+        }
+        let mut result=Vec::new();
+        let mut failure=None;
+        for h in handles {
+            match h.join() {
+                Ok(Ok(rows))=>result.push(rows),
+                Ok(Err(e))=>{if failure.is_none(){failure=Some(e);}},
+                Err(_)=>{if failure.is_none(){failure=Some(invalid());}},
+            }
+        }
+        if let Some(e)=failure { Err(e) } else { Ok(result) }
+    })?;
+    let mut hash=Sha256::new();
+    let mut first=true;
+    let mut total=0u64;
+    let mut checked=0usize;
+    for (row,size) in rows.into_iter().flatten() {
+        checkpoint()?;
+        if !first { hash.update(b"\n"); }
+        first=false;
+        hash.update(row.as_bytes());
+        checked+=1;
+        total=total.checked_add(size).ok_or_else(invalid)?;
+    }
+    if checked!=count || !same(&identity,&fd.metadata()?) || !same(&identity,&fs::symlink_metadata(root)?) {
+        return Err(invalid());
+    }
+    Ok(format!("OK {} {count} {total}",hex(&hash.finalize())))
+}
+
+#[no_mangle]
+pub extern "C" fn r605b_reset() { CANCELED.store(false,Ordering::Release); }
+#[no_mangle]
+pub extern "C" fn r605b_cancel() { CANCELED.store(true,Ordering::Release); }
+#[no_mangle]
+pub unsafe extern "C" fn r605b_scan(root: *const u8, len: usize, workers: u32, out: *mut u8, capacity: usize) -> i32 {
+    if root.is_null() || out.is_null() || len==0 || len>4096 || capacity<160 { return 1; }
+    let result=std::panic::catch_unwind(|| {
+        let bytes=unsafe { std::slice::from_raw_parts(root,len) };
+        let path=std::str::from_utf8(bytes).map_err(|_|invalid())?;
+        inventory(Path::new(path),workers as usize)
+    });
+    match result {
+        Ok(Ok(value)) if value.len()+1 <= capacity => {
+            unsafe { std::ptr::copy_nonoverlapping(value.as_ptr(),out,value.len()); *out.add(value.len())=0; }
+            0
+        }
+        _=>1
+    }
+}

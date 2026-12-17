@@ -1165,6 +1165,8 @@ android {
             useLegacyPackaging = true
             keepDebugSymbols += "**/libproroot*.so"
             keepDebugSymbols += "**/libtermux-*.so"
+            // R605B CI strips the diagnostic library once; preserve its verified packaged bytes.
+            keepDebugSymbols += "**/libappforge_r605b.so"
         }
 
         resources {
