@@ -959,6 +959,9 @@ internal object ModuleInstallOperations {
         }
     }
     var r540Confirm by remember{mutableStateOf(false)}
+    // R605 UI: expanded sections are presentation state only, never readiness or authorization.
+    var r605TestSection by remember{mutableStateOf("")}
+    var r605ReportOpen by remember{mutableStateOf(false)}
     var r540Stages by remember{mutableStateOf<List<String>>(emptyList())}
     var r547StageLabels by remember{mutableStateOf<Map<String,String>>(emptyMap())}
     var r540Selected by remember{mutableStateOf<String?>(null)}
@@ -1561,9 +1564,10 @@ internal object ModuleInstallOperations {
         text={WindowsModuleSmokeCard()},
         confirmButton={TextButton(onClick={windowsTestDialog=false}){Text("Kapat")}})
     if(r540Confirm)AlertDialog(onDismissRequest={r540Confirm=false},
-        title={Text("R540 birleşik aday")},
-        text={Column(Modifier.heightIn(max=400.dp).verticalScroll(rememberScrollState())) {
-            Text("Yalnız tanılama: eksik imzalı/sabit paketler ve kilitli proje bağımlılıkları hazırlanır. Mobil veri kullanılabilir; mevcut motorlar etkin kalır.")
+        title={Text("Motor testleri")},
+        text={Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+            if(r540Stages.isEmpty())Text("Henüz test edilecek aday yok. Kurulum bölümünden hazırlayın.")
+            else Text("Test edilecek adayı seçin.")
             for(id in r540Stages)Row(verticalAlignment=Alignment.CenterVertically) {
                 RadioButton(selected=r540Selected==id,onClick={r540Selected=id;r540Fresh=false;r557StorageMigration=false})
                 Column(Modifier.weight(1f)){
@@ -1571,169 +1575,213 @@ internal object ModuleInstallOperations {
                     Text(r547StageLabels[id].orEmpty(),style=MaterialTheme.typography.labelSmall)
                 }
             }
-            if(r540Stages.isNotEmpty())Row(verticalAlignment=Alignment.CenterVertically) {
-                RadioButton(selected=r540Fresh,onClick={r540Fresh=true;r540Selected=null})
-                Text("Eski adayları koru, yeni aday oluştur")
-            }
-            if(r540Fresh && (r540Stages.size==2 || r540Stages==listOf(R564StorageAudit.STAGE)))Row(verticalAlignment=Alignment.CenterVertically){
-                Checkbox(r557StorageMigration,{r557StorageMigration=it})
-                Text(if(r540Stages.size==1)"R578 ortak depo geçişi: eski iki adayın tamamlanmış tasfiye kaydı gerekir. Korunan adayın yanında sıfırdan, bağışçı kökü kullanmadan yeni aday oluştur. Geçici alan artar." else "R557 ortak depo geçişi: iki eski adayı koru, yeterli alan varsa tek ek aday oluştur. Geçici alan artar; silme ve etkinleştirme yok.")
-            }
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                Checkbox(r540SdkConsent,{r540SdkConsent=it});Text("Android SDK lisansını kabul ediyorum")
-            }
-            if(r540Selected!=null)Row(verticalAlignment=Alignment.CenterVertically) {
-                Checkbox(r545RetryExpo,{r545RetryExpo=it})
-                Text("R562: Mevcut aday kimliğini güvenli doğrula; yarım kalan motorları silmeden ayır, yalnız eksikleri hazırla.")
-            }
             if(r540Selected!=null)Row(verticalAlignment=Alignment.CenterVertically) {
                 Checkbox(r541Retain,{r541Retain=it})
                 Text("15 doğrulanmış test çıktısını ZIP olarak sakla")
             }
-            if(r540Selected!=null)TextButton(enabled=!busy && !preparing,onClick={
+            if(r540Selected!=null)Text("Kabul testlerinden önce ağları kapatın.",style=MaterialTheme.typography.bodySmall)
+            if(r540Selected!=null)Button(modifier=Modifier.fillMaxWidth(),enabled=!busy && !preparing,onClick={
                 val id=requireNotNull(r540Selected)
                 r540Confirm=false
                 ModuleInstallOperations.startR540Offline(context,id,r541Retain)
-            }){Text("Ağlar kapalı — çevrimdışı kabul")}
-            if(r540Selected!=null)TextButton(enabled=!busy && !preparing,onClick={
-                val id=requireNotNull(r540Selected)
-                r540Confirm=false
-                ModuleInstallOperations.startR540Offline(context,id,retainArtifacts=true,integrationOnly=true)
-            }){Text("Ağlar kapalı — yalnız Node/JNI testi")}
-            if(r540Selected!=null)TextButton(enabled=!busy && !preparing,onClick={
-                val id=requireNotNull(r540Selected)
-                r540Confirm=false
-                ModuleInstallOperations.startR540Offline(context,id,retainArtifacts=true,pythonOnly=true)
-            }){Text("Ağlar kapalı — yalnız Python testi")}
-            if(r540Selected!=null)TextButton(enabled=!busy && !preparing,onClick={
-                val id=requireNotNull(r540Selected)
-                r540Confirm=false
-                ModuleInstallOperations.startR540Offline(context,id,retainArtifacts=true,pythonOnly=true,normalPython=true)
-            }){Text("Ağlar kapalı — normal Python uygulaması (R553)")}
-            if(r540Selected!=null)TextButton(enabled=!busy && !preparing,onClick={
-                val id=requireNotNull(r540Selected)
-                r540Confirm=false
-                ModuleInstallOperations.startR540Offline(context,id,expoOnly=true)
-            }){Text("Ağlar kapalı — yalnız Expo testi")}
-            if(r540Selected!=null)TextButton(enabled=!busy && !preparing,onClick={
-                val id=requireNotNull(r540Selected)
-                r540Confirm=false
-                ModuleInstallOperations.startR540Offline(context,id,donorProbe=true)
-            }){Text("Ağlar kapalı — eski motor uyumluluğunu test et")}
-            if(r540Selected!=null)TextButton(enabled=!busy && !preparing,onClick={
-                val id=requireNotNull(r540Selected)
-                r540Confirm=false
-                ModuleInstallOperations.startR549SelectionRehearsal(context,id)
-            }){Text("Atomik geçiş ve geri alma provası — üretim değişmez")}
-            if(r540Selected!=null)TextButton(enabled=!busy && !preparing,onClick={
-                val id=requireNotNull(r540Selected)
-                r540Confirm=false
-                ModuleInstallOperations.startR553FrozenEngineReview(context,id)
-            }){Text("Sabit motor uyumluluk ön incelemesi — kurulum yok")}
-            TextButton(enabled=!busy && !preparing && r540Stages.isNotEmpty(),onClick={
-                r540Confirm=false
-                ModuleInstallOperations.startR549ObjectReview(context)
-            }){Text("Referans kontrollü depolama denetimi — silme yok")}
-            TextButton(enabled=!busy && !preparing,onClick={
-                r540Confirm=false
-                ModuleInstallOperations.startR553StorageFootprint(context)
-            }){Text("Hızlı depolama ölçümü — hash ve silme yok")}
-            TextButton(enabled=!busy && !preparing && r540Stages.isNotEmpty(),onClick={
-                r540Confirm=false
-                ModuleInstallOperations.startR555SharedEnginePlan(context)
-            }){Text("Ortak motor dosyaları — SHA-256 paylaşım planı")}
-            if(r540Selected!=null)TextButton(enabled=!busy && !preparing,onClick={
-                val keep=requireNotNull(r540Selected)
-                r540Confirm=false
-                ModuleInstallOperations.startR558RetirementReview(context,keep)
-            }){Text("Eski aday ve karantina tasfiye incelemesi — silme yok")}
-            if(r540Selected!=null)TextButton(enabled=!busy && !preparing,onClick={
-                val keep=requireNotNull(r540Selected)
-                r540Confirm=false
-                ModuleInstallOperations.startR559AcceptanceCheckpoint(context,keep)
-            }){Text("6 GB kabul kontrolü — tam matris ve 15 çıktı doğrulaması")}
+            }){Text("Tam çevrimdışı test")}
             if(r540Selected==R603StorageRetirement.KEEP){
                 TextButton(enabled=!busy && !preparing,onClick={
                     r540Confirm=false
-                    ModuleInstallOperations.startR540Offline(context,R603StorageRetirement.KEEP,retainArtifacts=true,packedTrial=true)
-                }){Text("R604 ağlar kapalı — sıkıştırılmış ortak motor denemesi (silme yok)")}
-                TextButton(enabled=!busy && !preparing,onClick={
-                    r540Confirm=false;r603Confirm="R603_HOLD"
-                }){Text("R603 eski aday ve yarım Expo karantinasını geri alınabilir ayır")}
-                TextButton(enabled=!busy && !preparing,onClick={
-                    r540Confirm=false;r603Confirm="R603_RESTORE"
-                }){Text("R603 ayrılan verileri geri getir — silme yok")}
-                TextButton(enabled=!busy && !preparing,onClick={
-                    r540Confirm=false
                     ModuleInstallOperations.startR540Offline(context,R603StorageRetirement.KEEP,retainArtifacts=true,historicalRequalification=true)
-                }){Text("R603 ağlar kapalı — ayırma sonrası bağımsız tam kabul")}
-                TextButton(enabled=!busy && !preparing,onClick={
-                    r540Confirm=false;ModuleInstallOperations.startR566Batch(context,"R603_PREVIEW")
-                }){Text("R603 kalıcı tasfiye — tam kanıt önizlemesi")}
-                TextButton(enabled=!busy && !preparing,onClick={
-                    r540Confirm=false;r603RuntimeAttested=false;r603Confirm="R603_APPLY"
-                }){Text("R603 eski aday ve yarım Expo karantinasını kalıcı sil")}
+                }){Text("Yeni APK ile bağımsız tam kabul")}
             }
-            if(r540Selected==R564StorageAudit.STAGE)TextButton(enabled=!busy && !preparing,onClick={
-                r540Confirm=false
-                ModuleInstallOperations.startR564StorageAudit(context,requireNotNull(r540Selected))
-            }){Text("R564 birleşik depolama geçiş denetimi — silme yok")}
             if(r540Selected==R564StorageAudit.STAGE){
                 TextButton(enabled=!busy && !preparing,onClick={
                     r540Confirm=false;ModuleInstallOperations.startR540Offline(context,R564StorageAudit.STAGE,retainArtifacts=true,historicalRequalification=true)
-                }){Text("R567 ağlar kapalı — yeni APK bağımsız tam kabul")}
-                TextButton(enabled=!busy && !preparing,onClick={
-                    r540Confirm=false;ModuleInstallOperations.startR566Batch(context,"RETIRE_PREVIEW")
-                }){Text("R573 eski iki aday — tasfiye sırası önizlemesi")}
-                TextButton(enabled=!busy && !preparing,onClick={
-                    r540Confirm=false;r573ReleaseConfirm=true
-                }){Text("R573 eski prova referansını arşivle ve bırak")}
-                TextButton(enabled=!busy && !preparing,onClick={
-                    r540Confirm=false;r574HoldConfirm="HOLD_OLD"
-                }){Text("R574 eski iki adayı geri alınabilir olarak ayır")}
-                TextButton(enabled=!busy && !preparing,onClick={
-                    r540Confirm=false;r574HoldConfirm="RESTORE_OLD"
-                }){Text("R574 ayrılan adayları eski yollarına geri getir")}
-                TextButton(enabled=!busy && !preparing,onClick={
-                    r540Confirm=false;r574HoldConfirm="RECOVER_LEGACY_HOLD"
-                }){Text("R602 yarım kalan eski ayırmayı geri al — silme yok")}
-                TextButton(enabled=!busy && !preparing,onClick={
-                    r540Confirm=false;ModuleInstallOperations.startR566Batch(context,"FINAL_PREVIEW")
-                }){Text("R576 kalıcı tasfiye — tam kanıt önizlemesi")}
-                TextButton(enabled=!busy && !preparing,onClick={
-                    r540Confirm=false;r576RuntimeAttested=false;r576FinalConfirm=true
-                }){Text("R576 eski iki adayı kalıcı sil")}
-                TextButton(enabled=!busy && !preparing,onClick={
-                    r540Confirm=false;ModuleInstallOperations.startR566Batch(context,"PREVIEW")
-                }){Text("R566 yarım kalan karantina tasfiye önizlemesi")}
-                TextButton(enabled=!busy && !preparing,onClick={
-                    r540Confirm=false;r566RetireConfirm=true
-                }){Text("R566 önizlenen karantinayı tasfiye et")}
-                TextButton(enabled=!busy && !preparing,onClick={
-                    r540Confirm=false;ModuleInstallOperations.startR566Batch(context,"PARALLEL")
-                }){Text("R586 Node + Rust + Python + Expo / Android + Windows — kesintiden devam")}
+                }){Text("Yeni APK ile bağımsız tam kabul")}
             }
-            if(r540Selected==R564StorageAudit.STAGE)TextButton(enabled=!busy && !preparing,onClick={
-                r540Confirm=false;r565CompressConfirm=true
-            }){Text("R565 R563 kanıtı korumalı sıkıştırma")}
             TextButton(enabled=!busy && !preparing,onClick={
                 r540Confirm=false
-                ModuleInstallOperations.startR553VerityProbe(context)
-            }){Text("Çekirdek dosya koruma testi — fs-verity")}
-            TextButton(enabled=!busy && !preparing && r540Stages.isNotEmpty(),onClick={
-                r540Confirm=false;r553CompressConfirm=true
-            }){Text("6 GB hedefi — doğrulanmış ortak nesneleri sıkıştır")}
-            val gc=r549GcPreview
-            if(gc!=null && gc.plan.candidates.isNotEmpty())TextButton(enabled=!busy && !preparing,onClick={
-                r540Confirm=false;r549GcConfirm=gc
-            }){Text("Denetlenen "+gc.plan.candidates.size+" nesneyi temizle")}
+                ModuleInstallOperations.startR553StorageFootprint(context)
+            }){Text("Depolamayı ölç")}
+            OutlinedButton(enabled=!busy && !preparing,onClick={r605TestSection=if(r605TestSection=="targeted")"" else "targeted"},modifier=Modifier.fillMaxWidth()){
+                Text("Hedefli ve gelişmiş testler "+if(r605TestSection=="targeted")"−" else "+")
+            }
+            if(r605TestSection=="targeted")Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                if(r540Selected!=null)TextButton(enabled=!busy && !preparing,onClick={
+                    val id=requireNotNull(r540Selected)
+                    r540Confirm=false
+                    ModuleInstallOperations.startR540Offline(context,id,retainArtifacts=true,integrationOnly=true)
+                }){Text("Ağlar kapalı — yalnız Node/JNI testi")}
+                if(r540Selected!=null)TextButton(enabled=!busy && !preparing,onClick={
+                    val id=requireNotNull(r540Selected)
+                    r540Confirm=false
+                    ModuleInstallOperations.startR540Offline(context,id,retainArtifacts=true,pythonOnly=true)
+                }){Text("Ağlar kapalı — yalnız Python testi")}
+                if(r540Selected!=null)TextButton(enabled=!busy && !preparing,onClick={
+                    val id=requireNotNull(r540Selected)
+                    r540Confirm=false
+                    ModuleInstallOperations.startR540Offline(context,id,retainArtifacts=true,pythonOnly=true,normalPython=true)
+                }){Text("Ağlar kapalı — normal Python uygulaması (R553)")}
+                if(r540Selected!=null)TextButton(enabled=!busy && !preparing,onClick={
+                    val id=requireNotNull(r540Selected)
+                    r540Confirm=false
+                    ModuleInstallOperations.startR540Offline(context,id,expoOnly=true)
+                }){Text("Ağlar kapalı — yalnız Expo testi")}
+                if(r540Selected!=null)TextButton(enabled=!busy && !preparing,onClick={
+                    val id=requireNotNull(r540Selected)
+                    r540Confirm=false
+                    ModuleInstallOperations.startR540Offline(context,id,donorProbe=true)
+                }){Text("Ağlar kapalı — eski motor uyumluluğunu test et")}
+                if(r540Selected!=null)TextButton(enabled=!busy && !preparing,onClick={
+                    val id=requireNotNull(r540Selected)
+                    r540Confirm=false
+                    ModuleInstallOperations.startR549SelectionRehearsal(context,id)
+                }){Text("Atomik geçiş ve geri alma provası — üretim değişmez")}
+                if(r540Selected!=null)TextButton(enabled=!busy && !preparing,onClick={
+                    val id=requireNotNull(r540Selected)
+                    r540Confirm=false
+                    ModuleInstallOperations.startR553FrozenEngineReview(context,id)
+                }){Text("Sabit motor uyumluluk ön incelemesi — kurulum yok")}
+    
+                if(r540Selected==R603StorageRetirement.KEEP){
+                    TextButton(enabled=!busy && !preparing,onClick={
+                        r540Confirm=false
+                        ModuleInstallOperations.startR540Offline(context,R603StorageRetirement.KEEP,retainArtifacts=true,packedTrial=true)
+                    }){Text("R604 ağlar kapalı — sıkıştırılmış ortak motor denemesi (silme yok)")}
+                }
+                if(r540Selected==R564StorageAudit.STAGE){
+                    TextButton(enabled=!busy && !preparing,onClick={
+                        r540Confirm=false;ModuleInstallOperations.startR566Batch(context,"PARALLEL")
+                    }){Text("R586 Node + Rust + Python + Expo / Android + Windows — kesintiden devam")}
+                }
+                TextButton(enabled=!busy && !preparing,onClick={
+                    r540Confirm=false
+                    ModuleInstallOperations.startR553VerityProbe(context)
+                }){Text("Çekirdek dosya koruma testi — fs-verity")}
+                if(!busy)OutlinedButton(enabled=!r549CrashReading,onClick={
+                    r540Confirm=false;r549CrashReading=true
+                    scope.launch{
+                        try{
+                            val report=withContext(Dispatchers.IO){
+                                R549CrashJournal.report(context.applicationContext,interruptedOnly=false)
+                            }
+                            ModuleInstallOperations.queueCrashDiagnostic(requireNotNull(report),false)
+                        }catch(e:Exception){
+                            if(e is CancellationException)throw e
+                            detail="Kapanış teşhisi okunamadı: "+e.javaClass.simpleName
+                        }finally{r549CrashReading=false}
+                    }
+                },modifier=Modifier.fillMaxWidth()){Text("Son kapanış / çökme teşhisini kopyala")}
+                if(!busy)for(route in listOf("file","https"))OutlinedButton(enabled=!r541HtmlBusy && !r541Exporting && !preparing && r541HtmlRoute==null,onClick={
+                    r540Confirm=false;r541HtmlRoute=route
+                    r541HtmlSave.launch("R541-FastHTML-v187-"+route+"-"+java.util.UUID.randomUUID().toString().take(8)+".apk")
+                },modifier=Modifier.fillMaxWidth()){Text("R541 Fast HTML "+route.uppercase()+" teşhisi")}
+            }
+            OutlinedButton(enabled=!busy && !preparing,onClick={r605TestSection=if(r605TestSection=="maintenance")"" else "maintenance"},modifier=Modifier.fillMaxWidth()){
+                Text("Depolama ve güvenli bakım "+if(r605TestSection=="maintenance")"−" else "+")
+            }
+            if(r605TestSection=="maintenance")Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                TextButton(enabled=!busy && !preparing && r540Stages.isNotEmpty(),onClick={
+                    r540Confirm=false
+                    ModuleInstallOperations.startR549ObjectReview(context)
+                }){Text("Referans kontrollü depolama denetimi — silme yok")}
+                TextButton(enabled=!busy && !preparing && r540Stages.isNotEmpty(),onClick={
+                    r540Confirm=false
+                    ModuleInstallOperations.startR555SharedEnginePlan(context)
+                }){Text("Ortak motor dosyaları — SHA-256 paylaşım planı")}
+                if(r540Selected!=null)TextButton(enabled=!busy && !preparing,onClick={
+                    val keep=requireNotNull(r540Selected)
+                    r540Confirm=false
+                    ModuleInstallOperations.startR558RetirementReview(context,keep)
+                }){Text("Eski aday ve karantina tasfiye incelemesi — silme yok")}
+                if(r540Selected!=null)TextButton(enabled=!busy && !preparing,onClick={
+                    val keep=requireNotNull(r540Selected)
+                    r540Confirm=false
+                    ModuleInstallOperations.startR559AcceptanceCheckpoint(context,keep)
+                }){Text("6 GB kabul kontrolü — tam matris ve 15 çıktı doğrulaması")}
+                if(r540Selected==R603StorageRetirement.KEEP){
+                    TextButton(enabled=!busy && !preparing,onClick={
+                        r540Confirm=false;r603Confirm="R603_HOLD"
+                    }){Text("R603 eski aday ve yarım Expo karantinasını geri alınabilir ayır")}
+                    TextButton(enabled=!busy && !preparing,onClick={
+                        r540Confirm=false;r603Confirm="R603_RESTORE"
+                    }){Text("R603 ayrılan verileri geri getir — silme yok")}
+                    TextButton(enabled=!busy && !preparing,onClick={
+                        r540Confirm=false;ModuleInstallOperations.startR566Batch(context,"R603_PREVIEW")
+                    }){Text("R603 kalıcı tasfiye — tam kanıt önizlemesi")}
+                    TextButton(enabled=!busy && !preparing,onClick={
+                        r540Confirm=false;r603RuntimeAttested=false;r603Confirm="R603_APPLY"
+                    }){Text("R603 eski aday ve yarım Expo karantinasını kalıcı sil")}
+                }
+                if(r540Selected==R564StorageAudit.STAGE)TextButton(enabled=!busy && !preparing,onClick={
+                    r540Confirm=false
+                    ModuleInstallOperations.startR564StorageAudit(context,requireNotNull(r540Selected))
+                }){Text("R564 birleşik depolama geçiş denetimi — silme yok")}
+                if(r540Selected==R564StorageAudit.STAGE){
+                    TextButton(enabled=!busy && !preparing,onClick={
+                        r540Confirm=false;ModuleInstallOperations.startR566Batch(context,"RETIRE_PREVIEW")
+                    }){Text("R573 eski iki aday — tasfiye sırası önizlemesi")}
+                    TextButton(enabled=!busy && !preparing,onClick={
+                        r540Confirm=false;r573ReleaseConfirm=true
+                    }){Text("R573 eski prova referansını arşivle ve bırak")}
+                    TextButton(enabled=!busy && !preparing,onClick={
+                        r540Confirm=false;r574HoldConfirm="HOLD_OLD"
+                    }){Text("R574 eski iki adayı geri alınabilir olarak ayır")}
+                    TextButton(enabled=!busy && !preparing,onClick={
+                        r540Confirm=false;r574HoldConfirm="RESTORE_OLD"
+                    }){Text("R574 ayrılan adayları eski yollarına geri getir")}
+                    TextButton(enabled=!busy && !preparing,onClick={
+                        r540Confirm=false;r574HoldConfirm="RECOVER_LEGACY_HOLD"
+                    }){Text("R602 yarım kalan eski ayırmayı geri al — silme yok")}
+                    TextButton(enabled=!busy && !preparing,onClick={
+                        r540Confirm=false;ModuleInstallOperations.startR566Batch(context,"FINAL_PREVIEW")
+                    }){Text("R576 kalıcı tasfiye — tam kanıt önizlemesi")}
+                    TextButton(enabled=!busy && !preparing,onClick={
+                        r540Confirm=false;r576RuntimeAttested=false;r576FinalConfirm=true
+                    }){Text("R576 eski iki adayı kalıcı sil")}
+                    TextButton(enabled=!busy && !preparing,onClick={
+                        r540Confirm=false;ModuleInstallOperations.startR566Batch(context,"PREVIEW")
+                    }){Text("R566 yarım kalan karantina tasfiye önizlemesi")}
+                    TextButton(enabled=!busy && !preparing,onClick={
+                        r540Confirm=false;r566RetireConfirm=true
+                    }){Text("R566 önizlenen karantinayı tasfiye et")}
+                }
+                if(r540Selected==R564StorageAudit.STAGE)TextButton(enabled=!busy && !preparing,onClick={
+                    r540Confirm=false;r565CompressConfirm=true
+                }){Text("R565 R563 kanıtı korumalı sıkıştırma")}
+                TextButton(enabled=!busy && !preparing && r540Stages.isNotEmpty(),onClick={
+                    r540Confirm=false;r553CompressConfirm=true
+                }){Text("6 GB hedefi — doğrulanmış ortak nesneleri sıkıştır")}
+                val gc=r549GcPreview
+                if(gc!=null && gc.plan.candidates.isNotEmpty())TextButton(enabled=!busy && !preparing,onClick={
+                    r540Confirm=false;r549GcConfirm=gc
+                }){Text("Denetlenen "+gc.plan.candidates.size+" nesneyi temizle")}
+            }
+            OutlinedButton(enabled=!busy && !preparing,onClick={r605TestSection=if(r605TestSection=="setup")"" else "setup"},modifier=Modifier.fillMaxWidth()){
+                Text("Kurulum seçenekleri "+if(r605TestSection=="setup")"−" else "+")
+            }
+            if(r605TestSection=="setup")Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                Text("Yalnız tanılama: eksik imzalı/sabit paketler ve kilitli proje bağımlılıkları hazırlanır. Mobil veri kullanılabilir; mevcut motorlar etkin kalır.")
+                if(r540Stages.isNotEmpty())Row(verticalAlignment=Alignment.CenterVertically) {
+                    RadioButton(selected=r540Fresh,onClick={r540Fresh=true;r540Selected=null})
+                    Text("Eski adayları koru, yeni aday oluştur")
+                }
+                if(r540Fresh && (r540Stages.size==2 || r540Stages==listOf(R564StorageAudit.STAGE)))Row(verticalAlignment=Alignment.CenterVertically){
+                    Checkbox(r557StorageMigration,{r557StorageMigration=it})
+                    Text(if(r540Stages.size==1)"R578 ortak depo geçişi: eski iki adayın tamamlanmış tasfiye kaydı gerekir. Korunan adayın yanında sıfırdan, bağışçı kökü kullanmadan yeni aday oluştur. Geçici alan artar." else "R557 ortak depo geçişi: iki eski adayı koru, yeterli alan varsa tek ek aday oluştur. Geçici alan artar; silme ve etkinleştirme yok.")
+                }
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Checkbox(r540SdkConsent,{r540SdkConsent=it});Text("Android SDK lisansını kabul ediyorum")
+                }
+                if(r540Selected!=null)Row(verticalAlignment=Alignment.CenterVertically) {
+                    Checkbox(r545RetryExpo,{r545RetryExpo=it})
+                    Text("R562: Mevcut aday kimliğini güvenli doğrula; yarım kalan motorları silmeden ayır, yalnız eksikleri hazırla.")
+                }
+            }
         }},
-        confirmButton={TextButton(enabled=!busy && !preparing && r540SdkConsent && (r540Stages.isEmpty() || r540Selected!=null || r540Fresh),onClick={
+        confirmButton={if(r605TestSection=="setup")TextButton(enabled=!busy && !preparing && r540SdkConsent && (r540Stages.isEmpty() || r540Selected!=null || r540Fresh),onClick={
             r540Confirm=false
             DownloadNetwork.allowMobileOnce()
             ModuleInstallOperations.startR540Prefetch(context,r540Selected,r540SdkConsent,if(r540Fresh)r540Stages.toList() else null,retryInterruptedExpo=r540Selected!=null && r545RetryExpo,storageMigration=r540Fresh && r557StorageMigration)
-        }){Text(if(r540Fresh)"Yeni aday oluştur" else if(r540Stages.isEmpty())"Hazırla" else "Seçilen adayı sürdür")}},
-        dismissButton={TextButton(onClick={r540Confirm=false}){Text("Vazgeç")}})
+        }){Text(if(r540Fresh)"Yeni aday oluştur" else if(r540Stages.isEmpty())"Hazırla" else "Seçilen adayı sürdür")}else TextButton(onClick={r540Confirm=false}){Text("Kapat")}},
+        dismissButton={if(r605TestSection=="setup")TextButton(onClick={r540Confirm=false}){Text("Vazgeç")}})
     if(r541HistoryOpen)AlertDialog(onDismissRequest={r541HistoryOpen=false},
         title={Text("Doğrulanmış test arşivleri")},
         text={LazyColumn(Modifier.heightIn(max=420.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -1900,11 +1948,11 @@ internal object ModuleInstallOperations {
                                             ids to ids.associateWith{R540MigrationStage.expoStageLabel(context,it)}
                                         }
                                         r540Stages=candidates.first;r547StageLabels=candidates.second
-                                        r540Selected=null;r540Fresh=false;r557StorageMigration=false;r540SdkConsent=false;r545RetryExpo=false;r540Confirm=true
+                                        r540Selected=null;r540Fresh=false;r557StorageMigration=false;r540SdkConsent=false;r545RetryExpo=false;r605TestSection=if(r540Stages.isEmpty())"setup" else "";r540Confirm=true
                                     } catch(e:Exception){detail="R540 aday listesi doğrulanamadı."}
                                     finally {r540Inspecting=false}
                                 }
-                            },modifier=Modifier.fillMaxWidth()){Text("R540 birleşik aday kabulü")}
+                            },modifier=Modifier.fillMaxWidth()){Text("Motor testleri")}
                     }
                     if(!busy)OutlinedButton(enabled=!r550Reading && !preparing && !r550Exporting,onClick={
                         r550Reading=true;r550ExportStatus=""
@@ -1917,46 +1965,35 @@ internal object ModuleInstallOperations {
                              catch(e:Exception){detail="Teşhis merkezi: "+e.javaClass.simpleName}
                             finally{r550Reading=false}
                         }
-                    },modifier=Modifier.fillMaxWidth()){Text(if(r550Reading)"Teşhis hazırlanıyor" else "R550 AppForge Teşhis Merkezi")}
-                    if(!busy)OutlinedButton(enabled=!r549CrashReading,onClick={
-                        r549CrashReading=true
-                        scope.launch{
-                            try{
-                                val report=withContext(Dispatchers.IO){
-                                    R549CrashJournal.report(context.applicationContext,interruptedOnly=false)
-                                }
-                                ModuleInstallOperations.queueCrashDiagnostic(requireNotNull(report),false)
-                            }catch(e:Exception){
-                                if(e is CancellationException)throw e
-                                detail="Kapanış teşhisi okunamadı: "+e.javaClass.simpleName
-                            }finally{r549CrashReading=false}
-                        }
-                    },modifier=Modifier.fillMaxWidth()){Text("Son kapanış / çökme teşhisini kopyala")}
+                    },modifier=Modifier.fillMaxWidth()){Text(if(r550Reading)"Teşhis hazırlanıyor" else "Teşhis merkezi")}
                     if(r540Result.isNotBlank())Text(r540Result,style=MaterialTheme.typography.bodySmall)
-                    if(r540Evidence.isNotBlank() && !r540Prefetch)OutlinedButton(onClick={
-                        r540ClipboardStatus=runCatching{
-                            val clipboard=requireNotNull(context.getSystemService(android.content.ClipboardManager::class.java))
-                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("R540 raporu",r540Evidence))
-                            ModuleInstallOperations.r540PendingClipboard.value?.takeIf{it.report==r540Evidence}
-                                ?.let(ModuleInstallOperations::acknowledgeR540Clipboard)
-                            "R540 raporu panoya kopyalandı."
-                        }.getOrElse{"Panoya kopyalanamadı."}
-                    },modifier=Modifier.fillMaxWidth()){Text("R540 raporunu kopyala")}
-                    if(r540ClipboardStatus.isNotBlank() && !r540Prefetch)Text(r540ClipboardStatus,style=MaterialTheme.typography.bodySmall)
-                    if(!busy && r541Latest!=null)OutlinedButton(enabled=!r541Exporting && r541Pending==null,onClick={
-                        val name=requireNotNull(r541Latest)
-                        r541Pending=name
-                        r541Save.launch(R568ArtifactHistory.displayName(name))
-                    },modifier=Modifier.fillMaxWidth()){Text("Test ZIP dosyasını dışarı aktar")}
-                    if(!busy && r541Latest!=null)Text(requireNotNull(r541Latest),style=MaterialTheme.typography.bodySmall)
-                    if(!busy && r541History.isNotEmpty())OutlinedButton(enabled=!r541Exporting && r541Pending==null,onClick={
-                        r541HistoryOpen=true
-                    },modifier=Modifier.fillMaxWidth()){Text("Test çıktı geçmişi ("+r541History.size+")")}
-                    if(r541Status.isNotBlank() && !busy)Text(r541Status,style=MaterialTheme.typography.bodySmall)
-                    if(!busy)for(route in listOf("file","https"))OutlinedButton(enabled=!r541HtmlBusy && !r541Exporting && !preparing && r541HtmlRoute==null,onClick={
-                        r541HtmlRoute=route
-                        r541HtmlSave.launch("R541-FastHTML-v187-"+route+"-"+java.util.UUID.randomUUID().toString().take(8)+".apk")
-                    },modifier=Modifier.fillMaxWidth()){Text("R541 Fast HTML "+route.uppercase()+" teşhisi")}
+                    if(!busy && !r540Prefetch && (r540Evidence.isNotBlank() || r541Latest!=null || r541History.isNotEmpty())){
+                        OutlinedButton(onClick={r605ReportOpen=!r605ReportOpen},modifier=Modifier.fillMaxWidth()){
+                            Text(if(r605ReportOpen)"Test sonuçlarını gizle" else "Test sonuçları")
+                        }
+                        if(r605ReportOpen)Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
+                            if(r540Evidence.isNotBlank() && !r540Prefetch)OutlinedButton(onClick={
+                                r540ClipboardStatus=runCatching{
+                                    val clipboard=requireNotNull(context.getSystemService(android.content.ClipboardManager::class.java))
+                                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("R540 raporu",r540Evidence))
+                                    ModuleInstallOperations.r540PendingClipboard.value?.takeIf{it.report==r540Evidence}
+                                        ?.let(ModuleInstallOperations::acknowledgeR540Clipboard)
+                                    "R540 raporu panoya kopyalandı."
+                                }.getOrElse{"Panoya kopyalanamadı."}
+                            },modifier=Modifier.fillMaxWidth()){Text("R540 raporunu kopyala")}
+                            if(r540ClipboardStatus.isNotBlank() && !r540Prefetch)Text(r540ClipboardStatus,style=MaterialTheme.typography.bodySmall)
+                            if(!busy && r541Latest!=null)OutlinedButton(enabled=!r541Exporting && r541Pending==null,onClick={
+                                val name=requireNotNull(r541Latest)
+                                r541Pending=name
+                                r541Save.launch(R568ArtifactHistory.displayName(name))
+                            },modifier=Modifier.fillMaxWidth()){Text("Test ZIP dosyasını dışarı aktar")}
+                            if(!busy && r541Latest!=null)Text(requireNotNull(r541Latest),style=MaterialTheme.typography.bodySmall)
+                            if(!busy && r541History.isNotEmpty())OutlinedButton(enabled=!r541Exporting && r541Pending==null,onClick={
+                                r541HistoryOpen=true
+                            },modifier=Modifier.fillMaxWidth()){Text("Test çıktı geçmişi ("+r541History.size+")")}
+                            if(r541Status.isNotBlank() && !busy)Text(r541Status,style=MaterialTheme.typography.bodySmall)
+                        }
+                    }
                     if(r541HtmlBusy)LinearProgressIndicator(modifier=Modifier.fillMaxWidth())
                     if(r541HtmlStatus.isNotBlank() && !busy)Text(r541HtmlStatus,style=MaterialTheme.typography.bodySmall)
                 }

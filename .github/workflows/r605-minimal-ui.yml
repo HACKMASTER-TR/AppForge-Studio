@@ -1,0 +1,207 @@
+name: R605 minimal test screen (unsigned candidate)
+# R548 first runtime and clone measurement candidate; production activation remains disabled.
+# Retry: full Central release mirror scoped to physical APK CI; pinned inputs unchanged.
+# R548 durable R2 prefix recovery; final signed-content SHA-256 remains mandatory.
+# Revalidate identical source with matching Maven route in independent regression CI.
+# R548 full-matrix durable output checkpoint (candidate only).
+# R561 foreground readiness handshake and bounded background heartbeat; retain R560 stage repair.
+# R562 explicit complete-stage recovery, durable full-matrix checkpoints and bounded compiler tail.
+# R603: exact R594 retirement, reversible hold, fresh post-hold matrix and protected shared storage.
+# R563 checkpoint preservation regression: independently verify both invalidation keys and bounded historical slot.
+# R604 compressed shared candidate payload trial; original roots protected.
+# R604B: preserve original unselected-stage guard before owned scratch scope.
+on:
+  push:
+    branches: [candidate/r605-ui-minimal-tests]
+    paths:
+      - '.github/workflows/r605-minimal-ui.yml'
+      - 'android-app/app/src/main/java/com/appforge/studio/OfflineBuildPackScreen.kt'
+      - 'quality/tests/r605_minimal_test_ui_contract.test.js'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: r605-minimal-ui
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.repository == 'HACKMASTER-TR/AppForge-Studio' && github.ref == 'refs/heads/candidate/r605-ui-minimal-tests'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Candidate source contracts
+        run: node --test quality/tests/r540_migration_stage_contract.test.js quality/tests/r540_candidate_evidence_contract.test.js quality/tests/r540_archive_prefetch_contract.test.js quality/tests/r540_admission_contract.test.js quality/tests/v548-r21-isolated-dns-contract.test.js quality/tests/r605_minimal_test_ui_contract.test.js
+      - name: Targeted certificate recovery shell regression
+        run: |
+          sh -n android-app/app/src/main/assets/device-build/apt-snapshot-lock.sh
+          bash quality/tests/r540_ca_recovery_test.sh
+          bash quality/tests/r540_node_catalog_test.sh
+          sh -n android-app/app/src/main/assets/device-build/r88-project-matrix.sh
+          sh -n android-app/app/src/main/assets/device-build/r545-expo-native-candidate.sh
+          sh -n android-app/app/src/main/assets/device-build/r545-expo-candidate-smoke.sh
+          sh -n android-app/app/src/main/assets/device-build/r547-hermes-icu.sh
+          sh -n android-app/app/src/main/assets/device-build/prepare-offline-pack.sh
+          python3 quality/rust_android_test.py
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: HTML bridge routing regression
+        run: node --test quality/tests/html_document_bridge_runtime.test.js
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+      - name: PTY native ownership regression
+        run: |
+          bash quality/tests/r548_pty_child_guard_test.sh
+          node --test quality/tests/appforge_terminal_native_pty_cleanup_contract.test.js quality/tests/appforge_terminal_pty_lifecycle_contract.test.js quality/tests/appforge_terminal_pty_reader_lifecycle_contract.test.js
+      - name: R548 independent physical export verifier regression
+        run: python3 quality/tests/r548_physical_export_verify_test.py
+      - name: Pinned SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash quality/tests/r548_pinned_sdk_retry_test.sh
+          bash quality/tools/r548_pinned_sdk.sh --build-tools
+      - name: JDK archive gate parity and negative fixtures
+        run: python3 quality/tests/r547_expo_archive_gate_test.py "$ANDROID_HOME/build-tools/36.0.0/zipalign"
+      - name: Verify original package and replay exact previously verified Termux inputs
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 quality/tools/verify-r31-original-identity.py
+          gh api /repos/HACKMASTER-TR/AppForge-Studio/actions/artifacts/16257707117/zip > "$RUNNER_TEMP/r540-prior-apk.zip"
+          gh api /repos/HACKMASTER-TR/AppForge-Studio/actions/artifacts/16257083343/zip > "$RUNNER_TEMP/r540-prior-source.zip"
+          python3 scripts/r545-replay-termux-native.py "$RUNNER_TEMP/r540-prior-apk.zip" "$RUNNER_TEMP/r540-prior-source.zip" "$RUNNER_TEMP/r540-native"
+      - name: Acquire and verify exact Expo inputs and signed NDK extension
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download 48646138031 --repo HACKMASTER-TR/AppForge-Studio --name r545-verified-debug-expo-inputs --dir "$RUNNER_TEMP/r545-verified"
+          mkdir "$RUNNER_TEMP/r545-assets"
+          python3 scripts/r545-prepare-expo-assets.py "$RUNNER_TEMP/r545-verified/expo" "$RUNNER_TEMP/r545-verified/hermes" "$RUNNER_TEMP/r545-assets/r545-expo-candidate"
+          python3 scripts/r545-verify-ndk30-extension.py android-app/app/src/debug/assets/r543-ndk30/extension-v1.json android-app/app/src/debug/assets/r543-ndk30/extension-v1.sig
+      - name: Prepare verified Kotlin CI dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 quality/tools/v9_pinned_kotlin_compiler.py "$RUNNER_TEMP/r540-kotlin-maven"
+          python3 quality/tools/v549_r23_kotlin_bom.py "$RUNNER_TEMP/r540-kotlin-bom"
+      - name: Kotlin and JVM regressions and unsigned APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/generate-second-brain-snapshot.py
+          python3 scripts/generate-second-brain-snapshot.py --check
+          # Retry only the previously observed Central classpath rate limit.
+          # All Central releases may use the existing GCS mirror before Central.
+          log="$RUNNER_TEMP/r547-v203-apk.log"
+          for attempt in 1 2 3; do
+            if gradle -p android-app :app:testDebugUnitTest :html-apk-template:testDebugUnitTest :app:assembleDebug -PappforgeR539UnifiedEngineCandidate=true -PappforgeR31OriginalIdentity=true -PappforgeR539UnsignedLocal=true -PappforgeR540TermuxInputDir="$RUNNER_TEMP/r540-native" -PappforgeR545PhysicalInputDir="$RUNNER_TEMP/r545-assets" -PappforgePinnedKotlinCompilerRepo="$RUNNER_TEMP/r540-kotlin-maven" -PappforgeCIKotlinBomRepo="$RUNNER_TEMP/r540-kotlin-bom" -PappforgeCIMavenGcs=true -PappforgeCIMavenGcsFull=true --no-daemon --max-workers=2 --no-configuration-cache --console=plain 2>&1 | tee "$log"; then
+              break
+            else
+              result=${PIPESTATUS[0]}
+              if [ "$result" -eq 0 ]; then exit 1; fi
+            fi
+            if [ "$attempt" -eq 3 ] ||
+               ! grep -Eq 'Could not resolve all artifacts for configuration .classpath.' "$log" ||
+               ! grep -Eq 'repo\.maven\.apache\.org/maven2/' "$log" ||
+               ! grep -Eq 'Received status code 429|HTTP[^[:digit:]]+429' "$log" ||
+               grep -Eqi 'checksum mismatch|hash mismatch|signature invalid|PKIX|SSLHandshakeException|^e: |There were failing tests|Compilation error' "$log"; then
+              exit "$result"
+            fi
+            echo "R547_APK_MAVEN_RATE_LIMIT_RETRY=$attempt"
+            sleep "$((attempt * 30))"
+          done
+      - name: Exact physical candidate test totals
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          for module in ("app", "html-apk-template"):
+              reports = sorted((Path("android-app") / module / "build/test-results/testDebugUnitTest").glob("TEST-*.xml"))
+              assert reports, f"Missing test reports: {module}"
+              roots = [ET.parse(p).getroot() for p in reports]
+              totals = {k: sum(int(r.get(k, 0)) for r in roots) for k in ("tests", "failures", "errors", "skipped")}
+              print(f"R540_TEST_TOTALS {module}={totals}")
+              assert totals["tests"] > 0 and not any(totals[k] for k in ("failures", "errors", "skipped")), module
+          print("R540_PHYSICAL_CANDIDATE_TEST_TOTALS=PASS")
+          PY
+      - name: Wiki advisory checks
+        run: |
+          node scripts/wiki-audit.mjs
+          python3 scripts/wiki-secret-scan.py
+      - name: Verify single unsigned candidate and exact native bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t apks < <(find android-app/app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -type f)
+          test "${#apks[@]}" -eq 1
+          APK="${apks[0]}"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$APK" > "$RUNNER_TEMP/r540-badging"
+          grep -F "package: name='com.appforge.studio' versionCode='729' versionName='v203'" "$RUNNER_TEMP/r540-badging"
+          grep -Fx "targetSdkVersion:'37'" "$RUNNER_TEMP/r540-badging"
+          if "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$APK" >/dev/null 2>&1; then
+            echo R540_UNEXPECTED_SIGNED_APK=BLOCKED
+            exit 81
+          fi
+          python3 - "$APK" "$RUNNER_TEMP/r540-native" <<'PY'
+          import hashlib, pathlib, sys, zipfile
+          apk, root=pathlib.Path(sys.argv[1]),pathlib.Path(sys.argv[2])
+          manifest=(root/"assets/r540/termux-native-libs.tsv").read_bytes()
+          with zipfile.ZipFile(apk) as z:
+              assert z.testzip() is None
+              assert z.read("assets/r540/termux-native-libs.tsv")==manifest
+              for line in manifest.decode().splitlines():
+                  name, alias, sha=line.split("\t")
+                  assert hashlib.sha256(z.read("lib/arm64-v8a/"+name)).hexdigest()==sha,name
+              assert "lib/arm64-v8a/libproroot.so" in z.namelist()
+              for name in ("release-v1.json","release-v1.sig"):
+                  assert "assets/v9-r2/"+name in z.namelist()
+          print("R540_APK_NATIVE_BYTES=PASS")
+          PY
+          python3 - "$APK" <<'PY'
+          import hashlib, pathlib, runpy, sys, zipfile
+          pins=runpy.run_path("scripts/r545-prepare-expo-assets.py")["PINS"]
+          base=pathlib.Path("android-app/app/src/debug/assets/r543-ndk30")
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              assert len(z.namelist())==len(set(z.namelist()))
+              expected={"assets/r545-expo-candidate/"+p for p in pins}
+              assert {n for n in z.namelist() if n.startswith("assets/r545-expo-candidate/") and not n.endswith("/")}==expected
+              for path,(size,digest) in pins.items():
+                  b=z.read("assets/r545-expo-candidate/"+path)
+                  assert len(b)==size and hashlib.sha256(b).hexdigest()==digest,path
+              for n in ("extension-v1.json","extension-v1.sig"):
+                  assert z.read("assets/r543-ndk30/"+n)==(base/n).read_bytes(),n
+          print("R545_APK_EXPO_AND_NDK_INPUTS=PASS")
+          PY
+          mkdir -p r545-unified
+          cp "$APK" r545-unified/AppForgeStudio-v203-R605UI-UNSIGNED.apk
+          (cd r545-unified && sha256sum *.apk > SHA256SUMS)
+          printf 'SOURCE=%s\nPACKAGE=com.appforge.studio\nVERSION_CODE=729\nVERSION_NAME=v203\nAPK_SIGNED=NO\nPHYSICAL_ACCEPTANCE=NOT_RUN\nSOURCE_LICENSE_CLOSURE=NOT_VERIFIED\nPRODUCTION_ACTIVATION=NO\n' "$GITHUB_SHA" > r545-unified/ACCEPTANCE.txt
+          echo R545_UNIFIED_UNSIGNED_APK=PASS_NOT_INSTALLABLE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r605-minimal-ui-v203-unsigned
+          path: r545-unified/
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r545-native-source-review
+          path: ${{ runner.temp }}/r540-native/verified/termux-evidence/corresponding-source/
+          retention-days: 14
+          if-no-files-found: error
+
