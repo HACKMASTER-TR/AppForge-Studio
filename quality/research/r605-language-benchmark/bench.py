@@ -71,7 +71,7 @@ func inv(root string,n int){ps:=[]string{};ck(filepath.WalkDir(root,func(p strin
 for w:=0;w<n;w++{wg.Add(1);go func(w int){defer wg.Done();for i:=w;i<len(ps);i+=n{rows[i]=row(root,ps[i])}}(w)};wg.Wait();sort.Strings(rows);fmt.Println(strings.Join(rows,"\n"))}
 func copytree(src,dst string){s,e:=os.Lstat(src);ck(e);if s.Mode()&os.ModeSymlink!=0{t,e:=os.Readlink(src);ck(e);ck(os.Symlink(t,dst));return};if s.IsDir(){ck(os.Mkdir(dst,0700));es,e:=os.ReadDir(src);ck(e);for _,d:=range es{copytree(filepath.Join(src,d.Name()),filepath.Join(dst,d.Name()))};ck(os.Chmod(dst,s.Mode().Perm()));return};if !s.Mode().IsRegular(){panic("special file")};in,e:=os.Open(src);ck(e);out,e:=os.OpenFile(dst,os.O_WRONLY|os.O_CREATE|os.O_EXCL,0600);ck(e);_,e=io.Copy(out,in);ck(e);ck(out.Close());ck(in.Close());ck(os.Chmod(dst,s.Mode().Perm()))}
 func cas(src string){f,e:=os.Open(src);ck(e);defer f.Close();seen:=map[string]int64{};var n,b,u int64;sc:=bufio.NewScanner(f);for sc.Scan(){t:=strings.Split(sc.Text(),"\t");if t[1]!="F"{continue};s,e:=strconv.ParseInt(t[3],10,64);ck(e);n++;b+=s;if old,ok:=seen[t[4]];ok{if old!=s{panic("size conflict")}}else{seen[t[4]]=s;u+=s}};ck(sc.Err());fmt.Println(n,len(seen),b,u)}
-func main(){m,src:=os.Args[1],os.Args[2];switch m{case "inventory":n,e:=strconv.Atoi(os.Args[3]);ck(e);inv(src,n);case "copy":copytree(src,os.Args[3]);case "gzip":in,e:=os.Open(src);ck(e);defer in.Close();out,e:=os.OpenFile(os.Args[3],os.O_WRONLY|os.O_CREATE|os.O_EXCL,0600);ck(e);z,e:=gzip.NewWriterLevel(out,6);ck(e);_,e=io.CopyBuffer(z,in,make([]byte,65536));ck(e);ck(z.Close());ck(out.Close());case "cas":cas(src);default:panic("mode")}}
+func main(){m,src,arg:=os.Getenv("R605_GO_MODE"),os.Getenv("R605_GO_SRC"),os.Getenv("R605_GO_ARG");if src==""{panic("missing source")};switch m{case "probe":fmt.Printf("%s\n%s\n%s\n",m,src,arg);case "inventory":n,e:=strconv.Atoi(arg);ck(e);if n<1||n>8{panic("workers")};inv(src,n);case "copy":copytree(src,arg);case "gzip":in,e:=os.Open(src);ck(e);defer in.Close();out,e:=os.OpenFile(arg,os.O_WRONLY|os.O_CREATE|os.O_EXCL,0600);ck(e);z,e:=gzip.NewWriterLevel(out,6);ck(e);_,e=io.CopyBuffer(z,in,make([]byte,65536));ck(e);ck(z.Close());ck(out.Close());case "cas":cas(src);default:panic(fmt.Sprintf("unexpected mode=%q",m))}}
 ''',
 "rust": r'''
 use std::{collections::HashMap,env,ffi::{c_char,c_int,c_uint,c_void,CString},fs,io::{BufRead,BufReader,Read},os::unix::{ffi::OsStrExt,fs::{PermissionsExt,symlink}},path::{Path,PathBuf},thread};
@@ -199,10 +199,17 @@ def cas_reference(manifest):
         fields=row.split("\t")
         if fields[1]=="F":items.append((fields[4],int(fields[3])))
     groups=dict(items);return f"{len(items)} {len(groups)} {sum(s for _,s in items)} {sum(groups.values())}\n".encode()
-def execute(cmd,out):
+def execute(cmd,out,go_request=False):
     # No subprocess shell, no network operation, child-local process metrics.
+    # Android Go/Termux reported unexpected argv. Use an explicit per-process
+    # environment request for Go on every OS; never silently skip any task.
+    child_env=None
+    if go_request:
+        assert len(cmd) in (3,4)
+        child_env=dict(os.environ,R605_GO_MODE=cmd[1],R605_GO_SRC=cmd[2],R605_GO_ARG=cmd[3] if len(cmd)==4 else "")
+        cmd=cmd[:1]
     with out.open("wb") as f:
-        start=time.monotonic_ns();p=subprocess.Popen(cmd,stdout=f,stderr=None)
+        start=time.monotonic_ns();p=subprocess.Popen(cmd,stdout=f,stderr=None,env=child_env)
         try:
             _,status,ru=os.wait4(p.pid,0)
         except BaseException:
@@ -226,7 +233,13 @@ def main():
     with tempfile.TemporaryDirectory(prefix="appforge-r605a-") as tmp:
         work=P.Path(tmp)
         if shutil.disk_usage(work).free<2_000_000_000:raise RuntimeError("FREE_SPACE_BELOW_2GB")
-        cmds=build(work,selected);root,stream=make_data(work,args.smoke);manifest,count=reference(root)
+        cmds=build(work,selected)
+        if "go" in selected:
+            probe=work/"go-probe.txt";src=str(work/"probe path")
+            execute(cmds["go"]+["probe",src,"4"],probe,go_request=True)
+            assert probe.read_bytes()==f"probe\n{src}\n4\n".encode(),"Go request preflight mismatch"
+            print("R605_GO_REQUEST_PREFLIGHT=PASS TRANSPORT=ENV",flush=True)
+        root,stream=make_data(work,args.smoke);manifest,count=reference(root)
         ref=work/"manifest.tsv";ref.write_bytes(manifest);cas=cas_reference(manifest);source_hash=digest(stream)
         print("FILES="+str(count),"ENTRIES="+str(len(manifest.splitlines())),"FILE_BYTES="+cas.decode().split()[2],"STREAM_BYTES="+str(stream.stat().st_size),flush=True)
         print("EXPECTED_MANIFEST_SHA256="+hashlib.sha256(manifest).hexdigest(),"EXPECTED_CAS="+cas.decode().strip(),flush=True)
@@ -234,15 +247,15 @@ def main():
         samples={(l,m,n):[] for l in selected for m,n in tasks};rng=random.Random(605)
         def once(l,m,n):
             out=work/"stdout";dst=work/"copied";gz=work/"result.gz";cmd=cmds[l]
-            if m=="inventory":res=execute(cmd+[m,str(root),str(n)],out);assert out.read_bytes()==manifest,(l,m,n,"manifest mismatch")
+            if m=="inventory":res=execute(cmd+[m,str(root),str(n)],out,go_request=l=="go");assert out.read_bytes()==manifest,(l,m,n,"manifest mismatch")
             elif m=="copy":
-                res=execute(cmd+[m,str(root),str(dst)],out);assert reference(dst)[0]==manifest,(l,m,"copy mismatch");shutil.rmtree(dst)
+                res=execute(cmd+[m,str(root),str(dst)],out,go_request=l=="go");assert reference(dst)[0]==manifest,(l,m,"copy mismatch");shutil.rmtree(dst)
             elif m=="gzip":
-                res=execute(cmd+[m,str(stream),str(gz)],out)
+                res=execute(cmd+[m,str(stream),str(gz)],out,go_request=l=="go")
                 with gzip.open(gz,"rb") as f:
                     h=hashlib.file_digest(f,"sha256").hexdigest()
                 assert h==source_hash,(l,m,"gzip mismatch");res=(*res,gz.stat().st_size);gz.unlink()
-            else:res=execute(cmd+[m,str(ref)],out);assert out.read_bytes()==cas,(l,m,"CAS mismatch")
+            else:res=execute(cmd+[m,str(ref)],out,go_request=l=="go");assert out.read_bytes()==cas,(l,m,"CAS mismatch")
             return res
         # Warm every operation once; then alternate execution order in each round.
         for m,n in tasks:
