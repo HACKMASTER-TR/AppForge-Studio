@@ -86,7 +86,7 @@ fn collect(root: &File) -> io::Result<Vec<String>> {
 }
 
 struct InventoryEntry {
-    relative: String, kind: &'static str, size: u64, digest: String, executable: bool, permissions: String,
+    hash_ns: u64, relative: String, kind: &'static str, size: u64, digest: String, executable: bool, permissions: String,
 }
 impl InventoryEntry {
     fn row(&self) -> String {
@@ -110,12 +110,14 @@ fn inspect(root: &File, paths: &[String]) -> io::Result<Vec<InventoryEntry>> {
         };
         let before = fs::symlink_metadata(&full)?;
         let kind = before.file_type();
+        let mut hash_ns=0u64;
         let (ty,size,digest,exec,perm) = if kind.is_symlink() {
             let target = fs::read_link(&full)?;
             ("link",0,target.to_str().ok_or_else(invalid)?.to_owned(),false,String::new())
         } else if kind.is_dir() {
             ("directory",0,String::new(),executable(&full)?,permissions(before.mode()))
         } else if kind.is_file() {
+            let started=std::time::Instant::now();
             let mut f = OpenOptions::new().read(true)
                 .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC | libc::O_NONBLOCK).open(&full)?;
             let opened=f.metadata()?;
@@ -133,11 +135,13 @@ fn inspect(root: &File, paths: &[String]) -> io::Result<Vec<InventoryEntry>> {
                 hash.update(&buffer[..n]);
             }
             if bytes!=before.len() || !same(&before,&f.metadata()?) { return Err(invalid()); }
-            ("file",bytes,hex(&hash.finalize()),executable(&full)?,permissions(before.mode()))
+            let digest=hex(&hash.finalize());
+            hash_ns=started.elapsed().as_nanos().try_into().map_err(|_|invalid())?;
+            ("file",bytes,digest,executable(&full)?,permissions(before.mode()))
         } else { return Err(invalid()); };
         if !same(&before,&fs::symlink_metadata(&full)?) { return Err(invalid()); }
         // Exact existing RuntimeGenerationStore.Entry.toString() representation.
-        out.push(InventoryEntry { relative:relative.clone(),kind:ty,size,digest,executable:exec,permissions:perm });
+        out.push(InventoryEntry { hash_ns,relative:relative.clone(),kind:ty,size,digest,executable:exec,permissions:perm });
     }
     Ok(out)
 }
@@ -232,6 +236,10 @@ pub fn inventory_wire(root: &Path, workers: usize) -> io::Result<Vec<u8>> {
     let (rows,fd,identity)=entries(root,workers)?;
     let count=rows.iter().map(Vec::len).sum::<usize>();
     let mut out=Vec::new();
+    // Aggregate worker elapsed file-open/read/hash time. Parallel intervals overlap.
+    let hash_ns=rows.iter().flatten().try_fold(0u64,|sum,e|sum.checked_add(e.hash_ns)).ok_or_else(invalid)?;
+    append(&mut out,b"AFP1")?;
+    append(&mut out,&hash_ns.to_be_bytes())?;
     append(&mut out,b"AFI1")?;
     append(&mut out,&(count as u32).to_be_bytes())?;
     for entry in rows.into_iter().flatten() {

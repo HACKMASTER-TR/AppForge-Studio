@@ -43,6 +43,9 @@ def oracle(root, *, records=False):
     return f"OK {digest} {len(rows)} {total}"
 
 def decode_wire(blob):
+    assert blob[:4]==b"AFP1" and len(blob)>=20
+    assert 0 < int.from_bytes(blob[4:12],"big") < 2**63
+    blob=blob[12:]
     assert blob[:4]==b"AFI1"
     offset=4
     def take(n):

@@ -50,16 +50,28 @@ test('R605C returns lossless entry maps only for an explicit unselected local tr
  const wire=read(base+'build/R605CInventoryWire.kt');
  assert.match(trial,/BuildModuleUsage\.mutationLease\(\)\.use/);
  assert.match(trial,/RuntimeMutationLock\.acquire\(family\)\.use/);
- assert.match(trial,/expected\.entries==native\.verified\.entries/);
+ assert.match(trial,/prior\.entries==actual\.entries/);
  assert.match(trial,/store\.acceptanceInventory\(check\)==expected\.entries/);
- assert.match(stage,/rustTrial:Boolean=false/);
- assert.match(stage,/if\(rustTrial\)generation\.verifiedInventoryRustTrial\(canceled\) else generation\.verifiedInventory\(canceled\)/);
+ assert.match(stage,/profile:R606Profile\?=null/);
+ assert.match(stage,/if\(profile!=null\)generation\.verifiedInventoryTrial\(canceled,profile\) else generation\.verifiedInventory\(canceled\)/);
  assert.match(stage,/R549ArchiveProjection\.verify\(context,generation\.root,canceled\)/);
  assert.match(stage,/R549ToolProjection\.verify\(context,generation\.root,verified\.entries,canceled\)/);
- assert.match(generation,/verifiedInventoryImpl\(canceled,false\)/);
+ assert.match(generation,/verifiedInventoryImpl\(canceled,null\)/);
  assert.match(generation,/store\.treeDigest\(inventory\)==digest/);
  assert.match(generation,/validatedLocalMembers\(root\.toPath\(\)\)/);
  assert.match(native,/WIRE_LIMIT: usize = 64 \* 1024 \* 1024/);
  assert.match(wire,/input\.available\(\)==0/);
  assert.doesNotMatch(trial,/recordEvidence|deleteRecursively|\.writeBytes\(|\.renameTo\(/);
+});
+
+test('R606 pairs equal workers and uses identical checks with inverse order',()=>{
+ const trial=read(base+'build/R605CInventoryTrial.kt');
+ const profile=read(base+'build/R606Profile.kt');
+ assert.match(trial,/R606Profile\.order\(index,round\)/);
+ assert.match(trial,/total\.values\.all\{it\.runs==16\}/);
+ assert.match(profile,/JVM1\(1\), RUST1\(1\), RUST4\(4\)/);
+ assert.match(profile,/rotated\.reversed\(\)/);
+ assert.match(trial,/stage\.stableInventoryTrial\(app,id,check,profile\)/);
+ assert.match(trial,/R606_SELECTION_UNCHANGED=PASS/);
+ assert.match(bridge,/nativeInventoryWire\(root\.absolutePath\.toByteArray\(Charsets.UTF_8\),workers\)/);
 });

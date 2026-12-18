@@ -599,29 +599,29 @@ internal object ModuleInstallOperations {
         if(busy.value || !BuildConfig.DEBUG)return
         val app=context.applicationContext
         val token=java.util.UUID.randomUUID().toString()
-        val timing=R540OperationTiming("R605C_FULL_VERIFICATION_TRIAL",android.os.SystemClock::elapsedRealtime)
+        val timing=R540OperationTiming("R606_FULL_VERIFICATION_TRIAL",android.os.SystemClock::elapsedRealtime)
             .trackResources(android.os.SystemClock::uptimeMillis,android.os.Process::getElapsedCpuTime)
         r540Timing=timing
         startedAt.value=android.os.SystemClock.elapsedRealtime()
-        timing.step("R605C_FOREGROUND_SERVICE")
-        try{R549CrashJournal.begin(app,token,stageId,"R605C_FULL_VERIFICATION_TRIAL")}
-        catch(e:Exception){r540Failure(app,"R605C_JOURNAL_START",null,e,stageId);return}
+        timing.step("R606_FOREGROUND_SERVICE")
+        try{R549CrashJournal.begin(app,token,stageId,"R606_FULL_VERIFICATION_TRIAL")}
+        catch(e:Exception){r540Failure(app,"R606_JOURNAL_START",null,e,stageId);return}
         installTarget.value=null;completedInstall.value=null;diagnosticOperation.value=null
         activeProgress.value=null;busy.value=true;r540Prefetch.value=true;r540OfflineProgress.value=0
-        r540Result.value="Rust/JVM gerçek motor doğrulaması";r540Evidence.value="";r540PendingClipboard.value=null
+        r540Result.value="Rust/JVM doğrulaması • 2 tur";r540Evidence.value="";r540PendingClipboard.value=null
         pauseRequested=false;downloadControl=DownloadControl();stopPending.value=false
         offlineForegroundToken=null;offlineToken=token;offlineStopReason="UNREPORTED"
-        var current="R605C_FOREGROUND_READY"
+        var current="R606_FOREGROUND_READY"
         try{R540OfflineService.start(app,token)}
         catch(e:RuntimeException){
             offlineToken=null;busy.value=false;r540Prefetch.value=false;r540OfflineProgress.value=null
             R549CrashJournal.terminalBestEffort(app,token,"FAIL",e)
-            r540Failure(app,"R605C_FOREGROUND_SERVICE",null,e,stageId);return
+            r540Failure(app,"R606_FOREGROUND_SERVICE",null,e,stageId);return
         }
         job=scope.launch(start=CoroutineStart.ATOMIC){
             val report=StringBuilder()
             fun finish(status:String){
-                report.appendLine("R605C="+status)
+                report.appendLine("R606="+status)
                 report.appendLine("APPFORGE_ENGINE_MUTATION=NO USER_DATA_DELETION=NO PRODUCTION_ACTIVATION=NO")
                 publishR540Report(report.toString())
             }
@@ -630,12 +630,12 @@ internal object ModuleInstallOperations {
                 check(withTimeoutOrNull(15_000L){
                     while(offlineForegroundToken!=token){check(ownsOffline(token));delay(50L)}
                     true
-                }==true){"R605C_FOREGROUND_READY_TIMEOUT"}
+                }==true){"R606_FOREGROUND_READY_TIMEOUT"}
                 val coroutine=currentCoroutineContext()
                 R605CInventoryTrial.run(app,stageId,
                     check={coroutine.ensureActive();downloadControl.checkpoint()},
                     progress={name,done->
-                        current="R605C_"+name;timing.step(current);R549CrashJournal.step(app,token,current)
+                        current="R606_"+name;timing.step(current);R549CrashJournal.step(app,token,current)
                         r540Result.value="Rust/JVM tam doğrulama • "+name+" • "+done+"/8"
                         r540OfflineProgress.value=(done*10/8).coerceIn(0,10)
                     },log={report.appendLine(it)})
@@ -644,14 +644,14 @@ internal object ModuleInstallOperations {
                 r540Result.value="Rust ortak çekirdek testi: PASS • 8/8 • Motorlar değişmedi"
             }catch(e:CancellationException){
                 R549CrashJournal.terminalBestEffort(app,token,"CANCELED",e)
-                report.appendLine("R605C_LAST_STEP="+current)
-                report.appendLine("R605C_ROOT_POSTCHECK=NOT_COMPLETED")
+                report.appendLine("R606_LAST_STEP="+current)
+                report.appendLine("R606_ROOT_POSTCHECK=NOT_COMPLETED")
                 finish("CANCELED");r540Result.value="Rust ortak çekirdek testi durduruldu"
             }catch(e:Exception){
                 R549CrashJournal.terminalBestEffort(app,token,"FAIL",e)
                 R550Diagnostics.failure(e,null)
                 report.appendLine(R540FailureDiagnostic.report(current,null,null,e))
-                report.appendLine("R605C_ROOT_POSTCHECK=NOT_COMPLETED")
+                report.appendLine("R606_ROOT_POSTCHECK=NOT_COMPLETED")
                 finish("FAIL");r540Result.value="Rust ortak çekirdek testi: FAIL • "+current
             }catch(e:Error){
                 R549CrashJournal.terminalBestEffort(app,token,"FATAL",e);throw e
@@ -1673,7 +1673,7 @@ internal object ModuleInstallOperations {
                 val id=requireNotNull(r540Selected)
                 r540Confirm=false
                 ModuleInstallOperations.startR605CInventoryTrial(context,id)
-            },modifier=Modifier.fillMaxWidth()){Text("Ortak çekirdek testi • Rust / JVM")}
+            },modifier=Modifier.fillMaxWidth()){Text("Ortak çekirdek testi • Rust / JVM (R606)")}
             OutlinedButton(enabled=!busy && !preparing,onClick={r605TestSection=if(r605TestSection=="targeted")"" else "targeted"},modifier=Modifier.fillMaxWidth()){
                 Text("Hedefli ve gelişmiş testler "+if(r605TestSection=="targeted")"−" else "+")
             }

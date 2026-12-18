@@ -54,8 +54,10 @@ internal object R605BRust {
             require(it.entries in 1..250000 && it.bytes>=0)
         }
     }
-    @Synchronized internal fun fullInventory(root:File,check:()->Unit):Map<String,RuntimeGenerationStore.Entry>{
-        val raw=scanNative(4,check){nativeInventoryWire(root.absolutePath.toByteArray(Charsets.UTF_8),4)}
-        return R605CInventoryWire.decode(requireNotNull(raw){"R605C_NATIVE_INVENTORY_REJECTED"},check)
+    @Synchronized internal fun fullInventory(root:File,check:()->Unit,profile:R606Profile):Map<String,RuntimeGenerationStore.Entry>{
+        val workers=profile.backend.workers
+        val raw=scanNative(workers,check){nativeInventoryWire(root.absolutePath.toByteArray(Charsets.UTF_8),workers)}
+        profile.mark("SCAN_JNI")
+        return R605CInventoryWire.decodeProfile(requireNotNull(raw){"R605C_NATIVE_INVENTORY_REJECTED"},profile,check).also{profile.mark("DECODE")}
     }
 }

@@ -70,9 +70,14 @@ internal class R540PathStableGeneration private constructor(
     }
 
     /** No rewriting: all Termux two-hop targets must already resolve locally. */
-    private fun checkedInventory(canceled:()->Unit,rustTrial:Boolean=false):Map<String,RuntimeGenerationStore.Entry>{
+    private fun checkedInventory(canceled:()->Unit,profile:R606Profile?=null):Map<String,RuntimeGenerationStore.Entry>{
         checkPaths()
-        val before=if(rustTrial)R605BRust.fullInventory(root,canceled) else store.acceptanceInventory(canceled)
+        profile?.mark("ADMISSION")
+        val before=when{
+            profile==null->store.acceptanceInventory(canceled)
+            profile.backend==R606Backend.JVM1->store.profileInventory(canceled,profile).also{profile.mark("SCAN_JVM")}
+            else->R605BRust.fullInventory(root,canceled,profile)
+        }
         val central=root.toPath().resolve(".l2s")
         var hasGroup=false
         for((relative,entry) in before){
@@ -150,21 +155,23 @@ internal class R540PathStableGeneration private constructor(
     internal data class VerifiedInventory(val digest:String,val entries:Map<String,RuntimeGenerationStore.Entry>)
     fun verifiedDigest(canceled:()->Unit={}):String=verifiedInventory(canceled).digest
 
-    internal fun verifiedInventory(canceled:()->Unit={}):VerifiedInventory=verifiedInventoryImpl(canceled,false)
+    internal fun verifiedInventory(canceled:()->Unit={}):VerifiedInventory=verifiedInventoryImpl(canceled,null)
 
     /** Explicit trial only. No new seal, no activation, no automatic fallback on mismatch. */
-    internal fun verifiedInventoryRustTrial(canceled:()->Unit):VerifiedInventory{
+    internal fun verifiedInventoryTrial(canceled:()->Unit,profile:R606Profile):VerifiedInventory{
         unselected()
-        return verifiedInventoryImpl(canceled,true)
+        return verifiedInventoryImpl(canceled,profile)
     }
 
-    private fun verifiedInventoryImpl(canceled:()->Unit,rustTrial:Boolean):VerifiedInventory{
+    private fun verifiedInventoryImpl(canceled:()->Unit,profile:R606Profile?):VerifiedInventory{
         checkPaths()
         val raw=read()
         val digest=JSONObject(raw.toString(Charsets.UTF_8)).getString("digest")
         require(SHA.matches(digest) && raw.contentEquals(bytes("VERIFIED",digest))){"R540_STABLE_NOT_VERIFIED"}
-        val inventory=checkedInventory(canceled,rustTrial)
+        val inventory=checkedInventory(canceled,profile)
+        profile?.mark("TOPOLOGY")
         require(store.treeDigest(inventory)==digest){"R540_STABLE_SEAL_MISMATCH"}
+        profile?.mark("SEAL_SHA")
         require(read().contentEquals(raw)){"R540_STABLE_RECORD_CHANGED"}
         return VerifiedInventory(digest,inventory)
     }

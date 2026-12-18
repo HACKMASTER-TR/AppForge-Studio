@@ -857,7 +857,8 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
         require(treeDigest(entries)==JSONObject(activeSeal.readText()).getString("digest")){"R79_INVENTORY_CHANGED"}
         return entries
     }
-    private fun inventory(root:File,canceled:()->Unit):Map<String,Entry> {
+    internal fun profileInventory(canceled:()->Unit,profile:R606Profile)=inventory(active,canceled,profile)
+    private fun inventory(root:File,canceled:()->Unit,profile:R606Profile?=null):Map<String,Entry> {
         require(root.isDirectory && !Files.isSymbolicLink(root.toPath()))
         val result=sortedMapOf<String,Entry>()
         val hasher=R525Digest.FileHasher()
@@ -866,7 +867,7 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
             override fun visitFile(file:Path,attrs:BasicFileAttributes):FileVisitResult {
                 canceled();require(result.size<250000)
                 val link=Files.isSymbolicLink(file);require(link||attrs.isRegularFile){"Desteklenmeyen özel dosya; aktif ortam korunur."}
-                result[root.toPath().relativize(file).toString()]=Entry(if(link)"link" else "file",if(link)0 else attrs.size(),if(link)Files.readSymbolicLink(file).toString() else hasher.sha(file.toFile(),canceled),if(link)false else Files.isExecutable(file),if(link)"" else Files.getPosixFilePermissions(file,LinkOption.NOFOLLOW_LINKS).map{it.name}.sorted().joinToString(","))
+                result[root.toPath().relativize(file).toString()]=Entry(if(link)"link" else "file",if(link)0 else attrs.size(),if(link)Files.readSymbolicLink(file).toString() else if(profile==null)hasher.sha(file.toFile(),canceled) else profile.fileHash{hasher.sha(file.toFile(),canceled)},if(link)false else Files.isExecutable(file),if(link)"" else Files.getPosixFilePermissions(file,LinkOption.NOFOLLOW_LINKS).map{it.name}.sorted().joinToString(","))
                 return FileVisitResult.CONTINUE
             }
         });return result
