@@ -126,16 +126,20 @@ internal object R549ArchiveProjection {
         return Report(rows.size,rows.sumOf{it.bytes})
     }
     internal fun verify(root:File,central:File,pins:List<R70SharedArchives.Pin>,canceled:()->Unit={},
-        objects:R553SharedVerificationSession?=null):List<Row>{
+        objects:R553SharedVerificationSession?=null,counts:R607Counts?=null):List<Row>{
         val rows=read(root,pins)
         for(row in rows){
             canceled();checkAbsent(root,row)
+            counts?.archive(row.sha)
             if(objects==null)source(central,row)
             else objects.verify(File(central,row.sha+".archive"),row.sha,row.bytes,"ARCHIVE_RAW",canceled){
                 source(central,row)
             }
         }
         return rows
+    }
+    internal fun trial(app:Context,root:File,canceled:()->Unit,counts:R607Counts){
+        verify(root,central(app),R70SharedArchives.pins(app),canceled,counts=counts)
     }
     fun verify(app:Context,root:File,canceled:()->Unit={}){
         verify(root,central(app),R70SharedArchives.pins(app),canceled)

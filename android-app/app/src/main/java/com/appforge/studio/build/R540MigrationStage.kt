@@ -127,14 +127,29 @@ internal class R540MigrationStage private constructor(private val home:File) {
 
     /** Read-only candidate-only trial of the existing full verification pipeline.
      * Callers must hold the app mutation lease and family lock. No donor, no selected root. */
-    internal fun stableInventoryTrial(context:Context,id:OfflineModuleId,canceled:()->Unit,profile:R606Profile):R540PathStableGeneration.VerifiedInventory{
+    internal fun stableInventoryTrial(context:Context,id:OfflineModuleId,canceled:()->Unit,profile:R606Profile,
+        repeatProfile:R606Profile?):R540PathStableGeneration.VerifiedInventory{
         requireUnselected(context)
         val home=checkedHome(context)
         require(R549MixedGeneration.read(home)==null){"R605C_MIXED_ROOT_UNSUPPORTED"}
-        rootForEvidence(context,id)
+        require(id in order && id !in setOf(OfflineModuleId.FAST_HTML,OfflineModuleId.WINDOWS_PORTABLE))
+        val arch=requireNotNull(LinuxArchitecture.fromAndroidAbis(Build.SUPPORTED_ABIS.toList()))
+        require(evidenceOrigin(context,id)===this)
+        profile.mark("ROUTING")
+        val (root,first)=IsolatedModuleInstallerV3.trialReady(context,id,this,profile,canceled)
+        require(root==IsolatedModuleRuntimeV2.layout(checkedHome(context),id,arch).linux.rootfsDirectory)
+        RecoveryPathAnchor.check(root)
+        require(!R87PersistentContent.hasMarker(root)){"R540_CANDIDATE_PACKED_UNSUPPORTED"}
         val state=R540SelectionStore(requireNotNull(home.parentFile),rehearsal=true).read()
         require(state.current?.stage!=home.name && state.previous?.stage!=home.name){"R605C_REHEARSAL_ROOT_PROTECTED"}
-        val verified=localInventory(context,id,canceled,profile=profile)
+        profile.mark("ROUTE_GUARDS")
+        val verified=if(repeatProfile==null) first else {
+            repeatProfile.mark("FIRST_PASS")
+            R607Verification.run(context,R540PathStableGeneration.open(checkedHome(context),id,arch),
+                canceled,repeatProfile).also{
+                require(it.digest==first.digest && it.entries==first.entries){"R607_REPEAT_CHANGED"}
+            }
+        }
         requireUnselected(context)
         require(R549MixedGeneration.read(home)==null && R540SelectionStore(requireNotNull(home.parentFile),rehearsal=true).read()==state){"R605C_ROUTE_CHANGED"}
         return verified

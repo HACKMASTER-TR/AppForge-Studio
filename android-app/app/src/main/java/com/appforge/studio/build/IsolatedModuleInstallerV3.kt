@@ -65,25 +65,45 @@ internal object IsolatedModuleInstallerV3 {
 
     /** Read-only: a module is never READY merely because rootfs or cached debs exist. */
     fun ready(context: Context, target: OfflineModuleId, allowArchiveCompaction:Boolean=false,allowTmpRecovery:Boolean=false, migrationStage:R540MigrationStage?=null): Boolean = runCatching {
+        readyImpl(context,target,allowArchiveCompaction,allowTmpRecovery,migrationStage,null)
+    }.getOrDefault(false)
+
+    private class Trial(val profile:R606Profile,val check:()->Unit){
+        lateinit var verified:R540PathStableGeneration.VerifiedInventory
+        lateinit var root:File
+    }
+
+    internal fun trialReady(context:Context,target:OfflineModuleId,stage:R540MigrationStage,
+        profile:R606Profile,check:()->Unit):Pair<File,R540PathStableGeneration.VerifiedInventory>{
+        val trial=Trial(profile,check)
+        require(readyImpl(context,target,false,false,stage,trial)){"R540_CANDIDATE_RECEIPT_INVALID"}
+        return trial.root to trial.verified
+    }
+
+    private fun readyImpl(context:Context,target:OfflineModuleId,allowArchiveCompaction:Boolean,
+        allowTmpRecovery:Boolean,migrationStage:R540MigrationStage?,trial:Trial?):Boolean {
+        val profile=trial?.profile
         if (target in setOf(OfflineModuleId.FAST_HTML, OfflineModuleId.WINDOWS_PORTABLE))
-            return@runCatching false
-        val architecture = arch() ?: return@runCatching false
+            return false
+        val architecture = arch() ?: return false
         val home = migrationStage?.checkedHome(context) ?: context.applicationContext.noBackupFilesDir
         val base = File(home, "isolated-modules-v1/${target.name.lowercase()}")
-        if (!base.isDirectory || Files.isSymbolicLink(base.toPath())) return@runCatching false
+        if (!base.isDirectory || Files.isSymbolicLink(base.toPath())) return false
         val layout = IsolatedModuleRuntimeV2.layout(home, target, architecture)
         val root = layout.linux.rootfsDirectory
         if(R87PersistentContent.hasMarker(root))require(migrationStage==null && R87PersistentContent.packedAvailable(context,target)){"R87_PENDING_OR_INVALID"}
         if(!allowTmpRecovery)require(!Files.exists(File(layout.linux.runtimeDirectory,".r78d-tmp-recovery.json").toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS)){"R78D_PENDING"}
         if(!allowArchiveCompaction)require(!Files.exists(File(layout.linux.runtimeDirectory,".r74-archive-compaction.json").toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS)){"R74_PENDING"}
         val manifest = LinuxRuntimeManifestRegistry.find(LinuxDistribution.UBUNTU, architecture)
-            ?: return@runCatching false
+            ?: return false
         val meta = LinuxRootfsMetadataCodec.read(layout.linux.metadataFile)
-            ?: return@runCatching false
+            ?: return false
         require(meta.archiveSha256.equals(manifest.archiveSha256, ignoreCase = true) &&
             meta.distribution == manifest.distribution && meta.architecture == manifest.architecture &&
             meta.release == manifest.release)
+        profile?.mark("LAYOUT_METADATA")
         require(AndroidRuntimeTrust.ready(root))
+        profile?.mark("TRUST")
         val file = File(root, RECEIPT)
         require(file.isFile && !Files.isSymbolicLink(file.toPath()) && file.length() in 1..MAX_RECEIPT)
         val obj = JSONObject(file.readText())
@@ -96,6 +116,8 @@ internal object IsolatedModuleInstallerV3 {
         val status = File(root, "var/lib/dpkg/status")
         require(status.isFile && !Files.isSymbolicLink(status.toPath()) &&
             obj.getString("dpkgSha256") == VerifiedModuleDownload.sha(status))
+        profile?.counts?.receipt("var/lib/dpkg/status")
+        profile?.mark("RECEIPT_DPKG")
         val files = obj.getJSONObject("files")
         val expected = pathsFor(order)
         require(files.length() == expected.size && expected.isNotEmpty())
@@ -107,6 +129,7 @@ internal object IsolatedModuleInstallerV3 {
             if(candidate.isFile) {
                 require(candidate.canonicalFile.toPath().startsWith(root.canonicalFile.toPath()))
                 require(expectedSha == VerifiedModuleDownload.sha(candidate))
+                profile?.counts?.receipt(relative)
             } else {
                 // A packed evidence file is not a runnable file. Only the
                 // exact reviewed receipt SHA and the original sealed CAS may
@@ -117,16 +140,25 @@ internal object IsolatedModuleInstallerV3 {
             }
         }
         if(migrationStage!=null) {
+            profile?.mark("RECEIPT_FILES")
             // Cheap version-specific proof first: obsolete Expo owners cannot
             // be READY and need not hash their entire multi-GB tree to find out.
             if(target==OfflineModuleId.EXPO_REACT_NATIVE)R545ExpoCandidateInputs.requireNativeBuild(root)
             if(target==OfflineModuleId.RUST_ANDROID_NDK)R545Ndk30Install.requireInstalled(context,root)
+            if(trial!=null){
+                trial.profile.mark("VERSION_PROOFS")
+                val generation=R540PathStableGeneration.open(home,target,architecture)
+                require(generation.root==root)
+                trial.root=root
+                trial.verified=R607Verification.run(context,generation,trial.check,trial.profile)
+                return true
+            }
             val verified=R540PathStableGeneration.open(home,target,architecture).verifiedInventory()
             R549ArchiveProjection.verify(context,root)
             R549ToolProjection.verify(context,root,verified.entries)
         }
-        true
-    }.getOrDefault(false)
+        return true
+    }
 
     /** Read-only fail-closed admission. A valid baseline MAY resume a failed
      *  installation; an interrupted/untrusted candidate NEVER triggers another

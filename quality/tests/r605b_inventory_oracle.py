@@ -46,7 +46,7 @@ def decode_wire(blob):
     assert blob[:4]==b"AFP1" and len(blob)>=20
     assert 0 < int.from_bytes(blob[4:12],"big") < 2**63
     blob=blob[12:]
-    assert blob[:4]==b"AFI1"
+    assert blob[:4]==b"AFI2"
     offset=4
     def take(n):
         nonlocal offset
@@ -70,7 +70,9 @@ def decode_wire(blob):
         digest=string()
         executable=number(1)
         assert executable in (0,1)
-        mode=string()
+        mask=number(2)
+        assert mask<=0o777
+        mode=",".join(name for bit,name in BITS if mask & bit)
         records.append((path,kind,size,digest,bool(executable),mode))
     assert offset==len(blob)
     return records

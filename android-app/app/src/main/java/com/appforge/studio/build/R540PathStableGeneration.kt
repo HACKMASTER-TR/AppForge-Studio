@@ -78,6 +78,7 @@ internal class R540PathStableGeneration private constructor(
             profile.backend==R606Backend.JVM1->store.profileInventory(canceled,profile).also{profile.mark("SCAN_JVM")}
             else->R605BRust.fullInventory(root,canceled,profile)
         }
+        profile?.counts?.inventory(before)
         val central=root.toPath().resolve(".l2s")
         var hasGroup=false
         for((relative,entry) in before){

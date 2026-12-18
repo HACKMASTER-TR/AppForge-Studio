@@ -3,6 +3,7 @@ package com.appforge.studio.build
 internal enum class R606Backend(val workers:Int){ JVM1(1), RUST1(1), RUST4(4) }
 
 internal class R606Profile(val backend:R606Backend,private val clock:()->Long=System::nanoTime){
+    var counts=R607Counts()
     private var last=clock()
     private val phases=linkedMapOf<String,Long>()
     var hashNs=0L

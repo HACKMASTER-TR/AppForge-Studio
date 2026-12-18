@@ -145,7 +145,7 @@ internal object R549ToolProjection {
         return plan
     }
     internal fun verify(root:File,cas:File,raw:Map<String,RuntimeGenerationStore.Entry>,canceled:()->Unit={},
-        objects:R553SharedVerificationSession?=null):Plan?{
+        objects:R553SharedVerificationSession?=null,counts:R607Counts?=null):Plan?{
         val plan=verifyManifest(root,raw)?:return null
         val hasher=R525Digest.FileHasher()
         val groups=plan.entries.values.groupBy{it.digest}
@@ -153,6 +153,7 @@ internal object R549ToolProjection {
         for(rows in groups.values){
             canceled()
             val e=rows.first()
+            counts?.tool(e.digest,rows.size)
             if(objects==null)source(cas,e,canceled,hasher)
             else objects.verify(encodedSource(cas,e),e.digest,e.size,"TOOL_RAW_OR_GZIP",canceled){
                 source(cas,e,canceled,hasher)

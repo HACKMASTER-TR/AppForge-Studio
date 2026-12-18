@@ -86,7 +86,7 @@ fn collect(root: &File) -> io::Result<Vec<String>> {
 }
 
 struct InventoryEntry {
-    hash_ns: u64, relative: String, kind: &'static str, size: u64, digest: String, executable: bool, permissions: String,
+    mask: u16, hash_ns: u64, relative: String, kind: &'static str, size: u64, digest: String, executable: bool, permissions: String,
 }
 impl InventoryEntry {
     fn row(&self) -> String {
@@ -141,7 +141,7 @@ fn inspect(root: &File, paths: &[String]) -> io::Result<Vec<InventoryEntry>> {
         } else { return Err(invalid()); };
         if !same(&before,&fs::symlink_metadata(&full)?) { return Err(invalid()); }
         // Exact existing RuntimeGenerationStore.Entry.toString() representation.
-        out.push(InventoryEntry { hash_ns,relative:relative.clone(),kind:ty,size,digest,executable:exec,permissions:perm });
+        out.push(InventoryEntry { mask: if kind.is_symlink() {0} else {(before.mode() & 0o777) as u16}, hash_ns,relative:relative.clone(),kind:ty,size,digest,executable:exec,permissions:perm });
     }
     Ok(out)
 }
@@ -240,7 +240,7 @@ pub fn inventory_wire(root: &Path, workers: usize) -> io::Result<Vec<u8>> {
     let hash_ns=rows.iter().flatten().try_fold(0u64,|sum,e|sum.checked_add(e.hash_ns)).ok_or_else(invalid)?;
     append(&mut out,b"AFP1")?;
     append(&mut out,&hash_ns.to_be_bytes())?;
-    append(&mut out,b"AFI1")?;
+    append(&mut out,b"AFI2")?;
     append(&mut out,&(count as u32).to_be_bytes())?;
     for entry in rows.into_iter().flatten() {
         checkpoint()?;
@@ -250,7 +250,7 @@ pub fn inventory_wire(root: &Path, workers: usize) -> io::Result<Vec<u8>> {
         append(&mut out,&entry.size.to_be_bytes())?;
         string(&mut out,&entry.digest)?;
         append(&mut out,&[u8::from(entry.executable)])?;
-        string(&mut out,&entry.permissions)?;
+        append(&mut out,&entry.mask.to_be_bytes())?;
     }
     checkpoint()?;
     if !same(&identity,&fd.metadata()?) || !same(&identity,&fs::symlink_metadata(root)?) { return Err(invalid()); }

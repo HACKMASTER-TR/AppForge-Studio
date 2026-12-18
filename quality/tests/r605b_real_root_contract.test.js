@@ -64,14 +64,22 @@ test('R605C returns lossless entry maps only for an explicit unselected local tr
  assert.doesNotMatch(trial,/recordEvidence|deleteRecursively|\.writeBytes\(|\.renameTo\(/);
 });
 
-test('R606 pairs equal workers and uses identical checks with inverse order',()=>{
+test('R607 balances three independent samples for each targeted owner',()=>{
  const trial=read(base+'build/R605CInventoryTrial.kt');
- const profile=read(base+'build/R606Profile.kt');
- assert.match(trial,/R606Profile\.order\(index,round\)/);
- assert.match(trial,/total\.values\.all\{it\.runs==16\}/);
- assert.match(profile,/JVM1\(1\), RUST1\(1\), RUST4\(4\)/);
- assert.match(profile,/rotated\.reversed\(\)/);
- assert.match(trial,/stage\.stableInventoryTrial\(app,id,check,profile\)/);
- assert.match(trial,/R606_SELECTION_UNCHANGED=PASS/);
+ const stage=read(base+'build/R540MigrationStage.kt');
+ const probe=read(base+'build/R607Probe.kt');
+ const installer=read(base+'build/IsolatedModuleInstallerV3.kt');
+ assert.match(trial,/R607Arm\.order\(index,round\)/);
+ assert.match(trial,/total\.values\.all\{it\.runs==9\}/);
+ assert.match(trial,/owners\.size==3 && owners\.distinct\(\).size==3/);
+ assert.match(trial,/R607_SELECTION_UNCHANGED=PASS/);
+ assert.match(trial,/finally\{probe.stop\(\)\}/);
+ assert.match(trial,/stage\.stableInventoryTrial\(app,id,check,profile,second\)/);
+ assert.match(stage,/if\(repeatProfile==null\) first else/);
+ assert.match(stage,/it.digest==first.digest && it.entries==first.entries/);
+ assert.match(installer,/readyImpl\(context,target,allowArchiveCompaction,allowTmpRecovery,migrationStage,null\)/);
+ assert.match(installer,/trial.verified=R607Verification.run/);
+ assert.match(probe,/verifiedInventoryTrial[\s\S]*R549ArchiveProjection.trial[\s\S]*R549ToolProjection.verify/);
  assert.match(bridge,/nativeInventoryWire\(root\.absolutePath\.toByteArray\(Charsets.UTF_8\),workers\)/);
+ assert.match(native,/b"AFI2"/);
 });
