@@ -70,9 +70,9 @@ internal class R540PathStableGeneration private constructor(
     }
 
     /** No rewriting: all Termux two-hop targets must already resolve locally. */
-    private fun checkedInventory(canceled:()->Unit):Map<String,RuntimeGenerationStore.Entry>{
+    private fun checkedInventory(canceled:()->Unit,rustTrial:Boolean=false):Map<String,RuntimeGenerationStore.Entry>{
         checkPaths()
-        val before=store.acceptanceInventory(canceled)
+        val before=if(rustTrial)R605BRust.fullInventory(root,canceled) else store.acceptanceInventory(canceled)
         val central=root.toPath().resolve(".l2s")
         var hasGroup=false
         for((relative,entry) in before){
@@ -150,12 +150,20 @@ internal class R540PathStableGeneration private constructor(
     internal data class VerifiedInventory(val digest:String,val entries:Map<String,RuntimeGenerationStore.Entry>)
     fun verifiedDigest(canceled:()->Unit={}):String=verifiedInventory(canceled).digest
 
-    internal fun verifiedInventory(canceled:()->Unit={}):VerifiedInventory{
+    internal fun verifiedInventory(canceled:()->Unit={}):VerifiedInventory=verifiedInventoryImpl(canceled,false)
+
+    /** Explicit trial only. No new seal, no activation, no automatic fallback on mismatch. */
+    internal fun verifiedInventoryRustTrial(canceled:()->Unit):VerifiedInventory{
+        unselected()
+        return verifiedInventoryImpl(canceled,true)
+    }
+
+    private fun verifiedInventoryImpl(canceled:()->Unit,rustTrial:Boolean):VerifiedInventory{
         checkPaths()
         val raw=read()
         val digest=JSONObject(raw.toString(Charsets.UTF_8)).getString("digest")
         require(SHA.matches(digest) && raw.contentEquals(bytes("VERIFIED",digest))){"R540_STABLE_NOT_VERIFIED"}
-        val inventory=checkedInventory(canceled)
+        val inventory=checkedInventory(canceled,rustTrial)
         require(store.treeDigest(inventory)==digest){"R540_STABLE_SEAL_MISMATCH"}
         require(read().contentEquals(raw)){"R540_STABLE_RECORD_CHANGED"}
         return VerifiedInventory(digest,inventory)

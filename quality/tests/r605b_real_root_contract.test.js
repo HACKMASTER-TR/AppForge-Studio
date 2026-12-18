@@ -32,13 +32,34 @@ test('R605B native scan is anchored, bounded and checks exact UTF-16 order',()=>
   assert.match(bridge,/System.loadLibrary\("appforge_r605b"\)/);
   assert.match(bridge,/nativeCancel\(\)/);
 });
-test('R605B is an explicit debug foreground diagnostic and keeps automatic report delivery',()=>{
-  const op=screen.slice(screen.indexOf('fun startR605BInventoryBenchmark'),screen.indexOf('fun startR558RetirementReview'));
+test('R605C replaces the previous diagnostic action and keeps automatic report delivery',()=>{
+  const op=screen.slice(screen.indexOf('fun startR605CInventoryTrial'),screen.indexOf('fun startR558RetirementReview'));
   assert.match(op,/!BuildConfig.DEBUG/);
   assert.match(op,/R540OfflineService.start\(app,token\)/);
-  assert.match(op,/R605BInventoryBenchmark.run\(app,stageId/);
+  assert.match(op,/R605CInventoryTrial.run\(app,stageId/);
   assert.match(op,/publishR540Report\(report.toString\(\)\)/);
   assert.match(op,/APPFORGE_ENGINE_MUTATION=NO USER_DATA_DELETION=NO PRODUCTION_ACTIVATION=NO/);
-  assert.match(screen,/ModuleInstallOperations.startR605BInventoryBenchmark\(context,id\)/);
-  assert.match(screen,/Motor performans testi • Rust \/ JVM/);
+  assert.match(screen,/ModuleInstallOperations.startR605CInventoryTrial\(context,id\)/);
+  assert.match(screen,/Ortak çekirdek testi • Rust \/ JVM/);
+});
+
+test('R605C returns lossless entry maps only for an explicit unselected local trial',()=>{
+ const trial=read(base+'build/R605CInventoryTrial.kt');
+ const stage=read(base+'build/R540MigrationStage.kt');
+ const generation=read(base+'build/R540PathStableGeneration.kt');
+ const wire=read(base+'build/R605CInventoryWire.kt');
+ assert.match(trial,/BuildModuleUsage\.mutationLease\(\)\.use/);
+ assert.match(trial,/RuntimeMutationLock\.acquire\(family\)\.use/);
+ assert.match(trial,/expected\.entries==native\.verified\.entries/);
+ assert.match(trial,/store\.acceptanceInventory\(check\)==expected\.entries/);
+ assert.match(stage,/rustTrial:Boolean=false/);
+ assert.match(stage,/if\(rustTrial\)generation\.verifiedInventoryRustTrial\(canceled\) else generation\.verifiedInventory\(canceled\)/);
+ assert.match(stage,/R549ArchiveProjection\.verify\(context,generation\.root,canceled\)/);
+ assert.match(stage,/R549ToolProjection\.verify\(context,generation\.root,verified\.entries,canceled\)/);
+ assert.match(generation,/verifiedInventoryImpl\(canceled,false\)/);
+ assert.match(generation,/store\.treeDigest\(inventory\)==digest/);
+ assert.match(generation,/validatedLocalMembers\(root\.toPath\(\)\)/);
+ assert.match(native,/WIRE_LIMIT: usize = 64 \* 1024 \* 1024/);
+ assert.match(wire,/input\.available\(\)==0/);
+ assert.doesNotMatch(trial,/recordEvidence|deleteRecursively|\.writeBytes\(|\.renameTo\(/);
 });

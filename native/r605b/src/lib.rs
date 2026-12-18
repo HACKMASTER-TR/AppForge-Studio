@@ -85,7 +85,16 @@ fn collect(root: &File) -> io::Result<Vec<String>> {
     Ok(paths)
 }
 
-fn inspect(root: &File, paths: &[String]) -> io::Result<Vec<(String,u64)>> {
+struct InventoryEntry {
+    relative: String, kind: &'static str, size: u64, digest: String, executable: bool, permissions: String,
+}
+impl InventoryEntry {
+    fn row(&self) -> String {
+        format!("{}\tEntry(kind={}, size={}, digest={}, executable={}, permissions={})",
+            self.relative,self.kind,self.size,self.digest,self.executable,self.permissions)
+    }
+}
+fn inspect(root: &File, paths: &[String]) -> io::Result<Vec<InventoryEntry>> {
     let mut out = Vec::with_capacity(paths.len());
     let mut cached: Option<(PathBuf,File)> = None;
     let mut buffer = vec![0u8; 65_536];
@@ -128,12 +137,11 @@ fn inspect(root: &File, paths: &[String]) -> io::Result<Vec<(String,u64)>> {
         } else { return Err(invalid()); };
         if !same(&before,&fs::symlink_metadata(&full)?) { return Err(invalid()); }
         // Exact existing RuntimeGenerationStore.Entry.toString() representation.
-        let row=format!("{relative}\tEntry(kind={ty}, size={size}, digest={digest}, executable={exec}, permissions={perm})");
-        out.push((row,size));
+        out.push(InventoryEntry { relative:relative.clone(),kind:ty,size,digest,executable:exec,permissions:perm });
     }
     Ok(out)
 }
-pub fn inventory(root: &Path, workers: usize) -> io::Result<String> {
+fn entries(root: &Path, workers: usize) -> io::Result<(Vec<Vec<InventoryEntry>>,File,Metadata)> {
     if !matches!(workers,1|4|8) || !root.is_absolute() { return Err(invalid()); }
     checkpoint()?;
     let fd=OpenOptions::new().read(true).custom_flags(libc::O_DIRECTORY|libc::O_NOFOLLOW|libc::O_CLOEXEC).open(root)?;
@@ -158,17 +166,25 @@ pub fn inventory(root: &Path, workers: usize) -> io::Result<String> {
         }
         if let Some(e)=failure { Err(e) } else { Ok(result) }
     })?;
+    if rows.iter().map(Vec::len).sum::<usize>()!=count || !same(&identity,&fd.metadata()?) || !same(&identity,&fs::symlink_metadata(root)?) {
+        return Err(invalid());
+    }
+    Ok((rows,fd,identity))
+}
+pub fn inventory(root: &Path, workers: usize) -> io::Result<String> {
+    let (rows,fd,identity)=entries(root,workers)?;
+    let count=rows.iter().map(Vec::len).sum::<usize>();
     let mut hash=Sha256::new();
     let mut first=true;
     let mut total=0u64;
     let mut checked=0usize;
-    for (row,size) in rows.into_iter().flatten() {
+    for entry in rows.into_iter().flatten() {
         checkpoint()?;
         if !first { hash.update(b"\n"); }
         first=false;
-        hash.update(row.as_bytes());
+        hash.update(entry.row().as_bytes());
         checked+=1;
-        total=total.checked_add(size).ok_or_else(invalid)?;
+        total=total.checked_add(entry.size).ok_or_else(invalid)?;
     }
     if checked!=count || !same(&identity,&fd.metadata()?) || !same(&identity,&fs::symlink_metadata(root)?) {
         return Err(invalid());
@@ -194,5 +210,64 @@ pub unsafe extern "C" fn r605b_scan(root: *const u8, len: usize, workers: u32, o
             0
         }
         _=>1
+    }
+}
+
+
+// R605C: length-framed UTF-8, never split the legacy canonical text on delimiters.
+// Every record remains independently subject to the existing JVM seal and topology checks.
+const WIRE_LIMIT: usize = 64 * 1024 * 1024;
+fn append(out: &mut Vec<u8>, bytes: &[u8]) -> io::Result<()> {
+    if out.len().checked_add(bytes.len()).ok_or_else(invalid)? > WIRE_LIMIT { return Err(invalid()); }
+    out.try_reserve(bytes.len()).map_err(|_|invalid())?;
+    out.extend_from_slice(bytes);
+    Ok(())
+}
+fn string(out: &mut Vec<u8>, value: &str) -> io::Result<()> {
+    if value.len()>65536 { return Err(invalid()); }
+    append(out,&(value.len() as u32).to_be_bytes())?;
+    append(out,value.as_bytes())
+}
+pub fn inventory_wire(root: &Path, workers: usize) -> io::Result<Vec<u8>> {
+    let (rows,fd,identity)=entries(root,workers)?;
+    let count=rows.iter().map(Vec::len).sum::<usize>();
+    let mut out=Vec::new();
+    append(&mut out,b"AFI1")?;
+    append(&mut out,&(count as u32).to_be_bytes())?;
+    for entry in rows.into_iter().flatten() {
+        checkpoint()?;
+        string(&mut out,&entry.relative)?;
+        let kind=match entry.kind {"directory"=>0,"file"=>1,"link"=>2,_=>return Err(invalid())};
+        append(&mut out,&[kind])?;
+        append(&mut out,&entry.size.to_be_bytes())?;
+        string(&mut out,&entry.digest)?;
+        append(&mut out,&[u8::from(entry.executable)])?;
+        string(&mut out,&entry.permissions)?;
+    }
+    checkpoint()?;
+    if !same(&identity,&fd.metadata()?) || !same(&identity,&fs::symlink_metadata(root)?) { return Err(invalid()); }
+    Ok(out)
+}
+#[no_mangle]
+pub unsafe extern "C" fn r605c_scan_wire(root:*const u8,len:usize,workers:u32,out_len:*mut usize)->*mut u8 {
+    if root.is_null() || out_len.is_null() || len==0 || len>4096 {return std::ptr::null_mut();}
+    unsafe {*out_len=0;}
+    let result=std::panic::catch_unwind(||{
+        let path=std::str::from_utf8(unsafe{std::slice::from_raw_parts(root,len)}).map_err(|_|invalid())?;
+        inventory_wire(Path::new(path),workers as usize)
+    });
+    match result {
+        Ok(Ok(value))=>{
+            let value=value.into_boxed_slice();
+            unsafe {*out_len=value.len();}
+            Box::into_raw(value) as *mut u8
+        }
+        _=>std::ptr::null_mut()
+    }
+}
+#[no_mangle]
+pub unsafe extern "C" fn r605c_release_wire(ptr:*mut u8,len:usize) {
+    if !ptr.is_null() && len>0 && len<=WIRE_LIMIT {
+        drop(unsafe{Box::from_raw(std::ptr::slice_from_raw_parts_mut(ptr,len))});
     }
 }

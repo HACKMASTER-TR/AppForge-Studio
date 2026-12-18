@@ -109,10 +109,10 @@ internal class R540MigrationStage private constructor(private val home:File) {
     }
 
     private fun localInventory(context:Context,id:OfflineModuleId,canceled:()->Unit={},
-        objects:R553SharedVerificationSession?=null):R540PathStableGeneration.VerifiedInventory {
+        objects:R553SharedVerificationSession?=null,rustTrial:Boolean=false):R540PathStableGeneration.VerifiedInventory {
         val arch=requireNotNull(LinuxArchitecture.fromAndroidAbis(Build.SUPPORTED_ABIS.toList()))
         val generation=R540PathStableGeneration.open(checkedHome(context),id,arch)
-        val verified=generation.verifiedInventory(canceled)
+        val verified=if(rustTrial)generation.verifiedInventoryRustTrial(canceled) else generation.verifiedInventory(canceled)
         if(objects==null){
             R549ArchiveProjection.verify(context,generation.root,canceled)
             R549ToolProjection.verify(context,generation.root,verified.entries,canceled)
@@ -120,6 +120,21 @@ internal class R540MigrationStage private constructor(private val home:File) {
             R549ArchiveProjection.verifyInSession(context,generation.root,canceled,objects)
             R549ToolProjection.verifyInSession(context,generation.root,verified.entries,canceled,objects)
         }
+        return verified
+    }
+
+    /** Read-only candidate-only trial of the existing full verification pipeline.
+     * Callers must hold the app mutation lease and family lock. No donor, no selected root. */
+    internal fun stableInventoryRustTrial(context:Context,id:OfflineModuleId,canceled:()->Unit):R540PathStableGeneration.VerifiedInventory{
+        requireUnselected(context)
+        val home=checkedHome(context)
+        require(R549MixedGeneration.read(home)==null){"R605C_MIXED_ROOT_UNSUPPORTED"}
+        rootForEvidence(context,id)
+        val state=R540SelectionStore(requireNotNull(home.parentFile),rehearsal=true).read()
+        require(state.current?.stage!=home.name && state.previous?.stage!=home.name){"R605C_REHEARSAL_ROOT_PROTECTED"}
+        val verified=localInventory(context,id,canceled,rustTrial=true)
+        requireUnselected(context)
+        require(R549MixedGeneration.read(home)==null && R540SelectionStore(requireNotNull(home.parentFile),rehearsal=true).read()==state){"R605C_ROUTE_CHANGED"}
         return verified
     }
 

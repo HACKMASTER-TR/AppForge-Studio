@@ -26,3 +26,26 @@ JNIEXPORT void JNICALL Java_com_appforge_studio_build_R605BRust_nativeReset(JNIE
 JNIEXPORT void JNICALL Java_com_appforge_studio_build_R605BRust_nativeCancel(JNIEnv* env,jobject self) {
     (void)env;(void)self;r605b_cancel();
 }
+
+extern uint8_t* r605c_scan_wire(const uint8_t*,size_t,uint32_t,size_t*);
+extern void r605c_release_wire(uint8_t*,size_t);
+JNIEXPORT jbyteArray JNICALL Java_com_appforge_studio_build_R605BRust_nativeInventoryWire(
+    JNIEnv* env,jobject self,jbyteArray path,jint workers) {
+    (void)self;
+    if (!path || (workers!=1 && workers!=4 && workers!=8)) return NULL;
+    jsize len=(*env)->GetArrayLength(env,path);
+    if (len<=0 || len>4096) return NULL;
+    uint8_t input[4096];
+    (*env)->GetByteArrayRegion(env,path,0,len,(jbyte*)input);
+    if ((*env)->ExceptionCheck(env)) return NULL;
+    size_t bytes=0;
+    uint8_t* data=r605c_scan_wire(input,(size_t)len,(uint32_t)workers,&bytes);
+    if (!data) return NULL;
+    jbyteArray result=NULL;
+    if (bytes>=8 && bytes<=64u*1024u*1024u) {
+        result=(*env)->NewByteArray(env,(jsize)bytes);
+        if (result) (*env)->SetByteArrayRegion(env,result,0,(jsize)bytes,(const jbyte*)data);
+    }
+    r605c_release_wire(data,bytes);
+    return result;
+}
