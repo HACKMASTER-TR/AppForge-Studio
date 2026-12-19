@@ -148,8 +148,12 @@ internal object R549ArchiveProjection {
         verify(root,central(app),R70SharedArchives.pins(app),canceled,objects)
     }
     internal fun restore(root:File,central:File,pins:List<R70SharedArchives.Pin>,canceled:()->Unit={}):Report{
-        val rows=verify(root,central,pins,canceled)
+        return restoreImpl(root,central,pins,canceled,false)
+    }
+    private fun restoreImpl(root:File,central:File,pins:List<R70SharedArchives.Pin>,canceled:()->Unit,trial:Boolean):Report{
+        val rows=if(trial)read(root,pins) else verify(root,central,pins,canceled)
         for(row in rows){
+            if(trial)checkAbsent(root,row)
             canceled()
             val target=file(root,row.name)
             require(target.parentFile!!.usableSpace>row.bytes+64L*1024*1024){"R549_ARCHIVE_RESTORE_SPACE"}
@@ -163,10 +167,11 @@ internal object R549ArchiveProjection {
         }
         return Report(rows.size,rows.sumOf{it.bytes})
     }
-    fun restoreDisposable(app:Context,root:File,canceled:()->Unit={}):Report{
+    fun restoreDisposable(app:Context,root:File,canceled:()->Unit={}):Report=restoreTrial(app,root,canceled,false)
+    internal fun restoreTrial(app:Context,root:File,canceled:()->Unit,trial:Boolean=true):Report{
         val cache=RecoveryPathAnchor.checkedAndroidPath(app.cacheDir)
         RecoveryPathAnchor.check(root)
         require(root.parentFile?.parentFile==cache && root.parentFile!!.name.startsWith("r78b-native-") && root.name=="rootfs")
-        return restore(root,central(app),R70SharedArchives.pins(app),canceled)
+        return restoreImpl(root,central(app),R70SharedArchives.pins(app),canceled,trial)
     }
 }

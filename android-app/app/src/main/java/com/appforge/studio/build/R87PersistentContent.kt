@@ -480,7 +480,9 @@ internal object R87PersistentContent {
     internal suspend fun <T> projectEvidenceCopy(app:Context,id:OfflineModuleId,canceled:()->Unit,
         timing:(String)->Unit={},migrationStage:R540MigrationStage?=null,
         onCandidateSeal:(String)->Unit={},action:suspend(File,File)->T):T {
-        val active=migrationStage?.rootForEvidence(app,id) ?: evidenceRoot(app,id)
+        val fast=kotlinx.coroutines.currentCoroutineContext()[R609Build]?.session(app,id,migrationStage)
+        val active=if(fast!=null)requireNotNull(migrationStage).r609ScratchSource(app,id)
+            else migrationStage?.rootForEvidence(app,id) ?: evidenceRoot(app,id)
         RecoveryPathAnchor.check(active)
         require(active.isDirectory){"R539_ACTIVE_ROOT_MISSING"}
         val scratch=RecoveryPathAnchor.androidPlatformPath(app.cacheDir)
@@ -505,7 +507,17 @@ internal object R87PersistentContent {
         try {
             if(migrationStage!=null){R549ScratchLifecycle.register(app,workspace);registered=true}
             var verifiedSeal:String?=null
-            val candidateInventory:(()->R540PathStableGeneration.VerifiedInventory)?=migrationStage?.let{stage->{stage.stableInventory(app,id,canceled).also{verifiedSeal=it.digest}}}
+            var admitted=false
+            if(fast!=null)timing("R609_CLONE_OWNER="+id.name+" BACKEND="+fast.backend.name)
+            val candidateInventory:(()->R540PathStableGeneration.VerifiedInventory)?=migrationStage?.let{stage->
+                {
+                    val inventory=if(fast==null)stage.stableInventory(app,id,canceled)
+                        else if(!admitted)stage.stableInventoryTrial(app,id,canceled,R606Profile(fast.backend),null).also{admitted=true}
+                        else stage.r609LocalInventory(app,id,canceled,R606Profile(fast.backend))
+                    verifiedSeal=inventory.digest
+                    inventory
+                }
+            }
             val scratchOwner:((File)->Unit)?=if(migrationStage==null)null else {outer->R549ScratchLifecycle.register(app,outer)}
             val trial=kotlinx.coroutines.currentCoroutineContext()[R604PackedTrial]
             val packedCopy:((File,Map<String,RuntimeGenerationStore.Entry>,String)->Unit)?=trial?.let{session->
@@ -514,11 +526,14 @@ internal object R87PersistentContent {
                     {dest,entries,seal->session.materialize(stageName,id,dest,entries,seal,canceled)}
                 callback
             }
-            return RuntimeGenerationStore(active).withDiagnosticClone(scratch,canceled,candidateInventory=candidateInventory,timing=timing,scratchOwner=scratchOwner,packedCopy=packedCopy){clone->
+            return RuntimeGenerationStore(active).withDiagnosticClone(scratch,canceled,candidateInventory=candidateInventory,timing=timing,scratchOwner=scratchOwner,fast=fast,packedCopy=packedCopy){clone->
                 if(migrationStage!=null){
-                    val tools=R549ToolProjection.restoreDisposable(app,clone,canceled)
+                    val tools=if(fast==null)R549ToolProjection.restoreDisposable(app,clone,canceled)
+                        else R549ToolProjection.restoreTrial(app,clone,canceled,fast)
+                    if(fast!=null)timing("R609_REUSED_DECODED_FILES="+fast.duplicateDecodesAvoided)
                     timing("R549_TOOL_RESTORE_FILES="+tools.files+" LOGICAL_BYTES="+tools.logicalBytes)
-                    val restored=R549ArchiveProjection.restoreDisposable(app,clone,canceled)
+                    val restored=if(fast==null)R549ArchiveProjection.restoreDisposable(app,clone,canceled)
+                        else R549ArchiveProjection.restoreTrial(app,clone,canceled)
                     timing("R549_ARCHIVE_RESTORE_FILES="+restored.files+" LOGICAL_BYTES="+restored.logicalBytes)
                 }
                 verifiedSeal?.let(onCandidateSeal)

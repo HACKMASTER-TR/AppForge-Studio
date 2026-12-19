@@ -232,7 +232,7 @@ test('R541 Node and JNI integration uses exact fixed outputs and shared normal w
  assert.match(integration,/R541ArtifactExport.digest\(it,size,checkpoint\)\}==expected/);
  assert.match(integration,/--offline --no-daemon/);
  assert.match(integration,/migrationStage=stage/);
- assert.match(evidence,/if\(export!=null && matrixPassed && integrationPassed\)/);
+ assert.match(evidence,/if\(export!=null && matrixPassed && integrationPassed && \(r608==null \|\| hybrid!=null\)\)/);
  assert.match(archive,/R541_INTEGRATION_BUILD=PASS/);
  assert.match(archive,/R541_INTEGRATION_ARTIFACT=/);
  assert.doesNotMatch(integration,/\.select\(|\.rollback\(|installSelected/);

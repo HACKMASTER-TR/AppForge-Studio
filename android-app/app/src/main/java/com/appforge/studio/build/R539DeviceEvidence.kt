@@ -58,6 +58,9 @@ internal object R539DeviceEvidence {
             override fun onAvailable(network: Network) { reconnected.set(true) }
         }
         val job = currentCoroutineContext()
+        val hybrid=job[R609Build]
+        require(hybrid==null || r608!=null)
+        hybrid?.requireStage(migrationStage)
         val packedTrial=job[R604PackedTrial]
         require(r608==null || (packedTrial==null && historicalRequalification))
         require(packedTrial==null || historicalRequalification)
@@ -81,7 +84,7 @@ internal object R539DeviceEvidence {
                 }
                 onStage("INPUT_VERIFY")
                 val inputs=if(packedTrial!=null)R603StorageRetirement.completedInputs(app,requireNotNull(migrationStage),::checkOffline)
-                    else if(r608!=null)R603StorageRetirement.completedInputs(app,requireNotNull(migrationStage),::checkOffline)
+                    else if(r608!=null)R603StorageRetirement.completedInputs(app,requireNotNull(migrationStage),::checkOffline,hybrid)
                     else if(historicalRequalification)R567Requalification.inputs(app,requireNotNull(migrationStage),::checkOffline)
                     else migrationStage?.evidenceInputs(app,::checkOffline)
                 if(r608!=null)require(requireNotNull(inputs).entries.containsAll(r608.entries)){"R608_INPUT_DRIFT"}
@@ -114,7 +117,9 @@ internal object R539DeviceEvidence {
                 val saved=if(detachedProof!=null || packedTrial!=null || r608!=null)null else if(migrationStage!=null)R548MatrixCheckpoint.open(evidenceHome,
                     requireNotNull(migrationStage).checkedHome(app).name,requireNotNull(inputs),::checkOffline) else null
                 val integrationRoot=if(migrationStage!=null)File(RecoveryPathAnchor.checkedAndroidPath(app.cacheDir),"r541-integration-"+UUID.randomUUID()) else null
-                val export=if(retainArtifacts)R541ArtifactExport(R541ArtifactExport.directory(evidenceHome),requireNotNull(migrationStage).checkedHome(app).name,::checkOffline,compressExport=packedTrial!=null) else null
+                // Baseline builds and audits all outputs, retains no second ZIP.
+                if(r608!=null)results.appendLine("R609_BUILD_MODE="+(if(hybrid==null)"BASELINE" else "HYBRID"))
+                val export=if(retainArtifacts)R541ArtifactExport(R541ArtifactExport.directory(evidenceHome),requireNotNull(migrationStage).checkedHome(app).name,::checkOffline,compressExport=packedTrial!=null || r608!=null) else null
                 fun deliver(id:OfflineModuleId,file:File,size:Long,sha:String){
                     export?.add(id,file,size,sha)
                     if(integrationRoot!=null)R541AndroidIntegration.capture(integrationRoot,id,file,size,sha,::checkOffline)
@@ -282,7 +287,7 @@ internal object R539DeviceEvidence {
                     packedTrial?.finish(matrixPassed && integrationPassed){results.appendLine(it)}
                     onStage("FINAL_INPUT_VERIFY")
                     val after=if(packedTrial!=null)R603StorageRetirement.completedInputs(app,migrationStage,::checkOffline)
-                        else if(r608!=null)R603StorageRetirement.completedInputs(app,migrationStage,::checkOffline)
+                        else if(r608!=null)R603StorageRetirement.completedInputs(app,migrationStage,::checkOffline,hybrid)
                         else if(historicalRequalification)R567Requalification.inputs(app,migrationStage,::checkOffline)
                         else migrationStage.evidenceInputs(app,::checkOffline)
                     require(inputs==after){"R540_EVIDENCE_INPUTS_CHANGED"}
@@ -320,7 +325,8 @@ internal object R539DeviceEvidence {
                         R540BuildEvidenceBinding.requireMatchingDiagnostic(results.toString(),migrationStage.checkedHome(app).name,after)
                         if(!historicalRequalification)migrationStage.recordGenerationReferences(app,after)
                     }
-                    if(export!=null && matrixPassed && integrationPassed){
+                    if(r608!=null && hybrid==null)onStage("BASE_CLOSE")
+                    if(export!=null && matrixPassed && integrationPassed && (r608==null || hybrid!=null)){
                         onStage("ARTIFACT_EXPORT")
                         R540BuildEvidenceBinding.requireMatchingDiagnostic(results.toString(),migrationStage.checkedHome(app).name,after)
                         val archive=export.publish(results.toString())

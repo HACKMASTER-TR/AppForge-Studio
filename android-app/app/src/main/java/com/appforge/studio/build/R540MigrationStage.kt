@@ -108,6 +108,28 @@ internal class R540MigrationStage private constructor(private val home:File) {
         return verified
     }
 
+    // Path only. The clone lock must be held before the full trialReady pass.
+    internal fun r609ScratchSource(context:Context,id:OfflineModuleId):File{
+        val home=checkedHome(context)
+        requireUnselected(context)
+        require(home.name==R603StorageRetirement.KEEP && R549MixedGeneration.read(home)==null)
+        require(evidenceOrigin(context,id)===this)
+        val arch=requireNotNull(LinuxArchitecture.fromAndroidAbis(Build.SUPPORTED_ABIS.toList()))
+        return R540PathStableGeneration.open(home,id,arch).root
+    }
+
+    internal fun r609LocalInventory(context:Context,id:OfflineModuleId,canceled:()->Unit,
+        profile:R606Profile):R540PathStableGeneration.VerifiedInventory{
+        val home=checkedHome(context)
+        requireUnselected(context)
+        require(home.name==R603StorageRetirement.KEEP && R549MixedGeneration.read(home)==null)
+        val verified=localInventory(context,id,canceled,profile=profile)
+        canceled()
+        require(R549MixedGeneration.read(home)==null)
+        requireUnselected(context)
+        return verified
+    }
+
     private fun localInventory(context:Context,id:OfflineModuleId,canceled:()->Unit={},
         objects:R553SharedVerificationSession?=null,profile:R606Profile?=null):R540PathStableGeneration.VerifiedInventory {
         val arch=requireNotNull(LinuxArchitecture.fromAndroidAbis(Build.SUPPORTED_ABIS.toList()))

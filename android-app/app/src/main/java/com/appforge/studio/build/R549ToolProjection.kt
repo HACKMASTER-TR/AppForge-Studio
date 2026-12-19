@@ -351,12 +351,14 @@ internal object R549ToolProjection {
         val baseOnly=entries.filter{(rel,e)->!eligible(rel,e) && R556UbuntuBaseContent.unchanged(rel,e,baseline)}
         return Report(entries.size,entries.values.sumOf{it.size},newBytes,ubuntu.size,ubuntu.values.sumOf{it.size},npm.size,npm.values.sumOf{it.size},wheels.size,wheels.values.sumOf{it.size},rust.size,rust.values.sumOf{it.size},windows.size,windows.values.sumOf{it.size},androidTools.size,androidTools.values.sumOf{it.size},baseOnly.size,baseOnly.values.sumOf{it.size})
     }
-    internal fun restore(root:File,cas:File,canceled:()->Unit={}):Report{
+    internal fun restore(root:File,cas:File,canceled:()->Unit={}):Report=restoreImpl(root,cas,canceled,null)
+    private fun restoreImpl(root:File,cas:File,canceled:()->Unit,fast:R609Scratch?):Report{
         val plan=read(root)?:return Report(0,0,0)
         val store=RuntimeGenerationStore(root)
         // The caller independently verifies the compact clone and rebases .l2s
         // before this step. Its current seal is therefore the rebased variant.
-        val before=store.acceptanceInventory(canceled)
+        val before=fast?.take(root)?:store.acceptanceInventory(canceled)
+        val decoded=HashMap<String,File>()
         require(plan.entries.keys.none{it in before})
         val bytes=plan.entries.values.sumOf{it.size}
         require(root.usableSpace>bytes+64L*1024*1024){"R549_TOOL_RESTORE_SPACE"}
@@ -374,7 +376,14 @@ internal object R549ToolProjection {
                 // Decode and SHA-256 verify in the same write pass. A failed
                 // decode removes the partial file; independent full output
                 // inventory below remains mandatory before execution.
-                if(canClone && obj.length()==e.size){
+                val previous=decoded[e.digest]
+                if(fast!=null && previous!=null){
+                    // Only within this still private clone, never across execution.
+                    RuntimeFileClone.copyScratch(previous.toPath(),dest.toPath(),canClone)
+                    require(!Files.isSameFile(previous.toPath(),dest.toPath()) &&
+                        dest.length()==e.size && hasher.sha(dest,canceled)==e.digest){"R609_DECODE_COPY_CHANGED"}
+                    fast.duplicateDecodesAvoided++
+                }else if(canClone && obj.length()==e.size){
                     try{
                         val cloned=RuntimeFileClone.copyScratch(obj.toPath(),dest.toPath(),true)
                         require(!Files.isSameFile(obj.toPath(),dest.toPath()) &&
@@ -393,12 +402,14 @@ internal object R549ToolProjection {
                     Files.isRegularFile(dest.toPath(),nf) && dest.length()==e.size &&
                     Files.getPosixFilePermissions(dest.toPath(),nf)==mode(e) &&
                     Files.isExecutable(dest.toPath())==e.executable)
+                if(fast!=null && obj.length()<e.size && dest.canRead())decoded[e.digest]=dest
                 // The streaming materializer already verified exact bytes.
                 // The independent final acceptanceInventory below hashes
                 // every restored file again; no extra per-file hash here.
             }
         }
-        require(store.acceptanceInventory(canceled)==before+plan.entries){"R549_TOOL_RESTORE_TREE_MISMATCH"}
+        if(fast==null)require(store.acceptanceInventory(canceled)==before+plan.entries){"R549_TOOL_RESTORE_TREE_MISMATCH"}
+        else require(fast.inventory(root,canceled)==before+plan.entries){"R549_TOOL_RESTORE_TREE_MISMATCH"}
         val ubuntu=plan.entries.filter{(rel,e)->R549UbuntuContent.eligible(rel,e)}
         val npm=plan.entries.filter{(rel,e)->R555NpmContent.eligible(rel,e)}
         val wheels=plan.entries.filter{(rel,e)->R555PythonWheelContent.eligible(rel,e)}
@@ -408,10 +419,11 @@ internal object R549ToolProjection {
         val baseOnly=plan.entries.filter{(rel,e)->!eligible(rel,e) && R556UbuntuBaseContent.eligible(rel,e)}
         return Report(plan.entries.size,bytes,0,ubuntu.size,ubuntu.values.sumOf{it.size},npm.size,npm.values.sumOf{it.size},wheels.size,wheels.values.sumOf{it.size},rust.size,rust.values.sumOf{it.size},windows.size,windows.values.sumOf{it.size},androidTools.size,androidTools.values.sumOf{it.size},baseOnly.size,baseOnly.values.sumOf{it.size},reflinkFiles,reflinkBytes)
     }
-    fun restoreDisposable(app:Context,root:File,canceled:()->Unit={}):Report{
+    fun restoreDisposable(app:Context,root:File,canceled:()->Unit={}):Report=restoreTrial(app,root,canceled,null)
+    internal fun restoreTrial(app:Context,root:File,canceled:()->Unit,fast:R609Scratch?):Report{
         val cache=RecoveryPathAnchor.checkedAndroidPath(app.cacheDir)
         RecoveryPathAnchor.check(root)
         require(root.parentFile?.parentFile==cache && root.parentFile!!.name.startsWith("r78b-native-") && root.name=="rootfs")
-        return restore(root,directory(app),canceled)
+        return restoreImpl(root,directory(app),canceled,fast)
     }
 }

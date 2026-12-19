@@ -125,7 +125,7 @@ internal object R603StorageRetirement {
     }
     /** Called only under both mutation leases. Exact old identity, ledger,
      * observed engine plan, root seals and 15-output ZIP are reverified. */
-    private fun verify(app:Context,stage:R540MigrationStage,check:()->Unit,progress:(String)->Unit):Map<String,String>{
+    private fun verify(app:Context,stage:R540MigrationStage,check:()->Unit,progress:(String)->Unit,trial:R609Build?=null):Map<String,String>{
         val home=stage.checkedHome(app);require(home.name==KEEP)
         val family=requireNotNull(home.parentFile);states(family);stage.requireUnselected(app)
         require(!exists(R574RetirementHolding.holding(family)))
@@ -145,6 +145,7 @@ internal object R603StorageRetirement {
         require(digest(report)==REPORT){"R603_HISTORICAL_REPORT_CHANGED"}
         R594StorageAcceptance.requireReceipt(report,receipt)
         val inputs=linkedMapOf<String,String>()
+        val session=trial?.let{it.requireStage(stage);R553SharedVerificationSession()}
         for(spec in R548EngineSpec.all){
             check();progress("VERIFY_"+spec.id.name)
             when(spec.boundary){
@@ -156,11 +157,17 @@ internal object R603StorageRetirement {
                 R548EngineSpec.Boundary.VERIFIED_WINDOWS_HOST->
                     inputs["WINDOWS_HOST"]=VerifiedModuleDownload.sha(WindowsPortableHostStore.requireVerifiedHost(app))
                 R548EngineSpec.Boundary.SEALED_GUEST->{
-                    require(IsolatedModuleInstallerV3.ready(app,spec.id,migrationStage=stage))
-                    inputs["ROOT_"+spec.id.name]=stage.stableInventory(app,spec.id,check).digest
+                    if(trial==null){
+                        require(IsolatedModuleInstallerV3.ready(app,spec.id,migrationStage=stage))
+                        inputs["ROOT_"+spec.id.name]=stage.stableInventory(app,spec.id,check).digest
+                    }else{
+                        val profile=R606Profile(trial.backend(app,spec.id)).also{it.objects=session}
+                        inputs["ROOT_"+spec.id.name]=stage.stableInventoryTrial(app,spec.id,check,profile,null).digest
+                    }
                 }
             }
         }
+        session?.finishTrial(check)
         inputs["STUDIO_APK"]=APK
         R540BuildEvidenceBinding.requireMatchingDiagnostic(report,KEEP,inputs)
         require(report.lineSequence().count{it=="R541_INTEGRATION_BUILD=PASS"}==1)
@@ -224,7 +231,9 @@ internal object R603StorageRetirement {
     }
     /** Read-only proof for a later APK after R603 retirement completed. The
      * prior export remains bound to its own APK, never rewritten or replayed. */
-    internal fun completedInputs(app:Context,stage:R540MigrationStage,check:()->Unit):Map<String,String>{
+    internal fun completedInputs(app:Context,stage:R540MigrationStage,check:()->Unit):Map<String,String> =
+        completedInputs(app,stage,check,null)
+    internal fun completedInputs(app:Context,stage:R540MigrationStage,check:()->Unit,trial:R609Build?):Map<String,String>{
         val home=stage.checkedHome(app);val family=requireNotNull(home.parentFile)
         return RuntimeMutationLock.acquire(family).use{
             requireNoHold(family)
@@ -235,7 +244,7 @@ internal object R603StorageRetirement {
             bind(family,p)
             require(sources(family,home,p).none{exists(it)} && names(home).isEmpty() &&
                 R540MigrationStage.existingStageIds(app)==listOf(KEEP))
-            val current=verify(app,stage,check,{})
+            val current=verify(app,stage,check,{},trial)
             currentExport(app,current+("STUDIO_APK" to p.apk),p,i,check)
             require(read(file(family,COMPLETE))==raw)
             requireNoHold(family)

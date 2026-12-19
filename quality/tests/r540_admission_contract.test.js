@@ -530,7 +530,7 @@ test('R549 tool projection keeps physical seal and original content proof before
  assert.match(p,/store.acceptanceInventory\(canceled\)==before\+plan.entries/);
  assert.doesNotMatch(p,/Files.createLink\(|Files.createSymbolicLink\(/);
  assert.match(m,/generation.verifiedInventory\(canceled\)[\s\S]*?R549ArchiveProjection.verify\(context,generation.root,canceled\)[\s\S]*?R549ToolProjection.verify\(context,generation.root,verified.entries,canceled\)/);
- assert.match(r,/withDiagnosticClone\(scratch,canceled,candidateInventory=candidateInventory,timing=timing,scratchOwner=scratchOwner,packedCopy=packedCopy\)\{clone->[\s\S]*?R549ToolProjection.restoreDisposable\(app,clone,canceled\)[\s\S]*?R549ArchiveProjection.restoreDisposable\(app,clone,canceled\)[\s\S]*?action\(clone,workspace\)/);
+ assert.match(r,/withDiagnosticClone\(scratch,canceled,candidateInventory=candidateInventory,timing=timing,scratchOwner=scratchOwner,fast=fast,packedCopy=packedCopy\)\{clone->[\s\S]*?R549ToolProjection.restoreDisposable\(app,clone,canceled\)[\s\S]*?R549ArchiveProjection.restoreDisposable\(app,clone,canceled\)[\s\S]*?action\(clone,workspace\)/);
 });
 
 test('R549 donor probe is separately timed, offline, and non-promotable',()=>{

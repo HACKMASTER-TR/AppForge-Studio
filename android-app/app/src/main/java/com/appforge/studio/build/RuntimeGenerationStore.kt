@@ -220,8 +220,9 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
         }
     /** Use a disposable independent copy for native probes; never activate it.
      * Both original digest and full clone inventory must match before execution. */
-    internal suspend fun <T> withDiagnosticClone(scratchParent:File,canceled:()->Unit={},sourceFor:(String)->File?={null},candidateSeal:(()->String)?=null,candidateInventory:(()->R540PathStableGeneration.VerifiedInventory)?=null,timing:(String)->Unit={},scratchOwner:((File)->Unit)?=null,packedCopy:((File,Map<String,Entry>,String)->Unit)?=null,action:suspend(File)->T):T {
+    internal suspend fun <T> withDiagnosticClone(scratchParent:File,canceled:()->Unit={},sourceFor:(String)->File?={null},candidateSeal:(()->String)?=null,candidateInventory:(()->R540PathStableGeneration.VerifiedInventory)?=null,timing:(String)->Unit={},scratchOwner:((File)->Unit)?=null,fast:R609Scratch?=null,packedCopy:((File,Map<String,Entry>,String)->Unit)?=null,action:suspend(File)->T):T {
         require(candidateSeal==null || candidateInventory==null)
+        require(fast==null || (candidateInventory!=null && scratchOwner!=null && packedCopy==null))
         fun recheckCandidate():String= candidateInventory?.invoke()?.digest ?: requireNotNull(candidateSeal).invoke()
         fun measured(name:String,started:Long){
             runCatching{timing("R548_CLONE_"+name+"_MS="+((System.nanoTime()-started)/1_000_000L))}
@@ -256,6 +257,8 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
                 if(packedCopy!=null){
                     packedCopy(clone,before,requireNotNull(stableSeal))
                     timing("R604_CLONE_SOURCE=COMPRESSED_SHARED_PAYLOAD")
+                }else if(fast?.backend==R606Backend.RUST4){
+                    R609Copy.materialize(active,clone,before,canceled,timing)
                 }else copyTree(active,clone,canceled,availableBytes={scratchParent.usableSpace},probeParent=outer,sourceFor=sourceFor,durable=stableSeal==null,scratchReport={line->runCatching{timing(line)}})
                 measured("COPY",copyStart)
                 val cloneInventoryStart=System.nanoTime()
@@ -263,14 +266,20 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
                 // The Termux verifier itself independently reads and compares
                 // the raw clone, then re-reads the projected tree. Do not hash
                 // the same raw clone twice; never skip its independent check.
-                if(!requiresRebase)require(inventory(clone,canceled)==before){"R78B_CLONE_MISMATCH"}
+                if(!requiresRebase){
+                    if(fast==null)require(inventory(clone,canceled)==before){"R78B_CLONE_MISMATCH"}
+                    else {
+                        require(fast.inventory(clone,canceled)==before){"R78B_CLONE_MISMATCH"}
+                        fast.bind(clone,before)
+                    }
+                }
                 else runCatching{timing("R548_CLONE_RAW_INVENTORY_GATE=TERMUX_VERIFIER")}
                 measured("CLONE_INVENTORY",cloneInventoryStart)
                 val preActionStart=System.nanoTime()
                 if(stableSeal==null)reviewArchiveSeal(canceled) else {
                     require(recheckCandidate()==stableSeal)
                     require(treeDigest(before)==stableSeal)
-                    if(requiresRebase)R540TermuxCopySeal.verifyAndRebase(active,clone,stableSeal,canceled,expectedRaw=before)
+                    if(requiresRebase)R540TermuxCopySeal.verifyAndRebase(active,clone,stableSeal,canceled,expectedRaw=before,fast=fast)
                     else require(TermuxLinkRebase.validatedLocalMembers(clone.toPath()).isEmpty())
                 }
                 measured("PRE_ACTION_SEAL_REBASE",preActionStart)

@@ -24,13 +24,13 @@ internal object R540TermuxCopySeal {
     }
 
     internal fun verifyAndRebase(source:File,clone:File,seal:String,canceled:()->Unit={},
-        expectedRaw:Map<String,RuntimeGenerationStore.Entry>?=null):Proof {
+        expectedRaw:Map<String,RuntimeGenerationStore.Entry>?=null,fast:R609Scratch?=null):Proof {
         val original=checkedRoot(source)
         val copy=checkedRoot(clone)
         require(original!=copy && !original.startsWith(copy) && !copy.startsWith(original))
         require(seal.matches(Regex("[0-9a-f]{64}")))
         val store=RuntimeGenerationStore(clone)
-        val before=store.acceptanceInventory(canceled)
+        val before=fast?.inventory(clone,canceled)?:store.acceptanceInventory(canceled)
         require(store.treeDigest(before)==seal){"R540_TERMUX_RAW_SEAL_MISMATCH"}
         if(expectedRaw!=null)require(before==expectedRaw){"R78B_CLONE_MISMATCH"}
         val sourceStore=original.resolve(".l2s")
@@ -63,8 +63,9 @@ internal object R540TermuxCopySeal {
         // the same Java implementation used in physical Research 3.
         val count=TermuxLinkRebase.rebase(copy,listOf(original))
         require(count==changed){"R540_TERMUX_REBASE_COUNT"}
-        val actual=store.acceptanceInventory(canceled)
+        val actual=fast?.inventory(clone,canceled)?:store.acceptanceInventory(canceled)
         require(actual==expected){"R540_TERMUX_PROJECTION_MISMATCH"}
+        fast?.bind(clone,actual)
         return Proof(seal,store.treeDigest(actual),count)
     }
 

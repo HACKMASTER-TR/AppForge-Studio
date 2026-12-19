@@ -64,7 +64,7 @@ test('R605C returns lossless entry maps only for an explicit unselected local tr
  assert.doesNotMatch(trial,/recordEvidence|deleteRecursively|\.writeBytes\(|\.renameTo\(/);
 });
 
-test('R608 pairs all sealed owners and rebuilds offline only after independent checks',()=>{
+test('R609 pairs all sealed owners and rebuilds offline only after independent checks',()=>{
  const trial=read(base+'build/R605CInventoryTrial.kt');
  const stage=read(base+'build/R540MigrationStage.kt');
  const probe=read(base+'build/R607Probe.kt');
@@ -72,14 +72,14 @@ test('R608 pairs all sealed owners and rebuilds offline only after independent c
  const matrix=read(base+'build/R539DeviceEvidence.kt');
  assert.match(trial,/owners\.size==8 && owners\.distinct\(\).size==8/);
  assert.match(trial,/total\.values\.all\{it\.runs==8\}/);
- assert.match(trial,/R608_SELECTION_UNCHANGED=PASS/);
+ assert.match(trial,/R609_SELECTION_UNCHANGED=PASS/);
  assert.match(trial,/finally\{probe.stop\(\)\}/);
  assert.match(trial,/stage\.stableInventoryTrial\(app,id,check,profile,null\)/);
  assert.match(trial,/if\(optimized\)\{\s+profile.objects=shared/);
  assert.match(trial,/shared.finishTrial\(check\)[\s\S]*runR608Candidate/);
  assert.match(matrix,/entries.containsAll\(r608.entries\)/);
  assert.equal((matrix.match(/else if\(r608!=null\)R603StorageRetirement.completedInputs/g)||[]).length,2);
- assert.match(trial,/R540_BUILD_MATRIX=PASS.*R541_INTEGRATION_BUILD=PASS.*R548_EXPORT_READBACK=PASS/);
+ assert.match(trial,/R540_BUILD_MATRIX=PASS.*R541_INTEGRATION_BUILD=PASS[\s\S]*R548_EXPORT_READBACK=PASS/);
  assert.equal((screen.match(/ModuleInstallOperations.startR605CInventoryTrial\(context,id\)/g)||[]).length,1);
  assert.match(stage,/if\(repeatProfile==null\) first else/);
  assert.match(stage,/it.digest==first.digest && it.entries==first.entries/);
@@ -88,4 +88,23 @@ test('R608 pairs all sealed owners and rebuilds offline only after independent c
  assert.match(probe,/verifiedInventoryTrial[\s\S]*R549ArchiveProjection.trial[\s\S]*R549ToolProjection.verify/);
  assert.match(bridge,/nativeInventoryWire\(root\.absolutePath\.toByteArray\(Charsets.UTF_8\),workers\)/);
  assert.match(native,/b"AFI2"/);
+});
+
+test('R609 isolates trial routing, compares fresh builds and retains one export',()=>{
+ const trial=read(base+'build/R605CInventoryTrial.kt');
+ const runner=read(base+'build/R539DeviceEvidence.kt');
+ const copy=read(base+'build/R87PersistentContent.kt');
+ const store=read(base+'build/RuntimeGenerationStore.kt');
+ const guard=read(base+'build/R603StorageRetirement.kt');
+ const archive=read(base+'build/R549ArchiveProjection.kt');
+ const tools=read(base+'build/R549ToolProjection.kt');
+ assert.match(trial,/withContext\(R609Build\(stage,native\)\)\{build\(\)\} else build\(\)/);
+ assert.match(trial,/require\(inputs==baselineInputs\)/);
+ assert.match(runner,/hybrid==null \|\| r608!=null/);
+ assert.match(runner,/integrationPassed && \(r608==null \|\| hybrid!=null\)/);
+ assert.match(guard,/stage.stableInventoryTrial[\s\S]*session\?\.finishTrial\(check\)/);
+ assert.match(copy,/stableInventoryTrial[\s\S]*r609LocalInventory/);
+ assert.match(store,/R609Copy.materialize[\s\S]*R540TermuxCopySeal.verifyAndRebase[\s\S]*action\(clone\)/);
+ assert.match(tools,/fast.inventory\(root,canceled\)==before\+plan.entries/);
+ assert.match(archive,/if\(trial\)checkAbsent\(root,row\)[\s\S]*source\(central,row\)[\s\S]*VerifiedArtifactCache.matches\(target,row.sha/);
 });
