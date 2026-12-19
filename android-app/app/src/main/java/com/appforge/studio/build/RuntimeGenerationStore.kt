@@ -257,7 +257,7 @@ internal class RuntimeGenerationStore @JvmOverloads constructor(private val acti
                 if(packedCopy!=null){
                     packedCopy(clone,before,requireNotNull(stableSeal))
                     timing("R604_CLONE_SOURCE=COMPRESSED_SHARED_PAYLOAD")
-                }else if(fast?.backend==R606Backend.RUST4){
+                }else if(fast!=null && fast.backend.workers>=2){
                     R609Copy.materialize(active,clone,before,canceled,timing)
                 }else copyTree(active,clone,canceled,availableBytes={scratchParent.usableSpace},probeParent=outer,sourceFor=sourceFor,durable=stableSeal==null,scratchReport={line->runCatching{timing(line)}})
                 measured("COPY",copyStart)

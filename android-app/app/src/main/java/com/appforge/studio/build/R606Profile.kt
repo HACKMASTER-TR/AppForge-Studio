@@ -1,6 +1,6 @@
 package com.appforge.studio.build
 
-internal enum class R606Backend(val workers:Int){ JVM1(1), RUST1(1), RUST4(4) }
+internal enum class R606Backend(val workers:Int){ JVM1(1), RUST1(1), RUST2(2), RUST4(4) }
 
 internal class R606Profile(val backend:R606Backend,private val clock:()->Long=System::nanoTime){
     var counts=R607Counts()
@@ -27,7 +27,7 @@ internal class R606Profile(val backend:R606Backend,private val clock:()->Long=Sy
         fun order(owner:Int,round:Int):List<R606Backend>{
             require(owner>=0 && round in 1..2)
             val options=R606Backend.values().toList()
-            val rotated=options.drop(owner%3)+options.take(owner%3)
+            val rotated=options.drop(owner%options.size)+options.take(owner%options.size)
             return if(round==1)rotated else rotated.reversed()
         }
     }

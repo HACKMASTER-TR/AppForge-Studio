@@ -60,7 +60,7 @@ test('R605C returns lossless entry maps only for an explicit unselected local tr
  assert.match(generation,/store\.treeDigest\(inventory\)==digest/);
  assert.match(generation,/validatedLocalMembers\(root\.toPath\(\)\)/);
  assert.match(native,/WIRE_LIMIT: usize = 64 \* 1024 \* 1024/);
- assert.match(wire,/input\.available\(\)==0/);
+ assert.match(wire,/input\.remaining\(\)==0/);
  assert.doesNotMatch(trial,/recordEvidence|deleteRecursively|\.writeBytes\(|\.renameTo\(/);
 });
 
@@ -72,7 +72,7 @@ test('R609 pairs all sealed owners and rebuilds offline only after independent c
  const matrix=read(base+'build/R539DeviceEvidence.kt');
  assert.match(trial,/owners\.size==8 && owners\.distinct\(\).size==8/);
  assert.match(trial,/total\.values\.all\{it\.runs==8\}/);
- assert.match(trial,/R609_SELECTION_UNCHANGED=PASS/);
+ assert.match(trial,/R610_SELECTION_UNCHANGED=PASS/);
  assert.match(trial,/finally\{probe.stop\(\)\}/);
  assert.match(trial,/stage\.stableInventoryTrial\(app,id,check,profile,null\)/);
  assert.match(trial,/if\(optimized\)\{\s+profile.objects=shared/);
@@ -86,7 +86,7 @@ test('R609 pairs all sealed owners and rebuilds offline only after independent c
  assert.match(installer,/readyImpl\(context,target,allowArchiveCompaction,allowTmpRecovery,migrationStage,null\)/);
  assert.match(installer,/trial.verified=R607Verification.run/);
  assert.match(probe,/verifiedInventoryTrial[\s\S]*R549ArchiveProjection.trial[\s\S]*R549ToolProjection.verify/);
- assert.match(bridge,/nativeInventoryWire\(root\.absolutePath\.toByteArray\(Charsets.UTF_8\),workers\)/);
+ assert.match(bridge,/nativeVisit\(root\.absolutePath\.toByteArray\(Charsets.UTF_8\),workers,java\.util\.function\.Consumer/);
  assert.match(native,/b"AFI2"/);
 });
 
@@ -105,6 +105,26 @@ test('R609 isolates trial routing, compares fresh builds and retains one export'
  assert.match(guard,/stage.stableInventoryTrial[\s\S]*session\?\.finishTrial\(check\)/);
  assert.match(copy,/stableInventoryTrial[\s\S]*r609LocalInventory/);
  assert.match(store,/R609Copy.materialize[\s\S]*R540TermuxCopySeal.verifyAndRebase[\s\S]*action\(clone\)/);
- assert.match(tools,/fast.inventory\(root,canceled\)==before\+plan.entries/);
+ assert.match(tools,/R610Layers.matches\(before,plan.entries,fast.inventory\(root,canceled\),false,canceled\)/);
  assert.match(archive,/if\(trial\)checkAbsent\(root,row\)[\s\S]*source\(central,row\)[\s\S]*VerifiedArtifactCache.matches\(target,row.sha/);
+});
+
+test('R610 runs the import-free Rust fixture in the Node guest and rejects a wrong answer',()=>{
+ const guest=read(base+'build/R610Guest.kt');
+ const code=guest.split('script.writeText("""')[1].split('""".trimIndent()')[0];
+ const wasm=Buffer.from('0061736d010000000105016000017f03020100070a0106616e7377657200000a06010400412a0b','hex');
+ const run=new Function('require','console',code);
+ const out=[];
+ const invoke=()=>run(name=>{assert.equal(name,'fs');return {readFileSync:()=>wasm}}, {log:s=>out.push(s)});
+ invoke();
+ assert.deepEqual(out,['R610_WASM_ANSWER=42']);
+ wasm[wasm.length-2]=41;
+ assert.throws(invoke,/answer/);
+ const scripts='android-app/app/src/main/assets/device-build/';
+ const smoke=read(scripts+'r545-expo-candidate-smoke.sh');
+ for(const prefix of ['npm ci --offline ','node node_modules/expo/bin/cli export '])
+   assert.equal(smoke.split('\n').filter(l=>l.trimStart().startsWith(prefix)).length,1);
+ assert.ok(read(scripts+'r545-expo-native-candidate.sh').includes('if "$gradle" "$@" :app:assembleRelease '));
+ assert.ok(read(scripts+'r88-project-matrix.sh').includes('     echo R539_PINNED_NPM=PASS'));
+ assert.ok(read(scripts+'prepare-offline-pack.sh').includes('      tail -80 "$gw_log"'));
 });

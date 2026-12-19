@@ -96,7 +96,7 @@ with tempfile.TemporaryDirectory(prefix="r605b-oracle-") as folder:
     (root/"broken").symlink_to("does-not-exist")
     (root/"tricky-link").symlink_to("line\nwith\t, permissions=\u00fc)")
     expected=oracle(root)
-    for workers in (1,4,8):
+    for workers in (1,2,4,8):
         actual=subprocess.check_output([exe,root,str(workers)],text=True).strip()
         assert actual==expected,(workers,actual,expected)
         wire=subprocess.check_output([exe,root,str(workers),"wire"])
@@ -119,6 +119,6 @@ with tempfile.TemporaryDirectory(prefix="r605b-oracle-") as folder:
     assert subprocess.run([exe,alias,"4","wire"],capture_output=True).returncode!=0
     assert subprocess.run([exe,root,"99"],capture_output=True).returncode!=0
     assert oracle(root)==expected
-print("R605B_HOST_ORACLE=PASS WORKERS=1,4,8 SYMLINKS=NO_FOLLOW UTF16=PASS NEGATIVE=PASS")
+print("R605B_HOST_ORACLE=PASS WORKERS=1,2,4,8 SYMLINKS=NO_FOLLOW UTF16=PASS NEGATIVE=PASS")
 
 print("R605C_FULL_WIRE_ORACLE=PASS ENTRY_PARITY=PASS UNICODE_AND_DELIMITERS=PASS NEGATIVE=PASS")

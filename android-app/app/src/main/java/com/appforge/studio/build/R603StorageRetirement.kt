@@ -161,13 +161,16 @@ internal object R603StorageRetirement {
                         require(IsolatedModuleInstallerV3.ready(app,spec.id,migrationStage=stage))
                         inputs["ROOT_"+spec.id.name]=stage.stableInventory(app,spec.id,check).digest
                     }else{
+                        val started=System.nanoTime()
                         val profile=R606Profile(trial.backend(app,spec.id)).also{it.objects=session}
                         inputs["ROOT_"+spec.id.name]=stage.stableInventoryTrial(app,spec.id,check,profile,null).digest
+                        trial.phase("OWNER="+spec.id.name+" BACKEND="+profile.backend+" WALL_MS="+
+                            ((System.nanoTime()-started)/1000000)+" "+profile.report())
                     }
                 }
             }
         }
-        session?.finishTrial(check)
+        session?.finishTrial(check)?.let{requireNotNull(trial).phase(it)}
         inputs["STUDIO_APK"]=APK
         R540BuildEvidenceBinding.requireMatchingDiagnostic(report,KEEP,inputs)
         require(report.lineSequence().count{it=="R541_INTEGRATION_BUILD=PASS"}==1)
@@ -245,7 +248,9 @@ internal object R603StorageRetirement {
             require(sources(family,home,p).none{exists(it)} && names(home).isEmpty() &&
                 R540MigrationStage.existingStageIds(app)==listOf(KEEP))
             val current=verify(app,stage,check,{},trial)
+            val exportStart=System.nanoTime()
             currentExport(app,current+("STUDIO_APK" to p.apk),p,i,check)
+            trial?.phase("CURRENT_EXPORT_MS="+((System.nanoTime()-exportStart)/1000000))
             require(read(file(family,COMPLETE))==raw)
             requireNoHold(family)
             current

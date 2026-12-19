@@ -58,6 +58,8 @@ internal object R539DeviceEvidence {
             override fun onAvailable(network: Network) { reconnected.set(true) }
         }
         val job = currentCoroutineContext()
+        val audit=job[R610Trial]
+        require(audit==null || r608!=null)
         val hybrid=job[R609Build]
         require(hybrid==null || r608!=null)
         hybrid?.requireStage(migrationStage)
@@ -117,10 +119,12 @@ internal object R539DeviceEvidence {
                 val saved=if(detachedProof!=null || packedTrial!=null || r608!=null)null else if(migrationStage!=null)R548MatrixCheckpoint.open(evidenceHome,
                     requireNotNull(migrationStage).checkedHome(app).name,requireNotNull(inputs),::checkOffline) else null
                 val integrationRoot=if(migrationStage!=null)File(RecoveryPathAnchor.checkedAndroidPath(app.cacheDir),"r541-integration-"+UUID.randomUUID()) else null
+                hybrid?.flush("INPUT"){results.appendLine(it)}
                 // Baseline builds and audits all outputs, retains no second ZIP.
                 if(r608!=null)results.appendLine("R609_BUILD_MODE="+(if(hybrid==null)"BASELINE" else "HYBRID"))
                 val export=if(retainArtifacts)R541ArtifactExport(R541ArtifactExport.directory(evidenceHome),requireNotNull(migrationStage).checkedHome(app).name,::checkOffline,compressExport=packedTrial!=null || r608!=null) else null
                 fun deliver(id:OfflineModuleId,file:File,size:Long,sha:String){
+                    audit?.record(hybrid!=null,id,file,sha,::checkOffline)
                     export?.add(id,file,size,sha)
                     if(integrationRoot!=null)R541AndroidIntegration.capture(integrationRoot,id,file,size,sha,::checkOffline)
                 }
@@ -273,7 +277,9 @@ internal object R539DeviceEvidence {
                         onStage("ANDROID_INTEGRATION")
                         try {
                             val rows=R541AndroidIntegration.build(app,migrationStage,requireNotNull(integrationRoot),::checkOffline,
-                                log={results.appendLine(it)},onArtifact={id,file,size,sha->export?.add(id,file,size,sha)})
+                                log={results.appendLine(it)},onArtifact={id,file,size,sha->
+                                    audit?.record(hybrid!=null,id,file,sha,::checkOffline)
+                                    export?.add(id,file,size,sha)})
                             rows.forEach{results.appendLine(it)}
                             integrationPassed=true
                         } catch(e:CancellationException){throw e}
@@ -290,6 +296,7 @@ internal object R539DeviceEvidence {
                         else if(r608!=null)R603StorageRetirement.completedInputs(app,migrationStage,::checkOffline,hybrid)
                         else if(historicalRequalification)R567Requalification.inputs(app,migrationStage,::checkOffline)
                         else migrationStage.evidenceInputs(app,::checkOffline)
+                    hybrid?.flush("FINAL"){results.appendLine(it)}
                     require(inputs==after){"R540_EVIDENCE_INPUTS_CHANGED"}
                     R540BuildEvidenceBinding.lines(after).forEach{results.appendLine(it)}
                     if(matrixPassed && integrationPassed)

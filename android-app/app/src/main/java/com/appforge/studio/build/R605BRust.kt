@@ -10,6 +10,22 @@ internal object R605BRust {
     private var loaded=false
     private external fun nativeInventory(path:ByteArray,workers:Int):String
     private external fun nativeInventoryWire(path:ByteArray,workers:Int):ByteArray?
+    // Resolve all required JNI symbols before the first sample.
+    @Synchronized internal fun probe(parent:File,check:()->Unit){
+        val dir=java.nio.file.Files.createTempDirectory(parent.toPath(),"r610-").toRealPath().toFile()
+        val probes=(1..4).map{dir.toPath().resolve("probe-$it")}
+        try{
+            probes.forEachIndexed{i,p->java.nio.file.Files.write(p,byteArrayOf(i.toByte()),java.nio.file.StandardOpenOption.CREATE_NEW)}
+            val expected=RuntimeGenerationStore(dir).acceptanceInventory(check)
+            for(backend in listOf(R606Backend.RUST1,R606Backend.RUST2,R606Backend.RUST4))
+                require(fullInventory(dir,check,R606Profile(backend))==expected){"R610_NATIVE_PARITY"}
+        }catch(e:LinkageError){throw IllegalStateException("R610_NATIVE_LINK",e)}
+        finally{
+            probes.forEach{java.nio.file.Files.deleteIfExists(it)}
+            java.nio.file.Files.delete(dir.toPath())
+        }
+    }
+    private external fun nativeVisit(path:ByteArray,workers:Int,sink:java.util.function.Consumer<java.nio.ByteBuffer>):Boolean
     private external fun nativeReset()
     private external fun nativeCancel()
     private fun load(){
@@ -21,7 +37,7 @@ internal object R605BRust {
     }
     @Synchronized internal fun available(){load()}
     private fun <T> scanNative(workers:Int,check:()->Unit,native:()->T):T{
-        require(workers in setOf(1,4,8))
+        require(workers in setOf(1,2,4,8))
         check();load();nativeReset()
         val done=AtomicBoolean(false)
         val canceled=AtomicReference<Throwable?>(null)
@@ -56,8 +72,15 @@ internal object R605BRust {
     }
     @Synchronized internal fun fullInventory(root:File,check:()->Unit,profile:R606Profile):Map<String,RuntimeGenerationStore.Entry>{
         val workers=profile.backend.workers
-        val raw=scanNative(workers,check){nativeInventoryWire(root.absolutePath.toByteArray(Charsets.UTF_8),workers)}
-        profile.mark("SCAN_JNI")
-        return R605CInventoryWire.decodeProfile(requireNotNull(raw){"R605C_NATIVE_INVENTORY_REJECTED"},profile,check).also{profile.mark("DECODE")}
+        var result:Map<String,RuntimeGenerationStore.Entry>?=null
+        val ok=scanNative(workers,check){
+            nativeVisit(root.absolutePath.toByteArray(Charsets.UTF_8),workers,java.util.function.Consumer<java.nio.ByteBuffer> { buffer ->
+                profile.mark("SCAN_JNI")
+                result=R605CInventoryWire.decodeBuffer(buffer,profile,check)
+                profile.mark("DECODE")
+            })
+        }
+        require(ok){"R610_NATIVE_INVENTORY_REJECTED"}
+        return requireNotNull(result)
     }
 }

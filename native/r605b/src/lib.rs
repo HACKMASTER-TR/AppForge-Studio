@@ -146,7 +146,7 @@ fn inspect(root: &File, paths: &[String]) -> io::Result<Vec<InventoryEntry>> {
     Ok(out)
 }
 fn entries(root: &Path, workers: usize) -> io::Result<(Vec<Vec<InventoryEntry>>,File,Metadata)> {
-    if !matches!(workers,1|4|8) || !root.is_absolute() { return Err(invalid()); }
+    if !matches!(workers,1|2|4|8) || !root.is_absolute() { return Err(invalid()); }
     checkpoint()?;
     let fd=OpenOptions::new().read(true).custom_flags(libc::O_DIRECTORY|libc::O_NOFOLLOW|libc::O_CLOEXEC).open(root)?;
     let identity=fd.metadata()?;

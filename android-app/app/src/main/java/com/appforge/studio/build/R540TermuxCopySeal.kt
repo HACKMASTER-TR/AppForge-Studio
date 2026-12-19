@@ -36,7 +36,7 @@ internal object R540TermuxCopySeal {
         val sourceStore=original.resolve(".l2s")
         val cloneStore=copy.resolve(".l2s")
         require(before[".l2s"]?.kind=="directory")
-        val expected=before.toMutableMap()
+        val expected=if(fast==null)before.toMutableMap() else mutableMapOf<String,RuntimeGenerationStore.Entry>()
         var changed=0
         for((relative,entry) in before){
             canceled()
@@ -64,7 +64,7 @@ internal object R540TermuxCopySeal {
         val count=TermuxLinkRebase.rebase(copy,listOf(original))
         require(count==changed){"R540_TERMUX_REBASE_COUNT"}
         val actual=fast?.inventory(clone,canceled)?:store.acceptanceInventory(canceled)
-        require(actual==expected){"R540_TERMUX_PROJECTION_MISMATCH"}
+        require(if(fast==null)actual==expected else R610Layers.matches(before,expected,actual,true,canceled)){"R540_TERMUX_PROJECTION_MISMATCH"}
         fast?.bind(clone,actual)
         return Proof(seal,store.treeDigest(actual),count)
     }

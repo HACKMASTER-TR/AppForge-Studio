@@ -9,10 +9,10 @@ class R606ProfileTest {
         for(owner in 0..7){
             val first=R606Profile.order(owner,1)
             assertEquals(R606Backend.values().toSet(),first.toSet())
-            assertEquals(3,first.size)
+            assertEquals(4,first.size)
             assertEquals(first.reversed(),R606Profile.order(owner,2))
         }
-        assertEquals(3,(0..2).map{R606Profile.order(it,1).first()}.distinct().size)
+        assertEquals(4,(0..3).map{R606Profile.order(it,1).first()}.distinct().size)
     }
     @Test fun countersAreSeparate(){
         var t=0L

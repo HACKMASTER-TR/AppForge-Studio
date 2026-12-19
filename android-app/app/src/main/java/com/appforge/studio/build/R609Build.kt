@@ -20,6 +20,12 @@ internal class R609Build(private val stage:R540MigrationStage,private val native
                 R606Backend.JVM1 else adaptive
     }
 
+    private val phases=mutableListOf<String>()
+    fun phase(row:String){phases.add(row)}
+    fun flush(name:String,log:(String)->Unit){
+        phases.forEach{log("R610_VERIFY PHASE=$name "+it)}
+        phases.clear()
+    }
     fun backend(app:Context,id:OfflineModuleId)=select(id,native,R605CInventoryTrial.choose(app))
     fun requireStage(candidate:R540MigrationStage?){require(candidate===stage){"R609_STAGE_CHANGED"}}
     fun session(app:Context,id:OfflineModuleId,candidate:R540MigrationStage?):R609Scratch{

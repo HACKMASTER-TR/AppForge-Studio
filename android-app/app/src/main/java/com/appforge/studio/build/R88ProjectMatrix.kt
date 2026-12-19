@@ -119,7 +119,16 @@ internal object R88ProjectMatrix {
         require(selected.isNotEmpty() && R76AptStorageReview.owners.containsAll(selected))
         require(!nativeOnly || selected==setOf(OfflineModuleId.EXPO_REACT_NATIVE))
         require(!normalPythonOnly || (strictOffline && migrationStage!=null && selected==setOf(OfflineModuleId.PYTHON_ANDROID)))
-        val targets=R76AptStorageReview.owners.filter{it in selected}
+        val trial=kotlinx.coroutines.currentCoroutineContext()[R610Trial]
+        // Both arms use the same order. Hand the fresh, fixed Rust fixture
+        // directly to the pinned Node guest, never to the Android host.
+        val targets=R76AptStorageReview.owners.filter{it in selected}.toMutableList()
+        var wasm:ByteArray?=null
+        if(trial!=null){
+            require(targets.size==7 && strictOffline && migrationStage!=null && !nativeOnly)
+            require(targets.remove(OfflineModuleId.RUST))
+            targets.add(targets.indexOf(OfflineModuleId.NODE_WEB),OfflineModuleId.RUST)
+        }
         for((i,id) in targets.withIndex()) {
             onStage(id)
             canceled()
@@ -173,6 +182,11 @@ internal object R88ProjectMatrix {
                     val gradleSeed=if(migrationStage==null && id==OfflineModuleId.EXPO_REACT_NATIVE && !nativeOnly)R339GradleSeed.prepare(app,workspace,canceled) else false
                     val partialBaseline=if(migrationStage==null && id==OfflineModuleId.EXPO_REACT_NATIVE && !nativeOnly && !gradleSeed) R340PartialGradleSeed.baseline(clone) else emptySet()
                     if(migrationStage==null && id==OfflineModuleId.EXPO_REACT_NATIVE && !nativeOnly && !gradleSeed) log.appendLine(R340PartialGradleSeed.prepare(app,clone,canceled))
+                    val timed=trial!=null
+                    if(timed){
+                        require(strictOffline && migrationStage!=null && !nativeOnly)
+                        R610Guest.prepare(workspace,id,wasm)
+                    }
                     val shellStart=System.nanoTime()
                     val compiler=if(recordCompilerTail && strictOffline && migrationStage!=null)R549CrashJournal.compilerTail(app,id) else null
                     val result=try{LinuxShellEngine(app,candidateTermux=migrationStage!=null).execute("r88-"+UUID.randomUUID(),clone,workspace,
@@ -184,10 +198,11 @@ internal object R88ProjectMatrix {
                         " APPFORGE_R545_NDK30_CANDIDATE="+(if(migrationStage!=null && id==OfflineModuleId.RUST_ANDROID_NDK)"1" else "0")+
                         " APPFORGE_R541_PYTHON_PROBE="+(if(strictOffline && migrationStage!=null && targets==listOf(OfflineModuleId.PYTHON_ANDROID) && !normalPythonOnly)"1" else "0")+
                          " APPFORGE_R548_PYTHON_NORMAL_PROBE="+(if(strictOffline && migrationStage!=null && id==OfflineModuleId.PYTHON_ANDROID && (targets.size>1 || normalPythonOnly))"1" else "0")+
-                        " APPFORGE_R91_NETWORK="+(if(online)"1" else "0")+" /bin/sh /workspace/runtime/r88-project-matrix.sh "+id.name,
+                        " APPFORGE_R91_NETWORK="+(if(online)"1" else "0")+(if(timed)" /bin/sh /workspace/r610-run.sh " else " /bin/sh /workspace/runtime/r88-project-matrix.sh ")+id.name,
                         confirmed=true,timeoutMs=if(nativeOnly)180_000L else 3_600_000L,
                         onOutput=compiler?.let{sink->{chunk:String->sink.append(chunk)}})
                     }finally{compiler?.flush()}
+                    if(timed)log.appendLine("R610_GUEST OWNER="+id.name+" "+R610Guest.report(workspace))
                     log.appendLine("R159_SHELL_ELAPSED_MS="+((System.nanoTime()-shellStart)/1_000_000L))
                     if(seed!=null && !strictOffline)log.appendLine(R159NpmSeed.persist(seed,canceled))
                     result.output.lineSequence().filter{it.matches(Regex("R(119|129|139|149|159|179|189|199|539)_[A-Z0-9_]+=[A-Z0-9_]+"))}.distinct().take(30).forEach{log.appendLine(it)}
@@ -229,6 +244,11 @@ internal object R88ProjectMatrix {
                     }
                     require(result.output.lineSequence().count{it==sentinel+id.name}==1){"R88_MISSING_SENTINEL"}
                     val file=File(workspace,if(nativeOnly)"r159-native.so" else outputName(id))
+                    if(timed && id==OfflineModuleId.NODE_WEB){
+                        require(result.output.lineSequence().any{it.trim()=="R610_WASM_ANSWER=42"}){"R610_WASM_EXECUTION"}
+                        log.appendLine("R610_WASM_GUEST=PASS ANSWER=42")
+                        wasm=null
+                    }
                     val validationStart=System.nanoTime()
                     val modernExpo=migrationStage!=null && id==OfflineModuleId.EXPO_REACT_NATIVE
                     if(!validOutput(file,if(nativeOnly)OfflineModuleId.RUST_ANDROID_NDK else id,modernExpo)){
@@ -269,6 +289,14 @@ internal object R88ProjectMatrix {
                     if(migrationStage!=null)R548ArtifactAudit.inspect(file,canceled).forEach{log.appendLine(it)}
                     val size=file.length()
                     val sha=VerifiedModuleDownload.sha(file)
+                    if(timed && id==OfflineModuleId.RUST){
+                        require(size in 1L..65536L)
+                        val data=file.readBytes()
+                        val captured=java.security.MessageDigest.getInstance("SHA-256").digest(data)
+                            .joinToString(""){"%02x".format(it.toInt() and 255)}
+                        require(captured==sha){"R610_WASM_CHANGED"}
+                        wasm=data
+                    }
                     onArtifact(id,file,size,sha)
                     log.appendLine("R547_ARTIFACT_VALIDATION_MS="+((System.nanoTime()-validationStart)/1_000_000L))
                     "ARTIFACT="+file.name+" BYTES="+size+" SHA256="+sha + bundle
@@ -283,7 +311,7 @@ internal object R88ProjectMatrix {
                 log.appendLine(id.name+(if(nativeOnly)" NATIVE=PASS" else " PROJECT=PASS")+(if(strictOffline)" ORIGINAL_SEAL=PASS " else " PACKED_ORIGINAL=PASS ")+row)
             } catch(e:CancellationException){throw e}
               catch(e:Exception){
-                val safe=e.message?.substringBefore(": ")?.takeIf{it.matches(Regex("R88_[A-Z0-9_-]+|R87_[A-Z0-9_]+(?::[.a-z0-9-]+)?|R539_[A-Z0-9_]+|R540_[A-Z0-9_]+|R78B_[A-Z0-9_]+|R78D_PENDING|R74_PENDING|PENDING_GENERATION"))}?:"UNSPECIFIED"
+                val safe=e.message?.substringBefore(": ")?.takeIf{it.matches(Regex("R610_[A-Z0-9_-]+|R88_[A-Z0-9_-]+|R87_[A-Z0-9_]+(?::[.a-z0-9-]+)?|R539_[A-Z0-9_]+|R540_[A-Z0-9_]+|R78B_[A-Z0-9_]+|R78D_PENDING|R74_PENDING|PENDING_GENERATION"))}?:"UNSPECIFIED"
                 log.appendLine(id.name+(if(nativeOnly)" NATIVE=FAIL" else " PROJECT=FAIL")+" TYPE="+e.javaClass.simpleName+" REASON="+safe)
             }
             log.appendLine("R99_FIXTURE_ELAPSED_MS="+id.name+" "+((System.nanoTime()-started)/1_000_000L))

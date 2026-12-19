@@ -409,7 +409,7 @@ internal object R549ToolProjection {
             }
         }
         if(fast==null)require(store.acceptanceInventory(canceled)==before+plan.entries){"R549_TOOL_RESTORE_TREE_MISMATCH"}
-        else require(fast.inventory(root,canceled)==before+plan.entries){"R549_TOOL_RESTORE_TREE_MISMATCH"}
+        else require(R610Layers.matches(before,plan.entries,fast.inventory(root,canceled),false,canceled)){"R549_TOOL_RESTORE_TREE_MISMATCH"}
         val ubuntu=plan.entries.filter{(rel,e)->R549UbuntuContent.eligible(rel,e)}
         val npm=plan.entries.filter{(rel,e)->R555NpmContent.eligible(rel,e)}
         val wheels=plan.entries.filter{(rel,e)->R555PythonWheelContent.eligible(rel,e)}

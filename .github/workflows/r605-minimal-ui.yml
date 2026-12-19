@@ -1,4 +1,4 @@
-name: R609 paired offline builds with isolated hybrid scratch (unsigned candidate)
+name: R610 paired offline builds with isolated hybrid scratch (unsigned candidate)
 # R548 first runtime and clone measurement candidate; production activation remains disabled.
 # Retry: full Central release mirror scoped to physical APK CI; pinned inputs unchanged.
 # R548 durable R2 prefix recovery; final signed-content SHA-256 remains mandatory.
@@ -16,11 +16,13 @@ on:
     paths:
       - 'android-app/app/src/main/java/com/appforge/studio/build/R609*.kt'
       - 'android-app/app/src/test/java/com/appforge/studio/build/R609*.kt'
+      - 'android-app/app/src/main/java/com/appforge/studio/build/R610*.kt'
+      - 'android-app/app/src/test/java/com/appforge/studio/build/R610*.kt'
       - 'android-app/app/src/main/java/com/appforge/studio/build/R87PersistentContent.kt'
       - 'android-app/app/src/main/java/com/appforge/studio/build/R603StorageRetirement.kt'
       - 'android-app/app/src/main/java/com/appforge/studio/build/R540TermuxCopySeal.kt'
       - 'quality/tests/r540_admission_contract.test.js'
-      - 'quality/tools/r609-termux.sh'
+      - 'quality/tools/r610-termux.sh'
       - 'android-app/app/src/main/java/com/appforge/studio/build/R608*.kt'
       - 'android-app/app/src/test/java/com/appforge/studio/build/R608*.kt'
       - 'android-app/app/src/main/java/com/appforge/studio/build/R553SharedVerificationSession.kt'
@@ -51,7 +53,7 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: r609-research
+  group: r610-research
   cancel-in-progress: false
 jobs:
   verify:
@@ -114,7 +116,7 @@ jobs:
           lib=android-app/app/src/debug/jniLibs/arm64-v8a/libappforge_r605b.so
           "$toolchain/aarch64-linux-android26-clang" -shared -fPIC -O2 -Wl,-z,max-page-size=16384 -Wl,-z,relro,-z,now -Wl,--no-undefined -Wl,--exclude-libs,ALL -Wl,-soname,libappforge_r605b.so native/r605b/jni.c "$CARGO_TARGET_DIR/aarch64-linux-android/release/libappforge_r605b.a" -ldl -lm -llog -lunwind -o "$lib"
           "$toolchain/llvm-strip" --strip-unneeded "$lib"
-          for symbol in nativeInventory nativeInventoryWire nativeReset nativeCancel; do
+          for symbol in nativeInventory nativeInventoryWire nativeVisit nativeReset nativeCancel; do
             "$toolchain/llvm-nm" -D --defined-only "$lib" | grep -F "Java_com_appforge_studio_build_R605BRust_$symbol"
           done
           python3 quality/tools/r605b_verify_elf.py "$lib" "$toolchain/llvm-readelf"
@@ -254,13 +256,13 @@ jobs:
           PY
           python3 quality/tools/r605b_verify_elf.py android-app/app/src/debug/jniLibs/arm64-v8a/libappforge_r605b.so "$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" "$APK"
           mkdir -p r545-unified
-          cp "$APK" r545-unified/AppForgeStudio-v203-R609-UNSIGNED.apk
+          cp "$APK" r545-unified/AppForgeStudio-v203-R610-UNSIGNED.apk
           (cd r545-unified && sha256sum *.apk > SHA256SUMS)
           printf 'SOURCE=%s\nPACKAGE=com.appforge.studio\nVERSION_CODE=729\nVERSION_NAME=v203\nAPK_SIGNED=NO\nPHYSICAL_ACCEPTANCE=NOT_RUN\nSOURCE_LICENSE_CLOSURE=NOT_VERIFIED\nPRODUCTION_ACTIVATION=NO\n' "$GITHUB_SHA" > r545-unified/ACCEPTANCE.txt
-          echo R609_UNIFIED_UNSIGNED_APK=PASS_NOT_INSTALLABLE
+          echo R610_UNIFIED_UNSIGNED_APK=PASS_NOT_INSTALLABLE
       - uses: actions/upload-artifact@v4
         with:
-          name: r609-research-v203-unsigned
+          name: r610-research-v203-unsigned
           path: r545-unified/
           retention-days: 14
           if-no-files-found: error
