@@ -15,6 +15,18 @@ internal class R553SharedVerificationSession {
     private data class Key(val file:File,val digest:String,val logical:Long,val format:String)
     private data class Stamp(val inode:Any,val bytes:Long,val modified:FileTime,val changed:FileTime)
     private val proofs=HashMap<Key,Stamp>()
+    private var fresh=0L
+    private var hits=0L
+    private var reusedLogical=0L
+    fun finishTrial(check:()->Unit):String{
+        for((key,value) in proofs){
+            check()
+            RecoveryPathAnchor.check(key.file)
+            require(stamp(key.file)==value){"R608_SHARED_OBJECT_CHANGED"}
+        }
+        return "R608_SHARED_PROOFS FRESH=$fresh HITS=$hits GUARDED="+proofs.size+
+            " REUSED_LOGICAL_BYTES=$reusedLogical FINAL_STAMPS=PASS"
+    }
     private fun stamp(file:File):Stamp?{
         val a=Files.readAttributes(file.toPath(),BasicFileAttributes::class.java,nf)
         require(a.isRegularFile)
@@ -30,10 +42,12 @@ internal class R553SharedVerificationSession {
         val previous=proofs[key]
         if(previous!=null){
             require(before==previous){"R553_SHARED_OBJECT_CHANGED"}
+            hits++;reusedLogical+=logical
             check()
             return
         }
         proof()
+        fresh++
         check()
         val after=stamp(file)
         require(before==after){"R553_SHARED_OBJECT_CHANGED"}

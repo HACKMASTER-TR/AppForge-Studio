@@ -599,29 +599,33 @@ internal object ModuleInstallOperations {
         if(busy.value || !BuildConfig.DEBUG)return
         val app=context.applicationContext
         val token=java.util.UUID.randomUUID().toString()
-        val timing=R540OperationTiming("R607_FULL_VERIFICATION_TRIAL",android.os.SystemClock::elapsedRealtime)
+        if(app.getSystemService(android.net.ConnectivityManager::class.java)?.allNetworks?.isEmpty()!=true){
+            r540Result.value="R608 için uçak modunu açıp Wi-Fi’yi kapatın."
+            return
+        }
+        val timing=R540OperationTiming("R608_FULL_VERIFICATION_TRIAL",android.os.SystemClock::elapsedRealtime)
             .trackResources(android.os.SystemClock::uptimeMillis,android.os.Process::getElapsedCpuTime)
         r540Timing=timing
         startedAt.value=android.os.SystemClock.elapsedRealtime()
-        timing.step("R607_FOREGROUND_SERVICE")
-        try{R549CrashJournal.begin(app,token,stageId,"R607_FULL_VERIFICATION_TRIAL")}
-        catch(e:Exception){r540Failure(app,"R607_JOURNAL_START",null,e,stageId);return}
+        timing.step("R608_FOREGROUND_SERVICE")
+        try{R549CrashJournal.begin(app,token,stageId,"R608_FULL_VERIFICATION_TRIAL")}
+        catch(e:Exception){r540Failure(app,"R608_JOURNAL_START",null,e,stageId);return}
         installTarget.value=null;completedInstall.value=null;diagnosticOperation.value=null
         activeProgress.value=null;busy.value=true;r540Prefetch.value=true;r540OfflineProgress.value=0
-        r540Result.value="Rust/JVM • 3 motor, 3 tur";r540Evidence.value="";r540PendingClipboard.value=null
+        r540Result.value="Rust/JVM • 8 motor + çevrimdışı derleme";r540Evidence.value="";r540PendingClipboard.value=null
         pauseRequested=false;downloadControl=DownloadControl();stopPending.value=false
         offlineForegroundToken=null;offlineToken=token;offlineStopReason="UNREPORTED"
-        var current="R607_FOREGROUND_READY"
+        var current="R608_FOREGROUND_READY"
         try{R540OfflineService.start(app,token)}
         catch(e:RuntimeException){
             offlineToken=null;busy.value=false;r540Prefetch.value=false;r540OfflineProgress.value=null
             R549CrashJournal.terminalBestEffort(app,token,"FAIL",e)
-            r540Failure(app,"R607_FOREGROUND_SERVICE",null,e,stageId);return
+            r540Failure(app,"R608_FOREGROUND_SERVICE",null,e,stageId);return
         }
         job=scope.launch(start=CoroutineStart.ATOMIC){
             val report=StringBuilder()
             fun finish(status:String){
-                report.appendLine("R607="+status)
+                report.appendLine("R608="+status)
                 report.appendLine("APPFORGE_ENGINE_MUTATION=NO USER_DATA_DELETION=NO PRODUCTION_ACTIVATION=NO")
                 publishR540Report(report.toString())
             }
@@ -630,28 +634,28 @@ internal object ModuleInstallOperations {
                 check(withTimeoutOrNull(15_000L){
                     while(offlineForegroundToken!=token){check(ownsOffline(token));delay(50L)}
                     true
-                }==true){"R607_FOREGROUND_READY_TIMEOUT"}
+                }==true){"R608_FOREGROUND_READY_TIMEOUT"}
                 val coroutine=currentCoroutineContext()
-                R605CInventoryTrial.run(app,stageId,
+                val nativeOk=R605CInventoryTrial.run(app,stageId,
                     check={coroutine.ensureActive();downloadControl.checkpoint()},
                     progress={name,done->
-                        current="R607_"+name;timing.step(current);R549CrashJournal.step(app,token,current)
-                        r540Result.value="Rust/JVM hedefli doğrulama • "+name+" • "+done+"/3"
-                        r540OfflineProgress.value=(done*10/3).coerceIn(0,10)
+                        current="R608_"+name;timing.step(current);R549CrashJournal.step(app,token,current)
+                        r540Result.value="R608 • "+name+" • "+done+"/18"
+                        r540OfflineProgress.value=(done*10/18).coerceIn(0,10)
                     },log={report.appendLine(it)})
                 R549CrashJournal.terminal(app,token,"PASS")
-                finish("PASS")
-                r540Result.value="Ortak çekirdek testi PASS • 3/3 • Motorlar değişmedi"
+                finish(if(nativeOk)"PASS" else "JVM_FALLBACK")
+                r540Result.value=if(nativeOk)"R608 PASS • 8 motor • 10 derleme" else "JVM ile tamamlandı • Rust kullanılamadı"
             }catch(e:CancellationException){
                 R549CrashJournal.terminalBestEffort(app,token,"CANCELED",e)
-                report.appendLine("R607_LAST_STEP="+current)
-                report.appendLine("R607_ROOT_POSTCHECK=NOT_COMPLETED")
+                report.appendLine("R608_LAST_STEP="+current)
+                report.appendLine("R608_PIPELINE=INCOMPLETE")
                 finish("CANCELED");r540Result.value="Rust ortak çekirdek testi durduruldu"
             }catch(e:Exception){
                 R549CrashJournal.terminalBestEffort(app,token,"FAIL",e)
                 R550Diagnostics.failure(e,null)
                 report.appendLine(R540FailureDiagnostic.report(current,null,null,e))
-                report.appendLine("R607_ROOT_POSTCHECK=NOT_COMPLETED")
+                report.appendLine("R608_PIPELINE=INCOMPLETE")
                 finish("FAIL");r540Result.value="Rust ortak çekirdek testi: FAIL • "+current
             }catch(e:Error){
                 R549CrashJournal.terminalBestEffort(app,token,"FATAL",e);throw e
@@ -1673,7 +1677,7 @@ internal object ModuleInstallOperations {
                 val id=requireNotNull(r540Selected)
                 r540Confirm=false
                 ModuleInstallOperations.startR605CInventoryTrial(context,id)
-            },modifier=Modifier.fillMaxWidth()){Text("Ortak çekirdek testi • Rust / JVM (R607, 3 motor)")}
+            },modifier=Modifier.fillMaxWidth()){Text("Ortak çekirdek testi • Rust / JVM (R608, 8 motor + derleme)")}
             OutlinedButton(enabled=!busy && !preparing,onClick={r605TestSection=if(r605TestSection=="targeted")"" else "targeted"},modifier=Modifier.fillMaxWidth()){
                 Text("Hedefli ve gelişmiş testler "+if(r605TestSection=="targeted")"−" else "+")
             }

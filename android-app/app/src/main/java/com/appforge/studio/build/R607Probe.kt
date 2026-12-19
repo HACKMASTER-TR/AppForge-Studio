@@ -19,6 +19,7 @@ internal enum class R607Arm(val backend:R606Backend) {
 
 /** Per sample, never a proof cache. Only aggregate counts leave the process. */
 internal class R607Counts {
+    var layerObserver:((String,String,Long)->Unit)?=null
     private val tools=HashSet<String>()
     private val archives=HashSet<String>()
     private var toolRefs=0
@@ -51,9 +52,15 @@ internal class R607Counts {
 }
 
 internal class R607Probe(private val pss:()->Long) {
+    var disk:File?=null
+    private var initialFree=-1L
+    private val minFree=AtomicLong(Long.MAX_VALUE)
+    private fun free()=disk?.usableSpace?.takeIf{it>0}?:-1L
     private val peak=AtomicLong(-1)
     private val samples=AtomicLong()
     private fun sample(){
+        val space=free()
+        if(space>0)minFree.updateAndGet{minOf(it,space)}
         val v=pss()
         if(v>=0){ peak.updateAndGet{maxOf(it,v)};samples.incrementAndGet() }
     }
@@ -69,7 +76,7 @@ internal class R607Probe(private val pss:()->Long) {
     }.getOrDefault(-1L)
     private var before=emptyMap<String,Long>()
     private var startTicks=-1L
-    fun start(){sample();before=io();startTicks=ticks();poll.start()}
+    fun start(){initialFree=free();sample();before=io();startTicks=ticks();poll.start()}
     fun stop(){
         poll.interrupt()
         poll.join()
@@ -78,7 +85,9 @@ internal class R607Probe(private val pss:()->Long) {
         val end=ticks()
         val after=io()
         sample()
-        return "APP_RCHAR="+delta(before["rchar"],after["rchar"])+
+        val low=minFree.get().takeIf{it<Long.MAX_VALUE}?:-1L
+        return "VOLUME_FREE_START=$initialFree VOLUME_FREE_MIN=$low VOLUME_FREE_END="+free()+
+            " APP_RCHAR="+delta(before["rchar"],after["rchar"])+
             " APP_READ_BYTES="+delta(before["read_bytes"],after["read_bytes"])+
             " CALLER_BLKIO_TICKS="+delta(startTicks,end)+
             " APP_PSS_SAMPLED_MAX_KIB="+peak.get()+" PSS_SAMPLES="+samples.get()
@@ -93,10 +102,10 @@ internal object R607Verification {
         check:()->Unit,profile:R606Profile):R540PathStableGeneration.VerifiedInventory{
         val verified=generation.verifiedInventoryTrial(check,profile)
         profile.mark("RECORD_RECHECK")
-        R549ArchiveProjection.trial(context,generation.root,check,profile.counts)
+        R549ArchiveProjection.trial(context,generation.root,check,profile.counts,profile.objects)
         profile.mark("ARCHIVE")
         R549ToolProjection.verify(generation.root,R549ToolProjection.directory(context),
-            verified.entries,check,counts=profile.counts)
+            verified.entries,check,objects=profile.objects,counts=profile.counts)
         profile.mark("CAS")
         return verified
     }

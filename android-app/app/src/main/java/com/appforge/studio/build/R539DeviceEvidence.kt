@@ -37,9 +37,18 @@ internal object R539DeviceEvidence {
         }finally{trial.close()}
     }
 
+    internal suspend fun runR608Candidate(context:Context,stage:R540MigrationStage,expected:Map<String,String>,
+        onStage:(String)->Unit,checkpoint:()->Unit,progress:(Int,Int)->Unit):String{
+        require(stage.checkedHome(context).name==R603StorageRetirement.KEEP)
+        require(expected.keys==R548EngineSpec.all.filter{it.boundary==R548EngineSpec.Boundary.SEALED_GUEST}
+            .map{"ROOT_"+it.id.name}.toSet()+"STUDIO_APK")
+        return runInternal(context,stage,progress,onStage,checkpoint=checkpoint,retainArtifacts=true,
+            historicalRequalification=true,r608=expected.toMap())
+    }
+
     private suspend fun runInternal(context:Context,migrationStage:R540MigrationStage?,progress:(Int,Int)->Unit,
         onStage:(String)->Unit={},onResult:(OfflineModuleId,String)->Unit={_,_->},checkpoint:()->Unit={},retainArtifacts:Boolean=false,
-        historicalRequalification:Boolean=false):String {
+        historicalRequalification:Boolean=false,r608:Map<String,String>?=null):String {
         check(BuildConfig.DEBUG)
         require(!historicalRequalification || (migrationStage!=null && retainArtifacts))
         val app = context.applicationContext
@@ -50,6 +59,7 @@ internal object R539DeviceEvidence {
         }
         val job = currentCoroutineContext()
         val packedTrial=job[R604PackedTrial]
+        require(r608==null || (packedTrial==null && historicalRequalification))
         require(packedTrial==null || historicalRequalification)
         fun checkOffline() {
             job.ensureActive()
@@ -71,8 +81,10 @@ internal object R539DeviceEvidence {
                 }
                 onStage("INPUT_VERIFY")
                 val inputs=if(packedTrial!=null)R603StorageRetirement.completedInputs(app,requireNotNull(migrationStage),::checkOffline)
+                    else if(r608!=null)R603StorageRetirement.completedInputs(app,requireNotNull(migrationStage),::checkOffline)
                     else if(historicalRequalification)R567Requalification.inputs(app,requireNotNull(migrationStage),::checkOffline)
                     else migrationStage?.evidenceInputs(app,::checkOffline)
+                if(r608!=null)require(requireNotNull(inputs).entries.containsAll(r608.entries)){"R608_INPUT_DRIFT"}
                 val storageReceipt=if(migrationStage!=null && !historicalRequalification)
                     R593StorageReceipt.read(migrationStage.checkedHome(app)) else null
                 if(storageReceipt!=null)R593StorageReceipt.requireScope(storageReceipt,requireNotNull(migrationStage).checkedHome(app).name,
@@ -80,7 +92,7 @@ internal object R539DeviceEvidence {
                     R549MixedGeneration.read(migrationStage.checkedHome(app))!=null)
                 val evidenceHome=if(historicalRequalification)R567Requalification.namespace(app.noBackupFilesDir) else app.noBackupFilesDir
                 val storageRequalification=historicalRequalification && migrationStage?.checkedHome(app)?.name==R603StorageRetirement.KEEP
-                val detachedProof=if(packedTrial!=null)null else if(storageRequalification)R603StorageRetirement.detachedProof(app,::checkOffline)
+                val detachedProof=if(packedTrial!=null || r608!=null)null else if(storageRequalification)R603StorageRetirement.detachedProof(app,::checkOffline)
                     else if(historicalRequalification)R574RetirementHolding.detachedProof(app,::checkOffline) else null
                 val results = StringBuilder(if(migrationStage==null) "APPFORGE_R539_OFFLINE_EVIDENCE_V1\n" else "APPFORGE_R540_CANDIDATE_EVIDENCE_V1\n")
                 if(migrationStage!=null){
@@ -99,7 +111,7 @@ internal object R539DeviceEvidence {
                     results.appendLine("R604_FRESH_MATRIX_NO_REPLAY=YES")
                     packedTrial.prepare(app,requireNotNull(migrationStage),requireNotNull(inputs),::checkOffline,onStage){results.appendLine(it)}
                 }
-                val saved=if(detachedProof!=null || packedTrial!=null)null else if(migrationStage!=null)R548MatrixCheckpoint.open(evidenceHome,
+                val saved=if(detachedProof!=null || packedTrial!=null || r608!=null)null else if(migrationStage!=null)R548MatrixCheckpoint.open(evidenceHome,
                     requireNotNull(migrationStage).checkedHome(app).name,requireNotNull(inputs),::checkOffline) else null
                 val integrationRoot=if(migrationStage!=null)File(RecoveryPathAnchor.checkedAndroidPath(app.cacheDir),"r541-integration-"+UUID.randomUUID()) else null
                 val export=if(retainArtifacts)R541ArtifactExport(R541ArtifactExport.directory(evidenceHome),requireNotNull(migrationStage).checkedHome(app).name,::checkOffline,compressExport=packedTrial!=null) else null
@@ -270,6 +282,7 @@ internal object R539DeviceEvidence {
                     packedTrial?.finish(matrixPassed && integrationPassed){results.appendLine(it)}
                     onStage("FINAL_INPUT_VERIFY")
                     val after=if(packedTrial!=null)R603StorageRetirement.completedInputs(app,migrationStage,::checkOffline)
+                        else if(r608!=null)R603StorageRetirement.completedInputs(app,migrationStage,::checkOffline)
                         else if(historicalRequalification)R567Requalification.inputs(app,migrationStage,::checkOffline)
                         else migrationStage.evidenceInputs(app,::checkOffline)
                     require(inputs==after){"R540_EVIDENCE_INPUTS_CHANGED"}

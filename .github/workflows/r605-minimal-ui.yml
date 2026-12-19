@@ -1,4 +1,4 @@
-name: R607 targeted single-pass verification (unsigned candidate)
+name: R608 eight roots and fresh offline builds (unsigned candidate)
 # R548 first runtime and clone measurement candidate; production activation remains disabled.
 # Retry: full Central release mirror scoped to physical APK CI; pinned inputs unchanged.
 # R548 durable R2 prefix recovery; final signed-content SHA-256 remains mandatory.
@@ -14,6 +14,12 @@ on:
   push:
     branches: [candidate/r605-ui-minimal-tests]
     paths:
+      - 'android-app/app/src/main/java/com/appforge/studio/build/R608*.kt'
+      - 'android-app/app/src/test/java/com/appforge/studio/build/R608*.kt'
+      - 'android-app/app/src/main/java/com/appforge/studio/build/R553SharedVerificationSession.kt'
+      - 'android-app/app/src/main/java/com/appforge/studio/build/R539DeviceEvidence.kt'
+      - 'quality/tests/r540_candidate_evidence_contract.test.js'
+      - 'quality/tools/r608-termux.sh'
       - '.github/workflows/r605-minimal-ui.yml'
       - 'android-app/app/src/main/java/com/appforge/studio/OfflineBuildPackScreen.kt'
       - 'quality/tests/r605_minimal_test_ui_contract.test.js'
@@ -38,7 +44,7 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: r607-research
+  group: r608-research
   cancel-in-progress: false
 jobs:
   verify:
@@ -241,13 +247,13 @@ jobs:
           PY
           python3 quality/tools/r605b_verify_elf.py android-app/app/src/debug/jniLibs/arm64-v8a/libappforge_r605b.so "$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" "$APK"
           mkdir -p r545-unified
-          cp "$APK" r545-unified/AppForgeStudio-v203-R607-UNSIGNED.apk
+          cp "$APK" r545-unified/AppForgeStudio-v203-R608-UNSIGNED.apk
           (cd r545-unified && sha256sum *.apk > SHA256SUMS)
           printf 'SOURCE=%s\nPACKAGE=com.appforge.studio\nVERSION_CODE=729\nVERSION_NAME=v203\nAPK_SIGNED=NO\nPHYSICAL_ACCEPTANCE=NOT_RUN\nSOURCE_LICENSE_CLOSURE=NOT_VERIFIED\nPRODUCTION_ACTIVATION=NO\n' "$GITHUB_SHA" > r545-unified/ACCEPTANCE.txt
-          echo R607_UNIFIED_UNSIGNED_APK=PASS_NOT_INSTALLABLE
+          echo R608_UNIFIED_UNSIGNED_APK=PASS_NOT_INSTALLABLE
       - uses: actions/upload-artifact@v4
         with:
-          name: r607-research-v203-unsigned
+          name: r608-research-v203-unsigned
           path: r545-unified/
           retention-days: 14
           if-no-files-found: error

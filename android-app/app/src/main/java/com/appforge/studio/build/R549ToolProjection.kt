@@ -147,6 +147,7 @@ internal object R549ToolProjection {
     internal fun verify(root:File,cas:File,raw:Map<String,RuntimeGenerationStore.Entry>,canceled:()->Unit={},
         objects:R553SharedVerificationSession?=null,counts:R607Counts?=null):Plan?{
         val plan=verifyManifest(root,raw)?:return null
+        counts?.layerObserver?.let{record->plan.entries.forEach{(path,e)->record(path,e.digest,e.size)}}
         val hasher=R525Digest.FileHasher()
         val groups=plan.entries.values.groupBy{it.digest}
         require(groups.values.all{rows->rows.all{it.size==rows.first().size}}){"R553_SHARED_OBJECT_SIZE_CONFLICT"}

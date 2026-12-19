@@ -64,17 +64,23 @@ test('R605C returns lossless entry maps only for an explicit unselected local tr
  assert.doesNotMatch(trial,/recordEvidence|deleteRecursively|\.writeBytes\(|\.renameTo\(/);
 });
 
-test('R607 balances three independent samples for each targeted owner',()=>{
+test('R608 pairs all sealed owners and rebuilds offline only after independent checks',()=>{
  const trial=read(base+'build/R605CInventoryTrial.kt');
  const stage=read(base+'build/R540MigrationStage.kt');
  const probe=read(base+'build/R607Probe.kt');
  const installer=read(base+'build/IsolatedModuleInstallerV3.kt');
- assert.match(trial,/R607Arm\.order\(index,round\)/);
- assert.match(trial,/total\.values\.all\{it\.runs==9\}/);
- assert.match(trial,/owners\.size==3 && owners\.distinct\(\).size==3/);
- assert.match(trial,/R607_SELECTION_UNCHANGED=PASS/);
+ const matrix=read(base+'build/R539DeviceEvidence.kt');
+ assert.match(trial,/owners\.size==8 && owners\.distinct\(\).size==8/);
+ assert.match(trial,/total\.values\.all\{it\.runs==8\}/);
+ assert.match(trial,/R608_SELECTION_UNCHANGED=PASS/);
  assert.match(trial,/finally\{probe.stop\(\)\}/);
- assert.match(trial,/stage\.stableInventoryTrial\(app,id,check,profile,second\)/);
+ assert.match(trial,/stage\.stableInventoryTrial\(app,id,check,profile,null\)/);
+ assert.match(trial,/if\(optimized\)\{\s+profile.objects=shared/);
+ assert.match(trial,/shared.finishTrial\(check\)[\s\S]*runR608Candidate/);
+ assert.match(matrix,/entries.containsAll\(r608.entries\)/);
+ assert.equal((matrix.match(/else if\(r608!=null\)R603StorageRetirement.completedInputs/g)||[]).length,2);
+ assert.match(trial,/R540_BUILD_MATRIX=PASS.*R541_INTEGRATION_BUILD=PASS.*R548_EXPORT_READBACK=PASS/);
+ assert.equal((screen.match(/ModuleInstallOperations.startR605CInventoryTrial\(context,id\)/g)||[]).length,1);
  assert.match(stage,/if\(repeatProfile==null\) first else/);
  assert.match(stage,/it.digest==first.digest && it.entries==first.entries/);
  assert.match(installer,/readyImpl\(context,target,allowArchiveCompaction,allowTmpRecovery,migrationStage,null\)/);

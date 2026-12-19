@@ -138,8 +138,8 @@ internal object R549ArchiveProjection {
         }
         return rows
     }
-    internal fun trial(app:Context,root:File,canceled:()->Unit,counts:R607Counts){
-        verify(root,central(app),R70SharedArchives.pins(app),canceled,counts=counts)
+    internal fun trial(app:Context,root:File,canceled:()->Unit,counts:R607Counts,objects:R553SharedVerificationSession?=null){
+        verify(root,central(app),R70SharedArchives.pins(app),canceled,objects=objects,counts=counts)
     }
     fun verify(app:Context,root:File,canceled:()->Unit={}){
         verify(root,central(app),R70SharedArchives.pins(app),canceled)
