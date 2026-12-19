@@ -72,7 +72,7 @@ test('R609 pairs all sealed owners and rebuilds offline only after independent c
  const matrix=read(base+'build/R539DeviceEvidence.kt');
  assert.match(trial,/owners\.size==8 && owners\.distinct\(\).size==8/);
  assert.match(trial,/total\.values\.all\{it\.runs==8\}/);
- assert.match(trial,/R610_SELECTION_UNCHANGED=PASS/);
+ assert.match(trial,/R610A_SELECTION_UNCHANGED=PASS/);
  assert.match(trial,/finally\{probe.stop\(\)\}/);
  assert.match(trial,/stage\.stableInventoryTrial\(app,id,check,profile,null\)/);
  assert.match(trial,/if\(optimized\)\{\s+profile.objects=shared/);
@@ -127,4 +127,15 @@ test('R610 runs the import-free Rust fixture in the Node guest and rejects a wro
  assert.ok(read(scripts+'r545-expo-native-candidate.sh').includes('if "$gradle" "$@" :app:assembleRelease '));
  assert.ok(read(scripts+'r88-project-matrix.sh').includes('     echo R539_PINNED_NPM=PASS'));
  assert.ok(read(scripts+'prepare-offline-pack.sh').includes('      tail -80 "$gw_log"'));
+});
+
+test('R610A samples verification and both arms with cleanup even on cancellation',()=>{
+ const trial=read(base+'build/R605CInventoryTrial.kt');
+ const stats=read(base+'build/R610DeviceStats.kt');
+ assert.match(trial,/finally\{stats.finish\(log\)\}/);
+ assert.match(trial,/resources.begin\("VERIFY"\)[\s\S]*resources.end\(\)[\s\S]*resources.begin\(arm\)[\s\S]*resources.end\(\)/);
+ assert.match(trial,/R610_WASM_GUEST=PASS ANSWER=42/);
+ assert.match(stats,/EXTRA_TEMPERATURE[\s\S]*div\(10.0\)/);
+ assert.match(stats,/poll.shutdownNow\(\)[\s\S]*unregisterListener/);
+ for(const key of ['AMBIENT_C','BATTERY_C','APP_PSS_MIB','RAM_AVAILABLE_MIB','VOLUME_FREE_GIB'])assert.ok(stats.includes(key));
 });

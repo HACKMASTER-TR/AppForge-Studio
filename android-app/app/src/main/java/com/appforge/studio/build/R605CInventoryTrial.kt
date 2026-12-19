@@ -38,36 +38,46 @@ internal object R605CInventoryTrial {
     }
 
     internal suspend fun run(context:Context,stageId:String,check:()->Unit,progress:(String,Int)->Unit,log:(String)->Unit):Boolean{
+        val stats=R610DeviceStats(context.applicationContext)
+        return try{
+            stats.start()
+            measure(context,stageId,check,progress,log,stats)
+        }finally{stats.finish(log)}
+    }
+
+    private suspend fun measure(context:Context,stageId:String,check:()->Unit,progress:(String,Int)->Unit,
+        log:(String)->Unit,resources:R610DeviceStats):Boolean{
         val app=context.applicationContext
-        log("APPFORGE_R610_FULL_VERIFICATION_TRIAL_V1")
-        log("R610_STAGE=$stageId DEVICE=${Build.MODEL} SDK=${Build.VERSION.SDK_INT}")
-        require(stageId==R603StorageRetirement.KEEP){"R610_COMPLETED_R603_STAGE_REQUIRED"}
+        log("APPFORGE_R610A_FULL_VERIFICATION_TRIAL_V1")
+        log("R610A_STAGE=$stageId DEVICE=${Build.MODEL} SDK=${Build.VERSION.SDK_INT}")
+        require(stageId==R603StorageRetirement.KEEP){"R610A_COMPLETED_R603_STAGE_REQUIRED"}
         val network=requireNotNull(app.getSystemService(android.net.ConnectivityManager::class.java))
         require(network.allNetworks.isEmpty()){"Ağları kapatıp testi yeniden başlatın."}
-        log("R610_JVM_DEFAULT=YES BACKENDS=JVM_SINGLE_FRESH,ADAPTIVE_SINGLE_SHARED WIRE=AFP1_AFI2")
-        log("R610_ROUNDS=1_PAIRED_PER_ROOT ORDER=ALTERNATING CACHE=WARM_NO_DROP")
-        log("R610_RESOURCES=APP_PROCESS_CPU PSS_KIB=SAMPLED_SHARED_1000MS VOLUME_FREE=DEVICE_SAMPLED_BYTES UNAVAILABLE=-1")
-        log("R610_HASH_SCOPE=FILE_OPEN_READ_SHA_WORKER_SUM_OVERLAPS_SCAN RAM_REDUCTION=NOT_MEASURED")
+        log("R610A_JVM_DEFAULT=YES BACKENDS=JVM_SINGLE_FRESH,ADAPTIVE_SINGLE_SHARED WIRE=AFP1_AFI2")
+        log("R610A_ROUNDS=1_PAIRED_PER_ROOT ORDER=ALTERNATING CACHE=WARM_NO_DROP")
+        log("R610A_RESOURCES=APP_PROCESS_CPU PSS_KIB=SAMPLED_SHARED_1000MS VOLUME_FREE=DEVICE_SAMPLED_BYTES UNAVAILABLE=-1")
+        log("R610A_HASH_SCOPE=FILE_OPEN_READ_SHA_WORKER_SUM_OVERLAPS_SCAN RAM_REDUCTION=NOT_MEASURED")
         val expectedInputs=linkedMapOf<String,String>()
         var native=true
+        resources.begin("VERIFY")
         BuildModuleUsage.mutationLease().use{
             val stage=R540MigrationStage.reopen(app,stageId)
             val home=stage.checkedHome(app)
             val family=requireNotNull(home.parentFile)
             RuntimeMutationLock.acquire(family).use{
                 check();stage.requireUnselected(app)
-                require(R549MixedGeneration.read(home)==null){"R610_MIXED_ROOT_UNSUPPORTED"}
+                require(R549MixedGeneration.read(home)==null){"R610A_MIXED_ROOT_UNSUPPORTED"}
                 val production=R540SelectionStore(family).read()
                 val rehearsal=R540SelectionStore(family,rehearsal=true).read()
-                require(rehearsal.current?.stage!=stageId && rehearsal.previous?.stage!=stageId){"R610_REHEARSAL_ROOT_PROTECTED"}
+                require(rehearsal.current?.stage!=stageId && rehearsal.previous?.stage!=stageId){"R610A_REHEARSAL_ROOT_PROTECTED"}
                 val stages=R540MigrationStage.existingStageIds(app)
                 val apk=R525Digest.FileHasher().sha(File(app.applicationInfo.sourceDir),check)
-                log("R610_STUDIO_APK_SHA256=$apk")
+                log("R610A_STUDIO_APK_SHA256=$apk")
                 expectedInputs["STUDIO_APK"]=apk
                 try{R605BRust.available();R605BRust.probe(app.cacheDir,check)}catch(e:IllegalStateException){
                     if(e.cause !is LinkageError)throw e
                     native=false
-                    log("R610_NATIVE=UNAVAILABLE FALLBACK=JVM RUST_ACCEPTANCE=NO")
+                    log("R610A_NATIVE=UNAVAILABLE FALLBACK=JVM RUST_ACCEPTANCE=NO")
                 }
                 val owners=R548EngineSpec.all.filter{it.boundary==R548EngineSpec.Boundary.SEALED_GUEST}.map{it.id}
                 require(owners.size==8 && owners.distinct().size==8)
@@ -77,7 +87,7 @@ internal object R605CInventoryTrial {
                 var entries=0L;var bytes=0L
                 for((index,id) in owners.withIndex()){
                     check()
-                    require(network.allNetworks.isEmpty()){"R610_NETWORK_CONNECTED"}
+                    require(network.allNetworks.isEmpty()){"R610A_NETWORK_CONNECTED"}
                     val stats=total.keys.associateWith{Stats()}
                     var reference:R540PathStableGeneration.VerifiedInventory?=null
                     val optimizedFirst=index%2==1
@@ -102,42 +112,43 @@ internal object R605CInventoryTrial {
                         val cpuMs=Process.getElapsedCpuTime()-cpu
                         val prior=reference
                         if(prior==null)reference=actual
-                        else require(prior.digest==actual.digest && prior.entries==actual.entries){"R610_FULL_MAP_MISMATCH:"+id.name}
+                        else require(prior.digest==actual.digest && prior.entries==actual.entries){"R610A_FULL_MAP_MISMATCH:"+id.name}
                         stats.getValue(optimized).add(elapsed,cpuMs)
                         total.getValue(optimized).add(elapsed,cpuMs)
-                        log("R610_SAMPLE OWNER="+id.name+" BACKEND="+backend.name+" SHARED="+optimized+
+                        log("R610A_SAMPLE OWNER="+id.name+" BACKEND="+backend.name+" SHARED="+optimized+
                             " WALL_MS="+elapsed+" APP_CPU_MS="+cpuMs+" THERMAL_BEFORE="+temp+" THERMAL_AFTER="+thermal(app)+
                             " "+profile.report()+" "+profile.counts.report()+" "+probe.report()+" SEAL_TOPOLOGY_CAS=PASS")
                     }
                     val expected=requireNotNull(reference)
                     progress("POSTCHECK_"+id.name,index)
                     val store=RuntimeGenerationStore(stage.rootForEvidence(app,id))
-                    require(store.acceptanceInventory(check)==expected.entries){"R610_ROOT_POSTCHECK_MISMATCH:"+id.name}
+                    require(store.acceptanceInventory(check)==expected.entries){"R610A_ROOT_POSTCHECK_MISMATCH:"+id.name}
                     val logical=expected.entries.values.sumOf{it.size}
                     entries=Math.addExact(entries,expected.entries.size.toLong())
                     bytes=Math.addExact(bytes,logical)
                     expectedInputs["ROOT_"+id.name]=expected.digest
-                    log("R610_OWNER OWNER="+id.name+" ENTRIES="+expected.entries.size+" BYTES="+logical+
+                    log("R610A_OWNER OWNER="+id.name+" ENTRIES="+expected.entries.size+" BYTES="+logical+
                         " RAW_SHA256="+expected.digest+" FULL_MAP=PASS POSTCHECK=PASS "+summary(stats))
                     progress("PASS_"+id.name,index+1)
                 }
                 check();stage.requireUnselected(app)
                 require(R549MixedGeneration.read(home)==null && R540MigrationStage.existingStageIds(app)==stages &&
                     R540SelectionStore(family).read()==production && R540SelectionStore(family,rehearsal=true).read()==rehearsal &&
-                    R525Digest.FileHasher().sha(File(app.applicationInfo.sourceDir),check)==apk){"R610_FINAL_IDENTITY_CHANGED"}
+                    R525Digest.FileHasher().sha(File(app.applicationInfo.sourceDir),check)==apk){"R610A_FINAL_IDENTITY_CHANGED"}
                 require(total.values.all{it.runs==8})
                 log(shared.finishTrial(check))
                 layers.report(log)
-                log("R610_TOTAL ROOTS=8/8 ENTRIES=$entries FILE_BYTES=$bytes "+summary(total))
-                log("R610_ROOT_POSTCHECK=PASS R610_SELECTION_UNCHANGED=PASS")
+                log("R610A_TOTAL ROOTS=8/8 ENTRIES=$entries FILE_BYTES=$bytes "+summary(total))
+                log("R610A_ROOT_POSTCHECK=PASS R610A_SELECTION_UNCHANGED=PASS")
             }
         }
+        resources.end()
         check()
         val stage=R540MigrationStage.reopen(app,stageId)
         var baseTime=0L
         var baseCpu=0L
         var baselineInputs=listOf<String>()
-        log("R610_COMPARISON=FIXED_OFFLINE_SAME_APK ORDER=BASELINE_THEN_HYBRID ROUNDS=1 ZIP=HYBRID_ONLY CACHE=NO_DROP")
+        log("R610A_COMPARISON=FIXED_OFFLINE_SAME_APK ORDER=BASELINE_THEN_HYBRID ROUNDS=1 ZIP=HYBRID_ONLY CACHE=NO_DROP")
         val ledger=R610Trial()
         for(optimized in listOf(false,true)){
             check()
@@ -145,15 +156,16 @@ internal object R605CInventoryTrial {
             val pause=SystemClock.elapsedRealtime()
             while(thermal(app)>=3 && SystemClock.elapsedRealtime()-pause<120000L){
                 check()
-                require(network.allNetworks.isEmpty()){"R610_NETWORK_CONNECTED"}
+                require(network.allNetworks.isEmpty()){"R610A_NETWORK_CONNECTED"}
                 kotlinx.coroutines.delay(2000L)
             }
-            log("R610_COOLDOWN_MS="+(SystemClock.elapsedRealtime()-pause)+" THERMAL="+thermal(app))
+            log("R610A_COOLDOWN_MS="+(SystemClock.elapsedRealtime()-pause)+" THERMAL="+thermal(app))
             val arm=if(optimized)"HYBRID" else "BASELINE"
             var done=if(optimized)18 else 8
             val offset=done
             progress(arm+"_START",done)
             val probe=R607Probe(::pss).also{it.disk=app.noBackupFilesDir}
+            resources.begin(arm)
             val temp=thermal(app)
             val cpu=Process.getElapsedCpuTime()
             val start=SystemClock.elapsedRealtime()
@@ -174,10 +186,11 @@ internal object R605CInventoryTrial {
                 }
             }finally{
                 probe.stop()
-                log("R610_BUILD_RESOURCES ARM=$arm WALL_MS="+(SystemClock.elapsedRealtime()-start)+
+                log("R610A_BUILD_RESOURCES ARM=$arm WALL_MS="+(SystemClock.elapsedRealtime()-start)+
                     " APP_CPU_MS="+(Process.getElapsedCpuTime()-cpu)+" THERMAL_BEFORE=$temp THERMAL_AFTER="+thermal(app)+
                     " "+probe.report()+" GUEST_CPU=SEE_SHELL_TIMES_PARTIAL")
             }
+            resources.end()
             val wall=(if(exportStart==0L)SystemClock.elapsedRealtime() else exportStart)-start
             val appCpu=(if(exportStart==0L)Process.getElapsedCpuTime() else exportCpu)-cpu
             // Keep only timings and outcomes for the baseline. The single complete
@@ -185,29 +198,29 @@ internal object R605CInventoryTrial {
             if(optimized)log(matrix) else matrix.lineSequence().filter{
                 it.startsWith("R610_") || it.startsWith("R99_FIXTURE_ELAPSED_MS=") || it.contains(" PROJECT=") ||
                 it.contains("FAIL") || it.startsWith("R159_") || it.startsWith("R548_CLONE_")
-            }.forEach{log("R610_BASELINE "+it)}
+            }.forEach{log("R610A_BASELINE "+it)}
             for(marker in listOf("R540_BUILD_MATRIX=PASS","R541_INTEGRATION_BUILD=PASS","R609_BUILD_MODE="+arm)){
-                require(matrix.lineSequence().count{it==marker}==1){"R610_MISSING_"+marker}
+                require(matrix.lineSequence().count{it==marker}==1){"R610A_MISSING_"+marker}
             }
-            require(matrix.lineSequence().count{it=="R610_WASM_GUEST=PASS ANSWER=42"}==1){"R610_WASM_REQUIRED"}
-            require(!matrix.contains("R548_MATRIX_REUSED=")){"R610_REPLAY"}
+            require(matrix.lineSequence().count{it=="R610_WASM_GUEST=PASS ANSWER=42"}==1){"R610A_WASM_REQUIRED"}
+            require(!matrix.contains("R548_MATRIX_REUSED=")){"R610A_REPLAY"}
             val inputs=matrix.lineSequence().filter{it.startsWith("R540_INPUT_")}.toList()
             require(inputs.size==R540BuildEvidenceBinding.keys.size)
             if(!optimized){
                 baselineInputs=inputs
                 baseTime=wall
                 baseCpu=appCpu
-                log("R610_BASELINE_MATRIX=10/10 INTEGRATION=PASS")
+                log("R610A_BASELINE_MATRIX=10/10 INTEGRATION=PASS")
             }else{
                 require(matrix.lineSequence().count{it=="R548_EXPORT_READBACK=PASS"}==1 && exportStart>0)
-                require(inputs==baselineInputs){"R610_AB_INPUT_CHANGE"}
-                require(matrix.lineSequence().count{it.startsWith("R609_CLONE_OWNER=")}==9){"R610_ROUTE_COUNT"}
-                log("R610_AB INPUTS=MATCH BASELINE_MS=$baseTime HYBRID_MS=$wall SPEEDUP="+ratio(baseTime,wall)+
+                require(inputs==baselineInputs){"R610A_AB_INPUT_CHANGE"}
+                require(matrix.lineSequence().count{it.startsWith("R609_CLONE_OWNER=")}==9){"R610A_ROUTE_COUNT"}
+                log("R610A_AB INPUTS=MATCH BASELINE_MS=$baseTime HYBRID_MS=$wall SPEEDUP="+ratio(baseTime,wall)+
                     " BASELINE_CPU_MS=$baseCpu HYBRID_CPU_MS=$appCpu FINAL_EXPORT_EXCLUDED=YES ZIP_CAPTURE=BOTH")
             }
         }
         log(ledger.report())
-        log("R610_MATRIX=10/10 INTEGRATION=PASS ZIP_READBACK=PASS PRODUCTION_BACKEND=UNCHANGED")
+        log("R610A_MATRIX=10/10 INTEGRATION=PASS ZIP_READBACK=PASS PRODUCTION_BACKEND=UNCHANGED")
         progress("COMPLETE",28)
         return native
     }
