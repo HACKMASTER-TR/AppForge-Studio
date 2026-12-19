@@ -27,25 +27,34 @@ internal object R610Guest {
             return result
         }
         if(id==OfflineModuleId.EXPO_REACT_NATIVE){
+            val limits="case \"\$workers\" in 1|2|3|4) ;; *) exit 64 ;; esac"
+            fun serial(text:String):String{
+                require(text.lines().count{it==limits}==1){"R613_EXPO_WORKERS_CHANGED"}
+                return text.replace(limits,limits+"\nworkers=1")
+            }
             patch("r545-expo-candidate-smoke.sh"){
-                wrap(wrap(it,"npm ci --offline ","NPM"),"node node_modules/expo/bin/cli export ","METRO_HERMES")
+                val native="/bin/sh /workspace/runtime/r545-expo-native-candidate.sh \"\$1\""
+                require(it.trimEnd().endsWith("\n"+native)){"R613_EXPO_ENTRY_CHANGED"}
+                // Reuse the final shell. Its existing absolute scratch cleanup trap stays installed.
+                val smoke=serial(it).replace(native,". /workspace/runtime/r545-expo-native-candidate.sh")
+                wrap(wrap(smoke,"npm ci --offline ","NPM"),"node node_modules/expo/bin/cli export ","METRO_HERMES")
             }
             patch("r545-expo-native-candidate.sh"){
-                val limits="case \"\$workers\" in 1|2|3|4) ;; *) exit 64 ;; esac"
                 val command="if \"\$gradle\" \"\$@\" :app:assembleRelease :app:bundleRelease > \"\$log\" 2>&1; then"
                 val failure="  grep -Ei 'R189_BUILD_TOOLS_MODULE="
-                val lines=it.lines()
-                require(lines.count{line->line==limits}==1 && lines.count{line->line==command}==1 &&
-                    lines.count{line->line.startsWith(failure)}==1 &&
-                    lines.getOrNull(lines.indexOfFirst{line->line.startsWith(failure)}-1)=="else"){"R611_EXPO_SCRIPT_CHANGED"}
-                lines.joinToString("\n"){line->when {
-                    line==limits -> line+"\ncase \"\$workers\" in 3|4) workers=2 ;; esac"
-                    line==command -> mark("GRADLE_BEGIN")+"\n"+line+
-                        "\nprintf 'GRADLE_RC 0\\n' >> $stats || :\n"+mark("GRADLE_END")
-                    line.startsWith(failure) -> "rc=\$?\nprintf 'GRADLE_RC %s\\n' \"\$rc\" >> $stats || :\n"+
-                        mark("GRADLE_END")+"\n"+line
+                val lines=serial(it).lines()
+                val at=lines.indexOfFirst{line->line.startsWith(failure)}
+                require(lines.count{line->line==command}==1 && lines.count{line->line.startsWith(failure)}==1 &&
+                    lines.getOrNull(at-1)=="else" && lines.getOrNull(at+1)=="  tail -n 30 \"\$log\"" &&
+                    lines.getOrNull(at+2)=="  exit 1" && lines.getOrNull(at+3)=="fi"){"R613_EXPO_SCRIPT_CHANGED"}
+                lines.mapIndexedNotNull{index,line->when {
+                    line==command -> expoPolicy+"\n"+mark("GRADLE_BEGIN")+"\n"+line+
+                        "\nprintf 'R613_GRADLE_RETURN=0\\n'\nprintf 'GRADLE_RC 0\\n' >> $stats || :\n"+mark("GRADLE_END")
+                    // Capture status on the inherited pipe before any open, fork, grep or cleanup.
+                    index==at -> "rc=\$?\nprintf 'R613_GRADLE_RETURN=%s\\n' \"\$rc\"\nexit \"\$rc\""
+                    index==at+1 || index==at+2 -> null
                     else -> line
-                }}
+                }}.joinToString("\n")
             }
         }
         if(id==OfflineModuleId.ANDROID_CORE || id==OfflineModuleId.PYTHON_ANDROID){
@@ -83,6 +92,37 @@ internal object R610Guest {
         require(wrapper.createNewFile())
         wrapper.writeText("export LC_ALL=C\n/bin/sh /workspace/runtime/r88-project-matrix.sh \"\$1\"\n"+
             "rc=\$?\ntimes >> $stats || :\nexit \"\$rc\"\n")
+    }
+    private const val expoPolicy="export JAVA_TOOL_OPTIONS='-XX:ActiveProcessorCount=2 -XX:CICompilerCount=2'\n"+
+        "export CMAKE_BUILD_PARALLEL_LEVEL=1\n"+
+        "set -- \"\$@\" --no-parallel --no-watch-fs -Pkotlin.compiler.execution.strategy=in-process "+
+        "-Pkotlin.daemon.useFallbackStrategy=false -Pkotlin.incremental=false"
+
+    // Host-side, bounded and independent of guest liveness. Never copy arbitrary compiler text.
+    fun expoDetail(work:File):String{
+        val path=File(work,"r545-expo-native-offline.log").toPath()
+        if(!Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS))return "LOG=UNAVAILABLE"
+        return try {
+            java.nio.channels.FileChannel.open(path,java.nio.file.StandardOpenOption.READ,LinkOption.NOFOLLOW_LINKS).use{channel->
+                val size=channel.size()
+                val bytes=java.nio.ByteBuffer.allocate(minOf(size,65536L).toInt())
+                channel.position(size-bytes.capacity())
+                while(bytes.hasRemaining() && channel.read(bytes)>0) Unit
+                val tail=String(bytes.array(),0,bytes.position(),Charsets.UTF_8)
+                val task=Regex("(?m)^> Task (:[a-zA-Z0-9_.:-]{1,160})(?:\\s|$)").findAll(tail)
+                    .lastOrNull()?.groupValues?.get(1)?:"UNKNOWN"
+                val signal=when {
+                    "unable to create native thread" in tail -> "THREAD_LIMIT"
+                    "OutOfMemoryError" in tail -> "JVM_OOM"
+                    "daemon disappeared" in tail.lowercase() -> "DAEMON_LOST"
+                    "Cannot fork" in tail -> "FORK_FAILED"
+                    "BUILD FAILED" in tail -> "BUILD_FAILED"
+                    "BUILD SUCCESSFUL" in tail -> "BUILD_SUCCESSFUL"
+                    else -> "UNKNOWN"
+                }
+                "LOG_BYTES=$size LAST_TASK=$task SIGNAL=$signal"
+            }
+        }catch(_:Exception){"LOG=UNAVAILABLE"}
     }
     fun report(work:File):String{
         val file=File(work,"r610-times")

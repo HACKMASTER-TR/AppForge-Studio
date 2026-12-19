@@ -600,32 +600,32 @@ internal object ModuleInstallOperations {
         val app=context.applicationContext
         val token=java.util.UUID.randomUUID().toString()
         if(app.getSystemService(android.net.ConnectivityManager::class.java)?.allNetworks?.isEmpty()!=true){
-            r540Result.value="R611 için uçak modunu açıp Wi-Fi’yi kapatın."
+            r540Result.value="R613 için uçak modunu açıp Wi-Fi’yi kapatın."
             return
         }
-        val timing=R540OperationTiming("R611_FULL_VERIFICATION_TRIAL",android.os.SystemClock::elapsedRealtime)
+        val timing=R540OperationTiming("R613_FULL_VERIFICATION_TRIAL",android.os.SystemClock::elapsedRealtime)
             .trackResources(android.os.SystemClock::uptimeMillis,android.os.Process::getElapsedCpuTime)
         r540Timing=timing
         startedAt.value=android.os.SystemClock.elapsedRealtime()
-        timing.step("R611_FOREGROUND_SERVICE")
-        try{R549CrashJournal.begin(app,token,stageId,"R611_FULL_VERIFICATION_TRIAL")}
-        catch(e:Exception){r540Failure(app,"R611_JOURNAL_START",null,e,stageId);return}
+        timing.step("R613_FOREGROUND_SERVICE")
+        try{R549CrashJournal.begin(app,token,stageId,"R613_FULL_VERIFICATION_TRIAL")}
+        catch(e:Exception){r540Failure(app,"R613_JOURNAL_START",null,e,stageId);return}
         installTarget.value=null;completedInstall.value=null;diagnosticOperation.value=null
         activeProgress.value=null;busy.value=true;r540Prefetch.value=true;r540OfflineProgress.value=0
         r540Result.value="Rust/JVM • 8 motor + iki tur çevrimdışı derleme";r540Evidence.value="";r540PendingClipboard.value=null
         pauseRequested=false;downloadControl=DownloadControl();stopPending.value=false
         offlineForegroundToken=null;offlineToken=token;offlineStopReason="UNREPORTED"
-        var current="R611_FOREGROUND_READY"
+        var current="R613_FOREGROUND_READY"
         try{R540OfflineService.start(app,token)}
         catch(e:RuntimeException){
             offlineToken=null;busy.value=false;r540Prefetch.value=false;r540OfflineProgress.value=null
             R549CrashJournal.terminalBestEffort(app,token,"FAIL",e)
-            r540Failure(app,"R611_FOREGROUND_SERVICE",null,e,stageId);return
+            r540Failure(app,"R613_FOREGROUND_SERVICE",null,e,stageId);return
         }
         job=scope.launch(start=CoroutineStart.ATOMIC){
             val report=StringBuilder()
             fun finish(status:String){
-                report.appendLine("R611="+status)
+                report.appendLine("R613="+status)
                 report.appendLine("APPFORGE_ENGINE_MUTATION=NO USER_DATA_DELETION=NO PRODUCTION_ACTIVATION=NO")
                 publishR540Report(report.toString())
             }
@@ -634,35 +634,35 @@ internal object ModuleInstallOperations {
                 check(withTimeoutOrNull(15_000L){
                     while(offlineForegroundToken!=token){check(ownsOffline(token));delay(50L)}
                     true
-                }==true){"R611_FOREGROUND_READY_TIMEOUT"}
+                }==true){"R613_FOREGROUND_READY_TIMEOUT"}
                 val coroutine=currentCoroutineContext()
                 val nativeOk=R605CInventoryTrial.run(app,stageId,
                     check={coroutine.ensureActive();downloadControl.checkpoint()},
                     progress={name,done->
-                        current="R611_"+name;timing.step(current);R549CrashJournal.step(app,token,current)
-                        r540Result.value="R611 • "+name+" • "+done+"/28"
+                        current="R613_"+name;timing.step(current);R549CrashJournal.step(app,token,current)
+                        r540Result.value="R613 • "+name+" • "+done+"/28"
                         r540OfflineProgress.value=(done*10/28).coerceIn(0,10)
                     },log={report.appendLine(it)})
                 R549CrashJournal.terminal(app,token,"PASS")
                 finish(if(nativeOk)"PASS" else "JVM_FALLBACK")
                 r540Result.value=when{
                     !nativeOk -> "JVM ile tamamlandı • Rust kullanılamadı"
-                    !report.contains("R610_CONTENT SET=15/15 MATCH=15 DIFFERENT=0 ") -> "R611 • Derlemeler geçti • İçerik farkları raporda"
-                    else -> "R611 PASS • 8 motor • 2 × 10 derleme"
+                    !report.contains("R610_CONTENT SET=15/15 MATCH=15 DIFFERENT=0 ") -> "R613 • Derlemeler geçti • İçerik farkları raporda"
+                    else -> "R613 PASS • 8 motor • 2 × 10 derleme"
                 }
             }catch(e:CancellationException){
                 R549CrashJournal.terminalBestEffort(app,token,"CANCELED",e)
-                report.appendLine("R611_LAST_STEP="+current)
-                report.appendLine("R611_PIPELINE=INCOMPLETE")
+                report.appendLine("R613_LAST_STEP="+current)
+                report.appendLine("R613_PIPELINE=INCOMPLETE")
                 finish("CANCELED");r540Result.value="Rust ortak çekirdek testi durduruldu"
             }catch(e:Exception){
                 R549CrashJournal.terminalBestEffort(app,token,"FAIL",e)
                 R550Diagnostics.failure(e,null)
                 report.appendLine(R540FailureDiagnostic.report(current,null,null,e))
-                report.appendLine("R611_PIPELINE=INCOMPLETE")
+                report.appendLine("R613_PIPELINE=INCOMPLETE")
                 finish("FAIL")
-                val firstFailure=report.lineSequence().firstOrNull{it.startsWith("R611_FIRST_PROJECT_FAILURE ")}
-                r540Result.value="R611 • Başarısız • "+(firstFailure?.substringAfter("OWNER=") ?: current)
+                val firstFailure=report.lineSequence().firstOrNull{it.startsWith("R613_FIRST_PROJECT_FAILURE ")}
+                r540Result.value="R613 • Başarısız • "+(firstFailure?.substringAfter("OWNER=") ?: current)
             }catch(e:Error){
                 R549CrashJournal.terminalBestEffort(app,token,"FATAL",e);throw e
             }finally{
@@ -1683,7 +1683,7 @@ internal object ModuleInstallOperations {
                 val id=requireNotNull(r540Selected)
                 r540Confirm=false
                 ModuleInstallOperations.startR605CInventoryTrial(context,id)
-            },modifier=Modifier.fillMaxWidth()){Text("Ortak çekirdek testi • Rust / JVM (R611, 8 motor + A/B)")}
+            },modifier=Modifier.fillMaxWidth()){Text("Ortak çekirdek testi • Rust / JVM (R613, 8 motor + A/B)")}
             OutlinedButton(enabled=!busy && !preparing,onClick={r605TestSection=if(r605TestSection=="targeted")"" else "targeted"},modifier=Modifier.fillMaxWidth()){
                 Text("Hedefli ve gelişmiş testler "+if(r605TestSection=="targeted")"−" else "+")
             }
@@ -1707,7 +1707,7 @@ internal object ModuleInstallOperations {
                     val id=requireNotNull(r540Selected)
                     r540Confirm=false
                     ModuleInstallOperations.startR540Offline(context,id,expoOnly=true)
-                }){Text("Ağlar kapalı — yalnız Expo testi")}
+                }){Text("Ağlar kapalı — yalnız Expo testi • R613")}
                 if(r540Selected!=null)TextButton(enabled=!busy && !preparing,onClick={
                     val id=requireNotNull(r540Selected)
                     r540Confirm=false

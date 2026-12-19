@@ -182,7 +182,9 @@ internal object R88ProjectMatrix {
                     val gradleSeed=if(migrationStage==null && id==OfflineModuleId.EXPO_REACT_NATIVE && !nativeOnly)R339GradleSeed.prepare(app,workspace,canceled) else false
                     val partialBaseline=if(migrationStage==null && id==OfflineModuleId.EXPO_REACT_NATIVE && !nativeOnly && !gradleSeed) R340PartialGradleSeed.baseline(clone) else emptySet()
                     if(migrationStage==null && id==OfflineModuleId.EXPO_REACT_NATIVE && !nativeOnly && !gradleSeed) log.appendLine(R340PartialGradleSeed.prepare(app,clone,canceled))
-                    val timed=trial!=null
+                    val timed=trial!=null || (strictOffline && migrationStage!=null &&
+                        selected==setOf(OfflineModuleId.EXPO_REACT_NATIVE) &&
+                        kotlinx.coroutines.currentCoroutineContext()[R609Build]!=null)
                     if(timed){
                         require(strictOffline && migrationStage!=null && !nativeOnly)
                         R610Guest.prepare(workspace,id,wasm)
@@ -202,6 +204,13 @@ internal object R88ProjectMatrix {
                         confirmed=true,timeoutMs=if(nativeOnly)180_000L else 3_600_000L,
                         onOutput=compiler?.let{sink->{chunk:String->sink.append(chunk)}})
                     }finally{compiler?.flush()}
+                    if(timed && id==OfflineModuleId.EXPO_REACT_NATIVE){
+                        val rc=result.output.lineSequence().map{it.trim()}.singleOrNull{
+                            it.matches(Regex("R613_GRADLE_RETURN=[0-9]{1,3}"))
+                        }?.substringAfter('=')?.toIntOrNull()?.takeIf{it in 0..255}
+                        log.appendLine("R613_EXPO SHELL_EXIT="+result.exitCode+" TIMEOUT="+result.timedOut+
+                            " GRADLE_RETURN="+(rc?.toString()?:"UNKNOWN")+" "+R610Guest.expoDetail(workspace))
+                    }
                     if(timed)log.appendLine("R610_GUEST OWNER="+id.name+" "+R610Guest.report(workspace))
                     log.appendLine("R159_SHELL_ELAPSED_MS="+((System.nanoTime()-shellStart)/1_000_000L))
                     if(seed!=null && !strictOffline)log.appendLine(R159NpmSeed.persist(seed,canceled))

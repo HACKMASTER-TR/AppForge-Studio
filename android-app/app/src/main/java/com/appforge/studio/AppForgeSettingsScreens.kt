@@ -186,7 +186,7 @@ internal fun SettingsHubScreen(
             }
             item {
                 Text(
-                    "Sürüm ${BuildConfig.VERSION_NAME} · R612",
+                    "Sürüm ${BuildConfig.VERSION_NAME} · R613",
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {

@@ -542,8 +542,19 @@ internal object R539DeviceEvidence {
                 onStage("R549_SCRATCH_RECOVERY")
                 R549ScratchLifecycle.beforeCandidateOperation(app,::offline)
                 val target=OfflineModuleId.EXPO_REACT_NATIVE
+                val hybrid=if(stage.checkedHome(app).name==R603StorageRetirement.KEEP){
+                    R605BRust.available()
+                    R605BRust.probe(app.cacheDir,::offline)
+                    R609Build(stage,true)
+                }else null
                 fun inputs():Map<String,String>{
-                    val root=stage.stableDigest(app,target,::offline)
+                    val root=if(hybrid==null)stage.stableDigest(app,target,::offline) else {
+                        val family=requireNotNull(stage.checkedHome(app).parentFile)
+                        RuntimeMutationLock.acquire(family).use{
+                            val profile=R606Profile(hybrid.backend(app,target))
+                            stage.stableInventoryTrial(app,target,::offline,profile,null).digest
+                        }
+                    }
                     offline()
                     return mapOf(target.name to root,"STUDIO_APK" to VerifiedModuleDownload.sha(File(app.applicationInfo.sourceDir)))
                 }
@@ -551,13 +562,16 @@ internal object R539DeviceEvidence {
                 val before=inputs()
                 R541ArtifactExport(R541ArtifactExport.directory(app.noBackupFilesDir),stage.checkedHome(app).name,::offline,expoOnly=true).use{export->
                     val report=StringBuilder("APPFORGE_R547_TARGETED_EXPO_V1\nR540_STAGE="+stage.checkedHome(app).name+"\n")
-                    report.append(R88ProjectMatrix.run(app,canceled=::offline,selected=setOf(target),strictOffline=true,
+                    report.appendLine("R613_EXPO_ROUTE="+(if(hybrid==null)"LEGACY" else "HYBRID")+" FULL_MATRIX=NOT_RUN")
+                    suspend fun buildExpo()=R88ProjectMatrix.run(app,canceled=::offline,selected=setOf(target),strictOffline=true,
                         migrationStage=stage,onStage={onStage("BUILD_"+it.name)},onResult=onResult,
                         onArtifact={owner,file,size,sha->
                             require(owner==target)
                             if(file.extension=="apk")require(com.android.apksig.ApkVerifier.Builder(file).build().verify().isVerified){"R554_EXPO_APK_SIGNATURE"}
                             export.add(owner,file,size,sha)
-                        }){done,_->progress(done*7,10)})
+                        }){done,_->progress(done*7,10)}
+                    val result=if(hybrid==null)buildExpo() else kotlinx.coroutines.withContext(hybrid){buildExpo()}
+                    report.append(result)
                     onStage("TARGET_FINAL_INPUT_VERIFY")
                     val after=inputs()
                     require(before==after){"R541_TARGET_INPUT_CHANGED"}

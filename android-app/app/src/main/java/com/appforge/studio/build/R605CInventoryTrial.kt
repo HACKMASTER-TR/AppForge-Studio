@@ -48,8 +48,8 @@ internal object R605CInventoryTrial {
     private suspend fun measure(context:Context,stageId:String,check:()->Unit,progress:(String,Int)->Unit,
         log:(String)->Unit,resources:R610DeviceStats):Boolean{
         val app=context.applicationContext
-        log("APPFORGE_R611_FULL_VERIFICATION_TRIAL_V1")
-        log("R611_SCHEMA=R610A EXPO_MAX_GRADLE_WORKERS=2")
+        log("APPFORGE_R613_FULL_VERIFICATION_TRIAL_V1")
+        log("R613_SCHEMA=R610A EXPO_MAX_GRADLE_WORKERS=1 KOTLIN=IN_PROCESS CMAKE_PARALLEL_LEVEL=1")
         log("R610A_STAGE=$stageId DEVICE=${Build.MODEL} SDK=${Build.VERSION.SDK_INT}")
         require(stageId==R603StorageRetirement.KEEP){"R610A_COMPLETED_R603_STAGE_REQUIRED"}
         val network=requireNotNull(app.getSystemService(android.net.ConnectivityManager::class.java))
@@ -198,12 +198,12 @@ internal object R605CInventoryTrial {
             // Keep only timings and outcomes for the baseline. The single complete
             // evidence envelope remains unambiguous for existing ZIP tooling.
             if(optimized)log(matrix) else matrix.lineSequence().filter{
-                it.startsWith("R610_") || it.startsWith("R99_FIXTURE_ELAPSED_MS=") || it.contains(" PROJECT=") ||
+                it.startsWith("R613_EXPO ") || it.startsWith("R610_") || it.startsWith("R99_FIXTURE_ELAPSED_MS=") || it.contains(" PROJECT=") ||
                 it.contains("FAIL") || it.startsWith("R159_") || it.startsWith("R548_CLONE_")
             }.forEach{log("R610A_BASELINE "+it)}
             R610Guest.firstFailure(matrix)?.let { failure ->
-                log("R611_FIRST_PROJECT_FAILURE ARM=$arm $failure")
-                throw IllegalArgumentException("R611_PROJECT_FAILED ARM=$arm $failure")
+                log("R613_FIRST_PROJECT_FAILURE ARM=$arm $failure")
+                throw IllegalArgumentException("R613_PROJECT_FAILED ARM=$arm $failure")
             }
             for(marker in listOf("R540_BUILD_MATRIX=PASS","R541_INTEGRATION_BUILD=PASS","R609_BUILD_MODE="+arm)){
                 require(matrix.lineSequence().count{it==marker}==1){"R610A_MISSING_"+marker}
