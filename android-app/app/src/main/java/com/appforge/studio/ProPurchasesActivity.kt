@@ -21,6 +21,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.appforge.studio.security.OwnerAccessPolicy
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -82,7 +83,7 @@ class ProPurchasesActivity : ComponentActivity() {
                         state = state,
                         onBack = ::finish,
                         onRefresh = ::loadCenter,
-                        onBuy = { billing?.launchLifetime(this) },
+                        onBuy = { if (!OwnerAccessPolicy.isActiveOwner(this)) billing?.launchLifetime(this) },
                         onRestore = { billing?.restorePurchases() }
                     )
                 }
@@ -160,6 +161,14 @@ private fun LifetimeContent(
     onBuy: () -> Unit,
     onRestore: () -> Unit
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var admin by androidx.compose.runtime.remember { mutableStateOf(OwnerAccessPolicy.isActiveOwner(context)) }
+    androidx.compose.runtime.LaunchedEffect(context) {
+        while (admin) {
+            kotlinx.coroutines.delay(5000L)
+            admin = OwnerAccessPolicy.isActiveOwner(context)
+        }
+    }
     Column(
         modifier = Modifier.fillMaxSize().statusBarsPadding()
             .verticalScroll(rememberScrollState()).padding(16.dp),
@@ -183,14 +192,15 @@ private fun LifetimeContent(
                     Text("Pro Ömür Boyu", style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold)
                     Text("Tek seferlik Google Play ödemesi. Aylık abonelik veya ek paket yok.")
+                    if (admin) Text("Yönetici Pro aktif. Bu oturum için satın alma gerekmez.")
                     Text(if (state.pro?.active == true) "Pro doğrulandı"
-                        else "Satın alma doğrulanmayı bekliyor",
+                        else if (admin) "Yönetici erişimi Play satın alımlarından bağımsızdır." else "Satın alma doğrulanmayı bekliyor",
                         fontWeight = FontWeight.SemiBold)
                     if (state.loading) CircularProgressIndicator()
                     Text(state.prices.lifetimePrice ?: "Fiyat Google Play'den yüklenir")
                     Button(
                         onClick = onBuy,
-                        enabled = state.serverReady && state.prices.lifetimeAvailable &&
+                        enabled = !admin && state.serverReady && state.prices.lifetimeAvailable &&
                             state.pro?.active != true && !state.loading,
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("PRO'YU ÖMÜR BOYU AÇ") }

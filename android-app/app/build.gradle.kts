@@ -1384,8 +1384,8 @@ androidComponents {
         if (appforgeR31OriginalIdentity) {
             variant.outputs.forEach { output ->
                 if (appforgeR539UnifiedEngineCandidate) {
-                    output.versionCode.set(if(r545PhysicalInput!=null)730 else if(r540TermuxInput!=null)719 else 692)
-                    output.versionName.set(if(r545PhysicalInput!=null)"v203" else if(r540TermuxInput!=null)"v193" else "v166")
+                    output.versionCode.set(if(r545PhysicalInput!=null)731 else if(r540TermuxInput!=null)719 else 692)
+                    output.versionName.set(if(r545PhysicalInput!=null)"v204" else if(r540TermuxInput!=null)"v193" else "v166")
                 } else if (appforgeR309BuildCountCandidate) {
                     output.versionCode.set(683)
                     output.versionName.set("v157")

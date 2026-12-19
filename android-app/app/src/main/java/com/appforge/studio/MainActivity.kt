@@ -1525,6 +1525,14 @@ private fun AppForgeApp() {
 
     var prefs by remember { mutableStateOf(AppSettingsStore.load(context)) }
     var proStatus by remember { mutableStateOf<ProStatus?>(null) }
+    // Never persist an administrator session as a Play purchase.
+    val studioPro = studioProAccess(proStatus?.active == true, terminalOwner)
+    LaunchedEffect(terminalOwner) {
+        if (terminalOwner) {
+            while (OwnerAccessPolicy.isActiveOwner(context)) delay(5_000L)
+            adminRevision += 1
+        }
+    }
     var proSecurityMessage by remember { mutableStateOf("") }
     var keystoreRefresh by remember { mutableIntStateOf(0) }
 
@@ -5498,7 +5506,7 @@ private fun AppForgeApp() {
                     AppForgeMotionBackground {
                         com.appforge.studio.ui.StudioHomeV2(
                         proUnlocked =
-                            proStatus?.active == true,
+                            studioPro,
 
                         accountEmail =
                             session
@@ -5831,7 +5839,7 @@ private fun AppForgeApp() {
                         draft = draft,
                         status = status,
                         isPro =
-                            proStatus?.active == true,
+                            studioPro,
                         onOpenPro = {
                             screen =
                                 AppScreen.PRO
@@ -6002,6 +6010,8 @@ private fun AppForgeApp() {
                             nextSession == null ||
                             accountChanged
                         ) {
+                            OwnerAccessPolicy.clearVerifiedGoogleAdmin(context)
+                            adminRevision += 1
                             com.appforge.studio
                                 .terminal
                                 .LocalPtySessionRegistry
@@ -6219,8 +6229,9 @@ private fun AppForgeApp() {
 
 
                 AppScreen.SETTINGS -> SettingsHubScreen(
+                    adminPro = terminalOwner,
                     languageCode = prefs.languageCode,
-                    proUnlocked = proStatus?.active == true,
+                    proUnlocked = studioPro,
                     onBack = {
                         returnFromWorkspace()
                     },
@@ -6239,18 +6250,6 @@ private fun AppForgeApp() {
                     onOpenHowTo = { screen = AppScreen.HELP },
                     onOpenPlayGuide = { screen = AppScreen.PLAY_GUIDE },
                     onOpenLegal = { screen = AppScreen.LEGAL },
-                    onFeedback = {
-                        runCatching {
-                            val intent = Intent(
-                                Intent.ACTION_SENDTO,
-                                Uri.parse("mailto:$APPFORGE_FEEDBACK_EMAIL")
-                            )
-                            intent.putExtra(Intent.EXTRA_SUBJECT, "AppForge Studio Geri Bildirim")
-                            context.startActivity(intent)
-                        }.onFailure {
-                            status = "E-posta uygulaması açılamadı: ${it.message}"
-                        }
-                    },
                     onClearCache = {
                         val cleared = clearTemporaryCache(context)
                         status = "${StudioI18n.t(prefs.languageCode, "cache_cleared")}: ${formatFileSize(cleared)}"
@@ -6348,6 +6347,7 @@ private fun AppForgeApp() {
                     serverUrl = DEFAULT_CONTROL_PLANE_URL,
                     session = session,
                     currentStatus = proStatus,
+                    adminPro = terminalOwner,
                     securityMessage = proSecurityMessage,
                     onBack = {
                         navigateAppSystemBack()
@@ -6468,7 +6468,7 @@ private fun AppForgeApp() {
                 AppScreen.PRODUCTION -> ProductionCenterScreen(
                     draft = draft,
                     languageCode = prefs.languageCode,
-                    proUnlocked = proStatus?.active == true,
+                    proUnlocked = studioPro,
                     onDraftChange = {
                         draft = it
                     },
@@ -6798,7 +6798,7 @@ private fun AppForgeApp() {
                             signedIn =
                                 session != null,
                             proActive =
-                                proStatus?.active == true,
+                                studioPro,
                             hasApk =
                                 !apkUrl.isNullOrBlank(),
                             hasAab =
@@ -7073,7 +7073,7 @@ private fun AppForgeApp() {
                                 analysis =
                                     sourceAnalysis,
                                 isPro =
-                                    proStatus?.active == true,
+                                    studioPro,
                                 onOpenPro = {
                                     screen =
                                         AppScreen.PRO
@@ -7089,7 +7089,7 @@ private fun AppForgeApp() {
                                     draft = com.appforge.studio.build.WizardAutomaticEngine.acceptUserChange(draft,it)
                                 },
                                 isPro =
-                                    proStatus?.active == true,
+                                    studioPro,
                                 onOpenPro = {
                                     screen =
                                         AppScreen.PRO
@@ -7111,7 +7111,7 @@ private fun AppForgeApp() {
                                     draft = com.appforge.studio.build.WizardAutomaticEngine.acceptUserChange(draft,it)
                                 },
                                 isPro =
-                                    proStatus?.active == true,
+                                    studioPro,
                                 onOpenPro = {
                                     screen =
                                         AppScreen.PRO
@@ -7122,7 +7122,7 @@ private fun AppForgeApp() {
                                 d = draft,
                                 update = { draft = com.appforge.studio.build.WizardAutomaticEngine.acceptUserChange(draft,it) },
                                 isPro =
-                                    proStatus?.active == true,
+                                    studioPro,
                                 onOpenPro = {
                                     screen =
                                         AppScreen.PRO
@@ -26176,6 +26176,7 @@ private fun ProUpgradeScreen(
     serverUrl: String,
     session: Session?,
     currentStatus: ProStatus?,
+    adminPro: Boolean,
     securityMessage: String,
     onBack: () -> Unit,
     onStart: () -> Unit,
@@ -26190,8 +26191,7 @@ private fun ProUpgradeScreen(
      * requested celebration and developer-support experience.
      */
     if (
-        currentStatus?.active ==
-            true
+        adminPro || currentStatus?.active == true
     ) {
         com.appforge.studio.ui
             .ProWelcomeScreenV1(

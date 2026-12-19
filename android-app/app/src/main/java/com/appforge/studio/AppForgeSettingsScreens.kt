@@ -53,10 +53,12 @@ internal fun SettingsHubScreen(
     onOpenHowTo: () -> Unit,
     onOpenPlayGuide: () -> Unit,
     onOpenLegal: () -> Unit,
-    onFeedback: () -> Unit,
+    adminPro: Boolean,
     onClearCache: () -> Unit,
     onOpenAdmin: () -> Unit
 ) {
+    var feedbackOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    if (feedbackOpen) FeedbackDialog { feedbackOpen = false }
     var showStorage by remember { mutableStateOf(false) }
     if(showStorage) {
         androidx.activity.compose.BackHandler { showStorage=false }
@@ -99,7 +101,7 @@ internal fun SettingsHubScreen(
         SettingsEntry(
             "★",
             "Pro durumum",
-            if (proUnlocked) settingsT(languageCode, "active") else "Standart",
+            if (adminPro) "Aktif · Yönetici" else if (proUnlocked) settingsT(languageCode, "active") else "Standart",
             onOpenPro
         ),
         SettingsEntry(
@@ -137,7 +139,7 @@ internal fun SettingsHubScreen(
             "✉",
             settingsT(languageCode, "send_feedback"),
             APPFORGE_FEEDBACK_EMAIL,
-            onFeedback
+            { feedbackOpen = true }
         ),
         SettingsEntry(
             "🗑",
@@ -184,7 +186,7 @@ internal fun SettingsHubScreen(
             }
             item {
                 Text(
-                    "Sürüm ${BuildConfig.VERSION_NAME}",
+                    "Sürüm ${BuildConfig.VERSION_NAME} · R612",
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
@@ -371,7 +373,7 @@ internal fun LegalCenterScreen(
         Triple(
             "🛒",
             "Google Play ödemeleri",
-            "AppForge Pro Ömür Boyu tek seferlik Google Play satın alımıdır. Aylık AppForge Pro aboneliği veya ek kota paketi sunulmaz. Satın alma kaydı Google Play üzerinden doğrulanmadan Pro erişimi verilmez; refund veya revoke gibi geçersizleştirmeler doğrulanan Pro durumuna yansıtılabilir."
+            "AppForge Pro Ömür Boyu tek seferlik Google Play satın alımıdır. Aylık AppForge Pro aboneliği veya ek kota paketi sunulmaz. Satın alma hakkı Google Play üzerinden doğrulanır. İade veya iptal bu hakkı etkileyebilir. Sunucuda doğrulanmış yöneticiler, yönetici oturumları geçerliyken ayrıca ücret ödemeden Pro kullanır."
         ),
         Triple(
             "✨",
