@@ -108,6 +108,23 @@ internal class R540MigrationStage private constructor(private val home:File) {
         return verified
     }
 
+    private fun localInventory(context:Context,id:OfflineModuleId,canceled:()->Unit={},
+        objects:R553SharedVerificationSession?=null,profile:R606Profile?=null):R540PathStableGeneration.VerifiedInventory {
+        val arch=requireNotNull(LinuxArchitecture.fromAndroidAbis(Build.SUPPORTED_ABIS.toList()))
+        val generation=R540PathStableGeneration.open(checkedHome(context),id,arch)
+        val verified=if(profile!=null)generation.verifiedInventoryTrial(canceled,profile) else generation.verifiedInventory(canceled)
+        if(objects==null){
+            R549ArchiveProjection.verify(context,generation.root,canceled)
+            profile?.mark("ARCHIVE")
+            R549ToolProjection.verify(context,generation.root,verified.entries,canceled)
+            profile?.mark("CAS")
+        }else{
+            R549ArchiveProjection.verifyInSession(context,generation.root,canceled,objects)
+            R549ToolProjection.verifyInSession(context,generation.root,verified.entries,canceled,objects)
+        }
+        return verified
+    }
+
     // Path only. The clone lock must be held before the full trialReady pass.
     internal fun r609ScratchSource(context:Context,id:OfflineModuleId):File{
         val home=checkedHome(context)
@@ -127,23 +144,6 @@ internal class R540MigrationStage private constructor(private val home:File) {
         canceled()
         require(R549MixedGeneration.read(home)==null)
         requireUnselected(context)
-        return verified
-    }
-
-    private fun localInventory(context:Context,id:OfflineModuleId,canceled:()->Unit={},
-        objects:R553SharedVerificationSession?=null,profile:R606Profile?=null):R540PathStableGeneration.VerifiedInventory {
-        val arch=requireNotNull(LinuxArchitecture.fromAndroidAbis(Build.SUPPORTED_ABIS.toList()))
-        val generation=R540PathStableGeneration.open(checkedHome(context),id,arch)
-        val verified=if(profile!=null)generation.verifiedInventoryTrial(canceled,profile) else generation.verifiedInventory(canceled)
-        if(objects==null){
-            R549ArchiveProjection.verify(context,generation.root,canceled)
-            profile?.mark("ARCHIVE")
-            R549ToolProjection.verify(context,generation.root,verified.entries,canceled)
-            profile?.mark("CAS")
-        }else{
-            R549ArchiveProjection.verifyInSession(context,generation.root,canceled,objects)
-            R549ToolProjection.verifyInSession(context,generation.root,verified.entries,canceled,objects)
-        }
         return verified
     }
 
