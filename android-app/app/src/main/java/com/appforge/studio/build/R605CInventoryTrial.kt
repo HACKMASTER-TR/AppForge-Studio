@@ -48,7 +48,8 @@ internal object R605CInventoryTrial {
     private suspend fun measure(context:Context,stageId:String,check:()->Unit,progress:(String,Int)->Unit,
         log:(String)->Unit,resources:R610DeviceStats):Boolean{
         val app=context.applicationContext
-        log("APPFORGE_R610A_FULL_VERIFICATION_TRIAL_V1")
+        log("APPFORGE_R611_FULL_VERIFICATION_TRIAL_V1")
+        log("R611_SCHEMA=R610A EXPO_MAX_GRADLE_WORKERS=2")
         log("R610A_STAGE=$stageId DEVICE=${Build.MODEL} SDK=${Build.VERSION.SDK_INT}")
         require(stageId==R603StorageRetirement.KEEP){"R610A_COMPLETED_R603_STAGE_REQUIRED"}
         val network=requireNotNull(app.getSystemService(android.net.ConnectivityManager::class.java))
@@ -177,6 +178,7 @@ internal object R605CInventoryTrial {
                         exportStart=SystemClock.elapsedRealtime()
                         exportCpu=Process.getElapsedCpuTime()
                     }
+                    resources.stage(it)
                     progress(arm+"_"+it,done)
                 },checkpoint=check){n,total->done=offset+(n*10/total).coerceIn(0,10)}
             probe.start()
@@ -186,11 +188,11 @@ internal object R605CInventoryTrial {
                 }
             }finally{
                 probe.stop()
+                resources.end()
                 log("R610A_BUILD_RESOURCES ARM=$arm WALL_MS="+(SystemClock.elapsedRealtime()-start)+
                     " APP_CPU_MS="+(Process.getElapsedCpuTime()-cpu)+" THERMAL_BEFORE=$temp THERMAL_AFTER="+thermal(app)+
                     " "+probe.report()+" GUEST_CPU=SEE_SHELL_TIMES_PARTIAL")
             }
-            resources.end()
             val wall=(if(exportStart==0L)SystemClock.elapsedRealtime() else exportStart)-start
             val appCpu=(if(exportStart==0L)Process.getElapsedCpuTime() else exportCpu)-cpu
             // Keep only timings and outcomes for the baseline. The single complete
@@ -199,6 +201,10 @@ internal object R605CInventoryTrial {
                 it.startsWith("R610_") || it.startsWith("R99_FIXTURE_ELAPSED_MS=") || it.contains(" PROJECT=") ||
                 it.contains("FAIL") || it.startsWith("R159_") || it.startsWith("R548_CLONE_")
             }.forEach{log("R610A_BASELINE "+it)}
+            R610Guest.firstFailure(matrix)?.let { failure ->
+                log("R611_FIRST_PROJECT_FAILURE ARM=$arm $failure")
+                throw IllegalArgumentException("R611_PROJECT_FAILED ARM=$arm $failure")
+            }
             for(marker in listOf("R540_BUILD_MATRIX=PASS","R541_INTEGRATION_BUILD=PASS","R609_BUILD_MODE="+arm)){
                 require(matrix.lineSequence().count{it==marker}==1){"R610A_MISSING_"+marker}
             }

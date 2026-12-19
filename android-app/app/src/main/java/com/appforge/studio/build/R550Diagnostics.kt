@@ -167,6 +167,7 @@ internal object R550Diagnostics {
         appendLine("HEAP_MAX_BYTES="+runtime.maxMemory())
         appendLine("APP_PSS_KB="+runCatching{Debug.getPss()}.getOrDefault(-1L))
         appendLine("APP_CPU_CUMULATIVE_MS="+Process.getElapsedCpuTime())
+        appendLine(com.appforge.studio.ai.LocalModelTiming.report())
         appendLine("CPU_CORES_AVAILABLE="+runtime.availableProcessors())
         appendLine("THERMAL_STATUS="+(thermal?.toString()?:"UNAVAILABLE"))
         appendLine("THERMAL_SCOPE=SNAPSHOT_ONLY")

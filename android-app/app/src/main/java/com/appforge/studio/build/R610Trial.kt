@@ -53,6 +53,7 @@ internal class R610Trial:AbstractCoroutineContextElement(Key){
             return md.digest().joinToString(""){"%02x".format(it.toInt() and 255)}
         }
     }
+    private val sizes=linkedMapOf<String,Long>()
     private val reference=linkedMapOf<String,String>()
     private val compared=hashSetOf<String>()
     private val changed=mutableListOf<String>()
@@ -62,6 +63,7 @@ internal class R610Trial:AbstractCoroutineContextElement(Key){
         val start=System.nanoTime()
         val key=id.name+"/"+file.name
         val content=payload(file,sha,check)
+        if(key in R548EngineSpec.exportPaths) sizes[(if(hybrid)"HYBRID" else "BASELINE")+" FILE="+key]=file.length()
         if(!hybrid){
             require(reference.put(key,content)==null)
             baselineMs+=(System.nanoTime()-start)/1000000
@@ -75,6 +77,7 @@ internal class R610Trial:AbstractCoroutineContextElement(Key){
         require(reference.keys==R548EngineSpec.exportPaths && reference.size==15 && compared==reference.keys){"R610_ARTIFACT_SET_CHANGED"}
         return "R610_CONTENT SET=15/15 MATCH="+(15-changed.size)+" DIFFERENT="+changed.size+
             " REVIEW="+changed.joinToString(",").ifEmpty{"NONE"}+
-            " BASE_AUDIT_MS=$baselineMs HYBRID_AUDIT_MS=$hybridMs APK_AAB=NON_SIGNATURE_PAYLOAD OTHER=RAW APK_EXE_EXECUTION=NOT_RUN"
+            " BASE_AUDIT_MS=$baselineMs HYBRID_AUDIT_MS=$hybridMs APK_AAB=NON_SIGNATURE_PAYLOAD OTHER=RAW APK_EXE_EXECUTION=NOT_RUN"+
+            sizes.entries.joinToString(""){(key,size)->"\nARTIFACT_SIZE ARM=$key BYTES=$size"}
     }
 }

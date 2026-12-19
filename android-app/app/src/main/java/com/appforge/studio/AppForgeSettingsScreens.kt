@@ -136,7 +136,7 @@ internal fun SettingsHubScreen(
         SettingsEntry(
             "✉",
             settingsT(languageCode, "send_feedback"),
-            "28550040284a@gmail.com",
+            APPFORGE_FEEDBACK_EMAIL,
             onFeedback
         ),
         SettingsEntry(

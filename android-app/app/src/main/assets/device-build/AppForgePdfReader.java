@@ -26,6 +26,7 @@ final class AppForgePdfReader {
     private Bitmap displayed;
     private String identity;
     private int page,pages;
+    private final android.util.SparseIntArray rotations=new android.util.SparseIntArray();
     private float zoom=1;
     private final boolean zoomEnabled;
     private File temporary;
@@ -50,13 +51,98 @@ final class AppForgePdfReader {
         larger=button(controls,"+",()->{zoom=Math.min(3,zoom+.25f);render(page);});
         root.addView(controls);
         image=new ImageView(activity);image.setAdjustViewBounds(true);image.setContentDescription("PDF sayfası");
+        readerOptions(root);
         ScrollView vertical=new ScrollView(activity);HorizontalScrollView horizontal=new HorizontalScrollView(activity);
         horizontal.addView(image);vertical.addView(horizontal);root.addView(vertical,new LinearLayout.LayoutParams(-1,0,1));
         activity.setContentView(root);enabled(false);
         worker.execute(this::open);
     }
+    private void readerOptions(LinearLayout root) {
+        LinearLayout row=new LinearLayout(activity);
+        android.content.SharedPreferences prefs=activity.getSharedPreferences("appforge-pdf-pages",0);
+        CheckBox dark=new CheckBox(activity);
+        dark.setText("Gece");
+        dark.setOnCheckedChangeListener((view,on)->{
+            if(on)image.setColorFilter(new android.graphics.ColorMatrixColorFilter(new float[]{
+                -1,0,0,0,255, 0,-1,0,0,255, 0,0,-1,0,255, 0,0,0,1,0
+            })); else image.clearColorFilter();
+            prefs.edit().putBoolean("night",on).apply();
+        });
+        dark.setChecked(prefs.getBoolean("night",false));
+        row.addView(dark);
+        button(row,"☆",()->{
+            if(displayed==null || !jump.isEnabled())return;
+            String key=identity+"-mark-"+page;
+            boolean add=!prefs.getBoolean(key,false);
+            prefs.edit().putBoolean(key,add).apply();
+            status.setText("Sayfa "+(page+1)+(add?" işaretlendi":" işareti kaldırıldı"));
+        }).setContentDescription("Yer işaretini değiştir");
+        button(row,"İşaretler",()->{
+            if(displayed==null || !jump.isEnabled())return;
+            java.util.ArrayList<Integer> marks=new java.util.ArrayList<>();
+            for(int i=0;i<pages;i++)if(prefs.getBoolean(identity+"-mark-"+i,false))marks.add(i);
+            if(marks.isEmpty()){status.setText("Yer işareti yok.");return;}
+            String[] labels=new String[marks.size()];
+            for(int i=0;i<labels.length;i++)labels[i]="Sayfa "+(marks.get(i)+1);
+            new android.app.AlertDialog.Builder(activity).setTitle("Yer işaretleri")
+                .setItems(labels,(d,i)->render(marks.get(i))).show();
+        });
+        button(row,"Döndür",()->{
+            if(closed || displayed==null || !jump.isEnabled())return;
+            rotations.put(page,(rotations.get(page)+90)%360);
+            render(page);
+        }).setContentDescription("Sayfa görünümünü 90 derece döndür");
+        button(row,"Yazdır",this::printDocument).setContentDescription("Orijinal PDF belgesini yazdır");
+        HorizontalScrollView options=new HorizontalScrollView(activity);
+        options.addView(row);
+        root.addView(options);
+    }
+    private void printDocument() {
+        if(closed || displayed==null || !jump.isEnabled())return;
+        android.print.PrintManager printer=activity.getSystemService(android.print.PrintManager.class);
+        if(printer==null){status.setText("Yazdırma hizmeti bulunamadı.");return;}
+        final int count=pages;
+        try {
+            printer.print("AppForge PDF",new android.print.PrintDocumentAdapter(){
+                @Override public void onLayout(android.print.PrintAttributes oldAttrs,
+                        android.print.PrintAttributes newAttrs,android.os.CancellationSignal signal,
+                        LayoutResultCallback callback,android.os.Bundle extras) {
+                    if(signal.isCanceled() || closed){callback.onLayoutCancelled();return;}
+                    callback.onLayoutFinished(new android.print.PrintDocumentInfo.Builder("document.pdf")
+                        .setContentType(android.print.PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
+                        .setPageCount(count).build(),false);
+                }
+                @Override public void onWrite(android.print.PageRange[] requested,
+                        ParcelFileDescriptor destination,android.os.CancellationSignal signal,
+                        WriteResultCallback callback) {
+                    Runnable copy=()->{
+                        // Copy the verified source without rasterizing. The spooler handles page selection.
+                        try(OutputStream output=new ParcelFileDescriptor.AutoCloseOutputStream(destination);
+                            InputStream input=activity.getAssets().open("site/appforge-document.pdf")) {
+                            byte[] buffer=new byte[65536];
+                            int n;
+                            while(!closed && !signal.isCanceled() && (n=input.read(buffer))!=-1){
+                                output.write(buffer,0,n);
+                            }
+                        }catch(IOException | RuntimeException e){
+                            if(signal.isCanceled() || closed)callback.onWriteCancelled();
+                            else callback.onWriteFailed("PDF yazdırma verisi hazırlanamadı.");
+                            return;
+                        }
+                        if(signal.isCanceled() || closed)callback.onWriteCancelled();
+                        else callback.onWriteFinished(new android.print.PageRange[]{android.print.PageRange.ALL_PAGES});
+                    };
+                    try {worker.execute(copy);}
+                    catch(java.util.concurrent.RejectedExecutionException e){
+                        try{destination.close();}catch(IOException ignored){}
+                        callback.onWriteCancelled();
+                    }
+                }
+            },null);
+        }catch(RuntimeException e){status.setText("Yazdırma ekranı açılamadı.");}
+    }
     private Button button(LinearLayout parent,String text,Runnable action) {
-        Button b=new Button(activity);b.setText(text);b.setOnClickListener(v->action.run());parent.addView(b);return b;
+        Button b=new Button(activity);b.setMinWidth(0);b.setMinimumWidth(0);b.setText(text);b.setOnClickListener(v->action.run());parent.addView(b);return b;
     }
     private void enabled(boolean value) {
         previous.setEnabled(value && page>0);next.setEnabled(value && page+1<pages);jump.setEnabled(value);
@@ -96,15 +182,23 @@ final class AppForgePdfReader {
     private void render(int requested) {
         if(closed || requested<0 || requested>=pages)return;
         enabled(false);status.setText("Sayfa hazırlanıyor…");
+        final int degrees=rotations.get(requested);
         final float scale=zoom;final int width=Math.max(320,activity.getResources().getDisplayMetrics().widthPixels);
         worker.execute(()->{
             Bitmap bitmap=null;
             try(PdfRenderer.Page document=renderer.openPage(requested)) {
-                double factor=Math.min(width*scale/document.getWidth(),8192.0/Math.max(document.getWidth(),document.getHeight()));
+                double factor=Math.min(width*scale/(degrees%180==0?document.getWidth():document.getHeight()),8192.0/Math.max(document.getWidth(),document.getHeight()));
                 double pixels=(double)document.getWidth()*document.getHeight()*factor*factor;
                 if(pixels>4*1024*1024)factor*=Math.sqrt(4*1024*1024/pixels);
                 bitmap=Bitmap.createBitmap(Math.max(1,(int)(document.getWidth()*factor)),Math.max(1,(int)(document.getHeight()*factor)),Bitmap.Config.ARGB_8888);
                 bitmap.eraseColor(Color.WHITE);document.render(bitmap,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+                if(degrees!=0){
+                    android.graphics.Matrix transform=new android.graphics.Matrix();
+                    transform.postRotate(degrees);
+                    Bitmap rotated=Bitmap.createBitmap(bitmap,0,0,bitmap.getWidth(),bitmap.getHeight(),transform,false);
+                    if(rotated!=bitmap)bitmap.recycle();
+                    bitmap=rotated;
+                }
                 final Bitmap result=bitmap;
                 activity.runOnUiThread(()->{
                     if(closed){result.recycle();return;}

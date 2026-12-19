@@ -106,6 +106,8 @@ class AppForgeLocalAssistant(
     private val appContext = context.applicationContext
     private val mutex = Mutex()
 
+    private var measuredBackend:LocalAiBackend?=null
+    private var measuredSize:Long?=null
     private var engine: Engine? = null
     private var conversation: Conversation? = null
 
@@ -136,6 +138,8 @@ class AppForgeLocalAssistant(
             LocalAiBackend.CPU
         }
 
+        measuredBackend=actual
+        measuredSize=File(model.path).length()
         LocalAiInitResult(
             backend = actual,
             modelName = model.name
@@ -258,8 +262,10 @@ class AppForgeLocalAssistant(
                 var finalStarted = false
                 var finalEmitted = false
 
+                val timing=LocalModelTiming.Sample(LocalModelTiming.Kind.CHAT,measuredBackend,measuredSize)
                 current.sendMessageAsync(prompt).collect { part ->
                     val chunk = part.toString()
+                    if(chunk.isNotEmpty())timing.part()
                     rawResult.append(chunk)
 
                     if (finalEmitted) return@collect
@@ -299,6 +305,7 @@ class AppForgeLocalAssistant(
                         if (visible.isNotEmpty()) onPartial(visible)
                     }
                 }
+                timing.finish()
 
                 if (!finalStarted) {
                     val finalAnswer = extractFinalAssistantAnswer(
@@ -368,11 +375,15 @@ class AppForgeLocalAssistant(
         try {
             val raw = StringBuilder()
             withTimeout(180_000L) {
+                val timing=LocalModelTiming.Sample(LocalModelTiming.Kind.JSON,measuredBackend,measuredSize)
                 structuredConversation
                     .sendMessageAsync(clean)
                     .collect { part ->
-                        raw.append(part.toString())
+                        val chunk=part.toString()
+                        if(chunk.isNotEmpty())timing.part()
+                        raw.append(chunk)
                     }
+                timing.finish()
             }
 
             val finalJson = extractFinalAssistantAnswer(

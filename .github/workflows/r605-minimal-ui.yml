@@ -1,4 +1,4 @@
-name: R610A paired offline builds with isolated hybrid scratch (unsigned candidate)
+name: R611 Studio - Expo diagnostics, creative tools and identity verification
 # R548 first runtime and clone measurement candidate; production activation remains disabled.
 # Retry: full Central release mirror scoped to physical APK CI; pinned inputs unchanged.
 # R548 durable R2 prefix recovery; final signed-content SHA-256 remains mandatory.
@@ -22,7 +22,7 @@ on:
       - 'android-app/app/src/main/java/com/appforge/studio/build/R603StorageRetirement.kt'
       - 'android-app/app/src/main/java/com/appforge/studio/build/R540TermuxCopySeal.kt'
       - 'quality/tests/r540_admission_contract.test.js'
-      - 'quality/tools/r610a-termux.sh'
+      - 'quality/tools/r611-termux.sh'
       - 'android-app/app/src/main/java/com/appforge/studio/build/R608*.kt'
       - 'android-app/app/src/test/java/com/appforge/studio/build/R608*.kt'
       - 'android-app/app/src/main/java/com/appforge/studio/build/R553SharedVerificationSession.kt'
@@ -53,7 +53,7 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: r610a-research
+  group: r611-research
   cancel-in-progress: false
 jobs:
   verify:
@@ -218,7 +218,7 @@ jobs:
           test "${#apks[@]}" -eq 1
           APK="${apks[0]}"
           "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$APK" > "$RUNNER_TEMP/r540-badging"
-          grep -F "package: name='com.appforge.studio' versionCode='729' versionName='v203'" "$RUNNER_TEMP/r540-badging"
+          grep -F "package: name='com.appforge.studio' versionCode='730' versionName='v203'" "$RUNNER_TEMP/r540-badging"
           grep -Fx "targetSdkVersion:'37'" "$RUNNER_TEMP/r540-badging"
           if "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$APK" >/dev/null 2>&1; then
             echo R540_UNEXPECTED_SIGNED_APK=BLOCKED
@@ -256,13 +256,13 @@ jobs:
           PY
           python3 quality/tools/r605b_verify_elf.py android-app/app/src/debug/jniLibs/arm64-v8a/libappforge_r605b.so "$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" "$APK"
           mkdir -p r545-unified
-          cp "$APK" r545-unified/AppForgeStudio-v203-R610A-UNSIGNED.apk
+          cp "$APK" r545-unified/AppForgeStudio-v203-R611-UNSIGNED.apk
           (cd r545-unified && sha256sum *.apk > SHA256SUMS)
-          printf 'SOURCE=%s\nPACKAGE=com.appforge.studio\nVERSION_CODE=729\nVERSION_NAME=v203\nAPK_SIGNED=NO\nPHYSICAL_ACCEPTANCE=NOT_RUN\nSOURCE_LICENSE_CLOSURE=NOT_VERIFIED\nPRODUCTION_ACTIVATION=NO\n' "$GITHUB_SHA" > r545-unified/ACCEPTANCE.txt
-          echo R610A_UNIFIED_UNSIGNED_APK=PASS_NOT_INSTALLABLE
+          printf 'SOURCE=%s\nPACKAGE=com.appforge.studio\nVERSION_CODE=730\nVERSION_NAME=v203\nAPK_SIGNED=NO\nPHYSICAL_ACCEPTANCE=NOT_RUN\nSOURCE_LICENSE_CLOSURE=NOT_VERIFIED\nPRODUCTION_ACTIVATION=NO\n' "$GITHUB_SHA" > r545-unified/ACCEPTANCE.txt
+          echo R611_UNIFIED_UNSIGNED_APK=PASS_NOT_INSTALLABLE
       - uses: actions/upload-artifact@v4
         with:
-          name: r610a-research-v203-unsigned
+          name: r611-research-v203-unsigned
           path: r545-unified/
           retention-days: 14
           if-no-files-found: error
@@ -273,3 +273,60 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+  sign:
+    needs: verify
+    if: github.repository == 'HACKMASTER-TR/AppForge-Studio' && github.ref == 'refs/heads/candidate/r605-ui-minimal-tests'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: r611-research-v203-unsigned
+          path: unsigned
+      - name: Check candidate and original Android identity
+        id: original
+        working-directory: unsigned
+        env:
+          STORE_DATA: ${{ secrets.APPFORGE_R31_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.APPFORGE_R31_STORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          grep -Fx "SOURCE=$GITHUB_SHA" ACCEPTANCE.txt
+          grep -Fx 'PACKAGE=com.appforge.studio' ACCEPTANCE.txt
+          grep -Fx 'VERSION_CODE=730' ACCEPTANCE.txt
+          test "$(wc -l < SHA256SUMS)" -eq 1
+          grep -Eq '^[0-9a-f]{64}  AppForgeStudio-v203-R611-UNSIGNED\.apk$' SHA256SUMS
+          sha256sum -c SHA256SUMS
+          if [[ -z "$STORE_DATA" || -z "$STORE_PASSWORD" ]]; then
+            echo "::notice::R611_SIGNING=LOCAL_ORIGINAL_KEY_REQUIRED"
+            exit 0
+          fi
+          key=$(mktemp "$RUNNER_TEMP/original.XXXXXXXX")
+          trap 'rm -f -- "$key"' EXIT
+          printf '%s' "$STORE_DATA" | base64 -d > "$key"
+          unset STORE_DATA
+          cert=f04693e62080489f41554ff357bab0789bf87b864aa8c5a9927279667de9d91b
+          actual=$(keytool -exportcert -keystore "$key" -storetype PKCS12 -storepass:env STORE_PASSWORD -alias appforge-debug | sha256sum | cut -d' ' -f1)
+          test "$actual" = "$cert"
+          tool="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          test -x "$tool"
+          mkdir ../signed
+          apk=AppForgeStudio-R611-SIGNED.apk
+          "$tool" sign --ks "$key" --ks-type PKCS12 --ks-key-alias appforge-debug --ks-pass env:STORE_PASSWORD --key-pass env:STORE_PASSWORD --v2-signing-enabled true --v3-signing-enabled true --v4-signing-enabled false --out "../signed/$apk" AppForgeStudio-v203-R611-UNSIGNED.apk
+          unset STORE_PASSWORD
+          cd ../signed
+          "$tool" verify --verbose --print-certs "$apk" > VERIFY.txt
+          grep -Fx 'Number of signers: 1' VERIFY.txt
+          grep -Fx "Signer #1 certificate SHA-256 digest: $cert" VERIFY.txt
+          grep -Fx 'Verified using v2 scheme (APK Signature Scheme v2): true' VERIFY.txt
+          grep -Fx 'Verified using v3 scheme (APK Signature Scheme v3): true' VERIFY.txt
+          sha256sum "$apk" | tee SHA256SUMS
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: steps.original.outputs.ready == 'true'
+        with:
+          name: r611-original-v203-signed
+          path: signed/
+          retention-days: 14
+          if-no-files-found: error

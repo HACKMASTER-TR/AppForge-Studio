@@ -6243,7 +6243,7 @@ private fun AppForgeApp() {
                         runCatching {
                             val intent = Intent(
                                 Intent.ACTION_SENDTO,
-                                Uri.parse("mailto:28550040284a@gmail.com")
+                                Uri.parse("mailto:$APPFORGE_FEEDBACK_EMAIL")
                             )
                             intent.putExtra(Intent.EXTRA_SUBJECT, "AppForge Studio Geri Bildirim")
                             context.startActivity(intent)
@@ -8660,6 +8660,9 @@ private fun QuickCreateScreenContent(
                             fontWeight =
                                 FontWeight.Bold
                         )
+                        PixelStudioEntry(draft.primaryColor) { uri, name ->
+                            onDraftChange(draft.copy(iconUri = uri, iconName = name))
+                        }
 
                         OutlinedButton(
                             onClick =
@@ -8774,6 +8777,7 @@ private fun QuickCreateScreenContent(
             if (draft.sourceMode == SourceMode.LOCAL) {
                 item {
                     Column(modifier = Modifier.fillMaxWidth()) {
+                            ProjectMediaEntry(draft.importedFolder)
                             OutlinedButton(
                                 onClick = {
                                     onDraftChange(
@@ -11310,6 +11314,7 @@ private fun ProductionCenterScreen(
                         verticalArrangement =
                             Arrangement.spacedBy(if (productionCompact) 5.dp else 6.dp)
                     ) {
+                        NativeCoverageSummary(draft)
                         CompactModuleToggle(
                             "Native Bridge",
                             draft.javascriptBridge

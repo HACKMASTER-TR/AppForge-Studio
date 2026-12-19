@@ -31,7 +31,21 @@ internal object R610Guest {
                 wrap(wrap(it,"npm ci --offline ","NPM"),"node node_modules/expo/bin/cli export ","METRO_HERMES")
             }
             patch("r545-expo-native-candidate.sh"){
-                wrap(it,"if \"\$gradle\" \"\$@\" :app:assembleRelease ","GRADLE")
+                val limits="case \"\$workers\" in 1|2|3|4) ;; *) exit 64 ;; esac"
+                val command="if \"\$gradle\" \"\$@\" :app:assembleRelease :app:bundleRelease > \"\$log\" 2>&1; then"
+                val failure="  grep -Ei 'R189_BUILD_TOOLS_MODULE="
+                val lines=it.lines()
+                require(lines.count{line->line==limits}==1 && lines.count{line->line==command}==1 &&
+                    lines.count{line->line.startsWith(failure)}==1 &&
+                    lines.getOrNull(lines.indexOfFirst{line->line.startsWith(failure)}-1)=="else"){"R611_EXPO_SCRIPT_CHANGED"}
+                lines.joinToString("\n"){line->when {
+                    line==limits -> line+"\ncase \"\$workers\" in 3|4) workers=2 ;; esac"
+                    line==command -> mark("GRADLE_BEGIN")+"\n"+line+
+                        "\nprintf 'GRADLE_RC 0\\n' >> $stats || :\n"+mark("GRADLE_END")
+                    line.startsWith(failure) -> "rc=\$?\nprintf 'GRADLE_RC %s\\n' \"\$rc\" >> $stats || :\n"+
+                        mark("GRADLE_END")+"\n"+line
+                    else -> line
+                }}
             }
         }
         if(id==OfflineModuleId.ANDROID_CORE || id==OfflineModuleId.PYTHON_ANDROID){
@@ -76,6 +90,13 @@ internal object R610Guest {
             return "CHILD_CPU_MS=UNAVAILABLE"
         return parse(file.readLines())
     }
+    fun firstFailure(matrix:String):String? {
+        val row=matrix.lineSequence().firstOrNull{it.contains(" PROJECT=FAIL")} ?: return null
+        val owner=row.substringBefore(' ').takeIf{v->OfflineModuleId.values().any{it.name==v}} ?: "UNKNOWN"
+        val code=Regex("_EXIT_([0-9]{1,3})(?:_|$)").find(row)?.groupValues?.get(1)
+            ?.toIntOrNull()?.takeIf{it in 1..255}
+        return "OWNER="+owner+" EXIT="+(code?.toString()?:"UNAVAILABLE")
+    }
     fun parse(lines:List<String>):String{
         val parts=mutableListOf<String>()
         for(name in listOf("NPM","METRO_HERMES","GRADLE")){
@@ -83,6 +104,10 @@ internal object R610Guest {
             val end=lines.singleOrNull{it.startsWith(name+"_END ")}?.substringAfter(' ')?.toLongOrNull()?:continue
             if(end>=start && end-start<=3600000L)parts.add(name+"_MS="+(end-start))
         }
+        if(lines.any{it.startsWith("GRADLE_BEGIN ")} && lines.none{it.startsWith("GRADLE_END ")})
+            parts.add("GRADLE_END=NOT_OBSERVED")
+        lines.singleOrNull{it.startsWith("GRADLE_RC ")}?.substringAfter(' ')?.toIntOrNull()
+            ?.takeIf{it in 0..255}?.let{parts.add("GRADLE_RC="+it)}
         val times=lines.map{it.trim()}.filter{it.matches(Regex("[0-9]+m[0-9.]+s\\s+[0-9]+m[0-9.]+s"))}
         val ms=if(times.size==2)runCatching{
             times.last().split(Regex("\\s+")).sumOf{it.substringBefore('m').toLong()*60000L+
